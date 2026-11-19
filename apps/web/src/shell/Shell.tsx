@@ -367,7 +367,7 @@ export function PhoneTabs({ screen }: { screen: ScreenId }) {
     (id === "hub" && (screen === "hub" || screen === "hub-empty" || screen === "commune-settings")) ||
     (id === "expenses" && (screen === "expenses" || screen === "expenses-empty")) ||
     (id === "settle" && (screen === "settle" || screen === "settle-even")) ||
-    (id === "you" && (screen === "you" || screen === "settings"));
+    (id === "you" && (screen === "you" || screen === "settings" || screen === "help"));
   return (
     <nav className="a-bottom" aria-label="Phone" inert={moreOpen}>
       {tabs.map((tab) => (

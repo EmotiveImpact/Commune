@@ -27,6 +27,7 @@ export type ScreenId =
   | "search"
   | "commune-settings"
   | "you"
+  | "help"
   | "settings";
 
 export type WindowId =
@@ -186,6 +187,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "pay-method": "How people pay you",
   profile: "Profile",
   you: "Profile",
+  help: "Help",
   settings: "Settings",
 };
 
@@ -227,6 +229,7 @@ export const PAGE_LEDES: Record<string, string> = {
   "pay-method": "Monzo, PayPal, Revolut or bank details people in your communes see when they owe you.",
   profile: "Your account and payment methods.",
   you: "Where you stand and how people pay you.",
+  help: "What Commune does, and a way to write to us.",
   settings: "You, the house, and how this app behaves.",
 };
 
@@ -291,6 +294,7 @@ export const SCREEN_PATH: Record<ScreenId, string> = {
   search: "/search",
   "commune-settings": "/commune-settings",
   you: "/profile",
+  help: "/help",
   settings: "/settings",
 };
 

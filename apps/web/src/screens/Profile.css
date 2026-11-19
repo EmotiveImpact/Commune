@@ -3,10 +3,27 @@
    Profile, as the phone app lays it out: the person, then white panels of rows. */
 @layer screens {
 .c-me { display: grid; gap: 28px; max-width: 560px; font-variant-numeric: tabular-nums; }
-.c-me-head { display: flex; align-items: center; gap: 16px; padding-top: 4px; }
-.c-me-head .avatar { width: 72px; height: 72px; flex: none; font-size: 22px; }
-.c-me-head h2 { margin: 0; font-family: var(--font-display, inherit); font-size: 26px; font-weight: 500; letter-spacing: -0.5px; line-height: 1.2; overflow-wrap: anywhere; }
-.c-me-head p { margin: 2px 0 0; font-size: 14.5px; color: var(--ink-soft); }
+.c-me-head { display: grid; justify-items: center; gap: 10px; padding-top: 8px; text-align: center; }
+.c-me-head .avatar { width: 88px; height: 88px; flex: none; font-size: 28px; }
+.c-me-head h2 { margin: 0 0 2px; font-family: var(--font-display, inherit); font-size: 22px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.25; overflow-wrap: anywhere; }
+.c-me-head p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); overflow-wrap: anywhere; }
+.c-me-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.c-me-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.c-me-tiles button { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 76px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 16px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.c-me-tiles button:hover, .c-me-pill:hover { background: var(--paper-2, var(--paper)); }
+.c-me-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.c-me-glance > div { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 16px; background: var(--white); }
+.c-me-glance dd { margin: 0; font-size: 26px; line-height: 30px; font-weight: 600; }
+.c-me-glance dt { font-size: 12.5px; line-height: 17px; color: var(--ink-soft); }
+.c-me-row.is-out .c-me-icon { background: var(--danger-soft, #fde8e4); color: var(--danger); }
+.c-me-row.is-out strong { color: var(--danger); font-weight: 600; }
+.c-me-version { margin: 0; text-align: center; font-size: 13.5px; color: var(--ink-soft); }
+.c-help .a-panel.c-help-panel { display: grid; gap: 8px; justify-items: start; padding: 18px; }
+.c-help .c-help-panel .c-help-title { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--ink); }
+.c-help .c-help-panel p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
+.c-help-panel p a { color: var(--ink); }
+a.c-me-pill { text-decoration: none; margin-top: 4px; }
+.c-me-tiles button:focus-visible, .c-me-pill:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 .c-me-section { display: grid; gap: 10px; min-width: 0; }
 .c-me-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .c-me .c-me-title { margin: 0; padding: 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.2px; }

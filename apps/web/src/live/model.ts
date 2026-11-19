@@ -337,6 +337,8 @@ export type LiveHub = Omit<Hub, "members" | "activity" | "now"> & {
   owedToYouMinor: number;
   /** Who has an outstanding share of a bill the viewer paid. */
   owingYou: string[];
+  /** For Profile's "At a glance": bills the viewer paid that were added this month, and the viewer's open chores. */
+  glance?: { billsAdded: number; choresOnYou: number };
   /** Coming up: turns and regular bills in the next fortnight (see comingUp). */
   coming: Upcoming[];
   /** This commune's week in a few words, for its card on Home (see communePulse). */
@@ -735,6 +737,10 @@ export function hubFromSnapshot(
     youOweMinor: youOwe,
     owedToYouMinor: youAreOwed,
     owingYou: [...owingYou],
+    glance: {
+      billsAdded: snapshot.expenses.filter((expense) => expense.paidByUserId === viewer.id && (expense.createdAt ?? "").slice(0, 7) === today.slice(0, 7)).length,
+      choresOnYou: (snapshot.operations ?? []).filter((item) => item.kind === "task" && item.status === "open" && item.assigneeId === viewer.id).length,
+    },
     coming: comingUp(source, viewer.id, today),
     pulse: communePulse(snapshot, today),
     moves,
