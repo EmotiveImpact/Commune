@@ -1,0 +1,2 @@
+# Redirects on Cloudflare (Workers static assets), as vercel.json sets them on Vercel.
+/editorial / 301

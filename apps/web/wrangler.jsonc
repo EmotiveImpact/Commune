@@ -1,0 +1,16 @@
+{
+  // The app on Cloudflare: the built files in dist, served as static assets.
+  // infra/cloudflare/README.md explains the set-up and what is live.
+  "name": "commune-app",
+  "compatibility_date": "2026-12-01",
+  "main": "cloudflare/fallback.js",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // A browser opening any path gets the app page without running the
+    // Worker. Everything else that matches no file goes to cloudflare/fallback.js.
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

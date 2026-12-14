@@ -1,0 +1,32 @@
+{
+  // The email sender on Cloudflare: reminder and invitation emails through
+  // Resend. infra/cloudflare/README.md explains the set-up and what is live.
+  "name": "commune-email",
+  "main": "src/cloudflare.ts",
+  "compatibility_date": "2026-12-01",
+  // pg and node:crypto need Node.js compatibility.
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // The timer reads two small flags and opens the database only when an email
+  // is waiting, or four times a day at most (src/cloudflare.ts). Ticking more
+  // often does not open the database more often.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // Made with `wrangler hyperdrive create commune-db --caching-disabled`.
+  // Query caching must stay off: the sender reads what it has just written.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }
+  ],
+  "kv_namespaces": [
+    { "binding": "EMAIL_FLAGS", "id": "a8b830d4c4d64137ac80b2793b01ee07" }
+  ],
+  // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, UNSUBSCRIBE_SECRET
+  // and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
+  "vars": {
+    "APP_URL": "https://commune-app.emotiveimpact.workers.dev",
+    "WORKER_PUBLIC_URL": "https://commune-email.emotiveimpact.workers.dev",
+    "NEON_AUTH_BASE_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth",
+    "NEON_AUTH_JWKS_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth/.well-known/jwks.json"
+  }
+}

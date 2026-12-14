@@ -101,10 +101,10 @@ export function preloadDataClient(): Plugin {
 
 /**
  * Which build sent an error report (src/live/reports.ts): the commit Vercel
- * built, else "local".
+ * or Cloudflare (Workers Builds) built, else "local".
  */
 export function releaseId(env: Record<string, string | undefined>): string {
-  const commit = env.VERCEL_GIT_COMMIT_SHA?.trim().toLowerCase() ?? "";
+  const commit = (env.VERCEL_GIT_COMMIT_SHA ?? env.WORKERS_CI_COMMIT_SHA)?.trim().toLowerCase() ?? "";
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit.slice(0, 12) : "local";
 }
 

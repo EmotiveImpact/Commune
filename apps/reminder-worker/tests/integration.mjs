@@ -273,6 +273,68 @@ try {
   assert.equal(providerCalls.at(-1).key,
     `commune-reminder/${third.reminderId}`);
 
+  // The Cloudflare entry runs the same sender. Its timer opens the database
+  // only when a send failed or the backstop is due (tests/cloudflare.mjs).
+  const { default: cloudflare } = await import("../src/cloudflare.ts");
+  const { LAST_SWEEP, RETRY_FLAG } = await import("../src/timer.ts");
+  const flags = new Map();
+  const cloudflareEnv = {
+    ...process.env,
+    HYPERDRIVE: { connectionString: process.env.DATABASE_URL },
+    EMAIL_FLAGS: {
+      get: async (key) => flags.get(key) ?? null,
+      put: async (key, value) => { flags.set(key, value); },
+      delete: async (key) => { flags.delete(key); },
+    },
+  };
+  async function onCloudflare(request) {
+    const afterResponse = [];
+    const response = await cloudflare.fetch(request, cloudflareEnv, { waitUntil: (work) => afterResponse.push(work) });
+    await Promise.all(afterResponse);
+    return response;
+  }
+  const quarterHour = 15 * 60_000;
+  const firstTick = Date.now();
+  const tickAt = (time) => cloudflare.scheduled({ scheduledTime: time }, cloudflareEnv);
+  assert.equal((await onCloudflare(new Request("https://worker.example.test/", {
+    method: "POST", headers: { "x-neon-trigger-invocation-id": "local-test" },
+  }))).status, 404, "Nothing over HTTP starts a sweep on Cloudflare");
+  await tickAt(firstTick);
+  assert.equal(flags.get(LAST_SWEEP), String(firstTick), "The first tick sweeps");
+  assert.equal(flags.has(RETRY_FLAG), false, "Nothing is waiting");
+  await ageReminder(third.reminderId);
+  const viaCloudflare = await makeNudge("Cloudflare gas");
+  providerStatus = 503;
+  const callsBeforeCloudflare = providerCalls.length;
+  const failedDispatch = await onCloudflare(new Request("https://worker.example.test/dispatch", {
+    method: "POST",
+    headers: { Origin: "https://example.test", "Content-Type": "application/json", Authorization: `Bearer ${await signedToken(alice)}` },
+    body: JSON.stringify({ reminderId: viaCloudflare.reminderId }),
+  }));
+  assert.equal(failedDispatch.status, 200);
+  assert.equal((await outbox(viaCloudflare.reminderId)).status, "failed");
+  assert.equal(providerCalls.length, callsBeforeCloudflare + 1);
+  assert.equal(flags.has(RETRY_FLAG), true, "A failed send asks the timer to look");
+  providerStatus = 200;
+  // Its retry time has not come: the sweep leaves it and keeps the flag.
+  await tickAt(firstTick + quarterHour);
+  assert.equal(providerCalls.length, callsBeforeCloudflare + 1);
+  assert.equal(flags.has(RETRY_FLAG), true);
+  await db.query(`
+    UPDATE public.reminder_email_outbox SET next_attempt_at = now()
+    WHERE reminder_id = $1
+  `, [viaCloudflare.reminderId]);
+  await tickAt(firstTick + 2 * quarterHour);
+  assert.equal((await outbox(viaCloudflare.reminderId)).status, "sent");
+  assert.equal(providerCalls.at(-1).key, `commune-reminder/${viaCloudflare.reminderId}`);
+  assert.deepEqual(providerCalls.at(-1).payload, providerCalls.at(-2).payload, "The retry sends the frozen request");
+  assert.equal(flags.has(RETRY_FLAG), false, "Nothing is waiting any more");
+  // With nothing waiting, later ticks do not sweep.
+  await tickAt(firstTick + 3 * quarterHour);
+  await tickAt(firstTick + 4 * quarterHour);
+  assert.equal(flags.get(LAST_SWEEP), String(firstTick + 2 * quarterHour));
+  await ageReminder(viaCloudflare.reminderId);
+
   // Crossing the 23-hour retry limit must not expire a freshly claimed send.
   // A crashed final claim can expire once its lease is stale.
   await db.query(`
