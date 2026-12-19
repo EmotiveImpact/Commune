@@ -49,6 +49,19 @@ validated database functions with a request id.
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
 
+## Faces and photos
+
+`src/ui/faces.ts` decides whose face an avatar shows: your own photo if you
+chose one, the opening cast's portraits on the demo account, and initials
+otherwise. Commune covers are pictures bundled with the app (`assets/opening`),
+so nothing loads from the network. A photo you choose in Edit profile and a
+cover you choose in Commune settings are kept on the phone only; storing them
+with the account comes with real sign-in.
+
+A bundled image carries its own width and height. Give it both in its style
+(`width: "100%", height: "100%"` to fill a frame), or it spills out of the
+frame.
+
 ## Address search
 
 The commune address box (New commune and Commune settings) suggests addresses as you type.
