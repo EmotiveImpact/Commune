@@ -60,7 +60,8 @@ export function useFace(name: string, size: number): ImageSourcePropType | null 
   if (own && now.ownPhoto) return { uri: now.ownPhoto };
   if (!now.sample) return null;
   const face = CAST[own ? key(now.ownNames[0] ?? "") : who];
-  return face ? (size > 56 ? face.large : face.small) : null;
+  // The small pictures are 160 px, sharp up to about 48 points on a 3x screen.
+  return face ? (size >= 48 ? face.large : face.small) : null;
 }
 
 function coverFrom(now: State, commune: { id: string; kind: Kind }): ImageSourcePropType {

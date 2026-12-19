@@ -25,11 +25,12 @@ const TOP_RADIUS = 22;
  * The screen behind steps back into a card while it is up (sheetDepth), and
  * comes forward as the sheet is dragged down. Let go past 100 px or with a
  * flick and it closes on the same spring, otherwise it springs back. Set
- * `closing` to send it away; `onClosed` runs after.
+ * `closing` to send it away; `onClosed` runs after. `bleed` lets the content
+ * start at the very top, under the handle.
  */
 const GROW_FROM_BUTTON = false;
 
-export function Sheet({ children, closing = false, onClosed }: { children: ReactNode; closing?: boolean; onClosed: () => void }) {
+export function Sheet({ children, closing = false, onClosed, bleed = false }: { children: ReactNode; closing?: boolean; onClosed: () => void; bleed?: boolean }) {
   const { c } = useTheme();
   const calm = useCalm();
   const insets = useSafeAreaInsets();
@@ -156,13 +157,16 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   const colour = useAnimatedStyle(() => ({ opacity: fill.value }));
 
   const base = { backgroundColor: c.canvas, borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, overflow: "hidden" as const };
+  // `bleed`: the content runs to the top edge (a photo, say) and the handle
+  // sits over it, light so it shows on the picture.
   const body = <>
+    {bleed ? children : null}
     <GestureDetector gesture={drag}>
-      <View accessibilityLabel="Drag down to close" style={{ alignItems: "center", paddingTop: 8, paddingBottom: 2 }}>
-        <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: c.outline }} />
+      <View accessibilityLabel="Drag down to close" style={[{ alignItems: "center", paddingTop: 8, paddingBottom: 2 }, bleed ? { position: "absolute", top: 0, left: "50%", marginLeft: -70, width: 140, height: 28, zIndex: 2 } : null]}>
+        <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: bleed ? "rgba(255,255,255,0.72)" : c.outline }} />
       </View>
     </GestureDetector>
-    {children}
+    {bleed ? null : children}
   </>;
 
   return <View style={styles.fill}>
