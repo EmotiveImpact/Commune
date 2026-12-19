@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Image, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { BlurView } from "expo-blur";
@@ -19,6 +19,19 @@ import { Text } from "../../src/ui/text";
 import { useTheme } from "../../src/ui/theme";
 
 const PHOTO = 138;
+/** How much of the commune's photo shows, and how soft it is: enough to feel like home, not so much that it competes. */
+const PHOTO_OPACITY = 0.6;
+const PHOTO_BLUR = 10;
+
+/** v7's dark frosted glass with a soft light edge, for the label and close button over the photo. */
+function Glass({ style, children }: { style: StyleProp<ViewStyle>; children: ReactNode }) {
+  return <View style={[{ overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }, style]}>
+    <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(14,16,24,0.38)" }]} />
+    {/* Above the glass: on the web a positioned layer paints over plain content. */}
+    <View style={{ zIndex: 1 }}>{children}</View>
+  </View>;
+}
 
 /**
  * "Pay Jean Phil £42.00": the commune's photo across the top, who and how
@@ -93,23 +106,22 @@ function PayBody({ close }: { close: () => void }) {
   }
 
   return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ paddingBottom: 12 }} bounces={false}>
-    {/* The commune's own photo, fading into the sheet. */}
-    <View style={{ height: PHOTO, backgroundColor: c.frame }}>
-      <Image source={coverOf(snapshot.commune)} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }} />
+    {/* The commune's own photo, softened so it sits behind the face and
+        amount rather than competing with them, fading into the sheet. */}
+    <View style={{ height: PHOTO, backgroundColor: c.canvas, overflow: "hidden" }}>
+      <Image source={coverOf(snapshot.commune)} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: PHOTO_OPACITY }} />
+      {PHOTO_BLUR ? <BlurView intensity={PHOTO_BLUR} tint="default" style={StyleSheet.absoluteFill} /> : null}
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
         <Defs><LinearGradient id="payFade" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#0e1018" stopOpacity={0.35} /><Stop offset="0.42" stopColor="#0e1018" stopOpacity={0} />
-          <Stop offset="0.62" stopColor={c.canvas} stopOpacity={0} /><Stop offset="1" stopColor={c.canvas} stopOpacity={1} />
+          <Stop offset="0.4" stopColor={c.canvas} stopOpacity={0} /><Stop offset="1" stopColor={c.canvas} stopOpacity={1} />
         </LinearGradient></Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#payFade)" />
       </Svg>
-      <Text numberOfLines={1} style={{ position: "absolute", left: 16, top: 20, right: 70, color: "#fff", fontSize: 12.5, fontWeight: "600", textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 6 }}>{snapshot.commune.name}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={6}
-        style={{ position: "absolute", right: 14, top: 14, width: 32, height: 32, borderRadius: 16, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}>
-        <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(14,16,24,0.38)" }]} />
-        {/* Above the glass: on the web a positioned layer paints over plain content. */}
-        <View style={{ zIndex: 1 }}><X size={15} color="#fff" strokeWidth={2.4} /></View>
+      <Glass style={{ position: "absolute", left: 14, top: 14, height: 28, maxWidth: "62%", paddingHorizontal: 11, borderRadius: 14 }}>
+        <Text numberOfLines={1} style={{ color: "#fff", fontSize: 12.5, fontWeight: "600" }}>{snapshot.commune.name}</Text>
+      </Glass>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={6} style={{ position: "absolute", right: 14, top: 12 }}>
+        <Glass style={{ width: 32, height: 32, borderRadius: 16 }}><X size={15} color="#fff" strokeWidth={2.4} /></Glass>
       </Pressable>
     </View>
 

@@ -3,11 +3,16 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, useWindowD
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurView } from "expo-blur";
 import { springs, useCalm } from "./motion";
 import { hiddenButton, lastSheet, recentPress, sheetDepth, type Rect } from "./origin";
 import { useTheme } from "./theme";
 
 const TOP_RADIUS = 22;
+/** How dark the screen behind goes, so the sheet clearly comes forward. */
+const SHADE = 0.56;
+/** How soft it goes (expo-blur intensity). */
+const BLUR = 14;
 
 /**
  * A bottom sheet the app draws itself, used for the pay, record, switch and
@@ -153,7 +158,8 @@ export function Sheet({ children, closing = false, onClosed, bleed = false }: { 
     return { position: "absolute", width, height: finalH, top: (height - finalH) - top, left: -from.x * (1 - k) };
   });
   const card = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: morphing && !finalH ? 0 : 1 }));
-  const dim = useAnimatedStyle(() => ({ opacity: shade.value * 0.46 }));
+  const dim = useAnimatedStyle(() => ({ opacity: shade.value * SHADE }));
+  const frost = useAnimatedStyle(() => ({ opacity: shade.value }));
   const colour = useAnimatedStyle(() => ({ opacity: fill.value }));
 
   const base = { backgroundColor: c.canvas, borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, overflow: "hidden" as const };
@@ -170,6 +176,8 @@ export function Sheet({ children, closing = false, onClosed, bleed = false }: { 
   </>;
 
   return <View style={styles.fill}>
+    {/* The screen behind goes soft as well as dark, so only the sheet reads. */}
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, frost]}><BlurView intensity={BLUR} tint="dark" style={StyleSheet.absoluteFill} /></Animated.View>
     <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#080a10" }, dim]} />
     <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
     {/* One tree throughout, so the content never remounts: while growing,
