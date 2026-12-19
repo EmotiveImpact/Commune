@@ -41,8 +41,8 @@ export default function Expenses() {
             {(["all", "open", "settled"] as Filter[]).map((value) => {
               const on = filter === value;
               return <PressScale key={value} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setFilter(value)}
-                style={{ height: 34, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: "center", borderWidth: 1, borderColor: on ? c.frame : c.outline, backgroundColor: on ? c.frame : c.surface }}>
-                <Text style={{ fontSize: 13, fontWeight: on ? "600" : "500", color: on ? c.onFrame : c.ink }}>{value[0].toUpperCase() + value.slice(1)}</Text>
+                hitSlop={{ top: 3, bottom: 3 }} style={{ height: 38, paddingHorizontal: 16, borderRadius: radius.pill, justifyContent: "center", borderWidth: 1, borderColor: on ? c.frame : c.outline, backgroundColor: on ? c.frame : c.surface }}>
+                <Text style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? c.onFrame : c.ink }}>{value[0].toUpperCase() + value.slice(1)}</Text>
               </PressScale>;
             })}
           </View>
@@ -60,7 +60,7 @@ export default function Expenses() {
             // One line says where you stand on this bill; a settled one says so quietly.
             const stand = iOwe ? <State text={`You owe ${money(iOwe, currency)}`} tone="attention" />
               : owedToMe ? <State text={`You’re owed ${money(owedToMe, currency)}`} tone="plain" />
-              : !isOpen(expense) ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Check size={13} color={c.action} strokeWidth={2.4} /><T kind="note" color={c.action} style={{ fontWeight: "500" }}>Settled</T></View>
+              : !isOpen(expense) ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Check size={14} color={c.action} strokeWidth={2.4} /><T kind="note" color={c.action} style={{ fontWeight: "500" }}>Settled</T></View>
               : <State text="Others still to pay" tone="plain" />;
             // Swipe the row left for Remind me, or hold it.
             return <Still key={`${filter}-${current.commune.id}-${expense.id}`} index={index}><Arrive communeId={current.commune.id} title={expense.title} amountMinor={expense.amountMinor}>
@@ -68,11 +68,16 @@ export default function Expenses() {
                 accessibilityLabel={`${expense.title}, ${money(expense.amountMinor, currency)}, ${payer} paid`}
                 onLongPress={guard(remind)} onPress={guard(() => router.push(`/expense/${expense.id}`))}
                 left={<Cal iso={expense.dueOn} today={today} small />}
-                title={<T kind="body" lines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{expense.title}</T>}
-                meta={<><T kind="label" muted lines={1}>{payer} paid · {expense.category ?? "Other"}</T></>}
-                right={<View style={{ alignItems: "flex-end", gap: 3 }}>
-                  <T kind="amount">{money(expense.amountMinor, currency)}</T>
-                  {stand}
+                title={<View style={{ gap: 3 }}>
+                  {/* The name has the whole line beside the total; where you stand sits under the total. */}
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                    <T kind="body" lines={2} style={{ flex: 1, fontSize: 16, lineHeight: 22, fontWeight: "600" }}>{expense.title}</T>
+                    <T kind="amount" style={{ flexShrink: 0, lineHeight: 22 }}>{money(expense.amountMinor, currency)}</T>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <T kind="label" muted lines={1} style={{ flex: 1 }}>{payer} paid</T>
+                    <View style={{ flexShrink: 0 }}>{stand}</View>
+                  </View>
                 </View>} />}</SwipeRow>
             </Arrive></Still>;
           })}

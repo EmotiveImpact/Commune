@@ -57,7 +57,7 @@ export default function Account() {
   const value = (text: string) => <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: 160 }}>
     <T kind="label" muted lines={1}>{text}</T>{chevron}
   </View>;
-  const sub = (text: string) => <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{text}</T>;
+  const sub = (text: string) => <T kind="label" muted style={{ fontSize: 13, lineHeight: 18 }}>{text}</T>;
   const toggle = (label: string, on: boolean, change: (on: boolean) => void) =>
     <Switch accessibilityLabel={label} value={on} onValueChange={change} trackColor={{ true: c.action, false: c.recessed }} ios_backgroundColor={c.recessed} />;
   const group = (index: number, title: string, children: ReactNode, note?: string) => <Rise index={index} style={{ gap: 8 }}>
@@ -103,7 +103,7 @@ export default function Account() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             {icon(<LayoutPanelTop size={17} color={c.ink} />)}
             <View style={{ flex: 1 }}>
-              <T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "500" }}>Hub tabs</T>
+              <T kind="body" style={{ fontSize: 16, lineHeight: 21, fontWeight: "500" }}>Hub tabs</T>
               {sub("Where Overview, Money, Chores and Notes sit")}
             </View>
           </View>
@@ -120,7 +120,7 @@ export default function Account() {
 
         <Rise index={7}><Panel>
           <Row first onPress={() => void askSignOut()} left={icon(<LogOut size={17} color={c.late} />, c.lateSoft)}
-            title={<T kind="body" color={c.late} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>Sign out</T>} />
+            title={<T kind="body" color={c.late} style={{ fontSize: 16, lineHeight: 21, fontWeight: "600" }}>Sign out</T>} />
         </Panel></Rise>
         {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>This is the sample account. Nothing you do here reaches anyone.</T> : null}
       </Pad>

@@ -67,7 +67,7 @@ function MemberBody({ close, go }: { close(): void; go(to: string): void }) {
   return <ScrollView style={FITTED} contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 18 }}>
     <View style={{ alignItems: "flex-end" }}>
       <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8}
-        style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
         <X size={18} color={c.ink} />
       </PressScale>
     </View>

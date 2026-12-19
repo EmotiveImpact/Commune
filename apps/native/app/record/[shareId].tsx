@@ -86,7 +86,7 @@ function RecordBody({ close }: { close: () => void }) {
           <T kind="title" accessibilityRole="header">Tell {name} you’ve paid</T>
           <T kind="body" muted>{expense.title} · {snapshot.commune.name}</T>
         </View>
-        <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+        <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
           <X size={18} color={c.ink} />
         </PressScale>
       </View>
@@ -112,7 +112,7 @@ function RecordBody({ close }: { close: () => void }) {
           }
           return <Row key={link.provider} first={index === 0} accessibilityLabel={`Pay with ${PAY_PROVIDER_NAME[link.provider]}`}
             onPress={() => { tap(); void Linking.openURL(target.href); }}
-            left={<Mark c={link.provider === "monzo" ? c.monzo : link.provider === "paypal" ? c.paypal : c.revolut}><Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>{PAY_PROVIDER_NAME[link.provider][0]}</Text></Mark>}
+            left={<Mark c={link.provider === "monzo" ? c.monzo : link.provider === "paypal" ? c.paypal : c.revolut}><Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>{PAY_PROVIDER_NAME[link.provider][0]}</Text></Mark>}
             title={`Pay with ${PAY_PROVIDER_NAME[link.provider]}`}
             meta={<T kind="label" muted>{payLinkLabel(link)} · {target.amountFilled ? `${shown} filled in` : `enter ${shown} when it opens`}</T>}
             right={<ExternalLink size={17} color={c.ink2} />} />;
@@ -136,8 +136,8 @@ function RecordBody({ close }: { close: () => void }) {
           {[today, addDays(today, -1)].map((day, index) => {
             const on = sentOn === day;
             return <PressScale key={day} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setSentOn(day)}
-              style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
-              <Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{index === 0 ? "Today" : `Yesterday, ${shortDate(day)}`}</Text>
+              hitSlop={{ top: 2, bottom: 2 }} style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: "center", backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
+              <Text style={{ fontSize: 14, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{index === 0 ? "Today" : `Yesterday, ${shortDate(day)}`}</Text>
             </PressScale>;
           })}
         </View>

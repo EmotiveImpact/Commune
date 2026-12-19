@@ -109,11 +109,11 @@ function MenuPanel() {
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 8, borderRadius: 12, backgroundColor: pressed ? c.frameRaised : "transparent" })}>
       <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>{(() => { const I = icon; return <I size={19} color={c.onFrame2} strokeWidth={1.7} />; })()}</View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: c.onFrame, fontSize: 15, lineHeight: 20, fontWeight: "500" }}>{label}</Text>
-        {sub ? <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 12.5, lineHeight: 17 }}>{sub}</Text> : null}
+        <Text style={{ color: c.onFrame, fontSize: 16, lineHeight: 21, fontWeight: "500" }}>{label}</Text>
+        {sub ? <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18 }}>{sub}</Text> : null}
       </View>
       {badge ? <View style={{ backgroundColor: c.dot, borderRadius: 11, paddingHorizontal: 9, height: 22, justifyContent: "center" }}>
-        <Text style={{ color: "#1a1e2b", fontSize: 12.5, fontWeight: "600" }}>{badge}</Text>
+        <Text style={{ color: "#1a1e2b", fontSize: 13, fontWeight: "600" }}>{badge}</Text>
       </View> : null}
     </PressScale>;
 
@@ -125,7 +125,7 @@ function MenuPanel() {
 
   return <View style={{ flex: 1, paddingTop: insets.top }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 24, paddingRight: 8, height: BAR_HEIGHT }}>
-      <Text accessibilityRole="header" style={{ flex: 1, color: c.onFrame2, fontSize: 12.5, fontWeight: "600" }}>Your communes</Text>
+      <Text accessibilityRole="header" style={{ flex: 1, color: c.onFrame2, fontSize: 13, fontWeight: "600" }}>Your communes</Text>
       <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} hitSlop={6} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center" }}>
         <X size={22} color={c.onFrame} strokeWidth={1.8} />
       </PressScale>
@@ -140,8 +140,8 @@ function MenuPanel() {
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, minHeight: 60, borderRadius: 14, backgroundColor: on || pressed ? c.frameRaised : "transparent" })}>
           <FadeImage source={coverOf(snapshot.commune)} placeholder={c.frameRaised} style={{ width: 44, height: 44, borderRadius: 11 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ color: c.onFrame, fontSize: 14.5, lineHeight: 19, fontWeight: "600" }}>{snapshot.commune.name}</Text>
-            <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 12.5, lineHeight: 17 }}>{KIND_NAME[snapshot.commune.kind]} · {line}</Text>
+            <Text numberOfLines={1} style={{ color: c.onFrame, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{snapshot.commune.name}</Text>
+            <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18 }}>{KIND_NAME[snapshot.commune.kind]} · {line}</Text>
           </View>
           {on ? <Check size={18} color={c.onFrame} /> : null}
         </PressScale>;
@@ -151,11 +151,11 @@ function MenuPanel() {
         <View style={{ width: 44, height: 44, borderRadius: 11, borderWidth: 1, borderColor: "rgba(245,241,234,0.3)", alignItems: "center", justifyContent: "center" }}>
           <Plus size={18} color={c.onFrame} />
         </View>
-        <Text style={{ color: c.onFrame, fontSize: 14.5, fontWeight: "600" }}>New commune</Text>
+        <Text style={{ color: c.onFrame, fontSize: 15, fontWeight: "600" }}>New commune</Text>
       </PressScale>
 
       <Divider />
-      <Text style={{ color: c.onFrame2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingBottom: 4 }} numberOfLines={1}>In {name}</Text>
+      <Text style={{ color: c.onFrame2, fontSize: 14, fontWeight: "600", paddingHorizontal: 12, paddingBottom: 4 }} numberOfLines={1}>In {name}</Text>
       {row("tasks", SquareCheck, "Chores and tasks", () => go("/tasks"), ops ? `${ops} on the list` : "Nothing on the list")}
       {row("notes", FileText, "Notes", () => go("/notes"), notes ? `${notes} written down` : "Nothing written down yet")}
       {row("members", UsersRound, "Members", () => go("/members"), current ? `${current.members.filter((member) => member.active !== false).length} people` : undefined)}

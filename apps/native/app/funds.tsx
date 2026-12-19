@@ -72,7 +72,7 @@ function Pot({ fund, snapshot }: { fund: Fund; snapshot: Snapshot }) {
           </LinearGradient></Defs>
           <Rect width="100%" height="100%" fill="url(#potShade)" />
         </Svg>
-        <Text style={{ color: "#fff", fontSize: 12.5, fontWeight: "500", paddingHorizontal: 14, paddingVertical: 10 }}>Shared pot · {snapshot.commune.name}</Text>
+        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "500", paddingHorizontal: 14, paddingVertical: 10 }}>Shared pot · {snapshot.commune.name}</Text>
       </View>
       <View style={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}>
         <T kind="title" style={{ fontSize: 21 }}>{fund.name}</T>

@@ -76,14 +76,14 @@ export default function Notifications() {
       const amount = item.amountMinor != null ? money(item.amountMinor, snapshot.commune.currency) : "";
       const title = item.title ?? snapshot.expenses.find((expense) => expense.id === item.expenseId || expense.shares.some((share) => share.id === item.sourceId))?.title ?? "an expense";
       const next = action(entry);
-      return <Row key={item.id} first={index === 0} onPress={open(entry)}
+      return <Row top key={item.id} first={index === 0} onPress={open(entry)}
         left={<View>
           <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />
           {!fresh.has(item.id) ? null : <View accessibilityLabel="New" style={{ position: "absolute", top: -1, right: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: c.dot, borderWidth: 2, borderColor: c.surface }} />}
         </View>}
-        title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "400" }}>{WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}</T>}
+        title={<T kind="body" style={{ fontSize: 16, lineHeight: 21, fontWeight: fresh.has(item.id) ? "600" : "400" }}>{WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}</T>}
         meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-          <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
+          <T kind="label" muted style={{ fontSize: 13, lineHeight: 18 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
           {next ? <View style={{ alignSelf: "flex-start" }}>{next}</View> : null}
         </View>} />;
     })}</Panel>;
@@ -95,19 +95,19 @@ export default function Notifications() {
       <Pad gap={18}>
         {toConfirm.length || joinWaiting.length ? <View style={{ gap: 8 }}>
           <Kicker>Needs you</Kicker>
-          <Panel>{joinWaiting.map(({ communeId, communeName, request }, index) => <Row key={request.id} first={index === 0}
+          <Panel>{joinWaiting.map(({ communeId, communeName, request }, index) => <Row top key={request.id} first={index === 0}
             onPress={() => { setCurrent(communeId); router.push("/members"); }}
             left={<Avatar name={request.name} size={40} />}
-            title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{request.name} wants to join {communeName}.</T>}
+            title={<T kind="body" style={{ fontSize: 16, lineHeight: 21, fontWeight: "600" }}>{request.name} wants to join {communeName}.</T>}
             meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-              <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{communeName} · Scanned your QR code {askedWords(request.createdAt)}</T>
+              <T kind="label" muted style={{ fontSize: 13, lineHeight: 18 }}>{communeName} · Scanned your QR code {askedWords(request.createdAt)}</T>
               <View style={{ alignSelf: "flex-start" }}><Button size="sm" label="Review" onPress={() => { setCurrent(communeId); router.push("/members"); }} /></View>
             </View>} />)}
-          {toConfirm.map(({ entry, debtor }, index) => <Row key={debtor.pending!.id} first={index === 0 && !joinWaiting.length}
+          {toConfirm.map(({ entry, debtor }, index) => <Row top key={debtor.pending!.id} first={index === 0 && !joinWaiting.length}
             left={<Avatar name={debtor.name} size={40} />}
-            title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{firstName(debtor.name)} says they’ve paid you {money(debtor.pending!.amountMinor, entry.currency)} for {entry.title}.</T>}
+            title={<T kind="body" style={{ fontSize: 16, lineHeight: 21, fontWeight: "600" }}>{firstName(debtor.name)} says they’ve paid you {money(debtor.pending!.amountMinor, entry.currency)} for {entry.title}.</T>}
             meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-              <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name} · Check it arrived, then confirm</T>
+              <T kind="label" muted style={{ fontSize: 13, lineHeight: 18 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name} · Check it arrived, then confirm</T>
               <View style={{ alignSelf: "flex-start" }}><Button size="sm" label={`Confirm ${money(debtor.pending!.amountMinor, entry.currency)}`}
                 onPress={() => router.push(`/confirm/${debtor.pending!.id}`)} /></View>
             </View>} />)}</Panel>

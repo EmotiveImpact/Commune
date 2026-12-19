@@ -8,7 +8,7 @@ import { memberName, outstanding, pendingReport, statusFor } from "../../src/lib
 import { dayDate, firstName, money, shortDate } from "../../src/lib/format";
 import { failure, useApp } from "../../src/state";
 import { Body, Pad } from "../../src/ui/chrome";
-import { Avatar, Badge, Button, Cal, Panel, Row, State, T } from "../../src/ui/kit";
+import { Avatar, Badge, Button, Cal, Kicker, Panel, Row, State, T } from "../../src/ui/kit";
 import { PayPrimary } from "../../src/ui/pay";
 import { InPlaceCard, useInPlace } from "../../src/ui/settled";
 import { ToastLift, useToast } from "../../src/ui/toast";
@@ -84,14 +84,16 @@ export default function ExpenseDetail() {
           {myReport ? <State text={`Recorded, waiting for ${firstName(payer)}`} />
             : iOwe ? <State text={status.text} tone={status.tone} /> : null}
         </Panel>
-        {expense.voidedAt ? null : <Button variant="secondary" block label={iOwe ? "Remind me to pay" : "Remind me"} accessibilityLabel={`Remind me about ${expense.title}`}
-          icon={<Clock3 size={16} color={c.ink} />} onPress={remindFor(`expense:${expense.id}`)} />}
-        {/* Whoever paid, or an admin, can correct it. The earlier version is kept beside the change. */}
-        {!expense.voidedAt && (expense.paidByUserId === viewerId || snapshot.commune.role === "admin")
-          ? <Button variant="quiet" block label="Edit bill" accessibilityLabel={`Edit ${expense.title}`}
-            icon={<PenLine size={16} color={c.ink} />} onPress={() => router.push(`/edit-expense/${expense.id}`)} /> : null}
+        {/* Remind me, and Edit for whoever paid or an admin (the earlier version is kept beside the change), side by side. */}
+        {expense.voidedAt ? null : <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><Button variant="secondary" block label="Remind me" accessibilityLabel={`Remind me about ${expense.title}`}
+            icon={<Clock3 size={16} color={c.ink} />} onPress={remindFor(`expense:${expense.id}`)} /></View>
+          {expense.paidByUserId === viewerId || snapshot.commune.role === "admin"
+            ? <View style={{ flex: 1 }}><Button variant="secondary" block label="Edit bill" accessibilityLabel={`Edit ${expense.title}`}
+              icon={<PenLine size={16} color={c.ink} />} onPress={() => router.push(`/edit-expense/${expense.id}`)} /></View> : null}
+        </View>}
         <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "500", color: c.ink2, paddingHorizontal: 4 }}>{expense.shares.every((share) => share.amountMinor === expense.shares[0].amountMinor) ? "Split equally" : "Split"}</Text>
+          <Kicker>{expense.shares.every((share) => share.amountMinor === expense.shares[0].amountMinor) ? "Split equally" : "Split"}</Kicker>
           <Panel>{expense.shares.map((share, index) => {
             const name = memberName(snapshot, share.userId, viewerId);
             const report = pendingReport(share);
@@ -106,11 +108,11 @@ export default function ExpenseDetail() {
               right={share.userId === viewerId && report
                 ? <Button size="sm" variant="secondary" label="Withdraw" busy={busy} onPress={() => void withdraw()} />
                 : !isPayer && !left ? <Badge text="Paid" tone="settled" icon={<Check size={13} color={c.onSettled} strokeWidth={2.2} />} />
-                : <T kind="label" muted style={{ fontSize: 14 }}>{money(share.amountMinor, currency)}</T>} />;
+                : <T kind="amount" style={{ fontWeight: "500" }}>{money(share.amountMinor, currency)}</T>} />;
           })}</Panel>
         </View>
         {history.length ? <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "500", color: c.ink2, paddingHorizontal: 4 }}>History</Text>
+          <Kicker>History</Kicker>
           <Panel>{history.map((item, index) => <Row key={item.key} first={index === 0} title={<T kind="label">{item.text}</T>} right={<T kind="note" muted>{shortDate(item.day)}</T>} />)}</Panel>
         </View> : null}
       </Pad>

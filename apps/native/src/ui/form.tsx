@@ -18,7 +18,7 @@ export function SheetHead({ title, sub, onClose }: { title: string; sub?: string
       {sub ? <T kind="body" muted>{sub}</T> : null}
     </View>
     <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8}
-      style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+      style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
       <X size={18} color={c.ink} />
     </PressScale>
   </View>;
@@ -50,8 +50,8 @@ export function Chips<V extends string>({ label, options, chosen, onPick, many, 
       {options.map(([value, text]) => {
         const on = chosen.includes(value);
         return <PressScale key={value} accessibilityRole={many ? "checkbox" : "radio"} accessibilityState={many ? { checked: on } : { selected: on }} onPress={() => onPick(value)}
-          style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
-          <Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
+          hitSlop={{ top: 2, bottom: 2 }} style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: "center", backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
+          <Text style={{ fontSize: 14, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
         </PressScale>;
       })}
     </View>
@@ -74,8 +74,8 @@ export function DateChips({ label, options, chosen, onPick, min }: {
   const [month, setMonth] = useState(() => monthStart(chosen || min || options.find(([value]) => value)?.[0] || new Date().toISOString().slice(0, 10)));
   const chip = (key: string, text: string, on: boolean, onPress: () => void, icon?: ReactNode) =>
     <PressScale key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={onPress}
-      style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
-      {icon}<Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
+      hitSlop={{ top: 2, bottom: 2 }} style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
+      {icon}<Text style={{ fontSize: 14, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
     </PressScale>;
   const pickedText = !preset && chosen ? shortDate(chosen) : "Pick a date";
   const weeks = monthGrid(month);
@@ -92,23 +92,23 @@ export function DateChips({ label, options, chosen, onPick, min }: {
       style={{ marginTop: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface, gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={8} onPress={() => setMonth(shiftMonth(month, -1))}
-          style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}><ChevronLeft size={20} color={c.ink} /></Pressable>
+          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ChevronLeft size={20} color={c.ink} /></Pressable>
         <T kind="strong" accessibilityRole="header" style={{ flex: 1, textAlign: "center" }}>{monthName} {year}</T>
         <Pressable accessibilityRole="button" accessibilityLabel="Next month" hitSlop={8} onPress={() => setMonth(shiftMonth(month, 1))}
-          style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}><ChevronRight size={20} color={c.ink} /></Pressable>
+          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ChevronRight size={20} color={c.ink} /></Pressable>
       </View>
       <View style={{ flexDirection: "row" }}>
         {["M", "T", "W", "T", "F", "S", "S"].map((day, i) => <Text key={i} maxFontSizeMultiplier={1} style={{ flex: 1, textAlign: "center", fontSize: 11.5, fontWeight: "600", color: c.ink2 }}>{day}</Text>)}
       </View>
       {weeks.map((week, w) => <View key={w} style={{ flexDirection: "row" }}>
         {week.map((iso, d) => {
-          if (!iso) return <View key={d} style={{ flex: 1, height: 42 }} />;
+          if (!iso) return <View key={d} style={{ flex: 1, height: 44 }} />;
           const on = iso === chosen;
           const isToday = iso === new Date().toISOString().slice(0, 10);
           const off = !!min && iso < min;
           return <Pressable key={d} disabled={off} accessibilityRole="button" accessibilityState={{ selected: on, disabled: off }} accessibilityLabel={longDate(iso)}
             onPress={() => { haptic.select(); onPick(iso); setOpen(false); }}
-            style={{ flex: 1, height: 42, alignItems: "center", justifyContent: "center" }}>
+            style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center" }}>
             <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.frame : "transparent", borderWidth: isToday && !on ? 1.5 : 0, borderColor: c.action }}>
               <Text maxFontSizeMultiplier={1.1} style={{ fontSize: 15, fontWeight: on || isToday ? "600" : "400", color: on ? c.onFrame : off ? c.outline : c.ink, fontVariant: ["tabular-nums"] }}>{Number(iso.slice(8))}</Text>
             </View>
@@ -121,8 +121,8 @@ export function DateChips({ label, options, chosen, onPick, min }: {
 
 /** The v7 sheet header: Cancel on the left, the title centred, as in the pay sheet. */
 export function SheetBar({ title, onCancel }: { title: string; onCancel(): void }) {
-  return <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40 }}>
-    <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={8} style={{ minWidth: 64 }}><T kind="body" style={{ fontSize: 16 }}>Cancel</T></Pressable>
+  return <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
+    <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={12} style={{ minWidth: 64 }}><T kind="body" style={{ fontSize: 16 }}>Cancel</T></Pressable>
     <T kind="strong" accessibilityRole="header" style={{ flex: 1, textAlign: "center" }} lines={1}>{title}</T>
     <View style={{ minWidth: 64 }} />
   </View>;
@@ -142,11 +142,11 @@ export function PersonChip({ name, label, on, onPress, many, detail }: {
   const { c } = useTheme();
   return <PressScale accessibilityRole={many ? "checkbox" : "radio"} accessibilityState={many ? { checked: on } : { selected: on }}
     accessibilityLabel={detail ? `${label}, ${detail}` : label} onPress={onPress}
-    style={{ height: 38, paddingLeft: 5, paddingRight: 14, borderRadius: 19, flexDirection: "row", alignItems: "center", gap: 8, opacity: on ? 1 : 0.5,
+    style={{ height: 42, paddingLeft: 6, paddingRight: 16, borderRadius: 21, flexDirection: "row", alignItems: "center", gap: 8, opacity: on ? 1 : 0.5,
       backgroundColor: c.surface, borderWidth: 1, borderColor: on ? c.ink : c.outline }}>
     <Avatar name={name} size={28} />
-    <Text style={{ fontSize: 13.5, fontWeight: "500", color: c.ink }}>{label}</Text>
-    {detail ? <Text style={{ fontSize: 13.5, color: c.ink2, fontVariant: ["tabular-nums"] }}>{detail}</Text> : null}
+    <Text style={{ fontSize: 14, fontWeight: "500", color: c.ink }}>{label}</Text>
+    {detail ? <Text style={{ fontSize: 14, color: c.ink2, fontVariant: ["tabular-nums"] }}>{detail}</Text> : null}
   </PressScale>;
 }
 

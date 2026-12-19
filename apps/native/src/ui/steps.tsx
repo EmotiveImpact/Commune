@@ -55,7 +55,7 @@ export function Steps({ step, title, onBack, onCancel, pages, footer, count = pa
     importantForAccessibility={index === step ? "auto" : "no-hide-descendants"} accessibilityElementsHidden={index !== step}>{content}</ScrollView>;
   return <View style={[FITTED, { height: Math.min(height * 0.88, 760), backgroundColor: c.canvas }]}>
     <View style={{ paddingHorizontal: 20, paddingTop: 14, gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
         {locked ? <View style={{ minWidth: 72 }} /> : <Pressable accessibilityRole="button" accessibilityLabel={step ? "Back" : "Cancel"} onPress={step ? onBack : onCancel} hitSlop={8}
           style={{ minWidth: 72, flexDirection: "row", alignItems: "center", gap: 2 }}>
           {step ? <ChevronLeft size={20} color={c.ink} style={{ marginLeft: -6 }} /> : null}

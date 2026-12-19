@@ -31,7 +31,7 @@ export default function NotificationSettings() {
           <Panel>{REMIND_HOURS.map((hour, index) => <Row key={hour} first={index === 0}
             accessibilityLabel={`${hourWords(hour)}${remindHour === hour ? ", selected" : ""}`}
             onPress={() => { tap("select"); setRemindHour(hour); toast(`Evening reminders now go off at ${hourWords(hour)}.`); }}
-            title={hourWords(hour)} meta={hour === 19 ? <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>The usual time</T> : undefined}
+            title={hourWords(hour)} meta={hour === 19 ? <T kind="label" muted style={{ fontSize: 13, lineHeight: 18 }}>The usual time</T> : undefined}
             right={remindHour === hour ? <Check size={18} color={c.action} /> : null} />)}</Panel>
           <T kind="note" muted style={{ paddingHorizontal: 4 }}>“Remind me tomorrow morning” is always 8am. Reminders stay on this phone; nobody else is told.</T>
         </Rise>

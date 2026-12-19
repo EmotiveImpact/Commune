@@ -139,8 +139,8 @@ function AddBody({ close }: { close: () => void }) {
     </View>
   </Panel>
     : <View style={{ flexDirection: "row", gap: 8 }}>
-      <View style={{ flex: 1 }}><Button block variant="secondary" label="Scan a receipt" icon={<Camera size={16} color={c.ink} />} onPress={() => void snap("camera")} /></View>
-      <Button variant="secondary" label="Choose a photo" icon={<ImageIcon size={16} color={c.ink} />} accessibilityLabel="Choose a receipt photo" onPress={() => void snap("library")} />
+      <View style={{ flex: 1 }}><Button block variant="secondary" label="Scan receipt" accessibilityLabel="Scan a receipt" icon={<Camera size={16} color={c.ink} />} onPress={() => void snap("camera")} /></View>
+      <View style={{ flex: 1 }}><Button block variant="secondary" label="Choose photo" icon={<ImageIcon size={16} color={c.ink} />} accessibilityLabel="Choose a receipt photo" onPress={() => void snap("library")} /></View>
     </View>;
 
   const dueText = due ? (due === today ? "Today" : shortDate(due)) : "No due date";
