@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { usePrefs } from "../src/prefs";
 import { useApp } from "../src/state";
 import { Avatar, Button, ErrorText, FITTED, T, TextLink, tap } from "../src/ui/kit";
+import { useFace } from "../src/ui/faces";
 import { pickPhoto } from "../src/ui/pickPhoto";
 import { Field, SheetHead } from "../src/ui/form";
 import { Sheet } from "../src/ui/sheet";
@@ -21,6 +22,8 @@ function Body({ close }: { close(): void }) {
   const toast = useToast();
   const { user } = useApp();
   const { setDisplayName, photoUri, setPhotoUri } = usePrefs();
+  // The sample account already shows a portrait, so the link offers your own instead of "add".
+  const shown = useFace(user?.name || "You", 88);
   async function choosePhoto() {
     setError("");
     const picked = await pickPhoto(true).catch(() => null);
@@ -42,7 +45,7 @@ function Body({ close }: { close(): void }) {
     <View style={{ alignItems: "center", gap: 6, paddingVertical: 4 }}>
       <Avatar name={user?.name || "You"} size={88} />
       <View style={{ flexDirection: "row", gap: 18 }}>
-        <TextLink label={photoUri ? "Change photo" : "Add a photo"} onPress={() => void choosePhoto()} />
+        <TextLink label={photoUri ? "Change photo" : shown ? "Use your own photo" : "Add a photo"} onPress={() => void choosePhoto()} />
         {photoUri ? <TextLink muted label="Remove" accessibilityLabel="Remove your photo" onPress={() => setPhotoUri(null)} /> : null}
       </View>
     </View>
