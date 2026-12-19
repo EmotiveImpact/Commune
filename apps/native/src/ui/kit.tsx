@@ -34,14 +34,14 @@ type TextKind = "display" | "headline" | "title" | "section" | "body" | "bodyL" 
 const TEXT: Record<TextKind, TextStyle> = {
   display: { fontSize: 31, lineHeight: 35, fontWeight: "500", letterSpacing: -0.7 },
   headline: { fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: "600", letterSpacing: -0.25 },
-  section: { fontSize: 18, lineHeight: 24, fontWeight: "600", letterSpacing: -0.13 },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyL: { fontSize: 17, lineHeight: 24 },
-  label: { fontSize: 14, lineHeight: 19 },
-  note: { fontSize: 13, lineHeight: 18 },
-  strong: { fontSize: 16, lineHeight: 22, fontWeight: "600" },
-  amount: { fontSize: 16, lineHeight: 21, fontWeight: "600", letterSpacing: -0.15, fontVariant: ["tabular-nums"] },
+  title: { fontSize: 21, lineHeight: 28, fontWeight: "600", letterSpacing: -0.25 },
+  section: { fontSize: 17, lineHeight: 24, fontWeight: "600", letterSpacing: -0.13 },
+  body: { fontSize: 14, lineHeight: 20 },
+  bodyL: { fontSize: 15.5, lineHeight: 23 },
+  label: { fontSize: 13, lineHeight: 18 },
+  note: { fontSize: 12, lineHeight: 16 },
+  strong: { fontSize: 15, lineHeight: 21, fontWeight: "600" },
+  amount: { fontSize: 15, lineHeight: 20, fontWeight: "600", letterSpacing: -0.15, fontVariant: ["tabular-nums"] },
 };
 
 export function T({ kind = "body", muted, color, style, children, lines, ...rest }: {
@@ -57,9 +57,9 @@ export function Button({ label, onPress, variant = "primary", size = "md", block
   block?: boolean; disabled?: boolean; busy?: boolean; icon?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string; onFrame?: boolean;
 }) {
   const { c } = useTheme();
-  const height = size === "lg" ? 50 : size === "sm" ? 36 : 44;
-  // A small button looks 36 tall and still answers across 44.
-  const slop = size === "sm" ? { top: 4, bottom: 4, left: 2, right: 2 } : undefined;
+  const height = size === "lg" ? 48 : size === "sm" ? 34 : 42;
+  // The buttons keep their size on screen; the area that answers a finger reaches 44.
+  const slop = size === "sm" ? { top: 5, bottom: 5, left: 3, right: 3 } : size === "md" ? { top: 1, bottom: 1 } : undefined;
   const bg = variant === "primary" ? c.action : variant === "quiet" ? "transparent" : c.surface;
   const fg = variant === "primary" ? c.onAction : variant === "danger" ? c.late : onFrame ? c.onFrame : c.ink;
   // Remember where this button is when pressed, so a sheet it opens can grow out of it.
@@ -85,10 +85,10 @@ export function Button({ label, onPress, variant = "primary", size = "md", block
     onPress={() => { tap(); onPress?.(); }}
     pressedStyle={{ opacity: 0.88 }}
     style={[{
-      height, paddingHorizontal: size === "sm" ? 15 : size === "lg" ? 24 : 20, borderRadius: radius.pill, backgroundColor: bg,
+      height, paddingHorizontal: size === "sm" ? 14 : size === "lg" ? 22 : 18, borderRadius: radius.pill, backgroundColor: bg,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, alignSelf: block ? "stretch" : "flex-start",
     }, hide, variant === "secondary" || variant === "danger" ? { borderWidth: 1, borderColor: variant === "danger" ? c.late : c.outline } : null]}>
-    {busy ? <ActivityIndicator color={fg} /> : <>{icon}<Text style={{ color: fg, fontSize: size === "lg" ? 16 : size === "sm" ? 14 : 15, fontWeight: "600" }}>{label}</Text>{trailing}</>}
+    {busy ? <ActivityIndicator color={fg} /> : <>{icon}<Text style={{ color: fg, fontSize: size === "lg" ? 15.5 : size === "sm" ? 13 : 14, fontWeight: "500" }}>{label}</Text>{trailing}</>}
   </PressScale>;
 }
 
@@ -106,12 +106,12 @@ export function Row({ left, title, meta, right, onPress, onLongPress, first, acc
   const body = <>
     {left}
     <View style={{ flex: 1, minWidth: 0 }}>
-      {typeof title === "string" ? <T kind="body" style={{ fontSize: 16, lineHeight: 22, fontWeight: "500" }}>{title}</T> : title}
+      {typeof title === "string" ? <T kind="body" style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{title}</T> : title}
       {meta ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, marginTop: 2 }}>{meta}</View> : null}
     </View>
     {right}
   </>;
-  const style = { flexDirection: "row" as const, alignItems: top ? "flex-start" as const : "center" as const, gap: 12, minHeight: 56, paddingVertical: top ? 14 : 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 };
+  const style = { flexDirection: "row" as const, alignItems: top ? "flex-start" as const : "center" as const, gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 };
   return onPress || onLongPress
     ? <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={onLongPress ? "Hold for a reminder" : undefined} onPress={onPress} onLongPress={onLongPress} delayLongPress={450} style={style} scaleTo={0.985} pressedStyle={{ backgroundColor: c.press }}>{body}</PressScale>
     : <View style={style}>{body}</View>;
@@ -149,16 +149,16 @@ export function State({ text, tone = "plain" }: { text: string; tone?: Tone | "s
   const color = tone === "late" ? c.late : tone === "attention" ? c.attention : tone === "settled" ? c.onSettled : c.ink2;
   // The dot sits on the first line, so it stays put when the words wrap.
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, flexShrink: 1 }}>
-    {tone === "settled" ? null : <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 6, backgroundColor: tone === "plain" ? c.outline : color }} />}
-    <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", color, flexShrink: 1 }}>{text}</Text>
+    {tone === "settled" ? null : <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 5, backgroundColor: tone === "plain" ? c.outline : color }} />}
+    <Text style={{ fontSize: 12.5, lineHeight: 16, fontWeight: "500", color, flexShrink: 1 }}>{text}</Text>
   </View>;
 }
 
 export function Badge({ text, tone = "plain", icon }: { text: string; tone?: "plain" | "late" | "attention" | "settled"; icon?: ReactNode }) {
   const { c } = useTheme();
   const [bg, fg] = tone === "late" ? [c.lateSoft, c.late] : tone === "attention" ? [c.attentionSoft, c.attention] : tone === "settled" ? [c.settled, c.onSettled] : [c.recessed, c.ink2];
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: bg }}>
-    {icon}<Text style={{ fontSize: 13, fontWeight: "500", color: fg }}>{text}</Text>
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 22, paddingHorizontal: 9, borderRadius: 11, backgroundColor: bg }}>
+    {icon}<Text style={{ fontSize: 12, fontWeight: "500", color: fg }}>{text}</Text>
   </View>;
 }
 
@@ -230,8 +230,8 @@ export function SectionHead({ title, count, countText, right }: { title: string;
   const { c } = useTheme();
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
     <T kind="section" accessibilityRole="header">{title}</T>
-    {count != null || countText ? <View style={{ minWidth: 24, height: 24, paddingHorizontal: 8, borderRadius: 12, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ fontSize: 13, fontWeight: "600", color: c.ink2 }}>{countText ?? count}</Text></View> : null}
+    {count != null || countText ? <View style={{ minWidth: 22, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: 12, fontWeight: "600", color: c.ink2 }}>{countText ?? count}</Text></View> : null}
     <View style={{ flex: 1 }} />
     {right}
   </View>;
@@ -239,15 +239,15 @@ export function SectionHead({ title, count, countText, right }: { title: string;
 
 export function Group({ label, count, late, first }: { label: string; count: number; late?: boolean; first?: boolean }) {
   const { c } = useTheme();
-  return <View style={{ flexDirection: "row", gap: 8, paddingTop: 12, paddingBottom: 6, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 }}>
-    <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "600", color: late ? c.late : c.ink }}>{label}</Text>
-    <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", color: c.ink2 }}>{count}</Text>
+  return <View style={{ flexDirection: "row", gap: 8, paddingTop: 10, paddingBottom: 6, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 }}>
+    <Text style={{ fontSize: 12, fontWeight: "600", color: late ? c.late : c.ink }}>{label}</Text>
+    <Text style={{ fontSize: 12, fontWeight: "500", color: c.ink2 }}>{count}</Text>
   </View>;
 }
 
 /** Small grey heading above a list, like "Owed to you · euros". */
 export function Kicker({ children }: { children: ReactNode }) {
-  return <T kind="note" muted style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", paddingHorizontal: 4 }}>{children}</T>;
+  return <T kind="note" muted style={{ fontSize: 12, lineHeight: 16, fontWeight: "500", paddingHorizontal: 4 }}>{children}</T>;
 }
 
 /**
@@ -257,8 +257,8 @@ export function Kicker({ children }: { children: ReactNode }) {
 export function TextLink({ label, onPress, centred, muted, accessibilityLabel }: { label: string; onPress: () => void; centred?: boolean; muted?: boolean; accessibilityLabel?: string }) {
   const { c } = useTheme();
   return <PressScale accessibilityRole="link" accessibilityLabel={accessibilityLabel ?? label} onPress={() => { tap("select"); onPress(); }} scaleTo={0.98}
-    hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={{ minHeight: 36, justifyContent: "center", alignSelf: centred ? "center" : "flex-start", paddingHorizontal: 2 }} pressedStyle={{ opacity: 0.6 }}>
-    <Text style={{ fontSize: muted ? 14 : 15, lineHeight: 21, fontWeight: muted ? "400" : "500", color: muted ? c.ink2 : c.ink, textDecorationLine: "underline", textDecorationColor: c.outline, textAlign: centred ? "center" : "left" }}>{label}</Text>
+    hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} style={{ minHeight: 30, justifyContent: "center", alignSelf: centred ? "center" : "flex-start", paddingHorizontal: 2 }} pressedStyle={{ opacity: 0.6 }}>
+    <Text style={{ fontSize: muted ? 13.5 : 14, lineHeight: 20, fontWeight: muted ? "400" : "500", color: muted ? c.ink2 : c.ink, textDecorationLine: "underline", textDecorationColor: c.outline, textAlign: centred ? "center" : "left" }}>{label}</Text>
   </PressScale>;
 }
 
@@ -274,7 +274,7 @@ export function Empty({ title, body, icon }: { title: string; body?: string; ico
 export function ErrorText({ children }: { children: ReactNode }) {
   const { c } = useTheme();
   if (!children) return null;
-  return <Text accessibilityRole="alert" style={{ color: c.late, fontSize: 14, lineHeight: 19, fontWeight: "500" }}>{children}</Text>;
+  return <Text accessibilityRole="alert" style={{ color: c.late, fontSize: 13, lineHeight: 18, fontWeight: "500" }}>{children}</Text>;
 }
 
 /** A list of tappable settings-style rows. */

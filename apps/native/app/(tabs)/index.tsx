@@ -59,9 +59,9 @@ export default function Home() {
           <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}><TopBar clear /></View>
           <View style={{ padding: 20, paddingBottom: 28, gap: 10 }}>
             <TickRing size={48} delay={350} />
-            <Text style={{ color: c.onFrame2, fontSize: 14, lineHeight: 19, fontWeight: "500" }}>{longDate(today)}</Text>
+            <Text style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18, fontWeight: "500" }}>{longDate(today)}</Text>
             <Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 36, lineHeight: 39, fontWeight: "500", letterSpacing: -0.9 }}>You’re all square, {firstName(user?.name ?? "")}.</Text>
-            <Text style={{ color: "rgba(245,241,234,0.85)", fontSize: 15, lineHeight: 22 }}>Nothing owed and nothing waiting in your {snapshots.length === 1 ? "commune" : `${word(snapshots.length)} communes`}.</Text>
+            <Text style={{ color: "rgba(245,241,234,0.85)", fontSize: 14.5, lineHeight: 21 }}>Nothing owed and nothing waiting in your {snapshots.length === 1 ? "commune" : `${word(snapshots.length)} communes`}.</Text>
             {people.length ? <View style={{ marginTop: 6 }}><Faces names={people} size={28} ring="rgba(255,255,255,0.9)" /></View> : null}
           </View>
         </ImageBackground>
@@ -101,9 +101,9 @@ export default function Home() {
     <TopBar />
     <Body refreshControl={pull} ground={c.frame}>
       <View style={{ backgroundColor: c.frame, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 66, gap: 10 }}>
-        <Text style={{ color: c.onFrame2, fontSize: 14, lineHeight: 19, fontWeight: "500" }}>{longDate(today)}</Text>
+        <Text style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18, fontWeight: "500" }}>{longDate(today)}</Text>
         <Swap value={headKey}><Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 31, lineHeight: 35, fontWeight: "500", letterSpacing: -0.7 }}>{head}</Text></Swap>
-        <Swap value={sub}><Text style={{ color: c.onFrame2, fontSize: 15, lineHeight: 22 }}>{boldStanding(sub, c.onFrame)}</Text></Swap>
+        <Swap value={sub}><Text style={{ color: c.onFrame2, fontSize: 14.5, lineHeight: 21 }}>{boldStanding(sub, c.onFrame)}</Text></Swap>
       </View>
       <Still index={0} style={{ marginTop: -46, marginHorizontal: 16 }}><NextStep needs={needs} /></Still>
       <View style={{ padding: 16, paddingTop: 28, gap: 28 }}>
@@ -152,7 +152,7 @@ function Feed() {
     <SectionHead title="Since you last looked" />
     <Panel>{feed.map((item, index) => <Row key={item.key} first={index === 0}
       left={<Avatar name={item.actorName} size={28} />}
-      title={<T kind="body" style={{ fontSize: 14, lineHeight: 20 }}><T kind="body" style={{ fontSize: 14, fontWeight: "600" }}>{firstName(item.actorName)}</T> {item.text}</T>}
+      title={<T kind="body" style={{ fontSize: 13.5, lineHeight: 19 }}><T kind="body" style={{ fontSize: 13.5, fontWeight: "600" }}>{firstName(item.actorName)}</T> {item.text}</T>}
       right={<T kind="note" muted>{feedTime(item.at, today)}</T>} />)}</Panel>
   </View>;
 }

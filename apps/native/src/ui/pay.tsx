@@ -67,10 +67,10 @@ export function PayPrimary({ target, size = "lg", onStart, allow }: { target: Pa
 export function PayWith({ name, links }: { name: string; links: PayLink[] }) {
   const { c } = useTheme();
   return <View accessibilityLabel={`${name} takes ${links.map((link) => PAY_PROVIDER_NAME[link.provider]).join(", ")}`} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-    <Text style={{ fontSize: 13, color: c.ink2, marginRight: 2 }}>{name} takes</Text>
+    <Text style={{ fontSize: 12.5, color: c.ink2, marginRight: 2 }}>{name} takes</Text>
     {links.map((link) => <View key={link.provider} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 4, paddingRight: 10, borderRadius: 14, borderWidth: 1, borderColor: c.outline }}>
       <PayMark provider={link.provider} size={20} />
-      <Text style={{ fontSize: 13, fontWeight: "500", color: c.ink }}>{PAY_PROVIDER_NAME[link.provider]}</Text>
+      <Text style={{ fontSize: 12.5, fontWeight: "500", color: c.ink }}>{PAY_PROVIDER_NAME[link.provider]}</Text>
     </View>)}
   </View>;
 }

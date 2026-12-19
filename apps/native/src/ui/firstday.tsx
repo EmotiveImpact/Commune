@@ -51,8 +51,8 @@ export function FirstDayCard() {
           {step.done ? <Check size={14} color={c.onAction} strokeWidth={2.6} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="body" color={step.done ? c.ink2 : c.ink} style={{ fontSize: 15, lineHeight: 20, fontWeight: "500" }}>{step.title}</T>
-          <T kind="note" muted style={{ fontSize: 13, lineHeight: 18 }}>{step.sub}</T>
+          <T kind="body" color={step.done ? c.ink2 : c.ink} style={{ fontSize: 14.5, lineHeight: 19, fontWeight: "500" }}>{step.title}</T>
+          <T kind="note" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{step.sub}</T>
         </View>
         {!step.done && step.action && step.go ? <Button size="sm" variant="secondary" label={step.action} onPress={() => void step.go!()} /> : null}
       </View>)}

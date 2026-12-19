@@ -63,8 +63,8 @@ export function AddressField({ label, value, onChange, placeholder, max = 160 }:
           borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: c.outline, backgroundColor: pressed ? c.press : "transparent" })}>
         <MapPin size={18} color={c.ink2} />
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "500", color: c.ink }}>{row.title}</Text>
-          {row.subtitle ? <Text numberOfLines={1} style={{ fontSize: 14, color: c.ink2 }}>{row.subtitle}</Text> : null}
+          <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "500", color: c.ink }}>{row.title}</Text>
+          {row.subtitle ? <Text numberOfLines={1} style={{ fontSize: 13, color: c.ink2 }}>{row.subtitle}</Text> : null}
         </View>
       </PressScale>)}
       <Text style={{ fontSize: 11, color: c.ink2, paddingHorizontal: 14, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outline }}>

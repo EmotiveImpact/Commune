@@ -63,7 +63,7 @@ export default function PayLinks() {
   </View>;
   const mark = (provider: PayProvider) => <View style={{ width: 34, height: 34, borderRadius: 9, alignItems: "center", justifyContent: "center",
     backgroundColor: provider === "monzo" ? c.monzo : provider === "paypal" ? c.paypal : provider === "revolut" ? c.revolut : c.recessed }}>
-    {provider === "bank" ? <Landmark size={17} color={c.ink} /> : <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>{PAY_PROVIDER_NAME[provider][0]}</Text>}
+    {provider === "bank" ? <Landmark size={17} color={c.ink} /> : <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>{PAY_PROVIDER_NAME[provider][0]}</Text>}
   </View>;
 
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.canvas }}>

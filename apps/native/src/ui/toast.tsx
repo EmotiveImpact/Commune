@@ -67,11 +67,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     {children}
     {text ? <Animated.View pointerEvents={action ? "box-none" : "none"} style={[{ position: "absolute", left: 16, right: 16, bottom, alignItems: "center" }, style]}>
       <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ backgroundColor: c.frame, paddingVertical: action ? 6 : 12, paddingLeft: 16, paddingRight: action ? 6 : 16, borderRadius: 14, maxWidth: 420, flexDirection: "row", alignItems: "center", gap: 12, shadowColor: "#0d1016", shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
-        <Animated.View style={[{ flexShrink: 1 }, wordStyle]}><Text style={{ color: c.onFrame, fontSize: 15, lineHeight: 21 }}>{text}</Text></Animated.View>
+        <Animated.View style={[{ flexShrink: 1 }, wordStyle]}><Text style={{ color: c.onFrame, fontSize: 14, lineHeight: 20 }}>{text}</Text></Animated.View>
         {action ? <Pressable accessibilityRole="button" accessibilityLabel={action.label} hitSlop={4}
           onPress={() => { if (timer.current) clearTimeout(timer.current); hide(); action.onPress(); }}
           style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 12, justifyContent: "center", borderRadius: 8, opacity: pressed ? 0.7 : 1 })}>
-          <Text style={{ color: "#9fd6b8", fontSize: 15, fontWeight: "600" }}>{action.label}</Text>
+          <Text style={{ color: "#9fd6b8", fontSize: 14, fontWeight: "600" }}>{action.label}</Text>
         </Pressable> : null}
       </View>
     </Animated.View> : null}

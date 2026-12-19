@@ -196,26 +196,26 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     </Animated.View>
     <Animated.View style={[{ flexDirection: "row", padding: 14, gap: 8 }, reveal]}>
       {communes.length > 1 ? <PressScale accessibilityRole="button" accessibilityLabel={`Commune: ${commune.name}. Change commune.`} onPress={() => router.push("/switch")} style={glass}>
-        {frost}<View style={glassIn}><ChevronDown size={15} color="#fff" /><Text style={{ color: "#fff", fontSize: 14, fontWeight: "500" }}>Change</Text></View>
+        {frost}<View style={glassIn}><ChevronDown size={15} color="#fff" /><Text style={{ color: "#fff", fontSize: 13, fontWeight: "500" }}>Change</Text></View>
       </PressScale> : null}
       <View style={{ flex: 1 }} />
       <PressScale accessibilityRole="button" accessibilityLabel={`Announce something to ${commune.name}`} onPress={() => router.push("/announce")} style={[glass, { width: 36, paddingHorizontal: 0, justifyContent: "center" }]}>
         {frost}<View style={glassIn}><Megaphone size={15} color="#fff" /></View>
       </PressScale>
       <PressScale accessibilityRole="button" accessibilityLabel={`Invite people to ${commune.name}`} onPress={() => router.push("/invite")} style={glass}>
-        {frost}<View style={glassIn}><UsersRound size={15} color="#fff" /><Text style={{ color: "#fff", fontSize: 14, fontWeight: "500" }}>Invite</Text></View>
+        {frost}<View style={glassIn}><UsersRound size={15} color="#fff" /><Text style={{ color: "#fff", fontSize: 13, fontWeight: "500" }}>Invite</Text></View>
       </PressScale>
     </Animated.View>
     <View style={{ flex: 1 }} />
     <Animated.View style={[{ paddingHorizontal: 18, paddingBottom: 18, gap: 4 }, revealLate]}>
-      <Text style={{ color: "rgba(255,255,255,0.92)", fontSize: 13, lineHeight: 18, fontWeight: "500", textShadowColor: "rgba(8,10,16,0.55)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
+      <Text style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, lineHeight: 17, fontWeight: "500", textShadowColor: "rgba(8,10,16,0.55)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
       <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.6, textShadowColor: "rgba(8,10,16,0.5)", textShadowRadius: 10, textShadowOffset: { width: 0, height: 1 } }}>{commune.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
         <Faces names={members.map((member) => member.name)} size={24} ring="rgba(255,255,255,0.9)" />
-        <Text style={{ color: "#fff", fontSize: 13 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
+        <Text style={{ color: "#fff", fontSize: 12.5 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
       </View>
       <View style={{ alignSelf: "flex-start", marginTop: 8, backgroundColor: "rgba(250,248,244,0.94)", borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <Text style={{ color: "#1a1e2b", fontSize: 14, lineHeight: 19, fontWeight: "500" }}>{sentence}</Text>
+        <Text style={{ color: "#1a1e2b", fontSize: 13, lineHeight: 17, fontWeight: "500" }}>{sentence}</Text>
       </View>
     </Animated.View>
   </View>;
@@ -266,8 +266,8 @@ function HubPills({ tab, onPick, left, right, floating, scrollY }: {
             if (sizes.current.filter((value) => value != null).length === HUB_TABS.length * 2) { boxes.value = [...sizes.current]; setMeasured((n) => n + 1); }
           }}
           onPress={() => onPick(item.id)}
-          style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 15, fontWeight: on ? "600" : "500", color: on ? c.ink : c.ink2 }}>{item.label}</Text>
+          style={{ flex: 1, height: 40, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? c.ink : c.ink2 }}>{item.label}</Text>
         </PressScale>;
       })}
     </View>
@@ -315,19 +315,19 @@ function YourPart({ onMore }: { onMore(): void }) {
   // The amount sits in its own small white chip with rounded corners, as in v7.
   const chip = (amount: number) => <View style={{ backgroundColor: c.surface, borderRadius: 8, paddingHorizontal: 6, marginHorizontal: 6 }}><Rolling text={money(amount, commune.currency)} style={big} /></View>;
   return <View accessibilityLabel="Your part" style={{ backgroundColor: mix(c.settled, c.canvas, 0.55), borderRadius: 15, borderWidth: 1, borderColor: c.outline2, padding: 16, gap: 8 }}>
-    <T kind="note" muted style={{ fontSize: 13, fontWeight: "600" }}>Your part in {commune.name}</T>
+    <T kind="note" muted style={{ fontSize: 12.5, fontWeight: "600" }}>Your part in {commune.name}</T>
     <View accessibilityRole="header" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
       {owe > 0 ? <><Text style={big}>You owe</Text>{chip(owe)}<Text style={big}>here.</Text></>
         : owed > 0 ? <><Text style={big}>You’re owed</Text>{chip(owed)}<Text style={big}>here.</Text></>
         : <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><TickRing size={34} /><Text style={big}>You’re all square here.</Text></View>}
     </View>
-    <T kind="label" muted style={{ fontSize: 15, lineHeight: 21 }}>{hubMoneyLine(owe, owed, commune.currency)}</T>
+    <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{hubMoneyLine(owe, owed, commune.currency)}</T>
     {place.done ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12 }}><InPlaceCard done={place.done} /></View>
     : first ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
       <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityHint="Hold for a reminder" onLongPress={remindFor(first.key)} delayLongPress={HOLD}
         onPress={() => router.push(`/expense/${first.expenseId}`)} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{first.title}</T>
+          <T kind="body" style={{ fontSize: 14, fontWeight: "500" }}>{first.title}</T>
           <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <T kind="label" muted>You owe {firstName(first.payerName)}</T>
             <State text={first.status.text} tone={first.status.tone} />
@@ -340,7 +340,7 @@ function YourPart({ onMore }: { onMore(): void }) {
     </View> : toConfirm?.debtor.pending ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <T kind="body" style={{ fontSize: 16, fontWeight: "500" }}>{toConfirm.entry.title}</T>
+          <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{toConfirm.entry.title}</T>
           <T kind="label" muted>{firstName(toConfirm.debtor.name)} says they sent it</T>
         </View>
         <T kind="amount" style={{ fontSize: 19, lineHeight: 24 }}>{money(toConfirm.debtor.pending.amountMinor, commune.currency)}</T>
@@ -458,8 +458,8 @@ function WeekRow({ item, late, chip }: { item: WeekItem; late?: boolean; chip?: 
     style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: chip ? 10 : 12, minHeight: chip ? 52 : undefined, paddingVertical: chip ? 6 : 10, paddingHorizontal: chip ? 10 : 16, backgroundColor: pressed ? c.press : "transparent" })}>
     <View style={{ width: 28, height: 28, borderRadius: chip ? 8 : 14, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><Icon size={15} color={c.ink2} /></View>
     <View style={{ flex: 1, minWidth: 0 }}>
-      <T kind="body" style={chip ? { fontSize: 15, lineHeight: 20, fontWeight: "500" } : { fontSize: 16, lineHeight: 22, fontWeight: "500" }}>{item.title}</T>
-      <T kind="label" muted style={chip ? { fontSize: 13, lineHeight: 18 } : undefined}>{meta}</T>
+      <T kind="body" style={chip ? { fontSize: 14, lineHeight: 19, fontWeight: "500" } : { fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{item.title}</T>
+      <T kind="label" muted style={chip ? { fontSize: 12.5, lineHeight: 17 } : undefined}>{meta}</T>
     </View>
   </PressScale>;
 }
@@ -478,7 +478,7 @@ function PeoplePanel() {
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, paddingHorizontal: 16, borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: c.outline, backgroundColor: pressed ? c.press : "transparent" })}>
       <Avatar name={line.isYou ? user?.name ?? "You" : line.name} size={36} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T kind="body" style={{ fontSize: 16, fontWeight: "500" }}>{line.name}</T>
+        <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{line.name}</T>
         <T kind="label" muted lines={1}>{line.job}</T>
       </View>
       <T kind="label" color={line.coming ? c.action : c.ink} style={{ fontWeight: "600" }}>{line.balance}</T>
@@ -587,7 +587,7 @@ function Notice() {
   return <View accessibilityLabel="Announcement" style={{ flexDirection: "row", gap: 12, padding: 14, borderRadius: 15, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
     <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><Megaphone size={17} color={c.ink} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <T kind="body" style={{ fontSize: 16, fontWeight: "600" }}>{latest.title}</T>
+      <T kind="body" style={{ fontSize: 15, fontWeight: "600" }}>{latest.title}</T>
       {latest.body ? <T kind="label" muted>{latest.body}</T> : null}
       <T kind="note" muted>{firstName(author)} · {latest.createdAt.slice(0, 10) === today ? "today" : `${calParts(latest.createdAt.slice(0, 10), today).day} ${calParts(latest.createdAt.slice(0, 10), today).mon}`}</T>
     </View>
@@ -666,9 +666,9 @@ function EssentialCard({ item }: { item: Essential }) {
   return <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
     <T kind="strong" style={{ fontSize: 16, fontWeight: "600" }}>{item.title}</T>
     {item.facts.length ? <View style={{ gap: 6 }}>{item.facts.map((fact) => <View key={fact.label} style={{ flexDirection: "row", gap: 10 }}>
-      <Text style={{ width: 84, fontSize: 15, lineHeight: 21, color: c.ink2 }}>{fact.label}</Text>
-      <Text style={fact.secret && shown ? { flex: 1, fontFamily: mono, fontSize: 14, lineHeight: 21, color: c.ink } : { flex: 1, fontSize: 15, lineHeight: 21, color: c.ink, letterSpacing: fact.secret ? 1.1 : 0 }}>{fact.secret && !shown ? "••••••••" : fact.value}</Text>
-    </View>)}</View> : <T kind="label" muted style={{ fontSize: 15, lineHeight: 21 }}>{item.summary}</T>}
+      <Text style={{ width: 84, fontSize: 14, lineHeight: 20, color: c.ink2 }}>{fact.label}</Text>
+      <Text style={fact.secret && shown ? { flex: 1, fontFamily: mono, fontSize: 13.5, lineHeight: 20, color: c.ink } : { flex: 1, fontSize: 14, lineHeight: 20, color: c.ink, letterSpacing: fact.secret ? 1.1 : 0 }}>{fact.secret && !shown ? "••••••••" : fact.value}</Text>
+    </View>)}</View> : <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{item.summary}</T>}
     {secrets.length || phone ? <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
       {secrets.length ? <>
         <Button size="sm" variant="secondary" label={shown ? "Hide" : "Show"} accessibilityLabel={`${shown ? "Hide" : "Show"} ${item.title} ${secrets[0].label.toLowerCase()}`}

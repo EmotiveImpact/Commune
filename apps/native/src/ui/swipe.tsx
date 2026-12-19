@@ -53,7 +53,7 @@ export function SwipeRow({ children, onRemind, label, background }: { children: 
       <Pressable accessibilityRole="button" accessibilityLabel={`Remind me about ${label}`} onPress={() => { close(); onRemind(); }}
         style={{ width: 112, alignItems: "center", justifyContent: "center", gap: 4 }}>
         <Clock3 size={18} color={c.onFrame} />
-        <Text style={{ color: c.onFrame, fontSize: 13, fontWeight: "500" }}>Remind me</Text>
+        <Text style={{ color: c.onFrame, fontSize: 12, fontWeight: "500" }}>Remind me</Text>
       </Pressable>
     </Animated.View>
     <GestureDetector gesture={pan}>

@@ -94,24 +94,24 @@ export default function Join() {
           </Svg>
           {top(true)}
           <Rise index={0} style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 4 }}>
-            <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 13, fontWeight: "500" }}>{KIND_NAME[kind]}</Text>
+            <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{KIND_NAME[kind]}</Text>
             <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{invite === undefined ? " " : name}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
               {invite?.inviterName ? <Avatar name={invite.inviterName} size={28} /> : null}
-              <Text style={{ color: "#fff", fontSize: 15 }}>
-                {invite?.inviterName ? <><Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>{firstName(invite.inviterName)}</Text> invited you to join</> : invite === null ? "This invitation has expired or been used" : "You’ve been invited to join"}
+              <Text style={{ color: "#fff", fontSize: 14 }}>
+                {invite?.inviterName ? <><Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>{firstName(invite.inviterName)}</Text> invited you to join</> : invite === null ? "This invitation has expired or been used" : "You’ve been invited to join"}
               </Text>
             </View>
           </Rise>
         </ImageBackground>
         <View style={{ padding: 16, paddingTop: 18, gap: 18 }}>
           {invite?.people?.length ? <Rise index={1} style={{ gap: 10 }}>
-            <T kind="note" muted style={{ fontSize: 13, lineHeight: 17, fontWeight: "500", paddingHorizontal: 4 }}>Who’s in it</T>
+            <T kind="note" muted style={{ fontSize: 12, lineHeight: 16, fontWeight: "500", paddingHorizontal: 4 }}>Who’s in it</T>
             <View style={{ flexDirection: "row", gap: 8 }}>
               {invite.people.slice(0, 4).map((person) => <View key={person} style={{ flex: 1, alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 4, borderRadius: radius.surface, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
                 <Avatar name={person} size={52} />
                 <T kind="body" style={{ fontWeight: "600", marginTop: 2 }}>{firstName(person)}</T>
-                <T kind="note" muted style={{ fontSize: 12, lineHeight: 16, textAlign: "center" }}>{person === invite.inviterName ? "Invited you" : kind === "workspace" ? "Teammate" : kind === "trip" ? "Travelling" : "Housemate"}</T>
+                <T kind="note" muted style={{ fontSize: 11.5, lineHeight: 14, textAlign: "center" }}>{person === invite.inviterName ? "Invited you" : kind === "workspace" ? "Teammate" : kind === "trip" ? "Travelling" : "Housemate"}</T>
               </View>)}
             </View>
           </Rise> : null}
@@ -139,7 +139,7 @@ export default function Join() {
 
 export function Head({ over, title, body }: { over: string; title: string; body: string }) {
   return <Rise index={0} style={{ gap: 8 }}>
-    <T kind="label" muted style={{ fontSize: 13, fontWeight: "600" }}>{over}</T>
+    <T kind="label" muted style={{ fontSize: 12.5, fontWeight: "600" }}>{over}</T>
     <T kind="display" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 33 }}>{title}</T>
     <T kind="bodyL" muted>{body}</T>
   </Rise>;
@@ -220,7 +220,7 @@ function PayStep({ onNext }: { onNext(): void }) {
         meta={<T kind="label" muted lines={1}>{added ? (added.handle ?? added.accountName ?? "Added") : provider === "bank" ? "Name, sort code and account number" : `Add your ${PAY_PROVIDER_NAME[provider]} link`}</T>}
         right={added
           ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 28, paddingHorizontal: 10, borderRadius: 999, backgroundColor: c.settled }}>
-            <Check size={14} color={c.onSettled} /><Text style={{ fontSize: 14, fontWeight: "600", color: c.onSettled }}>Added</Text></View>
+            <Check size={14} color={c.onSettled} /><Text style={{ fontSize: 13, fontWeight: "600", color: c.onSettled }}>Added</Text></View>
           : <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><Plus size={16} color={c.ink} /></View>} />;
     })}</Panel></Rise>
     <Rise index={2}><T kind="label" muted style={{ paddingHorizontal: 4 }}>Only people in your communes see these. Commune never moves money and never sees your bank login.</T></Rise>
@@ -248,9 +248,9 @@ function NotifyStep({ name, onDone }: { name: string; onDone(notifications: bool
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <T kind="body" style={{ fontWeight: "600" }}>Commune</T><T kind="note" muted style={{ fontSize: 13 }}>now</T>
+          <T kind="body" style={{ fontWeight: "600" }}>Commune</T><T kind="note" muted style={{ fontSize: 12.5 }}>now</T>
         </View>
-        <T kind="body" style={{ marginTop: 2, lineHeight: 20 }}><Text style={{ fontWeight: "600", color: c.ink, fontSize: 15 }}>A bill was added in {name}.</Text> Your share and its due date are on Home.</T>
+        <T kind="body" style={{ marginTop: 2, lineHeight: 19 }}><Text style={{ fontWeight: "600", color: c.ink, fontSize: 14 }}>A bill was added in {name}.</Text> Your share and its due date are on Home.</T>
       </View>
     </Rise>
     <Rise index={2}><T kind="label" muted style={{ paddingHorizontal: 4 }}>You can turn them off in your phone’s Settings. Quiet hours follow your phone’s Focus.</T></Rise>

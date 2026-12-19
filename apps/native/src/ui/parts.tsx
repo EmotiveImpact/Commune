@@ -153,8 +153,8 @@ export function WaitingRow({ entry, first, onClaim }: { entry: Waiting; first?: 
     left={<Faces names={entry.debtors.map((debtor) => debtor.name)} size={28} />}
     // With something to confirm, the total rides on the title's line so the words below have the full width.
     title={toConfirm.length ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-      <T kind="body" style={{ flex: 1, fontSize: 16, lineHeight: 22, fontWeight: "500" }}>{entry.title}</T>
-      <T kind="amount" style={{ flexShrink: 0, lineHeight: 22 }}>{money(total, entry.currency)}</T>
+      <T kind="body" style={{ flex: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>
+      <T kind="amount" style={{ flexShrink: 0, lineHeight: 21 }}>{money(total, entry.currency)}</T>
     </View> : entry.title}
     top={toConfirm.length > 0}
     meta={<>
@@ -233,17 +233,17 @@ function Tile({ snapshot, info, pulse, onPress, c, placeholder, isCurrent }: {
     <View ref={photo} collapsable={false}>
       <FadeImage source={cover} placeholder={placeholder} style={{ width: TILE_W, height: 124, borderRadius: 14 }} />
       {moment ? <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(320)} pointerEvents="none"
-        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 14, backgroundColor: "rgba(14,16,24,0.32)", alignItems: "center", justifyContent: "center" }}>
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12, backgroundColor: "rgba(14,16,24,0.32)", alignItems: "center", justifyContent: "center" }}>
         <TickRing size={44} delay={380} />
       </Animated.View> : null}
       {/* v7's "Current" tag: a small dark glass label on the photo. */}
-      {isCurrent ? <View style={{ position: "absolute", left: 8, top: 8, height: 22, paddingHorizontal: 9, borderRadius: 11, backgroundColor: "rgba(14,16,24,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", justifyContent: "center" }}>
-        <T kind="note" color="#fff" style={{ fontSize: 12, lineHeight: 16, fontWeight: "600" }}>Current</T>
+      {isCurrent ? <View style={{ position: "absolute", left: 6, top: 6, height: 18, paddingHorizontal: 7, borderRadius: 9, backgroundColor: "rgba(14,16,24,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", justifyContent: "center" }}>
+        <T kind="note" color="#fff" style={{ fontSize: 10.5, lineHeight: 14, fontWeight: "600" }}>Current</T>
       </View> : null}
     </View>
     <View style={{ gap: 2, paddingHorizontal: 2 }}>
       <T kind="strong" lines={1}>{snapshot.commune.name}</T>
-      <Rolling text={info.line} style={{ fontSize: 14, lineHeight: 19, color: c }} />
+      <Rolling text={info.line} style={{ fontSize: 12, lineHeight: 16, color: c }} />
       <Swap value={pulse.text}><State text={pulse.text} tone={pulse.late ? "late" : "plain"} /></Swap>
     </View>
   </PressScale>;
@@ -484,7 +484,7 @@ export function TaskCheck({ communeId, operationId, date, title, assigneeId, ass
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Avatar name={assigneeId ? assigneeName : "?"} size={28} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="body" style={{ fontSize: 16, lineHeight: 22, fontWeight: "500" }}>{title}</T>
+          <T kind="body" style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{title}</T>
           {undoable
             ? <Animated.View entering={FadeIn.duration(180)} style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 20 }}>
               <T kind="label" color={c.action} style={{ fontWeight: "600" }}>Done</T>

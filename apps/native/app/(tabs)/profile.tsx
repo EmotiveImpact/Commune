@@ -102,7 +102,7 @@ export default function Profile() {
           ].map(({ label, Icon, go }) => <PressScale key={label} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push(go as never)}
             style={({ pressed }) => ({ flex: 1, minHeight: 76, borderRadius: 16, backgroundColor: pressed ? c.press : c.surface, alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: c.outline2 })}>
             <Icon size={20} color={c.ink} strokeWidth={1.8} />
-            <Text style={{ fontSize: 14, lineHeight: 19, fontWeight: "500", color: c.ink }}>{label}</Text>
+            <Text style={{ fontSize: 13, lineHeight: 17, fontWeight: "500", color: c.ink }}>{label}</Text>
           </PressScale>)}
         </Still>
 
@@ -116,7 +116,7 @@ export default function Profile() {
             ].map((item) => <PressScale key={item.label} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${item.n} ${item.label.replace("\n", " ")}`} onPress={() => router.push(item.go as never)}
               style={({ pressed }) => ({ flex: 1, padding: 14, borderRadius: 16, backgroundColor: pressed ? c.press : c.surface, borderWidth: 1, borderColor: c.outline2, gap: 2 })}>
               <Text style={{ fontSize: 26, lineHeight: 30, fontWeight: "600", color: c.ink, fontVariant: ["tabular-nums"] }}>{item.n}</Text>
-              <Text style={{ fontSize: 13, lineHeight: 18, color: c.ink2 }}>{item.label}</Text>
+              <Text style={{ fontSize: 12.5, lineHeight: 17, color: c.ink2 }}>{item.label}</Text>
             </PressScale>)}
           </View>
         </Still>
@@ -143,9 +143,9 @@ export default function Profile() {
             {links.map((link, index) => <Row key={link.provider} first={index === 0}
               left={<PayMark provider={link.provider} />}
               title={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <T kind="body" style={{ fontSize: 16, fontWeight: "500" }}>{PAY_PROVIDER_NAME[link.provider]}</T>
+                <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{PAY_PROVIDER_NAME[link.provider]}</T>
                 {link.preferred ? <View style={{ flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: c.recessed, borderRadius: 10, paddingHorizontal: 7, height: 20 }}>
-                  <Star size={11} color={c.favouriteEdge} fill={c.favourite} /><Text style={{ fontSize: 12, fontWeight: "600", color: c.ink2 }}>Favourite</Text>
+                  <Star size={11} color={c.favouriteEdge} fill={c.favourite} /><Text style={{ fontSize: 11.5, fontWeight: "600", color: c.ink2 }}>Favourite</Text>
                 </View> : null}
               </View>}
               meta={<T kind="label" muted lines={1}>{payLinkLabel(link)}</T>}
@@ -163,7 +163,7 @@ export default function Profile() {
         <Still index={next()}>
           <Panel>
             <Row first onPress={() => void askSignOut()} left={icon(<LogOut size={17} color={c.late} />, c.lateSoft)}
-              title={<T kind="body" color={c.late} style={{ fontSize: 16, lineHeight: 21, fontWeight: "600" }}>Sign out</T>} />
+              title={<T kind="body" color={c.late} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>Sign out</T>} />
           </Panel>
         </Still>
         <T kind="label" muted style={{ textAlign: "center" }}>Commune {Constants.expoConfig?.version ?? ""}</T>

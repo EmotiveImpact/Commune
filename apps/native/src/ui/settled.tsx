@@ -185,7 +185,7 @@ export function DebtFold({ web, viewerId }: { web: DebtWeb; viewerId: string }) 
         {web.payments.slice(0, shown).map((debt, index) => <Animated.View key={`${round}-${index}`} entering={calm ? undefined : FadeIn.duration(450).delay(780 + index * 120)}
           style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.canvas, borderRadius: 14, paddingVertical: 9, paddingHorizontal: 12 }}>
           <Avatar name={at(debt.from === viewerId ? debt.to : debt.from).name} size={28} />
-          <T kind="body" style={{ flex: 1, fontSize: 15 }}>{sentence(debt)}</T>
+          <T kind="body" style={{ flex: 1, fontSize: 14.5 }}>{sentence(debt)}</T>
           <T kind="body" style={{ fontWeight: "600", fontVariant: ["tabular-nums"] }}>{money(debt.amountMinor, web.currency)}</T>
         </Animated.View>)}
         {web.payments.length > shown ? <T kind="label" muted style={{ paddingHorizontal: 4 }}>and {web.payments.length - shown} more</T> : null}
@@ -252,7 +252,7 @@ export function InPlaceRow({ done, first }: { done: Settled; first?: boolean }) 
       borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.outline, backgroundColor: c.surface }}>
     <TickRing size={36} delay={120} />
     <View style={{ flex: 1, minWidth: 0 }}>
-      <T kind="strong" style={{ fontSize: 16 }}>{done.title}</T>
+      <T kind="strong" style={{ fontSize: 15.5 }}>{done.title}</T>
       <T kind="label" muted lines={2}>{done.body}</T>
     </View>
     {done.action ? <TextLink muted label={done.action.label} onPress={done.action.run} /> : null}
@@ -304,7 +304,7 @@ export function Sent({ text, size = "lg" }: { text: string; size?: "lg" | "sm" }
   return <Animated.View entering={FadeIn.duration(200)} accessibilityRole="summary" accessibilityLabel={text} accessibilityLiveRegion="polite"
     style={{ height: big ? 48 : 34, flexDirection: "row", alignItems: "center", justifyContent: big ? "center" : "flex-end", gap: 8 }}>
     <TickRing size={big ? 26 : 22} delay={60} />
-    <T kind={big ? "strong" : "label"} style={big ? { fontSize: 16 } : { fontWeight: "500" }}>{text}</T>
+    <T kind={big ? "strong" : "label"} style={big ? { fontSize: 15.5 } : { fontWeight: "500" }}>{text}</T>
   </Animated.View>;
 }
 

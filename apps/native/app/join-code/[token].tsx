@@ -115,9 +115,9 @@ export default function JoinCode() {
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#codeScrim)" />
         </Svg>
         <Rise index={0} style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 4 }}>
-          <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 13, fontWeight: "500" }}>{dead ? "QR code" : `${KIND_NAME[kind]} · ${preview ? `${preview.memberCount} ${preview.memberCount === 1 ? "person" : "people"}` : " "}`}</Text>
+          <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{dead ? "QR code" : `${KIND_NAME[kind]} · ${preview ? `${preview.memberCount} ${preview.memberCount === 1 ? "person" : "people"}` : " "}`}</Text>
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{preview === undefined ? " " : dead ? "This code no longer works" : name}</Text>
-          <Text style={{ color: "#fff", fontSize: 15, marginTop: 4 }}>{dead ? "It may have expired or been turned off." : preview?.alreadyMember ? "You’re already in this group." : "You scanned a code to join"}</Text>
+          <Text style={{ color: "#fff", fontSize: 14, marginTop: 4 }}>{dead ? "It may have expired or been turned off." : preview?.alreadyMember ? "You’re already in this group." : "You scanned a code to join"}</Text>
         </Rise>
       </ImageBackground>
       <View style={{ padding: 16, paddingTop: 18, gap: 18 }}>

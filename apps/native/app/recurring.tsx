@@ -64,11 +64,11 @@ function BillRow({ bill, first }: { bill: RecurringBill; first: boolean }) {
     style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2, backgroundColor: pressed ? c.press : "transparent" })}>
     <View style={{ opacity: bill.paused ? 0.5 : 1 }}><Cal iso={bill.nextDueOn} today={today} small /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2, alignItems: "flex-start" }}>
-      <Text style={{ fontSize: 16, lineHeight: 21, fontWeight: "600", color: c.ink }}>{bill.title}</Text>
-      <Text style={{ fontSize: 13, lineHeight: 18, color: c.ink2 }}>
+      <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: c.ink }}>{bill.title}</Text>
+      <Text style={{ fontSize: 12.5, lineHeight: 17, color: c.ink2 }}>
         {money(bill.amountMinor, currency)} {bill.frequency} · {payer}{each != null ? ` · ${money(each, currency)} ${bill.allocations.some((item) => item.userId === user?.id) ? "yours" : "each"}` : ""}
       </Text>
-      {bill.paused ? <State text="Paused" /> : <Text style={{ fontSize: 13, lineHeight: 18, color: c.ink2 }}>Next bill {shortDate(bill.nextDueOn)}</Text>}
+      {bill.paused ? <State text="Paused" /> : <Text style={{ fontSize: 12.5, lineHeight: 17, color: c.ink2 }}>Next bill {shortDate(bill.nextDueOn)}</Text>}
       <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
         <Button size="sm" variant="secondary" busy={busy} label={bill.paused ? "Resume" : "Pause"} accessibilityLabel={`${bill.paused ? "Resume" : "Pause"} ${bill.title}`} onPress={() => void pause(!bill.paused)} />
         <Button size="sm" variant="secondary" label="Edit" icon={<Pencil size={14} color={c.ink} />} accessibilityLabel={`Edit ${bill.title}`} onPress={() => router.push(`/recurring-edit/${bill.id}`)} />

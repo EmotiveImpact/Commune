@@ -46,8 +46,8 @@ function PayBody({ close }: { close: () => void }) {
   const others = links.map((link) => (link.provider === "bank" ? "your bank" : PAY_PROVIDER_NAME[link.provider]));
   const movers = others.length < 2 ? others.join("") : `${others.slice(0, -1).join(", ")} or ${others[others.length - 1]}`;
   return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 14, gap: 18 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
-      <Pressable accessibilityRole="button" onPress={close} hitSlop={12} style={{ minWidth: 64 }}><T kind="body" style={{ fontSize: 16 }}>Cancel</T></Pressable>
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40 }}>
+      <Pressable accessibilityRole="button" onPress={close} hitSlop={8} style={{ minWidth: 64 }}><T kind="body" style={{ fontSize: 16 }}>Cancel</T></Pressable>
       <T kind="strong" accessibilityRole="header" style={{ flex: 1, textAlign: "center" }} lines={1}>Pay {name} {amount}</T>
       <View style={{ minWidth: 64 }} />
     </View>

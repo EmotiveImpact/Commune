@@ -30,7 +30,7 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
     <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><UserPlus size={17} color={c.ink} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
       <View style={{ gap: 2 }}>
-        <T kind="body" style={{ fontSize: 16, fontWeight: "600" }}>{title}</T>
+        <T kind="body" style={{ fontSize: 15, fontWeight: "600" }}>{title}</T>
         <T kind="label" muted>They scanned your QR code. They see nothing until you approve.</T>
       </View>
       <View style={{ alignSelf: "flex-start" }}><Button size="sm" label={list.length === 1 ? "Review" : `Review ${list.length}`} onPress={open} /></View>

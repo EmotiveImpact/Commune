@@ -68,7 +68,7 @@ function OfflineStrip() {
   return <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: c.frameRaised }}>
       {online ? <LoaderCircle size={17} color={c.onFrame2} /> : <WifiOff size={17} color={c.onFrame2} />}
-      <Text style={{ flex: 1, color: c.onFrame, fontSize: 15, lineHeight: 21 }}>{words}</Text>
+      <Text style={{ flex: 1, color: c.onFrame, fontSize: 14, lineHeight: 20 }}>{words}</Text>
     </View>
   </View>;
 }
