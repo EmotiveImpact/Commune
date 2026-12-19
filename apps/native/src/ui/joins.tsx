@@ -60,7 +60,7 @@ export function JoinRequests({ communeId }: { communeId: string }) {
     <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>Wants to join</T>
     <Panel>{requests.map((request, index) => <Row key={request.id} first={index === 0} left={<Avatar name={request.name} size={40} />}
       title={request.name}
-      meta={<View style={{ gap: 8, marginTop: 2 }}>
+      meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
         <View>
           {request.email ? <T kind="label" muted>{request.email}</T> : null}
           <T kind="label" muted>Scanned the {request.codeKind === "sticker" ? "sticker" : "QR code"} {askedWords(request.createdAt)}</T>

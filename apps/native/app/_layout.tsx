@@ -125,6 +125,7 @@ function Screens() {
       <Stack.Screen name="announce" options={SHEET_SCREEN} />
       <Stack.Screen name="appearance" options={SHEET_SCREEN} />
       <Stack.Screen name="edit-profile" options={SHEET_SCREEN} />
+      <Stack.Screen name="member/[userId]" options={SHEET_SCREEN} />
     </Stack>
     <HeroFlight />
     <LockGate />

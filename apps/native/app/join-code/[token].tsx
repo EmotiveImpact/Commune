@@ -106,7 +106,7 @@ export default function JoinCode() {
   const instant = preview?.joinMode === "instant";
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
-      <ImageBackground source={dead ? undefined : KIND_COVER[kind]} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
+      <ImageBackground source={dead ? undefined : KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
           <Defs><LinearGradient id="codeScrim" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#0e1018" stopOpacity={0.45} /><Stop offset="0.35" stopColor="#0e1018" stopOpacity={0.05} />

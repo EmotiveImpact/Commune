@@ -2,16 +2,16 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../../src/ui/text";
 import { useRouter } from "expo-router";
-import { Check, Plus, ReceiptText } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import { memberName, outstanding } from "../../src/lib/derive";
-import { money, shortDate } from "../../src/lib/format";
+import { firstName, money } from "../../src/lib/format";
 import type { Expense } from "../../src/lib/types";
 import { useApp } from "../../src/state";
 import { Body, Pad, ScopeRow, TopBar } from "../../src/ui/chrome";
-import { Badge, Button, Cal, Panel, T } from "../../src/ui/kit";
+import { Button, Cal, Panel, Row, State, T } from "../../src/ui/kit";
 import { PressScale, Still } from "../../src/ui/motion";
 import { radius, useTheme } from "../../src/ui/theme";
-import { HOLD, useRemind } from "../../src/ui/remind";
+import { useRemind } from "../../src/ui/remind";
 import { SwipeRow } from "../../src/ui/swipe";
 import { Arrive } from "../../src/ui/settled";
 
@@ -49,33 +49,34 @@ export default function Expenses() {
           <Button label="Add" icon={<Plus size={16} color={c.onAction} />} onPress={() => router.push("/add-expense")} />
         </View>
         <T kind="label" muted style={{ paddingHorizontal: 4 }}>{list.length} {list.length === 1 ? "expense" : "expenses"} · {money(total, currency)} recorded in this view</T>
-        {list.map((expense, index) => {
-          const mine = expense.shares.find((share) => share.userId === user?.id);
-          const open = isOpen(expense);
-          const remind = remindFor(`expense:${expense.id}`);
-          // Swipe the card left for Remind me, or hold it.
-          return <Still key={`${filter}-${current.commune.id}-${expense.id}`} index={index}><Arrive communeId={current.commune.id} title={expense.title} amountMinor={expense.amountMinor} radius={radius.surface}><View style={{ borderRadius: radius.surface, overflow: "hidden" }}><SwipeRow label={expense.title} onRemind={remind} background="transparent">{(guard) => <PressScale accessibilityRole="button" accessibilityHint="Hold for a reminder"
-            onLongPress={guard(remind)} delayLongPress={HOLD} onPress={guard(() => router.push(`/expense/${expense.id}`))}>
-            <Panel style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><ReceiptText size={17} color={c.ink2} /></View>
-                <T kind="strong" style={{ flex: 1, fontSize: 15, fontWeight: "600" }} lines={1}>{expense.title}</T>
-                {open ? <Badge text="Open" tone="attention" /> : <Badge text="Settled" tone="settled" icon={<Check size={13} color={c.onSettled} strokeWidth={2.2} />} />}
-              </View>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <View><T kind="label" muted>Total paid</T><T kind="title" style={{ fontSize: 24, lineHeight: 28, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{money(expense.amountMinor, currency)}</T></View>
-                {mine ? <View style={{ alignItems: "flex-end" }}><T kind="label" muted>Your share</T><T kind="amount" style={{ marginTop: 4 }}>{money(mine.amountMinor, currency)}</T></View> : null}
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: c.outline2, paddingTop: 10, borderRadius: radius.inner }}>
-                <Cal iso={expense.dueOn} today={today} small />
-                <View style={{ flex: 1 }}>
-                  <T kind="body" style={{ fontWeight: "500" }}>Paid by {expense.paidByUserId === user?.id ? "you" : memberName(current, expense.paidByUserId)}</T>
-                  <T kind="label" muted>{expense.category ?? "Other"}{expense.dueOn ? ` · due ${shortDate(expense.dueOn)}` : ""}</T>
-                </View>
-              </View>
-            </Panel>
-          </PressScale>}</SwipeRow></View></Arrive></Still>;
-        })}
+        {list.length ? <Panel>
+          {list.map((expense, index) => {
+            const mine = expense.shares.find((share) => share.userId === user?.id);
+            const paidByMe = expense.paidByUserId === user?.id;
+            const owedToMe = paidByMe ? expense.shares.reduce((sum, share) => sum + (share.userId === user?.id ? 0 : outstanding(share)), 0) : 0;
+            const iOwe = !paidByMe && mine ? outstanding(mine) : 0;
+            const remind = remindFor(`expense:${expense.id}`);
+            const payer = paidByMe ? "You" : firstName(memberName(current, expense.paidByUserId));
+            // One line says where you stand on this bill; a settled one says so quietly.
+            const stand = iOwe ? <State text={`You owe ${money(iOwe, currency)}`} tone="attention" />
+              : owedToMe ? <State text={`You’re owed ${money(owedToMe, currency)}`} tone="plain" />
+              : !isOpen(expense) ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Check size={13} color={c.action} strokeWidth={2.4} /><T kind="note" color={c.action} style={{ fontWeight: "500" }}>Settled</T></View>
+              : <State text="Others still to pay" tone="plain" />;
+            // Swipe the row left for Remind me, or hold it.
+            return <Still key={`${filter}-${current.commune.id}-${expense.id}`} index={index}><Arrive communeId={current.commune.id} title={expense.title} amountMinor={expense.amountMinor}>
+              <SwipeRow label={expense.title} onRemind={remind}>{(guard) => <Row first={index === 0}
+                accessibilityLabel={`${expense.title}, ${money(expense.amountMinor, currency)}, ${payer} paid`}
+                onLongPress={guard(remind)} onPress={guard(() => router.push(`/expense/${expense.id}`))}
+                left={<Cal iso={expense.dueOn} today={today} small />}
+                title={<T kind="body" lines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{expense.title}</T>}
+                meta={<><T kind="label" muted lines={1}>{payer} paid · {expense.category ?? "Other"}</T></>}
+                right={<View style={{ alignItems: "flex-end", gap: 3 }}>
+                  <T kind="amount">{money(expense.amountMinor, currency)}</T>
+                  {stand}
+                </View>} />}</SwipeRow>
+            </Arrive></Still>;
+          })}
+        </Panel> : null}
         {!list.length ? <Panel pad><T kind="body" muted>{filter === "all" ? "Nothing recorded here yet. Add the first expense." : `No ${filter} expenses.`}</T></Panel> : null}
       </Pad>
     </Body>

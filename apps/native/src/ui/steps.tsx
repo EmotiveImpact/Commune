@@ -51,7 +51,7 @@ export function Steps({ step, title, onBack, onCancel, pages, footer, count = pa
   useEffect(() => { x.value = withSpring(-step * width, springs.smooth); }, [step, width, x]);
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const page = (content: ReactNode, index: number) => <ScrollView key={index} style={{ width }} keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}
+    contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}
     importantForAccessibility={index === step ? "auto" : "no-hide-descendants"} accessibilityElementsHidden={index !== step}>{content}</ScrollView>;
   return <View style={[FITTED, { height: Math.min(height * 0.88, 760), backgroundColor: c.canvas }]}>
     <View style={{ paddingHorizontal: 20, paddingTop: 14, gap: 10 }}>

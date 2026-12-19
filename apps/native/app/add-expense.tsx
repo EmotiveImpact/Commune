@@ -145,9 +145,10 @@ function AddBody({ close }: { close: () => void }) {
 
   const dueText = due ? (due === today ? "Today" : shortDate(due)) : "No due date";
   const pages: ReactNode[] = [
-    <View key="amount" style={{ gap: 18 }}>
+    // The figure sits in the space above and the keys rest at the bottom, under the thumb.
+    <View key="amount" style={{ flex: 1, gap: 18 }}>
       {receipt}
-      <View style={{ gap: 2, paddingVertical: 4 }}>
+      <View style={{ flex: 1, minHeight: 96, justifyContent: "center", gap: 2, paddingVertical: 4 }}>
         <BigAmount text={money(minor ?? 0, currency)} empty={!minor} label={`Amount, ${money(minor ?? 0, currency)}`} />
         <T kind="label" muted style={{ textAlign: "center" }}>{current.commune.name}</T>
       </View>

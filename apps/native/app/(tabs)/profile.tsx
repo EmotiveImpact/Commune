@@ -81,7 +81,9 @@ export default function Profile() {
     <Body>
       <View style={{ padding: 16, gap: 24 }}>
         <Still index={next()} style={{ alignItems: "center", gap: 10, paddingTop: 8 }}>
-          <Avatar name={user?.name ?? "You"} size={88} />
+          <PressScale scaleTo={0.96} accessibilityRole="button" accessibilityLabel="Change your photo" onPress={() => router.push("/edit-profile")}>
+            <Avatar name={user?.name ?? "You"} size={104} />
+          </PressScale>
           <View style={{ alignItems: "center", gap: 2 }}>
             <T kind="title" accessibilityRole="header" style={{ textAlign: "center" }}>{user?.name ?? "You"}</T>
             <T kind="label" muted style={{ textAlign: "center" }}>{user?.email}</T>
@@ -108,13 +110,14 @@ export default function Profile() {
           <SectionHead title="At a glance" />
           <View style={{ flexDirection: "row", gap: 10 }}>
             {[
-              { n: stats.billsAdded, label: stats.billsAdded === 1 ? "bill you added this month" : "bills you added this month" },
-              { n: toPay, label: toPay === 1 ? "bill still to pay" : "bills still to pay" },
-              { n: stats.choresOnYou, label: stats.choresOnYou === 1 ? "chore on you" : "chores on you" },
-            ].map((item) => <View key={item.label} style={{ flex: 1, padding: 14, borderRadius: 16, backgroundColor: c.surface, gap: 2 }}>
+              { n: stats.billsAdded, label: stats.billsAdded === 1 ? "bill added\nthis month" : "bills added\nthis month", go: "/expenses" },
+              { n: toPay, label: toPay === 1 ? "bill still\nto pay" : "bills still\nto pay", go: "/settle" },
+              { n: stats.choresOnYou, label: stats.choresOnYou === 1 ? "chore\non you" : "chores\non you", go: "/tasks" },
+            ].map((item) => <PressScale key={item.label} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${item.n} ${item.label.replace("\n", " ")}`} onPress={() => router.push(item.go as never)}
+              style={({ pressed }) => ({ flex: 1, padding: 14, borderRadius: 16, backgroundColor: pressed ? c.press : c.surface, borderWidth: 1, borderColor: c.outline2, gap: 2 })}>
               <Text style={{ fontSize: 26, lineHeight: 30, fontWeight: "600", color: c.ink, fontVariant: ["tabular-nums"] }}>{item.n}</Text>
               <Text style={{ fontSize: 12.5, lineHeight: 17, color: c.ink2 }}>{item.label}</Text>
-            </View>)}
+            </PressScale>)}
           </View>
         </Still>
 

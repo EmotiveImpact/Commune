@@ -28,7 +28,7 @@ export default function SignIn() {
   const input = { height: 48, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline, paddingHorizontal: 14, fontSize: 16, color: c.ink };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.canvas }}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-      <ImageBackground source={IMAGES.picnic} style={{ height: 300, backgroundColor: c.frame, justifyContent: "flex-end" }}>
+      <ImageBackground source={IMAGES.picnic} imageStyle={{ width: "100%", height: "100%" }} style={{ height: 300, backgroundColor: c.frame, justifyContent: "flex-end" }}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(14,16,24,0.45)" }]} />
         <Rise index={0} style={{ padding: 24, paddingTop: insets.top + 24, gap: 6 }}>
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 40, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>
@@ -38,7 +38,7 @@ export default function SignIn() {
       <View style={{ padding: 24, gap: 14, maxWidth: 460, width: "100%", alignSelf: "center" }}>
         <Rise index={1} style={{ gap: 6 }}>
           <T kind="title">Sign in to Commune</T>
-          <T kind="body" muted>{backend.mode === "demo" ? "This build runs on demo data kept on this phone. Nothing you do reaches anyone." : "Use the account you use on the web. Your communes and records are already there."}</T>
+          <T kind="body" muted>{backend.mode === "demo" ? "This is the sample account. Nothing you do here reaches anyone." : "Use the account you use on the web. Your communes and records are already there."}</T>
         </Rise>
         {backend.mode === "demo" ? <Rise index={2}><Button size="lg" block label="Open the demo" busy={busy} onPress={() => void go()} /></Rise> : <Rise index={2} style={{ gap: 12 }}>
           <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={c.ink2} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={input} />

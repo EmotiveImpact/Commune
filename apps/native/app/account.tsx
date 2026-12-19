@@ -75,7 +75,7 @@ export default function Account() {
             title={user?.name ?? "You"} meta={sub(user?.email ?? "")}
             right={backend.mode === "demo" ? chevron : <Badge text="Synced" tone="settled" icon={<Check size={12} color={c.onSettled} />} />} />
           <Row onPress={() => router.push("/edit-profile")} left={icon(<UserRound size={17} color={c.ink} />)} title="Profile details"
-            meta={sub("Your name on this phone")} right={chevron} />
+            meta={sub("Your photo and name")} right={chevron} />
         </Panel>)}
 
         {group(1, "Notifications", <Panel>
@@ -122,7 +122,7 @@ export default function Account() {
           <Row first onPress={() => void askSignOut()} left={icon(<LogOut size={17} color={c.late} />, c.lateSoft)}
             title={<T kind="body" color={c.late} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>Sign out</T>} />
         </Panel></Rise>
-        {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>You’re looking at demo data kept on this phone. Nothing you do here reaches anyone.</T> : null}
+        {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>This is the sample account. Nothing you do here reaches anyone.</T> : null}
       </Pad>
     </Body>
   </View>;

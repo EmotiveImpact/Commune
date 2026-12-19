@@ -81,14 +81,12 @@ export default function Settle() {
             onLongPress={guard(remindFor(`share:${row.items[0].shareId}`))}
             left={<Avatar name={row.name} size={40} />}
             title={row.name}
-            meta={<T kind="label" muted>{row.items.map((item) => item.title).join(", ")}</T>}
+            meta={<T kind="label" muted lines={2}>{row.items.map((item) => item.title).join(", ")}</T>}
             right={<View style={{ alignItems: "flex-end", gap: 6 }}>
               <T kind="amount">{money(row.amountMinor, currency)}</T>
+              {/* One button a row: the pay sheet itself offers "I've already paid". */}
               {payable(row.items[0].communeId, row.userId)
-                ? <View style={{ flexDirection: "row", gap: 6 }}>
-                  <Button size="sm" variant="secondary" label="Already paid" accessibilityLabel={`Already paid ${row.name}`} onPress={() => { owePlace.claim(row.items[0].shareId, panel * 1000 + index); router.push(`/record/${row.items[0].shareId}`); }} />
-                  <Button size="sm" label="Pay" accessibilityLabel={`Pay ${row.name}`} onPress={() => { owePlace.claim(row.items[0].shareId, panel * 1000 + index); router.push(`/pay/${row.items[0].shareId}`); }} />
-                </View>
+                ? <Button size="sm" label="Pay" accessibilityLabel={`Pay ${row.name}`} onPress={() => { owePlace.claim(row.items[0].shareId, panel * 1000 + index); router.push(`/pay/${row.items[0].shareId}`); }} />
                 : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${row.name}`} onPress={() => { owePlace.claim(row.items[0].shareId, panel * 1000 + index); router.push(`/record/${row.items[0].shareId}`); }} />}
             </View>} />}</SwipeRow>), inPanel(owePlace.done, panel))}</Panel>
         </Still>)}
@@ -118,12 +116,12 @@ export default function Settle() {
                 onLongPress={guard(chase)}
                 left={<Avatar name={row.name} size={40} />}
                 title={row.name}
-                meta={<T kind="label" muted>{row.items.map((item) => item.waiting.title).join(", ")}</T>}
+                meta={<T kind="label" muted lines={2}>{row.items.map((item) => item.waiting.title).join(", ")}</T>}
                 right={<View style={{ alignItems: "flex-end", gap: 6 }}>
                   <T kind="amount">{money(row.amountMinor, currency)}</T>
                   {pending.length ? null
                     : sent === `${row.userId}-${currency}` ? <Sent size="sm" text={`Sent to ${firstName(row.name)}`} />
-                    : nudgeable.length ? <Button size="sm" variant="secondary" label={`Nudge ${firstName(row.name)}`} busy={busy === `n:${row.name}`}
+                    : nudgeable.length ? <Button size="sm" variant="secondary" label="Nudge" accessibilityLabel={`Nudge ${firstName(row.name)}`} busy={busy === `n:${row.name}`}
                       onPress={() => void sendNudge(nudgeable[0].waiting.communeId, nudgeable.map((item) => item.debtor.shareId), row.name, `${row.userId}-${currency}`)} />
                     : <T kind="note" muted>{nudged ? "Nudged today" : nudgeFrom(row.items.map((item) => item.waiting.dueOn))}</T>}
                 </View>} />}</SwipeRow>

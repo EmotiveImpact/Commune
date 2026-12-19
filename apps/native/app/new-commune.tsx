@@ -100,7 +100,7 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
         </View>))}
     </View>,
     <View key="name" style={{ gap: 18 }}>
-      <Image source={KIND_COVER[k]} style={{ height: 120, borderRadius: radius.surface, backgroundColor: c.recessed }} />
+      <Image source={KIND_COVER[k]} resizeMode="cover" style={{ width: "100%", height: 120, borderRadius: radius.surface, backgroundColor: c.recessed }} />
       <Field label="Name" value={name} onChange={setName} max={48} placeholder={PLACEHOLDER[k][0]} />
       {kind === "trip" ? <Field label={PLACEHOLDER[k][1]} value={place} onChange={setPlace} max={160} placeholder={PLACEHOLDER[k][2]} />
         : <AddressField label={PLACEHOLDER[k][1]} value={place} onChange={setPlace} placeholder={PLACEHOLDER[k][2]} />}
@@ -123,7 +123,7 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
     </View>,
     <View key="check" style={{ gap: 14 }}>
       <View style={{ borderRadius: radius.surface, overflow: "hidden" }}>
-        <Image source={KIND_COVER[k]} style={{ height: 132, backgroundColor: c.recessed }} />
+        <Image source={KIND_COVER[k]} resizeMode="cover" style={{ width: "100%", height: 132, backgroundColor: c.recessed }} />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: "rgba(10,12,18,0.42)" }}>
           <T kind="label" color="#fff">{KIND_NAME[k]}{place.trim() ? ` · ${place.trim()}` : ""}</T>
           <T kind="title" color="#fff" lines={1}>{name.trim() || "No name yet"}</T>

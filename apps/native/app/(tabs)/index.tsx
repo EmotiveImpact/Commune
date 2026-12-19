@@ -43,7 +43,7 @@ export default function Home() {
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Body refreshControl={pull} ground={c.frame}>
         {/* v7's all-square Home: the photo runs under a clear top bar and the status bar. */}
-        <ImageBackground source={photo} style={{ minHeight: 470 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
+        <ImageBackground source={photo} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 470 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
             <Defs>
               <LinearGradient id="allSquareScrim" x1="0" y1="0" x2="0" y2="1">

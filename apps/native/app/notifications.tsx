@@ -82,7 +82,7 @@ export default function Notifications() {
           {!fresh.has(item.id) ? null : <View accessibilityLabel="New" style={{ position: "absolute", top: -1, right: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: c.dot, borderWidth: 2, borderColor: c.surface }} />}
         </View>}
         title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "400" }}>{WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}</T>}
-        meta={<View style={{ gap: 8, marginTop: 2 }}>
+        meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
           <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
           {next ? <View style={{ alignSelf: "flex-start" }}>{next}</View> : null}
         </View>} />;
@@ -99,14 +99,14 @@ export default function Notifications() {
             onPress={() => { setCurrent(communeId); router.push("/members"); }}
             left={<Avatar name={request.name} size={40} />}
             title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{request.name} wants to join {communeName}.</T>}
-            meta={<View style={{ gap: 8, marginTop: 2 }}>
+            meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
               <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{communeName} · Scanned your QR code {askedWords(request.createdAt)}</T>
               <View style={{ alignSelf: "flex-start" }}><Button size="sm" label="Review" onPress={() => { setCurrent(communeId); router.push("/members"); }} /></View>
             </View>} />)}
           {toConfirm.map(({ entry, debtor }, index) => <Row key={debtor.pending!.id} first={index === 0 && !joinWaiting.length}
             left={<Avatar name={debtor.name} size={40} />}
             title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{firstName(debtor.name)} says they’ve paid you {money(debtor.pending!.amountMinor, entry.currency)} for {entry.title}.</T>}
-            meta={<View style={{ gap: 8, marginTop: 2 }}>
+            meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
               <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name} · Check it arrived, then confirm</T>
               <View style={{ alignSelf: "flex-start" }}><Button size="sm" label={`Confirm ${money(debtor.pending!.amountMinor, entry.currency)}`}
                 onPress={() => router.push(`/confirm/${debtor.pending!.id}`)} /></View>

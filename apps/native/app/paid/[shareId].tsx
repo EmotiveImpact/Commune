@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PAY_PROVIDER_NAME } from "../../src/lib/payLinks";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { handBackSoon } from "../../src/lib/settled";
@@ -21,6 +22,8 @@ function PaidBody({ close }: { close: () => void }) {
   const router = useRouter();
   const { shareId, provider = "" } = useLocalSearchParams<{ shareId: string; provider?: string }>();
   const { snapshots, today, reportPayment, user } = useApp();
+  // "PayPal", not the "paypal" the link carries.
+  const providerName = (PAY_PROVIDER_NAME as Record<string, string>)[provider] ?? provider;
   const [finished, setFinished] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,9 +58,9 @@ function PaidBody({ close }: { close: () => void }) {
   return <View style={[FITTED, { padding: 20, paddingTop: 22, gap: 16, backgroundColor: c.canvas }]}>
     <View style={{ gap: 4 }}>
       <T kind="title" accessibilityRole="header">Did {amount} go to {name}?</T>
-      <T kind="body" muted>{expense.title}{provider ? ` · paid with ${provider}, today` : ""}</T>
+      <T kind="body" muted>{expense.title}{provider ? ` · paid with ${providerName}, today` : ""}</T>
     </View>
-    <T kind="body" muted>{provider ? `You opened ${provider} a moment ago. ` : ""}If it went through, tell {name} so they can confirm it.</T>
+    <T kind="body" muted>{provider ? `You opened ${providerName} a moment ago. ` : ""}If it went through, tell {name} so they can confirm it.</T>
     <ErrorText>{error}</ErrorText>
     <View style={{ gap: 10 }}>
       <Button size="lg" block label={`Yes, tell ${name}`} busy={busy} onPress={() => void yes()} />

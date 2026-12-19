@@ -1,7 +1,7 @@
 import { InPlaceCard, TickRing, useInPlace } from "../../src/ui/settled";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { ImageBackground, Linking, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, Linking, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../src/ui/text";
 import { useRouter, type Href } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -175,8 +175,10 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
   </View>;
   return <View style={{ height: HERO_HEIGHT, backgroundColor: HERO_GROUND }}>
     <Ground color={HERO_GROUND} />
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, stretch]}>
-    <ImageBackground source={coverOf(commune)} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill} />
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }, stretch]}>
+    {/* A bundled photo carries its own size, so the size is given here or it
+        spills past the hero. */}
+    <Image source={coverOf(commune)} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }} />
     {/* A smooth scrim, clear at the top and dark under the name, drawn with
         react-native-svg so it needs no extra native module. */}
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
@@ -184,8 +186,9 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
         <LinearGradient id="heroScrim" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#0e1018" stopOpacity={0.42} />
           <Stop offset="0.28" stopColor="#0e1018" stopOpacity={0} />
-          <Stop offset="0.48" stopColor="#0e1018" stopOpacity={0.12} />
-          <Stop offset="1" stopColor="#0e1018" stopOpacity={0.86} />
+          <Stop offset="0.42" stopColor="#0e1018" stopOpacity={0.14} />
+          <Stop offset="0.66" stopColor="#0e1018" stopOpacity={0.62} />
+          <Stop offset="1" stopColor="#0e1018" stopOpacity={0.9} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroScrim)" />
@@ -205,8 +208,8 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     </Animated.View>
     <View style={{ flex: 1 }} />
     <Animated.View style={[{ paddingHorizontal: 18, paddingBottom: 18, gap: 4 }, revealLate]}>
-      <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, lineHeight: 17, fontWeight: "500" }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
-      <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.6 }}>{commune.name}</Text>
+      <Text style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, lineHeight: 17, fontWeight: "500", textShadowColor: "rgba(8,10,16,0.55)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
+      <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.6, textShadowColor: "rgba(8,10,16,0.5)", textShadowRadius: 10, textShadowOffset: { width: 0, height: 1 } }}>{commune.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
         <Faces names={members.map((member) => member.name)} size={24} ring="rgba(255,255,255,0.9)" />
         <Text style={{ color: "#fff", fontSize: 12.5 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
@@ -471,7 +474,7 @@ function PeoplePanel() {
   return <View style={{ gap: 12 }}>
     <SectionHead title="People" right={<TextLink label="Members" onPress={() => router.push("/members")} />} />
     <Panel>{lines.map((line, index) => <PressScale scaleTo={0.985} key={line.userId} accessibilityRole="button" accessibilityLabel={`${line.name}. ${line.balance}. ${line.job}.`}
-      onPress={() => router.push("/settle")}
+      onPress={() => router.push(`/member/${line.userId}`)}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, paddingHorizontal: 16, borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: c.outline, backgroundColor: pressed ? c.press : "transparent" })}>
       <Avatar name={line.isYou ? user?.name ?? "You" : line.name} size={36} />
       <View style={{ flex: 1, minWidth: 0 }}>

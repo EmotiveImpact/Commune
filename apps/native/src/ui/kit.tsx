@@ -288,6 +288,7 @@ export function FadeImage({ source, style, placeholder }: { source?: ImageSource
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return <View style={[style as StyleProp<ViewStyle>, { backgroundColor: placeholder ?? c.recessed, overflow: "hidden" }]}>
     <Animated.Image source={source} onLoad={() => { shown.value = withTiming(1, { duration: 200 }); }}
-      style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, fade]} />
+      resizeMode="cover"
+      style={[{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }, fade]} />
   </View>;
 }
