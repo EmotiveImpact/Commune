@@ -28,7 +28,7 @@ import type { Snapshot } from "../src/lib/types";
 
 const house: Snapshot = {
   commune: { id: "c1", name: "14 Park Street", kind: "household", currency: "GBP", role: "member" },
-  members: [{ userId: "me", name: "Maya Chen", role: "member" }, { userId: "sam", name: "Sam Okafor", role: "admin" }],
+  members: [{ userId: "me", name: "Maya Chen", role: "member" }, { userId: "sam", name: "Theo", role: "admin" }],
   expenses: [
     { id: "x1", title: "Printer ink", amountMinor: 3200, paidByUserId: "sam", dueOn: "2026-11-01", shares: [
       { id: "s1", userId: "me", amountMinor: 1600, settledMinor: 0 }, { id: "s2", userId: "sam", amountMinor: 1600, settledMinor: 1600 },
@@ -67,9 +67,9 @@ describe("remind keys", () => {
 
   it("finds your share of a bill, even without a need", () => {
     const share = remindTarget("share:s1", [], [house], "me")!;
-    expect(share.body).toBe("Pay Sam Okafor £16.00 for Printer ink.");
+    expect(share.body).toBe("Pay Theo £16.00 for Printer ink.");
     expect(share.open).toBe("/expense/x1");
-    expect(remindTarget("expense:x1", [], [house], "me")!.what).toBe("Your share, £16.00 to Sam Okafor");
+    expect(remindTarget("expense:x1", [], [house], "me")!.what).toBe("Your share, £16.00 to Theo");
   });
 
   it("reminds the payer to check on a bill they are owed for", () => {

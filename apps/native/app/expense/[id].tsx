@@ -7,13 +7,14 @@ import { Check, Clock3, PenLine } from "lucide-react-native";
 import { memberName, outstanding, pendingReport, statusFor } from "../../src/lib/derive";
 import { dayDate, firstName, money, shortDate } from "../../src/lib/format";
 import { failure, useApp } from "../../src/state";
-import { Body, Pad, photoOf } from "../../src/ui/chrome";
+import { Body, Pad } from "../../src/ui/chrome";
 import { Avatar, Badge, Button, Cal, Panel, Row, State, T } from "../../src/ui/kit";
 import { PayPrimary } from "../../src/ui/pay";
 import { InPlaceCard, useInPlace } from "../../src/ui/settled";
 import { ToastLift, useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
 import { useRemind } from "../../src/ui/remind";
+import { useCovers } from "../../src/ui/faces";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ExpenseDetail() {
@@ -27,6 +28,7 @@ export default function ExpenseDetail() {
   const place = useInPlace();
   const remindFor = useRemind();
   const router = useRouter();
+  const coverOf = useCovers();
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
   if (!snapshot || !expense) return <Body><Pad><T kind="body" muted>This expense is no longer here.</T></Pad></Body>;
@@ -69,7 +71,7 @@ export default function ExpenseDetail() {
             <T kind="title" accessibilityRole="header">{expense.title}</T>
             {/* v7's place tag: the commune's photo, small, beside its name. */}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              <Image source={{ uri: photoOf(snapshot.commune.kind) }} style={{ width: 14, height: 14, borderRadius: 4 }} />
+              <Image source={coverOf(snapshot.commune)} style={{ width: 14, height: 14, borderRadius: 4 }} />
               <T kind="label" muted>{snapshot.commune.name} · {expense.category ?? "Other"}</T>
             </View>
           </View>

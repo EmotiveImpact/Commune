@@ -7,7 +7,7 @@ import { memberName, outstanding, payLinksOf } from "../../src/lib/derive";
 import { firstName, money } from "../../src/lib/format";
 import { bankDetailsText, payLinkHref, payLinkLabel, PAY_PROVIDER_NAME } from "../../src/lib/payLinks";
 import { useApp } from "../../src/state";
-import { photoOf } from "../../src/ui/chrome";
+import { useCovers } from "../../src/ui/faces";
 import { Button, Panel, Row, T, Who, tap, FITTED } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
 import { Rise } from "../../src/ui/motion";
@@ -25,6 +25,7 @@ function PayBody({ close }: { close: () => void }) {
   const router = useRouter();
   const { shareId } = useLocalSearchParams<{ shareId: string }>();
   const { snapshots, openPayLink } = useApp();
+  const coverOf = useCovers();
   const [copied, setCopied] = useState(false);
   const found = snapshots.flatMap((snapshot) => snapshot.expenses.flatMap((expense) => expense.shares
     .filter((share) => share.id === shareId).map((share) => ({ snapshot, expense, share }))))[0];
@@ -51,7 +52,7 @@ function PayBody({ close }: { close: () => void }) {
       <View style={{ minWidth: 64 }} />
     </View>
     <Rise index={0} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      <Who name={memberName(snapshot, expense.paidByUserId)} photo={photoOf(snapshot.commune.kind)} size={44} />
+      <Who name={memberName(snapshot, expense.paidByUserId)} photo={coverOf(snapshot.commune)} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T kind="section" lines={2}>{expense.title}</T>
         <T kind="body" muted>{snapshot.commune.name}</T>

@@ -33,13 +33,17 @@ export type Saved = {
   remindHour: RemindHour;
   /** The name you chose in Edit profile, shown on this phone. Null keeps your account's name. */
   displayName: string | null;
+  /** Your own photo, chosen in Edit profile. Kept on this phone until photos reach the server. */
+  photoUri: string | null;
+  /** A cover chosen for a commune in its settings, by commune id: a bundled photo's key or a photo's address. */
+  covers: Record<string, string>;
 };
 
-export const DEFAULT_SAVED: Saved = { hubTabsAt: "top", appearance: "match", faceId: false, notify: DEFAULT_NOTIFY, remindHour: 19, displayName: null };
+export const DEFAULT_SAVED: Saved = { hubTabsAt: "top", appearance: "match", faceId: false, notify: DEFAULT_NOTIFY, remindHour: 19, displayName: null, photoUri: null, covers: {} };
 
 /** Reads what was saved, keeping a default for anything missing or not understood. */
 export function readPrefs(raw: string | null): Saved {
-  const out: Saved = { ...DEFAULT_SAVED, notify: { ...DEFAULT_NOTIFY } };
+  const out: Saved = { ...DEFAULT_SAVED, notify: { ...DEFAULT_NOTIFY }, covers: {} };
   if (!raw) return out;
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(raw) as Record<string, unknown>; } catch { return out; }
@@ -49,6 +53,10 @@ export function readPrefs(raw: string | null): Saved {
   if (typeof saved.faceId === "boolean") out.faceId = saved.faceId;
   if ((REMIND_HOURS as readonly unknown[]).includes(saved.remindHour)) out.remindHour = saved.remindHour as RemindHour;
   if (typeof saved.displayName === "string" && saved.displayName.trim()) out.displayName = saved.displayName.trim().slice(0, 48);
+  if (typeof saved.photoUri === "string" && saved.photoUri) out.photoUri = saved.photoUri;
+  if (saved.covers && typeof saved.covers === "object") {
+    for (const [id, value] of Object.entries(saved.covers as Record<string, unknown>)) if (typeof value === "string" && value) out.covers[id] = value;
+  }
   if (saved.notify && typeof saved.notify === "object") {
     for (const kind of NOTIFY_KINDS) {
       const on = (saved.notify as Record<string, unknown>)[kind.id];

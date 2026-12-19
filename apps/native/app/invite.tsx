@@ -13,7 +13,7 @@ import {
 import { failure, useApp } from "../src/state";
 import { Avatar, Button, ErrorText, FITTED, Panel, Row, T, TextLink } from "../src/ui/kit";
 import { haptic, PressScale, useCalm } from "../src/ui/motion";
-import { photoOf } from "../src/ui/chrome";
+import { useCovers } from "../src/ui/faces";
 import { QrCode as QrImage } from "../src/ui/qr";
 import { Sheet } from "../src/ui/sheet";
 import { useConfirm } from "../src/ui/confirm";
@@ -45,6 +45,7 @@ function InviteBody({ close }: { close: () => void }) {
   const confirm = useConfirm();
   const calm = useCalm();
   const { backend, current, user, joinOf, makeJoinCode, revokeJoinCode, setJoinMode } = useApp();
+  const coverOf = useCovers();
   const input = useRef<RNTextInput>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -273,7 +274,7 @@ function InviteBody({ close }: { close: () => void }) {
   return <Animated.View entering={step === "start" && (made || shown) ? fade : undefined} style={FITTED}>
     <ScrollView keyboardShouldPersistTaps="handled" style={FITTED} contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 18 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        {current ? <Image source={{ uri: photoOf(current.commune.kind) }} accessibilityIgnoresInvertColors
+        {current ? <Image source={coverOf(current.commune)} accessibilityIgnoresInvertColors
           style={{ width: 52, height: 52, borderRadius: 13, backgroundColor: c.recessed }} /> : null}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T kind="title" accessibilityRole="header">Invite to {name}</T>

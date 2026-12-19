@@ -16,6 +16,8 @@ import { LockGate } from "../src/ui/lock";
 import { PushedBar } from "../src/ui/chrome";
 import { SHEET_SCREEN } from "../src/ui/sheet";
 import { useTheme } from "../src/ui/theme";
+import { setFaceState } from "../src/ui/faces";
+import { usePrefs } from "../src/prefs";
 
 /**
  * After a pay link opens another app, coming back asks whether the money
@@ -56,8 +58,22 @@ function PayReturn() {
   return null;
 }
 
+/** Tells avatars and cover photos whose account this is and which photos were chosen on this phone. */
+function useFaceState() {
+  const { backend, user, snapshots } = useApp();
+  const { photoUri, covers } = usePrefs();
+  // The sample account is Maya's: its people are the cast from the opening stories.
+  const sample = backend.mode === "demo" && snapshots.some((snapshot) => snapshot.commune.id.startsWith("demo-"));
+  const account = user ? snapshots.flatMap((snapshot) => snapshot.members).find((member) => member.userId === user.id)?.name : undefined;
+  const names = [account, user?.name].filter((name): name is string => !!name).join("|");
+  useEffect(() => {
+    setFaceState({ sample, ownNames: names ? names.split("|") : [], ownPhoto: photoUri, covers });
+  }, [sample, names, photoUri, covers]);
+}
+
 function Screens() {
   const { c } = useTheme();
+  useFaceState();
   // Inner screens slide in from the right and swipe back from anywhere on
   // the screen, under a top bar the same height as the tabs' one.
   const pushed = {

@@ -14,7 +14,8 @@ import { useApp } from "../state";
 import { haptic, springs, useCalm, PressScale } from "./motion";
 import { useConfirm } from "./confirm";
 import { useToast } from "./toast";
-import { BAR_HEIGHT, KIND_NAME, KIND_PHOTO, useTheme } from "./theme";
+import { BAR_HEIGHT, KIND_NAME, useTheme } from "./theme";
+import { useCovers } from "./faces";
 import { useSignOut } from "../opening/useSignOut";
 
 type Menu = { open(): void; close(): void; isOpen: boolean };
@@ -94,6 +95,7 @@ function MenuPanel() {
   const confirm = useConfirm();
   const { close } = useMenu();
   const { snapshots, current, setCurrent, needs, waiting, recorded, user } = useApp();
+  const coverOf = useCovers();
   const signOut = useSignOut();
   const go = (href: Href) => { close(); router.push(href); };
   async function askSignOut() {
@@ -136,7 +138,7 @@ function MenuPanel() {
           accessibilityLabel={`${snapshot.commune.name}. ${KIND_NAME[snapshot.commune.kind]}. ${line}.`}
           onPress={() => { setCurrent(snapshot.commune.id); haptic.select(); close(); router.navigate("/hub"); toast(`Showing ${snapshot.commune.name}`); }}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, minHeight: 60, borderRadius: 14, backgroundColor: on || pressed ? c.frameRaised : "transparent" })}>
-          <FadeImage uri={KIND_PHOTO[snapshot.commune.kind]} placeholder={c.frameRaised} style={{ width: 44, height: 44, borderRadius: 11 }} />
+          <FadeImage source={coverOf(snapshot.commune)} placeholder={c.frameRaised} style={{ width: 44, height: 44, borderRadius: 11 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ color: c.onFrame, fontSize: 14.5, lineHeight: 19, fontWeight: "600" }}>{snapshot.commune.name}</Text>
             <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 12.5, lineHeight: 17 }}>{KIND_NAME[snapshot.commune.kind]} · {line}</Text>

@@ -16,7 +16,7 @@ import {
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
 import { usePrefs } from "../../src/prefs";
 import { failure, useApp } from "../../src/state";
-import { Body, Ground, Pad, PULL_SHOWN, TopBar, photoOf, usePull } from "../../src/ui/chrome";
+import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
 import { Avatar, Button, Cal, Empty, Faces, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
 import { haptic, PressScale, springs, useCalm } from "../../src/ui/motion";
 import { NeedsList, TaskCheck, WaitingList } from "../../src/ui/parts";
@@ -27,6 +27,7 @@ import { PayPrimary } from "../../src/ui/pay";
 import { HERO_HEIGHT, heroHidden, heroReveal, hubHooks } from "../../src/ui/hero";
 import { Rolling } from "../../src/ui/rolling";
 import { useToast } from "../../src/ui/toast";
+import { useCovers } from "../../src/ui/faces";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
 
 type HubTab = "overview" | "money" | "chores" | "notes";
@@ -159,6 +160,7 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     return { opacity: k, transform: [{ translateY: 10 * (1 - k) }] };
   });
   const { current, communes, user, today } = useApp();
+  const coverOf = useCovers();
   if (!current) return null;
   const { commune } = current;
   const members = activeMembers(current);
@@ -174,7 +176,7 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
   return <View style={{ height: HERO_HEIGHT, backgroundColor: HERO_GROUND }}>
     <Ground color={HERO_GROUND} />
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, stretch]}>
-    <ImageBackground source={{ uri: photoOf(commune.kind) }} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill} />
+    <ImageBackground source={coverOf(commune)} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill} />
     {/* A smooth scrim, clear at the top and dark under the name, drawn with
         react-native-svg so it needs no extra native module. */}
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">

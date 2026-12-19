@@ -27,6 +27,9 @@ type Prefs = Saved & {
   setNotify(kind: NotifyKind, on: boolean): void;
   setRemindHour(value: RemindHour): void;
   setDisplayName(value: string | null): void;
+  setPhotoUri(value: string | null): void;
+  /** Pass null to go back to the commune's own photo. */
+  setCover(communeId: string, value: string | null): void;
   firstDay: FirstDay | null;
   /** Starts the checklist, or changes it. Pass null to forget it. */
   setFirstDay(value: FirstDay | null): void;
@@ -36,7 +39,7 @@ const PREFS_STORE = "commune.prefs.v1";
 const FIRST_DAY_STORE = "commune.firstday.v1";
 const DEFAULTS: Saved = DEFAULT_SAVED;
 const noop = () => undefined;
-const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setNotify: noop, setRemindHour: noop, setDisplayName: noop, firstDay: null, setFirstDay: noop });
+const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setNotify: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, firstDay: null, setFirstDay: noop });
 
 /** Choices kept on this phone only. They never reach the server. */
 export function PrefsProvider({ children }: { children: ReactNode }) {
@@ -81,6 +84,12 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setNotify: (kind, on) => change({ notify: { ...saved.notify, [kind]: on } }),
     setRemindHour: (remindHour) => change({ remindHour }),
     setDisplayName: (name) => change({ displayName: name && name.trim() ? name.trim().slice(0, 48) : null }),
+    setPhotoUri: (photoUri) => change({ photoUri }),
+    setCover: (communeId, cover) => {
+      const covers = { ...saved.covers };
+      if (cover) covers[communeId] = cover; else delete covers[communeId];
+      change({ covers });
+    },
   }), [saved, loaded, change, firstDay, setFirstDay]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

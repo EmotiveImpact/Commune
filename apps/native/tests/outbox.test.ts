@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { enqueue, flush, isNetworkError, parseOutbox, type Queued } from "../src/lib/outbox";
 
 const report = (id: string): Queued => ({
-  id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Sam",
+  id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Theo",
   input: { amountMinor: 1200, sentOn: "2026-11-07", reference: null, requestId: id },
 });
 const offline = Object.assign(new Error("Commune can’t be reached."), { status: 0 });

@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T } from "../src/ui/kit";
 import { Rise } from "../src/ui/motion";
-import { KIND_PHOTO, radius, useTheme } from "../src/ui/theme";
+import { IMAGES } from "../src/opening/images";
+import { radius, useTheme } from "../src/ui/theme";
 
 export default function SignIn() {
   const { c } = useTheme();
@@ -27,7 +28,7 @@ export default function SignIn() {
   const input = { height: 48, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline, paddingHorizontal: 14, fontSize: 16, color: c.ink };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.canvas }}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-      <ImageBackground source={{ uri: KIND_PHOTO.trip }} style={{ height: 300, backgroundColor: c.frame, justifyContent: "flex-end" }}>
+      <ImageBackground source={IMAGES.picnic} style={{ height: 300, backgroundColor: c.frame, justifyContent: "flex-end" }}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(14,16,24,0.45)" }]} />
         <Rise index={0} style={{ padding: 24, paddingTop: insets.top + 24, gap: 6 }}>
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 40, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>

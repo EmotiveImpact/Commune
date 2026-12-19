@@ -12,7 +12,7 @@ describe("joining from an invitation (demo)", () => {
     const user = (await backend.me())!;
     const preview = await backend.previewInvite("demo");
     expect(preview?.communeName).toBe("22 Elm Road");
-    expect(preview?.inviterName).toBe("Sam Okafor");
+    expect(preview?.inviterName).toBe("Theo");
 
     const id = await backend.acceptInvite("demo");
     expect(id).toBe("demo-elm");

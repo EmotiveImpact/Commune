@@ -7,7 +7,7 @@ import { SheetDone } from "../../src/ui/settled";
 import { addDays, firstName, money, shortDate } from "../../src/lib/format";
 import { splitReference } from "../../src/lib/reference";
 import { failure, useApp } from "../../src/state";
-import { photoOf } from "../../src/ui/chrome";
+import { useCovers } from "../../src/ui/faces";
 import { BigAmount, Facts, SheetBar } from "../../src/ui/form";
 import { Button, ErrorText, T, Who, tap, FITTED } from "../../src/ui/kit";
 import { Rise } from "../../src/ui/motion";
@@ -25,6 +25,7 @@ function ConfirmBody({ close }: { close: () => void }) {
   const toast = useToast();
   const { reportId } = useLocalSearchParams<{ reportId: string }>();
   const { snapshots, today, resolveReport, user } = useApp();
+  const coverOf = useCovers();
   const [finished, setFinished] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState<"" | "confirm" | "decline">("");
   const [error, setError] = useState("");
@@ -73,7 +74,7 @@ function ConfirmBody({ close }: { close: () => void }) {
   return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 14, gap: 18 }}>
     <SheetBar title="Confirm a payment" onCancel={close} />
     <Rise index={0} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      <Who name={full} photo={photoOf(snapshot.commune.kind)} size={44} />
+      <Who name={full} photo={coverOf(snapshot.commune)} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T kind="section" lines={2}>{name} says they’ve paid you</T>
         <T kind="body" muted lines={1}>{expense.title} · {snapshot.commune.name}</T>

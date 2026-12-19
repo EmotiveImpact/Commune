@@ -7,7 +7,7 @@ import { aheadBy, comingUp, hasAny, oweTotals, standingClause, type Need } from 
 import { cap, feedTime, firstName, joinAnd, longDate, money, moneyList, plural, word } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
 import { useApp } from "../../src/state";
-import { Body, TopBar, photoOf } from "../../src/ui/chrome";
+import { Body, TopBar } from "../../src/ui/chrome";
 import { Avatar, Cal, Faces, Panel, Row, SectionHead, T } from "../../src/ui/kit";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CommuneTiles, NeedsList, NextStep, TaskCheck, WaitingList } from "../../src/ui/parts";
@@ -17,6 +17,7 @@ import { useRemind } from "../../src/ui/remind";
 import { Swap } from "../../src/ui/rolling";
 import { FirstDayCard } from "../../src/ui/firstday";
 import { JoinWaitingCard } from "../../src/ui/joins";
+import { useCovers } from "../../src/ui/faces";
 import { OpeningCards } from "../../src/opening/homeCards";
 
 /** Home, Direction B: your standing on the dark band, the next step raised over it. */
@@ -24,6 +25,7 @@ export default function Home() {
   const { c } = useTheme();
   const app = useApp();
   const insets = useSafeAreaInsets();
+  const coverOf = useCovers();
   const remindFor = useRemind();
   const { user, today, needs, waiting, owe, owed, snapshots, refresh } = app;
   const [pulling, setPulling] = useState(false);
@@ -35,13 +37,13 @@ export default function Home() {
   const choresLeft = needs.filter((need) => need.kind === "task").length;
 
   if (!needs.length && !hasAny(owed)) {
-    const photo = snapshots[0] ? photoOf(snapshots[0].commune.kind) : undefined;
+    const photo = snapshots[0] ? coverOf(snapshots[0].commune) : undefined;
     const soon = comingUp(snapshots, user?.id ?? "", today);
     const people = [...new Set(snapshots.flatMap((snapshot) => snapshot.members.filter((member) => member.active !== false).map((member) => member.name)))];
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Body refreshControl={pull} ground={c.frame}>
         {/* v7's all-square Home: the photo runs under a clear top bar and the status bar. */}
-        <ImageBackground source={photo ? { uri: photo } : undefined} style={{ minHeight: 470 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
+        <ImageBackground source={photo} style={{ minHeight: 470 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
             <Defs>
               <LinearGradient id="allSquareScrim" x1="0" y1="0" x2="0" y2="1">

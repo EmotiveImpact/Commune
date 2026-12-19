@@ -14,7 +14,8 @@ import { Avatar, Button, Cal, ErrorText, Panel, Row, T, TextLink } from "../../s
 import { PayMark } from "../../src/ui/marks";
 import { PressScale, Rise } from "../../src/ui/motion";
 import { Text, TextInput } from "../../src/ui/text";
-import { KIND_NAME, KIND_PHOTO, radius, useTheme } from "../../src/ui/theme";
+import { KIND_COVER } from "../../src/ui/faces";
+import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
 
 type Step = "welcome" | "signin" | "part" | "pay" | "notify";
 const ORDER: Step[] = ["welcome", "signin", "part", "pay", "notify"];
@@ -83,7 +84,7 @@ export default function Join() {
   if (step === "welcome") {
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
-        <ImageBackground source={{ uri: KIND_PHOTO[kind] }} style={{ minHeight: 340 + insets.top, paddingTop: insets.top + 4, justifyContent: "space-between", backgroundColor: c.frame }}>
+        <ImageBackground source={KIND_COVER[kind]} style={{ minHeight: 340 + insets.top, paddingTop: insets.top + 4, justifyContent: "space-between", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
             <Defs><LinearGradient id="joinScrim" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#0e1018" stopOpacity={0.5} /><Stop offset="0.3" stopColor="#0e1018" stopOpacity={0} />

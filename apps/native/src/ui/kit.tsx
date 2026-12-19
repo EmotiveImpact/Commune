@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { hiddenButton, lastPress } from "./origin";
-import { ActivityIndicator, Image, View, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Image, View, type GestureResponderEvent, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Text } from "./text";
 import * as Haptics from "expo-haptics";
 import { calParts, initials } from "../lib/format";
 import type { Tone } from "../lib/derive";
 import { radius, useTheme, type Palette } from "./theme";
 import { PressScale, useCalm } from "./motion";
+import { useFace } from "./faces";
 
 /** Root style for a page sheet screen: it fills the page sheet it opens in. */
 export function useSheetFill(): ViewStyle {
@@ -166,6 +167,12 @@ function toneOf(name: string, c: Palette): [string, string] {
 export function Avatar({ name, size = 32, ring }: { name: string; size?: number; ring?: string }) {
   const { c } = useTheme();
   const [bg, fg] = toneOf(name, c);
+  // A photo where there is one (the sample people, or your own); initials otherwise.
+  const face = useFace(name, size);
+  if (face) {
+    return <Image source={face} accessibilityLabel={name} accessibilityIgnoresInvertColors
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, borderWidth: ring ? 2 : 0, borderColor: ring }} />;
+  }
   return <View accessibilityLabel={name} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: "center", justifyContent: "center", borderWidth: ring ? 2 : 0, borderColor: ring }}>
     <Text style={{ color: fg, fontSize: Math.round(size * 0.36), fontWeight: "600" }}>{initials(name)}</Text>
   </View>;
@@ -207,11 +214,11 @@ export function Drop({ drop, style, children }: { drop: boolean; style?: StylePr
 }
 
 /** A person with the commune's photo at their shoulder. */
-export function Who({ name, photo, size = 40 }: { name: string; photo: string; size?: number }) {
+export function Who({ name, photo, size = 40 }: { name: string; photo?: ImageSourcePropType; size?: number }) {
   const { c } = useTheme();
   return <View style={{ width: size, height: size }}>
     <Avatar name={name} size={size} />
-    <Image source={{ uri: photo }} accessibilityIgnoresInvertColors style={{ position: "absolute", right: -4, bottom: -4, width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: c.surface }} />
+    {photo ? <Image source={photo} accessibilityIgnoresInvertColors style={{ position: "absolute", right: -4, bottom: -4, width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: c.surface }} /> : null}
   </View>;
 }
 
@@ -275,12 +282,12 @@ export function List({ children }: { children: ReactNode }) {
  * A photo that sits on a quiet placeholder and fades in once it has loaded,
  * so tiles never flash empty and then pop.
  */
-export function FadeImage({ uri, style, placeholder }: { uri: string; style: StyleProp<ImageStyle>; placeholder?: string }) {
+export function FadeImage({ source, style, placeholder }: { source?: ImageSourcePropType; style: StyleProp<ImageStyle>; placeholder?: string }) {
   const { c } = useTheme();
   const shown = useSharedValue(0);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return <View style={[style as StyleProp<ViewStyle>, { backgroundColor: placeholder ?? c.recessed, overflow: "hidden" }]}>
-    <Animated.Image source={{ uri }} onLoad={() => { shown.value = withTiming(1, { duration: 200 }); }}
+    <Animated.Image source={source} onLoad={() => { shown.value = withTiming(1, { duration: 200 }); }}
       style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, fade]} />
   </View>;
 }

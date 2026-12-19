@@ -5,10 +5,11 @@ import { memberName } from "../src/lib/derive";
 import { money, requestId } from "../src/lib/format";
 import type { Fund, Snapshot } from "../src/lib/types";
 import { failure, useApp } from "../src/state";
-import { Body, Pad, photoOf } from "../src/ui/chrome";
+import { Body, Pad } from "../src/ui/chrome";
 import { Avatar, Button, ErrorText, Kicker, Panel, Row, T, tap } from "../src/ui/kit";
 import { Text } from "../src/ui/text";
 import { useToast } from "../src/ui/toast";
+import { useCovers } from "../src/ui/faces";
 import { useTheme } from "../src/ui/theme";
 
 /**
@@ -31,6 +32,7 @@ function Pot({ fund, snapshot }: { fund: Fund; snapshot: Snapshot }) {
   const { c } = useTheme();
   const toast = useToast();
   const { backend, user, refresh } = useApp();
+  const coverOf = useCovers();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const currency = snapshot.commune.currency;
@@ -63,7 +65,7 @@ function Pot({ fund, snapshot }: { fund: Fund; snapshot: Snapshot }) {
   return <View style={{ gap: 18 }}>
     <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
       <View style={{ height: 118, justifyContent: "flex-end" }}>
-        <Image source={{ uri: photoOf(snapshot.commune.kind) }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.recessed }} />
+        <Image source={coverOf(snapshot.commune)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.recessed }} />
         <Svg style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} width="100%" height="100%" preserveAspectRatio="none">
           <Defs><LinearGradient id="potShade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#0e1018" stopOpacity={0} /><Stop offset="1" stopColor="#0e1018" stopOpacity={0.6} />

@@ -93,8 +93,12 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
 }
+/** Given names written as two words, which "first name" must keep whole. */
+const TWO_WORD_GIVEN = /^(jean[ -]phil)\b/i;
 export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
+  const clean = name.trim().replace(/\s+/g, " ");
+  const whole = TWO_WORD_GIVEN.exec(clean);
+  return whole ? clean.slice(0, whole[0].length) : clean.split(" ")[0] || name;
 }
 
 /** A request id so a retried command cannot be recorded twice. */

@@ -10,7 +10,7 @@ import { standing, tilePulse, type Need, type Waiting } from "../lib/derive";
 import { firstName, joinAnd, money } from "../lib/format";
 import { failure, useApp } from "../state";
 import type { Snapshot } from "../lib/types";
-import { photoOf } from "./chrome";
+import { useCover, useCovers } from "./faces";
 import type { Rect as Box } from "./origin";
 import { Avatar, Button, Cal, FadeImage, Faces, Group, Meta, Row, State, T, TextLink, Who, tap } from "./kit";
 import { PayPrimary, usePayable } from "./pay";
@@ -193,6 +193,7 @@ function Tile({ snapshot, info, pulse, onPress, c, placeholder, isCurrent }: {
   snapshot: Snapshot; info: ReturnType<typeof standing>; pulse: ReturnType<typeof tilePulse>; onPress: (from: Box | null) => void; c: string; placeholder: string; isCurrent?: boolean;
 }) {
   const photo = useRef<View>(null);
+  const cover = useCover(snapshot.commune);
   // The moment the last debt here clears, the photo dims a little and the settled ring draws on over it.
   // "All recorded" counts: your side is clear, it only waits for them to confirm.
   const square = info.line === "All square" || info.line === "All recorded";
@@ -215,7 +216,7 @@ function Tile({ snapshot, info, pulse, onPress, c, placeholder, isCurrent }: {
   return <PressScale accessibilityRole="button" accessibilityLabel={`${snapshot.commune.name}. ${info.line}. ${pulse.text}.`} onPress={open}
     style={({ pressed }) => ({ flex: 1, minWidth: 0, gap: 8, opacity: pressed ? 0.85 : 1 })}>
     <View ref={photo} collapsable={false}>
-      <FadeImage uri={photoOf(snapshot.commune.kind)} placeholder={placeholder} style={{ width: "100%", aspectRatio: 1 / 0.9, borderRadius: 12 }} />
+      <FadeImage source={cover} placeholder={placeholder} style={{ width: "100%", aspectRatio: 1 / 0.9, borderRadius: 12 }} />
       {moment ? <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(320)} pointerEvents="none"
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12, backgroundColor: "rgba(14,16,24,0.32)", alignItems: "center", justifyContent: "center" }}>
         <TickRing size={44} delay={380} />
@@ -335,6 +336,7 @@ export function NextStep({ needs }: { needs: Need[] }) {
   const { c } = useTheme();
   const router = useRouter();
   const { snapshotOf, waiting, today } = useApp();
+  const coverOf = useCovers();
   const task = useCompleteTask();
   const remindFor = useRemind();
   const remind = need ? remindFor(need.key) : undefined;
@@ -384,7 +386,7 @@ export function NextStep({ needs }: { needs: Need[] }) {
     </View>
     <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityHint="Hold for a reminder" onLongPress={() => { if (allow()) remind?.(); }} delayLongPress={HOLD}
       onPress={() => allow() && router.push(need.kind === "share" ? `/expense/${need.expenseId}` : "/tasks")} style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-      {need.kind === "share" && commune ? <Who name={need.payerName} photo={photoOf(commune.kind)} /> : <Cal iso={need.dueOn} today={today} small />}
+      {need.kind === "share" && commune ? <Who name={need.payerName} photo={coverOf(commune)} /> : <Cal iso={need.dueOn} today={today} small />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Swap value={need.key}><T kind="strong" style={{ fontSize: 17, lineHeight: 23 }}>{need.title}</T></Swap>
         <T kind="label" muted>{commune?.name} · {need.kind === "task" ? "your turn" : "your share"}</T>

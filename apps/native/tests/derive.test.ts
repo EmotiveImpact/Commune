@@ -22,7 +22,7 @@ describe("what Maya has to do", () => {
     expect(items.map((item) => item.title)).toEqual([
       "Printer ink", "Broadband", "Put the bins out", "Hoover the stairs", "British Gas", "Cleaning supplies", "Pizza night",
     ]);
-    expect(items[0]).toMatchObject({ kind: "share", amountMinor: 1600, payerName: "Sam Okafor", band: "Overdue", status: { text: "6 days overdue", tone: "late" } });
+    expect(items[0]).toMatchObject({ kind: "share", amountMinor: 1600, payerName: "Theo", band: "Overdue", status: { text: "6 days overdue", tone: "late" } });
     expect(items[2]).toMatchObject({ kind: "task", status: { text: "Due yesterday" } });
     expect(items.at(-1)).toMatchObject({ band: "No due date", status: { text: "Whenever suits" } });
   });
@@ -37,14 +37,14 @@ describe("what Maya has to do", () => {
     expect(moneyList(totals)).toBe("£181.80 and €320.00");
   });
 
-  it("shows Jordan's report for Maya to confirm, and stops asking Maya to nudge him", async () => {
+  it("shows Jean Phil's report for Maya to confirm, and stops asking Maya to nudge him", async () => {
     const { user, snapshots } = await load();
     const tesco = waiting(snapshots, user.id, TODAY).find((entry) => entry.title === "Big Tesco shop")!;
-    const jordan = tesco.debtors.find((debtor) => debtor.name === "Jordan Hale")!;
+    const jordan = tesco.debtors.find((debtor) => debtor.name === "Jean Phil")!;
     expect(jordan.pending?.amountMinor).toBe(2160);
     expect(tesco.debtors.filter((debtor) => debtor.canNudge && !debtor.pending)).toHaveLength(2);
     const people = settle([], waiting(snapshots, user.id, TODAY)).owedToYou;
-    expect(people.find((row) => row.name === "Alex Rivera" && row.currency === "EUR")?.amountMinor).toBe(32000);
+    expect(people.find((row) => row.name === "Mei" && row.currency === "EUR")?.amountMinor).toBe(32000);
   });
 });
 
@@ -69,7 +69,7 @@ describe("recording a payment", () => {
     await backend.resolveReport(report.id, "confirm", "r2");
     const park = await backend.snapshot(snapshots[0].commune);
     const tesco = waiting([park], user.id, TODAY).find((entry) => entry.title === "Big Tesco shop")!;
-    expect(tesco.debtors.map((debtor) => debtor.name)).toEqual(["Alex Rivera", "Sam Okafor"]);
+    expect(tesco.debtors.map((debtor) => debtor.name)).toEqual(["Mei", "Theo"]);
   });
 });
 
@@ -88,8 +88,8 @@ describe("helpers", () => {
     expect(parseAmount("0")).toBeNull();
   });
   it("fills the amount into a Monzo link", () => {
-    expect(payLinkHref({ provider: "monzo", handle: "samokafor", accountName: null, sortCode: null, accountNumber: null }, 1600, "GBP", "Printer ink"))
-      .toEqual({ href: "https://monzo.me/samokafor/16.00?d=Printer%20ink", amountFilled: true });
+    expect(payLinkHref({ provider: "monzo", handle: "theo", accountName: null, sortCode: null, accountNumber: null }, 1600, "GBP", "Printer ink"))
+      .toEqual({ href: "https://monzo.me/theo/16.00?d=Printer%20ink", amountFilled: true });
   });
 });
 
@@ -113,7 +113,7 @@ describe("the Hub at a glance", () => {
     expect(value.days.map((day) => day.items.map((item) => item.title))).toEqual([
       ["Hoover the stairs"], [], [], ["Water the plants"], ["British Gas"], ["Clear the gutters"], ["Cleaning supplies"],
     ]);
-    expect(value.days[4].items[0]).toMatchObject({ kind: "bill", amountMinor: 16800, yourShareMinor: 4200, who: "Jordan" });
+    expect(value.days[4].items[0]).toMatchObject({ kind: "bill", amountMinor: 16800, yourShareMinor: 4200, who: "Jean Phil" });
     expect(value.days[5].items[0]).toMatchObject({ who: "Nobody yet", assigneeId: null });
     expect(weekSentence(value)).toBe("1 late, 1 due today and 2 bills due this week.");
   });
@@ -122,9 +122,9 @@ describe("the Hub at a glance", () => {
     const { user, snapshots } = await load();
     expect(people(park(snapshots), user.id, TODAY).map((line) => [line.name, line.balance, line.job])).toEqual([
       ["You", "£108.45 ahead", "Put the bins out · late"],
-      ["Jordan Hale", "Owes you £5.10", "Water the plants · Wed"],
-      ["Alex Rivera", "Owes you £48.60", "Nothing this week"],
-      ["Sam Okafor", "Owes you £54.75", "Nothing this week"],
+      ["Jean Phil", "Owes you £5.10", "Water the plants · Wed"],
+      ["Mei", "Owes you £48.60", "Nothing this week"],
+      ["Theo", "Owes you £54.75", "Nothing this week"],
     ]);
   });
 

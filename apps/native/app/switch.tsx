@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
 import { activeMembers, standing } from "../src/lib/derive";
 import { useApp } from "../src/state";
-import { photoOf } from "../src/ui/chrome";
+import { useCovers } from "../src/ui/faces";
 import { FITTED, Panel, Row, T } from "../src/ui/kit";
 import { Sheet } from "../src/ui/sheet";
 import { KIND_NAME, useTheme } from "../src/ui/theme";
@@ -25,6 +25,7 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
   const { c } = useTheme();
   const router = useRouter();
   const { snapshots, current, setCurrent, needs, waiting, recorded } = useApp();
+  const coverOf = useCovers();
   return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 14 }]}>
     <T kind="title" accessibilityRole="header">Your communes</T>
     <Panel>{snapshots.map((snapshot, index) => {
@@ -32,7 +33,7 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
       const people = activeMembers(snapshot).length;
       return <Row key={snapshot.commune.id} first={index === 0} accessibilityLabel={`${snapshot.commune.name}${on ? ", selected" : ""}`}
         onPress={() => { setCurrent(snapshot.commune.id); close(); }}
-        left={<Image source={{ uri: photoOf(snapshot.commune.kind) }} style={{ width: 40, height: 40, borderRadius: 9 }} />}
+        left={<Image source={coverOf(snapshot.commune)} style={{ width: 40, height: 40, borderRadius: 9 }} />}
         title={snapshot.commune.name}
         meta={<T kind="label" muted>{KIND_NAME[snapshot.commune.kind]} · {people} {people === 1 ? "person" : "people"} · {standing(snapshot, needs, waiting, recorded).line}</T>}
         right={on ? <Check size={18} color={c.action} /> : null} />;

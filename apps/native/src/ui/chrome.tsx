@@ -12,7 +12,8 @@ import { useMenu } from "./menu";
 import { useApp } from "../state";
 import { activeMembers } from "../lib/derive";
 import { T } from "./kit";
-import { BAR_HEIGHT, KIND_NAME, KIND_PHOTO, radius, useTheme } from "./theme";
+import { useCover } from "./faces";
+import { BAR_HEIGHT, KIND_NAME, radius, useTheme } from "./theme";
 
 /**
  * The slim dark top bar: the wordmark on every tab, then on the right search,
@@ -145,22 +146,20 @@ export function Pad({ children, gap = 16 }: { children: ReactNode; gap?: number 
   return <View style={{ padding: 16, gap }}>{children}</View>;
 }
 
-export function photoOf(kind: "household" | "workspace" | "trip") {
-  return KIND_PHOTO[kind];
-}
 
 /** One control at the top of Hub, Expenses and More: which commune you're looking at. */
 export function ScopeRow() {
   const { c } = useTheme();
   const router = useRouter();
   const { current, communes } = useApp();
+  const cover = useCover(current?.commune);
   if (!current) return null;
   const { commune } = current;
   const people = activeMembers(current).length;
   return <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityLabel={`Commune: ${commune.name}. Change commune.`}
     disabled={communes.length < 2} onPress={() => router.push("/switch")}
     style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: radius.surface, backgroundColor: pressed ? c.press : c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.outline })}>
-    <Image source={{ uri: photoOf(commune.kind) }} style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: c.recessed }} />
+    <Image source={cover} style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: c.recessed }} />
     <View style={{ flex: 1, minWidth: 0 }}>
       <T kind="section" lines={1}>{commune.name}</T>
       <T kind="label" muted>{KIND_NAME[commune.kind]} · {people} {people === 1 ? "person" : "people"}</T>
