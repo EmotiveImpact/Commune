@@ -110,7 +110,7 @@ export default function ExpenseDetail() {
             <State text={`Sent, waiting for ${firstName(payer)}`} lines={1} />
             <TextLink muted label="Withdraw" accessibilityLabel={`Withdraw the ${money(myReport.amountMinor, currency)} you said you sent`} onPress={() => { if (!busy) void withdraw(); }} />
           </View>
-          : iOwe ? <State text={expense.dueOn ? `${due} · ${status.text}` : status.text} tone={status.tone} lines={1} />
+          : iOwe ? <State text={!expense.dueOn ? status.text : status.tone === "plain" ? due : `${due} · ${status.text}`} tone={status.tone} lines={1} />
           : <State text={due} lines={1} />}
           <Dashes gap={12} />
           <ReceiptLine payer={payerLine} currency={currency} payerName={back.payerName} />
