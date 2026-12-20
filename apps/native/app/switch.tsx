@@ -5,6 +5,7 @@ import { Check, Plus } from "lucide-react-native";
 import { activeMembers, standing } from "../src/lib/derive";
 import { useApp } from "../src/state";
 import { useCovers } from "../src/ui/faces";
+import { SheetHead } from "../src/ui/form";
 import { FITTED, Panel, Row, T } from "../src/ui/kit";
 import { Sheet } from "../src/ui/sheet";
 import { KIND_NAME, useTheme } from "../src/ui/theme";
@@ -27,7 +28,7 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
   const { snapshots, current, setCurrent, needs, waiting, recorded } = useApp();
   const coverOf = useCovers();
   return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 14 }]}>
-    <T kind="title" accessibilityRole="header">Your communes</T>
+    <SheetHead title="Your communes" onClose={() => close()} />
     <Panel>{snapshots.map((snapshot, index) => {
       const on = snapshot.commune.id === current?.commune.id;
       const people = activeMembers(snapshot).length;

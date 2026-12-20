@@ -7,15 +7,16 @@ import { typedAmount } from "../lib/keypad";
 import type { CurrencyCode } from "../lib/types";
 import { monthGrid, monthStart, shiftMonth } from "../lib/month";
 import { Text, TextInput } from "./text";
-import { Avatar, T } from "./kit";
+import { Avatar, FITTED, T } from "./kit";
 import { PressScale, haptic, useCalm } from "./motion";
 import { radius, useTheme } from "./theme";
 
 /** A sheet's heading with its close button, as in the record and invite sheets. */
-export function SheetHead({ title, sub, onClose }: { title: string; sub?: string; onClose(): void }) {
+export function SheetHead({ title, sub, onClose, left }: { title: string; sub?: string; onClose(): void; left?: ReactNode }) {
   const { c } = useTheme();
-  return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-    <View style={{ flex: 1 }}>
+  return <View style={{ flexDirection: "row", alignItems: left ? "center" : "flex-start", gap: 12 }}>
+    {left}
+    <View style={{ flex: 1, minWidth: 0 }}>
       <T kind="title" accessibilityRole="header">{title}</T>
       {sub ? <T kind="body" muted>{sub}</T> : null}
     </View>
@@ -23,6 +24,14 @@ export function SheetHead({ title, sub, onClose }: { title: string; sub?: string
       style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
       <X size={18} color={c.ink} />
     </PressScale>
+  </View>;
+}
+
+/** A sheet whose subject has gone (paid, removed, or another commune): the same top as every sheet, and one line on why. */
+export function SheetGone({ title, body, onClose }: { title: string; body?: string; onClose(): void }) {
+  return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 10 }]}>
+    <SheetHead title={title} onClose={onClose} />
+    {body ? <T kind="body" muted>{body}</T> : null}
   </View>;
 }
 

@@ -3,16 +3,13 @@ import { ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { memberName } from "../../src/lib/derive";
 import { addDays, firstName, money, parseAmount, shortDate, word } from "../../src/lib/format";
-import { typedAmount } from "../../src/lib/keypad";
 import { isEven, rescale } from "../../src/lib/recurringSplit";
 import { failure, useApp } from "../../src/state";
-import { DateChips, SheetHead } from "../../src/ui/form";
+import { AmountField, DateChips, SheetHead } from "../../src/ui/form";
 import { Button, ErrorText, FITTED, Panel, Row, T, tap } from "../../src/ui/kit";
 import { Segmented } from "../../src/ui/segmented";
 import { Sheet } from "../../src/ui/sheet";
-import { Text, TextInput } from "../../src/ui/text";
 import { useToast } from "../../src/ui/toast";
-import { radius, useTheme } from "../../src/ui/theme";
 
 type Freq = "weekly" | "monthly";
 const FREQS: Array<{ value: Freq; label: string }> = [{ value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }];
@@ -26,21 +23,31 @@ export default function RecurringEdit() {
 }
 
 function EditBody({ close }: { close(): void }) {
-  const { c, dark } = useTheme();
-  const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { current, user, backend, refresh, today } = useApp();
+  const { current } = useApp();
   const bill = current?.recurringBills?.find((item) => item.id === id);
-  const [amount, setAmount] = useState(() => (bill ? (bill.amountMinor / 100).toFixed(2) : ""));
-  const [freq, setFreq] = useState<Freq>(bill?.frequency ?? "monthly");
-  const [next, setNext] = useState(bill?.nextDueOn ?? "");
+  if (!current || !bill) {
+    return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 10 }]}>
+      <SheetHead title="Edit repeating bill" onClose={close} />
+      <T kind="body" muted>This bill has gone. It may have been removed on the web.</T>
+    </View>;
+  }
+  // The form starts from the bill once it is here, so a link opened before the data loads is not left blank.
+  return <EditForm key={bill.id} close={close} bill={bill} />;
+}
+
+type Bill = NonNullable<NonNullable<ReturnType<typeof useApp>["current"]>["recurringBills"]>[number];
+
+function EditForm({ close, bill }: { close(): void; bill: Bill }) {
+  const toast = useToast();
+  const { current, user, backend, refresh, today } = useApp();
+  const [amount, setAmount] = useState(() => (bill.amountMinor / 100).toFixed(2));
+  const [freq, setFreq] = useState<Freq>(bill.frequency ?? "monthly");
+  const [next, setNext] = useState(bill.nextDueOn ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!current || !bill) {
-    return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 10 }]}><T kind="title">This bill has gone</T><T kind="body" muted>It may have been removed on the web.</T></View>;
-  }
+  if (!current) return null;
   const currency = current.commune.currency;
-  const symbol = currency === "EUR" ? "€" : currency === "USD" ? "$" : "£";
   const minor = parseAmount(amount);
   const people = bill.allocations.length;
   const splitText = !people ? "Not split yet" : isEven(bill.allocations) ? `Equally between ${word(people)}` : `Same proportions between ${word(people)}`;
@@ -52,12 +59,12 @@ function EditBody({ close }: { close(): void }) {
     setBusy(true); setError("");
     try {
       await backend.saveRecurring(current!.commune.id, {
-        id: bill!.id, expectedVersion: bill!.version ?? 1, title: bill!.title, amountMinor: minor, paidByUserId: bill!.paidByUserId,
-        allocations: rescale(bill!.allocations, minor), frequency: freq, nextDueOn: next || bill!.nextDueOn,
+        id: bill.id, expectedVersion: bill.version ?? 1, title: bill.title, amountMinor: minor, paidByUserId: bill.paidByUserId,
+        allocations: rescale(bill.allocations, minor), frequency: freq, nextDueOn: next || bill.nextDueOn,
       });
       await refresh();
       tap("success");
-      toast(`${bill!.title} is now ${money(minor, currency)} ${freq}, from the next bill.`);
+      toast(`${bill.title} is now ${money(minor, currency)} ${freq}, from the next bill.`);
       close();
     } catch (cause) {
       setError(failure(cause, "Couldn’t save that. Try again."));
@@ -66,14 +73,8 @@ function EditBody({ close }: { close(): void }) {
 
   return <ScrollView style={FITTED} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 16 }}>
     <SheetHead title={`Edit ${bill.title}`} onClose={close} />
-    <View style={{ gap: 6 }}>
-      <T kind="label" style={{ fontWeight: "600" }}>Amount each time</T>
-      <View style={{ justifyContent: "center" }}>
-        <Text style={{ position: "absolute", left: 12, fontSize: 15, color: c.ink2 }}>{symbol}</Text>
-        <TextInput accessibilityLabel="Amount each time" value={amount} onChangeText={(text) => setAmount(typedAmount(text))} keyboardType="decimal-pad" inputMode="decimal" keyboardAppearance={dark ? "dark" : "light"}
-          style={{ height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: amount && !minor ? c.late : c.outline, backgroundColor: c.surface, paddingLeft: 26, paddingRight: 12, fontSize: 16, color: c.ink, fontVariant: ["tabular-nums"] }} />
-      </View>
-    </View>
+    <AmountField value={amount} onChange={setAmount} currency={currency} label="Amount each time"
+      hint={<T kind="label" muted>{minor !== bill.amountMinor ? `Was ${money(bill.amountMinor, currency)} · ` : ""}Tap to change</T>} />
     <View style={{ gap: 6 }}>
       <T kind="label" style={{ fontWeight: "600" }}>How often</T>
       <Segmented tone="frame" label="How often" options={FREQS} value={freq} onChange={(value) => setFreq(value as Freq)} />

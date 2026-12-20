@@ -5,8 +5,8 @@ import { billPeople, payLinksOf } from "../../src/lib/derive";
 import { money, shortDate } from "../../src/lib/format";
 import { useApp } from "../../src/state";
 import { PaidBack, PersonLine } from "../../src/ui/billpeople";
-import { SheetHead } from "../../src/ui/form";
-import { Button, FITTED, Panel, T, TextLink } from "../../src/ui/kit";
+import { SheetGone, SheetHead } from "../../src/ui/form";
+import { Button, FITTED, Panel, TextLink } from "../../src/ui/kit";
 import { swapSheet } from "../../src/ui/origin";
 import { Sheet } from "../../src/ui/sheet";
 import { useTheme } from "../../src/ui/theme";
@@ -26,10 +26,7 @@ function WhoPaidBody({ close }: { close: (next: Next) => void }) {
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
   if (!snapshot || !expense) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">This bill is no longer here</T>
-      <Button label="Close" variant="secondary" onPress={() => close({ kind: "back" })} />
-    </View>;
+    return <SheetGone title="This bill is no longer here" onClose={() => close({ kind: "back" })} />;
   }
   const currency = snapshot.commune.currency;
   const viewerId = user?.id ?? "";
@@ -50,7 +47,7 @@ function WhoPaidBody({ close }: { close: (next: Next) => void }) {
     <View style={{ gap: 6 }}>
       {me ? <Button size="lg" block label={payable ? `Pay ${who.payerName} ${money(me.leftMinor, currency)}` : `I’ve paid ${who.payerName}`}
         onPress={() => close({ kind: "to", href: payable ? `/pay/${me.shareId}` : `/record/${me.shareId}`, swap: true })} />
-        : sent ? <Button size="lg" block label={`Confirm ${sent.name}’s ${money(sent.leftMinor, currency)}`}
+        : sent ? <Button size="lg" block label={`Confirm ${sent.name}’s payment`}
           onPress={() => close({ kind: "to", href: `/confirm/${sent.reportId}`, swap: true })} />
         : owing.length ? <Button size="lg" block variant="secondary" label={owing.length === 1 ? `Nudge ${owing[0].name}` : `Nudge ${owing.length} people`}
           onPress={() => close({ kind: "to", href: `/nudge/${expense.id}`, swap: true })} /> : null}

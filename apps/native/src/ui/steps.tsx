@@ -33,7 +33,7 @@ export function Steps({ step, title, onBack, onCancel, pages, footer, count = pa
   count?: number;
   /** Hide Back and Cancel, for a last page that only goes forward. */
   locked?: boolean;
-  /** As tall as the page and no taller, for a short page such as an amount typed on the phone's keyboard. */
+  /** As tall as the tallest page and no taller (so the drawer keeps one height from step to step), for steps that are short. */
   fit?: boolean;
 }) {
   const { c } = useTheme();
@@ -66,8 +66,8 @@ export function Steps({ step, title, onBack, onCancel, pages, footer, count = pa
     </View>
     <View style={[{ overflow: "hidden", marginTop: 8 }, fit ? { flexShrink: 1 } : { flex: 1 }]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {calm
-        ? <Animated.View key={step} entering={FadeIn.duration(180)} style={fit ? undefined : { flex: 1 }}>{page(pages[step], step)}</Animated.View>
-        : <Animated.View style={[{ flexDirection: "row", width: width * pages.length }, fit ? null : { flex: 1 }, row]}>{pages.map(page)}</Animated.View>}
+        ? <Animated.View key={step} entering={FadeIn.duration(180)} style={fit ? { flexShrink: 1 } : { flex: 1 }}>{page(pages[step], step)}</Animated.View>
+        : <Animated.View style={[{ flexDirection: "row", width: width * pages.length }, fit ? { flexShrink: 1 } : { flex: 1 }, row]}>{pages.map(page)}</Animated.View>}
     </View>
     {/* With the keyboard up it already covers the strip under the home bar, so the button sits just above it. */}
     <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: keyboardUp ? 10 : Math.max(insets.bottom, 16), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.outline }}>{footer}</View>

@@ -5,6 +5,7 @@ import { X } from "lucide-react-native";
 import { payLinksOf } from "../../src/lib/derive";
 import { firstName, money, shortDate } from "../../src/lib/format";
 import { failure, useApp } from "../../src/state";
+import { SheetGone } from "../../src/ui/form";
 import { Avatar, Button, FITTED, Kicker, Panel, Row, State, T } from "../../src/ui/kit";
 import { PayWith } from "../../src/ui/pay";
 import { PressScale, haptic } from "../../src/ui/motion";
@@ -33,11 +34,7 @@ function MemberBody({ close, go }: { close(): void; go(to: string): void }) {
   const [sent, setSent] = useState(false);
   const member = current?.members.find((item) => item.userId === userId);
   if (!current || !member) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">Not in this commune</T>
-      <T kind="body" muted>They may have left, or you changed commune.</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="Not in this commune" body="They may have left, or you changed commune." onClose={close} />;
   }
   const { commune } = current;
   const me = member.userId === user?.id;

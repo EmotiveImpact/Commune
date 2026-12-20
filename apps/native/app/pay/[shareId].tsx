@@ -7,6 +7,7 @@ import { findShares, memberName, outstanding, payAllShares, payLinksOf } from ".
 import { firstName, joinAnd, money } from "../../src/lib/format";
 import { bankDetailsText, formatSortCode, payLinkHref, PAY_PROVIDER_NAME, type PayLink } from "../../src/lib/payLinks";
 import { useApp } from "../../src/state";
+import { SheetGone } from "../../src/ui/form";
 import { Avatar, Button, T, TextLink, tap, FITTED } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
 import { Rise } from "../../src/ui/motion";
@@ -38,11 +39,7 @@ function PayBody({ close }: { close: () => void }) {
   const found = ids.length > 1 ? payAllShares(snapshots, ids) : findShares(snapshots, ids);
   const left = found.reduce((sum, item) => sum + outstanding(item.share), 0);
   if (!found.length || !left) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">Nothing left to pay</T>
-      <T kind="body" muted>{ids.length > 1 ? "These bills are settled or already recorded." : "This share is settled or no longer here."}</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="Nothing left to pay" body={ids.length > 1 ? "These bills are settled or already recorded." : "This share is settled or no longer here."} onClose={close} />;
   }
   const { snapshot, expense } = found[0];
   const several = found.length > 1;

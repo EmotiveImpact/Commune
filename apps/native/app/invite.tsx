@@ -11,6 +11,7 @@ import {
   type JoinCode, type JoinCodeKind, type JoinMode,
 } from "../src/lib/joinCodes";
 import { failure, useApp } from "../src/state";
+import { SheetHead } from "../src/ui/form";
 import { Avatar, Button, ErrorText, FITTED, Panel, Row, T, TextLink } from "../src/ui/kit";
 import { haptic, PressScale, useCalm } from "../src/ui/motion";
 import { useCovers } from "../src/ui/faces";
@@ -273,14 +274,9 @@ function InviteBody({ close }: { close: () => void }) {
 
   return <Animated.View entering={step === "start" && (made || shown) ? fade : undefined} style={FITTED}>
     <ScrollView keyboardShouldPersistTaps="handled" style={FITTED} contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        {current ? <Image source={coverOf(current.commune)} accessibilityIgnoresInvertColors
-          style={{ width: 52, height: 52, borderRadius: 13, backgroundColor: c.recessed }} /> : null}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="title" accessibilityRole="header">Invite to {name}</T>
-          <T kind="label" muted>{members.length === 1 ? "Just you so far" : `${members.length} people`}</T>
-        </View>
-      </View>
+      <SheetHead title={`Invite to ${name}`} sub={members.length === 1 ? "Just you so far" : `${members.length} people`} onClose={close}
+        left={current ? <Image source={coverOf(current.commune)} accessibilityIgnoresInvertColors
+          style={{ width: 52, height: 52, borderRadius: 13, backgroundColor: c.recessed }} /> : null} />
 
       {admin ? <View style={{ gap: 8 }}>
         <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>No email needed</T>

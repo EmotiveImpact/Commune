@@ -5,7 +5,7 @@ import { midSentence, payLinksOf, settlePeople, settleLines } from "../../src/li
 import { firstName, joinAnd, money, shortDate } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
 import { failure, useApp } from "../../src/state";
-import { SheetHead } from "../../src/ui/form";
+import { SheetGone, SheetHead } from "../../src/ui/form";
 import { Avatar, Button, FITTED, Kicker, Panel, Row, State, T, TextLink } from "../../src/ui/kit";
 import { haptic } from "../../src/ui/motion";
 import { swapSheet } from "../../src/ui/origin";
@@ -29,11 +29,7 @@ function SettleWithBody({ close }: { close: (href?: string) => void }) {
   const [nudged, setNudged] = useState(false);
   const person = settlePeople(settle, recorded).find((item) => item.userId === userId && item.currency === currency);
   if (!person) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">All square</T>
-      <T kind="body" muted>Nothing is owed either way any more.</T>
-      <Button label="Close" variant="secondary" onPress={() => close()} />
-    </View>;
+    return <SheetGone title="All square" body="Nothing is owed either way any more." onClose={() => close()} />;
   }
   const name = firstName(person.name);
   const place = (communeId: string) => snapshotOf(communeId)?.commune.name ?? "";

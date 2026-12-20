@@ -7,7 +7,7 @@ import { SheetDone } from "../../src/ui/settled";
 import { addDays, firstName, money, shortDate } from "../../src/lib/format";
 import { splitReference } from "../../src/lib/reference";
 import { failure, useApp } from "../../src/state";
-import { BigAmount, SheetHead } from "../../src/ui/form";
+import { BigAmount, SheetGone, SheetHead } from "../../src/ui/form";
 import { Avatar, Button, ErrorText, T, TextLink, tap, FITTED } from "../../src/ui/kit";
 import { Dashes, Receipt } from "../../src/ui/receipt";
 import { Sheet } from "../../src/ui/sheet";
@@ -34,11 +34,7 @@ function ConfirmBody({ close }: { close: () => void }) {
   const found = live ?? first;
   if (finished) return <SheetDone title={finished.title} body={finished.body} onDone={close} />;
   if (!found) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">Already sorted</T>
-      <T kind="body" muted>This payment has been confirmed or answered already.</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="Already sorted" body="This payment has been confirmed or answered already." onClose={close} />;
   }
   const { snapshot, expense, share, report } = found;
   const currency = snapshot.commune.currency;

@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { memberName } from "../../src/lib/derive";
 import { firstName, joinAnd, money, word } from "../../src/lib/format";
 import { failure, useApp } from "../../src/state";
-import { SheetHead } from "../../src/ui/form";
+import { SheetGone, SheetHead } from "../../src/ui/form";
 import { Dashes, Receipt, SlipLine } from "../../src/ui/receipt";
 import { Button, ErrorText, T, tap, FITTED } from "../../src/ui/kit";
 import { Sheet } from "../../src/ui/sheet";
@@ -28,11 +28,7 @@ function NudgeBody({ close }: { close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!entry || !open.length) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">No one to nudge</T>
-      <T kind="body" muted>Everyone has paid, said they’ve paid or been nudged today.</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="No one to nudge" body="Everyone has paid, said they’ve paid or been nudged today." onClose={close} />;
   }
   const snapshot = snapshots.find((item) => item.commune.id === entry.communeId);
   const me = snapshot && user ? memberName(snapshot, user.id) : "You";

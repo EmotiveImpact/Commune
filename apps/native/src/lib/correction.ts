@@ -29,3 +29,9 @@ export function wasEven(expense: Expense): boolean {
   const amounts = expense.shares.map((share) => share.amountMinor);
   return Math.max(...amounts) - Math.min(...amounts) <= 1;
 }
+
+/** Whether these shares are the bill's own, person for person and penny for penny. */
+export function sameShares(expense: Expense, shares: Array<{ userId: string; amountMinor: number }>): boolean {
+  if (shares.length !== expense.shares.length) return false;
+  return shares.every((share) => expense.shares.some((before) => before.userId === share.userId && before.amountMinor === share.amountMinor));
+}

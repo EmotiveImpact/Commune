@@ -157,5 +157,5 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
         <Button size="lg" block label="Invite people" icon={<UserPlus size={18} color={c.onAction} />} onPress={() => close("invite")} />
         <Button size="lg" block variant="quiet" label="Not now" onPress={() => { toast(`${made} is ready. Invite people from the menu.`); close("hub"); }} />
       </View>;
-  return <Steps step={step} title={STEPS[step]} count={4} locked={step === 4} onBack={() => setStep(step - 1)} onCancel={() => close()} pages={pages} footer={footer} />;
+  return <Steps step={step} title={STEPS[step]} count={4} locked={step === 4} onBack={() => setStep(step - 1)} onCancel={() => close()} pages={pages} footer={footer} fit />;
 }
