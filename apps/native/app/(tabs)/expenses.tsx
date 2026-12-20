@@ -16,12 +16,14 @@ import { SwipeRow } from "../../src/ui/swipe";
 import { Arrive } from "../../src/ui/settled";
 
 type Filter = "all" | "open" | "settled";
+
 const FILTERS: Array<{ id: Filter; label: string }> = [{ id: "all", label: "All" }, { id: "open", label: "To settle" }, { id: "settled", label: "Settled" }];
 
 /**
  * Expenses, the commune's record (Edem's option B, 20 Dec): bills under their
  * month with the month's total, newest first. Each row has the face of whoever
  * paid, the bill and its total, then "Theo paid · 26 Dec" and where you stand.
+ * Tapping a bill brings up who has paid it back in a sheet (app/who-paid).
  */
 export default function Expenses() {
   const { c } = useTheme();
@@ -52,7 +54,7 @@ export default function Expenses() {
     return <Arrive key={`${filter}-${current.commune.id}-${expense.id}`} communeId={current.commune.id} title={expense.title} amountMinor={expense.amountMinor}>
       <SwipeRow label={expense.title} onRemind={remind}>{(guard) => <Row first={index === 0}
         accessibilityLabel={`${expense.title}, ${money(expense.amountMinor, currency)}, ${payer} paid${expense.dueOn ? ` ${shortDate(expense.dueOn)}` : ""}. ${stand.text}.`}
-        onLongPress={guard(remind)} onPress={guard(() => router.push(`/expense/${expense.id}`))}
+        onLongPress={guard(remind)} onPress={guard(() => router.push(`/who-paid/${expense.id}`))}
         left={<Avatar name={mine ? user?.name ?? "You" : memberName(current, expense.paidByUserId)} size={36} />}
         title={<View style={{ gap: 3 }}>
           {/* The name has the whole line beside the total; where you stand sits under the total. */}

@@ -625,3 +625,56 @@ export function billStand(expense: Expense, viewerId: string, today: string, cur
   if (!expense.shares.some((share) => outstanding(share) > 0)) return { kind: "settled", text: "Settled", tone: "plain" };
   return { kind: "others", text: "Others still to pay", tone: "plain" };
 }
+
+export type BillPerson = {
+  shareId: string;
+  userId: string;
+  /** "You", or their first name. */
+  name: string;
+  /** Their full name, for their face. */
+  fullName: string;
+  you: boolean;
+  amountMinor: number;
+  leftMinor: number;
+  /** Paid back and confirmed, said they've sent it, or still to pay. */
+  state: "paid" | "sent" | "owes";
+  late: boolean;
+  /** When they paid back, or the day they say they sent it. */
+  on: string | null;
+  /** The payment they say they've sent, waiting to be confirmed. */
+  reportId: string | null;
+};
+
+/**
+ * Everyone who shares a bill apart from whoever paid it, you first, with how
+ * far each has got paying it back, and how much has come back so far.
+ */
+export function billPeople(expense: Expense, snapshot: Snapshot, viewerId: string, today: string): {
+  payerName: string; people: BillPerson[]; backCount: number; backMinor: number; dueMinor: number;
+} {
+  const people = expense.shares
+    .filter((share) => share.userId !== expense.paidByUserId)
+    .map((share): BillPerson => {
+      const fullName = memberName(snapshot, share.userId);
+      const you = share.userId === viewerId;
+      const leftMinor = outstanding(share);
+      const report = pendingReport(share);
+      const confirmed = share.paymentReports?.find((item) => item.status === "confirmed") ?? null;
+      const state = leftMinor === 0 ? "paid" : report ? "sent" : "owes";
+      return {
+        shareId: share.id, userId: share.userId, name: you ? "You" : firstName(fullName), fullName, you,
+        amountMinor: share.amountMinor, leftMinor, state,
+        late: state === "owes" && !!expense.dueOn && expense.dueOn < today,
+        on: state === "paid" ? confirmed?.resolvedAt?.slice(0, 10) ?? null : state === "sent" ? report?.sentOn ?? null : null,
+        reportId: state === "sent" ? report?.id ?? null : null,
+      };
+    })
+    .sort((a, b) => Number(b.you) - Number(a.you));
+  return {
+    payerName: memberName(snapshot, expense.paidByUserId, viewerId) === "You" ? "You" : firstName(memberName(snapshot, expense.paidByUserId)),
+    people,
+    backCount: people.filter((person) => person.state === "paid").length,
+    backMinor: people.reduce((sum, person) => sum + person.amountMinor - person.leftMinor, 0),
+    dueMinor: people.reduce((sum, person) => sum + person.amountMinor, 0),
+  };
+}

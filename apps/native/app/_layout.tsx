@@ -115,6 +115,7 @@ function Screens() {
       <Stack.Screen name="edit-expense/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="confirm/[reportId]" options={SHEET_SCREEN} />
       <Stack.Screen name="nudge/[expenseId]" options={SHEET_SCREEN} />
+      <Stack.Screen name="who-paid/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="recurring-edit/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="remind/[key]" options={SHEET_SCREEN} />
       <Stack.Screen name="new-commune" options={SHEET_SCREEN} />

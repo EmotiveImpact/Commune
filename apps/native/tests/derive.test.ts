@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
-import { aheadBy, billMonths, billStand, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
+import { aheadBy, billMonths, billPeople, billStand, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
 import { equalShares, moneyList, monthLabel, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
@@ -253,5 +253,19 @@ describe("the Expenses list", () => {
     expect(stand("British Gas")).toEqual({ kind: "owe", text: "You owe £42.00", tone: "attention" });
     expect(stand("Council tax, October")).toEqual({ kind: "owed", text: "You’re owed £117.00", tone: "plain" });
     expect(stand("Water rates")).toMatchObject({ kind: "settled", text: "Settled" });
+  });
+
+  it("shows everyone on a bill and how far each has got paying it back, you first", async () => {
+    const { user, snapshots } = await load();
+    const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
+    const bill = (title: string) => billPeople(park.expenses.find((expense) => expense.title === title)!, park, user.id, TODAY);
+    const broadband = bill("Broadband");
+    expect(broadband).toMatchObject({ payerName: "Mei", backCount: 2, backMinor: 2400, dueMinor: 3600 });
+    expect(broadband.people.map((person) => [person.name, person.state, person.late])).toEqual([["You", "owes", true], ["Jean Phil", "paid", false], ["Theo", "paid", false]]);
+    const tesco = bill("Big Tesco shop");
+    expect(tesco.payerName).toBe("You");
+    expect(tesco.people[0]).toMatchObject({ name: "Jean Phil", state: "sent", on: TODAY });
+    expect(tesco.people[0].reportId).toBeTruthy();
+    expect(bill("Water rates")).toMatchObject({ backCount: 3, backMinor: 7200, dueMinor: 7200 });
   });
 });
