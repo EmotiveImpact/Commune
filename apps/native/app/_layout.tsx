@@ -95,7 +95,7 @@ function Screens() {
       <Stack.Screen name="join/[token]" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="join-code/[token]" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="j/[token]" options={{ headerShown: false, animation: "none" }} />
-      <Stack.Screen name="expense/[id]" options={{ ...pushed, title: "Expense" }} />
+      <Stack.Screen name="expense/[id]" options={{ ...pushed, title: "Bill" }} />
       <Stack.Screen name="notifications" options={{ ...pushed, title: "Notifications" }} />
       <Stack.Screen name="account" options={{ ...pushed, title: "Settings" }} />
       <Stack.Screen name="notification-settings" options={{ ...pushed, title: "Notification settings" }} />

@@ -29,7 +29,7 @@ export function PaidBack({ who, currency, big }: { who: People; currency: Curren
 }
 
 /** A face with a small mark: a tick once they've paid back, a clock while it waits to be confirmed. */
-function Marked({ person, size, ring }: { person: BillPerson; size: number; ring: string }) {
+export function Marked({ person, size, ring }: { person: BillPerson; size: number; ring: string }) {
   const { c } = useTheme();
   const mark = Math.round(size * 0.38);
   return <View>
@@ -41,21 +41,30 @@ function Marked({ person, size, ring }: { person: BillPerson; size: number; ring
   </View>;
 }
 
-function spoken(person: BillPerson, currency: CurrencyCode, payerName: string): string {
+export function spoken(person: BillPerson, currency: CurrencyCode, payerName: string): string {
   const to = payerName === "You" ? "you" : payerName;
   if (person.state === "paid") return `${person.name}, paid ${to} back ${money(person.amountMinor, currency)}`;
   if (person.state === "sent") return `${person.name}, ${person.you ? "say you’ve" : "says they’ve"} sent ${money(person.leftMinor, currency)}, waiting for ${to} to confirm`;
   return `${person.name}, ${person.you ? "owe" : "owes"} ${money(person.leftMinor, currency)}${person.late ? ", overdue" : ""}`;
 }
 
+/** What someone has done about their share, in the words under their name. */
+export function personWords(person: BillPerson, payerName: string): string {
+  const to = payerName === "You" ? "you" : payerName;
+  return person.state === "paid" ? `Paid ${to} back${person.on ? ` · ${shortDate(person.on)}` : ""}`
+    : person.state === "sent" ? `Sent${person.on ? ` ${shortDate(person.on)}` : ""}, ${to === "you" ? "to confirm" : `${to} to confirm`}`
+    : person.late ? "Overdue" : "Still to pay";
+}
+
+export function personTone(person: BillPerson, c: { onSettled: string; attention: string; late: string; ink2: string }): string {
+  return person.state === "paid" ? c.onSettled : person.state === "sent" ? c.attention : person.late ? c.late : c.ink2;
+}
+
 /** One person on the bill: their face, the name, what they've done and when, and the amount. */
 export function PersonLine({ person, currency, payerName, first }: { person: BillPerson; currency: CurrencyCode; payerName: string; first?: boolean }) {
   const { c } = useTheme();
-  const to = payerName === "You" ? "you" : payerName;
-  const words = person.state === "paid" ? `Paid ${to} back${person.on ? ` · ${shortDate(person.on)}` : ""}`
-    : person.state === "sent" ? `Sent${person.on ? ` ${shortDate(person.on)}` : ""}, ${to === "you" ? "to confirm" : `${to} to confirm`}`
-    : person.late ? "Overdue" : "Still to pay";
-  const tone = person.state === "paid" ? c.onSettled : person.state === "sent" ? c.attention : person.late ? c.late : c.ink2;
+  const words = personWords(person, payerName);
+  const tone = personTone(person, c);
   return <View accessible accessibilityLabel={spoken(person, currency, payerName)} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 }}>
     <Marked person={person} size={44} ring={c.surface} />
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
