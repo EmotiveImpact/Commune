@@ -5,6 +5,7 @@ import { Text } from "../../src/ui/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { billPeople, memberName, outstanding, pendingReport, statusFor } from "../../src/lib/derive";
 import { dayDate, firstName, money, shortDate } from "../../src/lib/format";
+import { useReceipts } from "../../src/receipts";
 import { failure, useApp } from "../../src/state";
 import { Body, Pad } from "../../src/ui/chrome";
 import { Badge, Button, Cal, Kicker, Panel, Row, State, T, TextLink } from "../../src/ui/kit";
@@ -17,6 +18,7 @@ import { useTheme } from "../../src/ui/theme";
 import { useRemind } from "../../src/ui/remind";
 import { useCovers } from "../../src/ui/faces";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChevronRight } from "lucide-react-native";
 
 export default function ExpenseDetail() {
   const { c } = useTheme();
@@ -30,6 +32,7 @@ export default function ExpenseDetail() {
   const remindFor = useRemind();
   const router = useRouter();
   const coverOf = useCovers();
+  const receiptPhoto = useReceipts().photoOf(id ?? "");
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
   if (!snapshot || !expense) return <Body><Pad><T kind="body" muted>This expense is no longer here.</T></Pad></Body>;
@@ -75,6 +78,14 @@ export default function ExpenseDetail() {
   const historyPanel = history.length ? <View style={{ gap: 8 }}>
     <Kicker>History</Kicker>
     <Panel>{history.map((item, index) => <Row key={item.key} first={index === 0} title={<T kind="label">{item.text}</T>} right={<T kind="note" muted>{shortDate(item.day)}</T>} />)}</Panel>
+  </View> : null;
+
+  // The receipt it was added from. Photos stay on the phone that took them until Commune's server keeps photos.
+  const receiptPanel = receiptPhoto ? <View style={{ gap: 8 }}>
+    <Kicker>Receipt</Kicker>
+    <Panel><Row first accessibilityLabel={`Receipt photo for ${expense.title}. Open it`} onPress={() => router.push(`/receipt-photo/${expense.id}`)}
+      left={<Image source={{ uri: receiptPhoto }} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.recessed }} />}
+      title="Receipt photo" meta={<T kind="label" muted>Only on this phone for now</T>} right={<ChevronRight size={18} color={c.ink2} />} /></Panel>
   </View> : null;
 
   async function withdraw() {
@@ -125,6 +136,7 @@ export default function ExpenseDetail() {
           </View> : null}
           {back.people.length ? <PaidBack who={back} currency={currency} /> : null}
         </Receipt>
+        {receiptPanel}
         {historyPanel}
         {links}
       </Pad>

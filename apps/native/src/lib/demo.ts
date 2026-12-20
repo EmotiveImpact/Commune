@@ -279,6 +279,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
           settledMinor: share.userId === input.paidByUserId ? share.amountMinor : 0, paymentReports: [],
         })),
       });
+      return expenseId;
     },
     async addNote(communeId, input) {
       const snapshot = data.find((candidate) => candidate.commune.id === communeId);
@@ -486,10 +487,6 @@ export function demoBackend(now: () => string = todayIso): Backend {
         snapshot.commune.memberCount = snapshot.members.length;
       }
       return joinStateOf(request.communeId);
-    },
-    async readReceipt() {
-      // The demo pretends to read the receipt, so the filled-in sheet can be seen.
-      return { amountMinor: 2340, title: "Big Tesco shop", date: now() };
     },
 
     // ---- Editing ----

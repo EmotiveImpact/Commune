@@ -28,12 +28,13 @@ export interface Backend {
    */
   completeTask(operationId: string, input: { expectedDate: string; today: string; requestId: string; doneBy?: "me" | "assignee" }): Promise<string | null>;
   undoCompletion(occurrenceId: string): Promise<void>;
+  /** Adds a bill and returns its id. */
   addExpense(communeId: string, input: {
     title: string; amountMinor: number; category: string; dueOn: string | null; paidByUserId: string;
     shares: Array<{ userId: string; amountMinor: number }>;
     /** Lets a resend after a dropped connection count once. */
     requestId?: string;
-  }): Promise<void>;
+  }): Promise<string>;
   nudge(shareId: string, requestId: string): Promise<void>;
   markRead(notificationId: string): Promise<void>;
   myPayLinks(): Promise<PayLink[]>;
@@ -67,8 +68,6 @@ export interface Backend {
   previewInvite(token: string): Promise<InvitePreview | null>;
   /** Joins the commune an invitation is for, and returns its id. */
   acceptInvite(token: string): Promise<string>;
-  /** Reads the amount, shop and date from a receipt photo, for the person to check. */
-  readReceipt(uri: string): Promise<ReceiptReading>;
 
   // ---- Editing (communes, bills, chores, notes, announcements) ----
   /** Changes a commune's name, kind, place and currency. Admins only; the server refuses a currency change once there are bills. */
@@ -132,8 +131,6 @@ export type InvitePreview = {
   people?: string[];
 };
 
-export type ReceiptReading = { amountMinor: number | null; title: string | null; date: string | null };
-
 export type NoteInput = { title: string; pill: string | null; lede: string | null; body: string | null; facts: Array<[string, string]> };
 export type TaskInput = { title: string; date: string; assigneeId: string | null; rotationIds: string[] | null; repeat: "none" | "weekly" | "monthly"; notes: string | null };
 
@@ -188,7 +185,7 @@ export function serverBackend(base: string): Backend {
       return result?.id ?? null;
     },
     async undoCompletion(occurrenceId) { await post(`/occurrences/${occurrenceId}/undo`); },
-    async addExpense(communeId, input) { await post(`/communes/${communeId}/expenses`, input); },
+    async addExpense(communeId, input) { return (await post<{ id: string }>(`/communes/${communeId}/expenses`, input)).id; },
     async nudge(shareId, requestId) { await post("/reminders", { kind: "nudge", sourceId: shareId, requestId }); },
     async markRead(notificationId) { await post(`/notifications/${notificationId}/read`); },
     async addNote(communeId, input) {
@@ -248,10 +245,6 @@ export function serverBackend(base: string): Backend {
     },
     async requestToJoin(token, request) { return await post<JoinResult>(`/join/${encodeURIComponent(token)}`, { requestId: request }); },
     async decideJoinRequest(id, decision) { return await post<JoinState>(`/join-requests/${id}/${decision}`); },
-    async readReceipt() {
-      // No server reads receipts yet; the photo stays on the phone and the person fills the details in.
-      throw new ApiError("Reading receipts isn’t available yet", 501);
-    },
 
     // ---- Editing ----
     async updateCommune(communeId, input) { await send("PATCH", `/communes/${communeId}`, input); },

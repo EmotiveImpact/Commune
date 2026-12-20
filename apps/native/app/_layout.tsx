@@ -7,6 +7,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } f
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { PrefsProvider } from "../src/prefs";
+import { ReceiptsProvider } from "../src/receipts";
 import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
 import { ConfirmProvider } from "../src/ui/confirm";
@@ -128,6 +129,7 @@ function Screens() {
       <Stack.Screen name="appearance" options={SHEET_SCREEN} />
       <Stack.Screen name="edit-profile" options={SHEET_SCREEN} />
       <Stack.Screen name="member/[userId]" options={SHEET_SCREEN} />
+      <Stack.Screen name="receipt-photo/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
     </Stack>
     <HeroFlight />
     <LockGate />
@@ -139,6 +141,6 @@ export default function Root() {
   const [ready, fontError] = useFonts({ CommuneWordmark25: require("../assets/fonts/commune-wordmark-25.ttf"), CommuneWordmark36: require("../assets/fonts/commune-wordmark-36.ttf"), DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   if (!ready && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}>
-    <PrefsProvider><OpeningProvider><AppProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></AppProvider></OpeningProvider></PrefsProvider>
+    <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
   </GestureHandlerRootView>;
 }

@@ -11,7 +11,9 @@ export type ReportCommand = { amountMinor: number; sentOn: string; reference: st
 
 export type Queued =
   | { id: string; kind: "report"; communeId: string; shareId: string; input: ReportCommand; label: string }
-  | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string };
+  | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string;
+    /** A receipt photo already kept on this phone, to tie to the bill once it is sent. */
+    receipt?: string };
 
 export const OUTBOX_STORE = "commune.outbox.v1";
 

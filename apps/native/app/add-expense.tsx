@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { activeMembers } from "../src/lib/derive";
 import { addDays, amountShares, equalShares, money, parseAmount, shortDate } from "../src/lib/format";
+import { readReceipt, scanReceipt } from "../src/lib/receiptReader";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T, tap, Panel, TextLink } from "../src/ui/kit";
 import { BillSlip } from "../src/ui/billslip";
@@ -21,11 +22,15 @@ import { useTheme } from "../src/ui/theme";
  * away and leaves the amount at the top, with the bill under it as one slip:
  * its name, three small choices (who paid, category, due date) that open in
  * place, and who shares it, equally or by amount. Tap the amount to type it again.
+ *
+ * A receipt can fill it in: the phone scans it, reads the total, the shop and
+ * the date itself (nothing is sent anywhere), and shows the slip to check.
+ * The photo is kept with the bill.
  */
 function AddBody({ close }: { close: () => void }) {
   const { c } = useTheme();
   const toast = useToast();
-  const { current, user, today, addExpense, backend } = useApp();
+  const { current, user, today, addExpense } = useApp();
   const people = current ? activeMembers(current) : [];
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -35,10 +40,13 @@ function AddBody({ close }: { close: () => void }) {
   const [due, setDue] = useState<string>(addDays(today, 7));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // A receipt photo, and whether its details were read from it.
+  // A receipt photo, and what came of reading it: everything ("read"), a total nothing called a total ("unsure"),
+  // no total ("blank"), or a phone with nothing to read it with ("manual").
   const [photo, setPhoto] = useState<string | null>(null);
-  const [reading, setReading] = useState<"idle" | "busy" | "read" | "manual">("idle");
+  const [reading, setReading] = useState<"idle" | "busy" | "read" | "unsure" | "blank" | "manual">("idle");
   const [receiptDay, setReceiptDay] = useState<string | null>(null);
+  // The name the last receipt gave the bill, so another scan may replace it but never what was typed.
+  const [readTitle, setReadTitle] = useState("");
   // The amount alone with the keyboard up until Done, then the slip under it.
   const [pad, setPad] = useState(true);
   // Split equally, or by the amount each person typed (blank means not on the bill).
@@ -72,25 +80,38 @@ function AddBody({ close }: { close: () => void }) {
         setError(from === "camera" ? "Allow the camera for Commune in Settings to scan receipts." : "Allow photos for Commune in Settings to choose a receipt.");
         return;
       }
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.6 };
-      const picked = from === "camera"
-        ? await ImagePicker.launchCameraAsync(options).catch(() => ImagePicker.launchImageLibraryAsync(options))
-        : await ImagePicker.launchImageLibraryAsync(options);
-      if (picked.canceled || !picked.assets?.[0]) return;
-      const uri = picked.assets[0].uri;
+      let uri: string | null = null;
+      if (from === "camera") {
+        // The phone's document scanner squares the receipt up and crops the table away. Where there isn't one, the ordinary camera.
+        const scanned = await scanReceipt();
+        if (scanned.status === "cancelled") return;
+        if (scanned.status === "scanned") uri = scanned.uri;
+      }
+      if (!uri) {
+        const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
+        const picked = from === "camera"
+          ? await ImagePicker.launchCameraAsync(options).catch(() => ImagePicker.launchImageLibraryAsync(options))
+          : await ImagePicker.launchImageLibraryAsync(options);
+        if (picked.canceled || !picked.assets?.[0]) return;
+        uri = picked.assets[0].uri;
+      }
       setPhoto(uri);
+      setReceiptDay(null);
       tap("light");
       setReading("busy");
-      try {
-        const found = await backend.readReceipt(uri);
-        if (found.amountMinor) setAmount((found.amountMinor / 100).toFixed(2));
-        if (found.title) setTitle(found.title);
-        if (found.date) { setReceiptDay(found.date); setDue(found.date); }
-        setReading("read");
+      const found = await readReceipt(uri, { today, monthFirst: currency === "USD" });
+      if (!found) { setReading("manual"); return; }
+      if (found.amountMinor) setAmount((found.amountMinor / 100).toFixed(2));
+      if (found.title && (!title.trim() || title === readTitle)) { setTitle(found.title); setReadTitle(found.title); }
+      if (found.category && category === "Other") setCategory(found.category);
+      // A receipt from today is due today. An older one keeps the usual week, with its own date offered beside it.
+      if (found.date) { setReceiptDay(found.date); if (found.date === today) setDue(today); }
+      setReading(!found.amountMinor ? "blank" : found.amountSure ? "read" : "unsure");
+      if (found.amountMinor) {
+        // Straight to the slip, so everything it filled in can be checked at once.
         tap("success");
-      } catch {
-        // Nothing reads receipts yet: the photo stays here and the details are typed in.
-        setReading("manual");
+        Keyboard.dismiss();
+        setPad(false);
       }
     } catch (cause) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
@@ -104,7 +125,7 @@ function AddBody({ close }: { close: () => void }) {
     // Marked before saving, so the lists that redraw with it can slide it in.
     markFresh(current!.commune.id, title.trim(), minor);
     try {
-      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares });
+      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, photo);
       tap("success");
       toast(result === "queued"
         ? `Saved on this phone. ${title.trim()} goes to ${current!.commune.name} when you’re back online.`
@@ -116,13 +137,20 @@ function AddBody({ close }: { close: () => void }) {
     } finally { setBusy(false); }
   }
 
+  const readWords: Record<typeof reading, [string, string]> = {
+    idle: ["", ""], busy: ["Reading the receipt…", ""],
+    read: ["Read from your receipt", "Check it before adding."],
+    unsure: [`Is ${minor ? money(minor, currency) : "this"} the total?`, "No line said total, so check it."],
+    blank: ["Couldn’t find the total", "Type the amount. The photo stays with the bill."],
+    manual: ["Receipt attached", "Type the amount. The photo stays with the bill."],
+  };
   const receipt = photo ? <Panel style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
     <Image source={{ uri: photo }} accessibilityLabel="Your receipt photo" style={{ width: 44, height: 58, borderRadius: 6, backgroundColor: c.recessed }} />
     <View style={{ flex: 1, minWidth: 0 }}>
       {reading === "busy"
-        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator size="small" color={c.ink2} /><T kind="strong">Reading the receipt…</T></View>
-        : <T kind="strong">{reading === "read" ? "Read from your receipt" : "Receipt attached"}</T>}
-      {reading !== "busy" ? <T kind="label" muted>{reading === "read" ? "Check these before adding." : "Type the amount and what it was for."}</T> : null}
+        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator size="small" color={c.ink2} /><T kind="strong">{readWords.busy[0]}</T></View>
+        : <T kind="strong">{readWords[reading][0]}</T>}
+      {reading !== "busy" ? <T kind="label" muted>{readWords[reading][1]}</T> : null}
     </View>
     <View style={{ gap: 4 }}>
       <Button size="sm" variant="quiet" label="Retake" onPress={() => void snap("camera")} />
@@ -130,7 +158,6 @@ function AddBody({ close }: { close: () => void }) {
     </View>
   </Panel>
     : null;
-  // The photo isn't kept with the bill yet, so the way in is a quiet link rather than two big buttons.
   const scanLinks = photo ? null : <View style={{ flexDirection: "row", justifyContent: "center", gap: 24 }}>
     <TextLink muted label="Scan a receipt" onPress={() => void snap("camera")} />
     <TextLink muted label="Choose a photo" accessibilityLabel="Choose a receipt photo" onPress={() => void snap("library")} />

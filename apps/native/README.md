@@ -27,7 +27,7 @@ experiments.
 - **Confirm or "Not received"**, **Nudge**, **Mark done**, **Add an expense**
   (split equally), **How people pay you** (add, change, remove), notifications.
 
-Uneven splits, receipts, corrections, invitations, new communes and adding chores or notes stay on the web
+Uneven splits, corrections, invitations, new communes and adding chores or notes stay on the web
 app for now.
 
 ## Motion
@@ -74,6 +74,23 @@ The commune address box (New commune and Commune settings) suggests addresses as
   to use Google on iPhone too. The TestFlight workflow passes the
   `GOOGLE_PLACES_KEY` repository secret through, so adding that secret switches it on.
   Restrict the key in Google Cloud to the Places API (New) and the app's bundle id.
+
+## Receipts
+
+Add a bill can be filled in from a receipt. Everything happens on the phone and is free; no photo or text is sent anywhere.
+
+- **Scan a receipt** opens Apple's document scanner (VisionKit), which squares the receipt up and crops the table away.
+  **Choose a photo** takes one from the library. Where there is no scanner (the simulator), the ordinary camera opens.
+- The local module in `modules/receipt-text` reads the photo with Apple's text reader (Vision) and returns each piece of
+  text with where it sits. `src/lib/receiptText.ts` then finds the total, the shop, the date and a likely category;
+  `tests/receipt.test.ts` covers it with whole receipts. The person checks the slip before adding.
+- The photo is kept with the bill: copied into the app's own folder when the bill is added (`src/receipts.tsx`), shown on
+  the bill page and opened full screen from there. Like your own photo and commune covers, it stays on this phone until
+  Commune's server stores photos, so the people you share the bill with don't see it yet.
+- It needs a development or TestFlight build (a new native module, so not an over-the-air update). Android, Expo Go and
+  the web build attach the photo and leave the details to be typed.
+- `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
+  makes of them without building the app.
 
 The hosted app (Neon Auth and the Data API) is not connected yet. That needs
 Neon Auth sign-in to work from a phone, which is the next piece of work.
