@@ -73,7 +73,7 @@ type App = {
   removePayLink(provider: PayProvider): Promise<void>;
   setPreferredPayLink(provider: PayProvider | null): Promise<void>;
   /**
-   * Opens one of their apps to pay a share, remembering it, so that coming
+   * Opens one of their apps to pay a share (or several, ids joined by commas), remembering it, so that coming
    * back to Commune asks whether the payment went (see PayReturn).
    */
   openPayLink(shareId: string, provider: string, href: string): void;

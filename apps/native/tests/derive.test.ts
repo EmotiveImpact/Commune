@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
-import { aheadBy, billMonths, billPeople, billStand, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
+import { aheadBy, billMonths, billPeople, billStand, findShares, paidAllOutcome, payAllShares, settleLines, settlePeople, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
 import { equalShares, moneyList, monthLabel, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
@@ -267,5 +267,38 @@ describe("the Expenses list", () => {
     expect(tesco.people[0]).toMatchObject({ name: "Jean Phil", state: "sent", on: TODAY });
     expect(tesco.people[0].reportId).toBeTruthy();
     expect(bill("Water rates")).toMatchObject({ backCount: 3, backMinor: 7200, dueMinor: 7200 });
+  });
+});
+
+describe("Settle by person", () => {
+  it("puts everyone once per currency, both ways together, overdue first", async () => {
+    const { user, snapshots } = await load();
+    const rows = settle(needs(snapshots, user.id, TODAY), waiting(snapshots, user.id, TODAY));
+    const people = settlePeople(rows, recorded(snapshots, user.id));
+    expect(people.map((person) => `${person.name} ${person.currency}`)).toEqual(["Theo GBP", "Mei GBP", "Jean Phil GBP", "Mei EUR"]);
+    expect(people[0].owe.map((item) => item.title)).toEqual(["Printer ink", "Cleaning supplies"]);
+    expect(settleLines(people[0])).toEqual([{ text: "You owe £21.85, overdue", tone: "late" }, { text: "Owes you £60.60", tone: "plain" }]);
+    expect(settleLines(people[2])).toEqual([{ text: "You owe £55.50", tone: "attention" }, { text: "Owes you £60.60, £21.60 to confirm", tone: "attention" }]);
+    expect(settleLines(people[3])).toEqual([{ text: "Owes you €320.00", tone: "plain" }]);
+  });
+
+  it("pays someone every bill at once, and says where that leaves you", async () => {
+    const { user, snapshots } = await load();
+    const rows = settle(needs(snapshots, user.id, TODAY), waiting(snapshots, user.id, TODAY));
+    const theo = settlePeople(rows, recorded(snapshots, user.id))[0];
+    const ids = theo.owe.map((item) => item.shareId);
+    const all = payAllShares(snapshots, ids);
+    expect(all.map((item) => item.expense.title)).toEqual(["Printer ink", "Cleaning supplies"]);
+    expect(all.reduce((sum, item) => sum + item.share.amountMinor - item.share.settledMinor, 0)).toBe(theo.oweMinor);
+    // A share owed to someone else, or one already told, drops out; asking twice finds it once.
+    const other = rows.youOwe.find((row) => row.userId !== theo.userId)!.items[0].shareId;
+    expect(payAllShares(snapshots, [...ids, other]).map((item) => item.share.id)).toEqual(ids);
+    expect(findShares(snapshots, [ids[0], ids[0]]).length).toBe(1);
+    const told = snapshots.flatMap((snapshot) => snapshot.expenses.flatMap((expense) => expense.shares)).find((share) => share.paymentReports?.some((report) => report.status === "pending"))!;
+    expect(payAllShares(snapshots, [told.id])).toEqual([]);
+    const end = paidAllOutcome(rows, ids, theo.userId, "Theo", "GBP", theo.oweMinor);
+    expect(end.title).toBe("All square with Theo.");
+    expect(end.body).toContain("still have");
+    expect(paidAllOutcome(rows, ids.slice(0, 1), theo.userId, "Theo", "GBP", 1600).body).toBe("Theo gets a note to confirm your £16.00. You still owe Theo £5.85.");
   });
 });

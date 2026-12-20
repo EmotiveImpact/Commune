@@ -50,7 +50,7 @@ export type Waiting = {
 };
 /** A payment you reported that the bill payer has not confirmed yet. */
 export type Recorded = {
-  key: string; communeId: string; expenseId: string; title: string; payerName: string;
+  key: string; communeId: string; expenseId: string; title: string; payerId: string; payerName: string;
   amountMinor: number; currency: CurrencyCode; report: PaymentReport;
 };
 
@@ -207,7 +207,7 @@ export function recorded(snapshots: Snapshot[], viewerId: string): Recorded[] {
         if (!report) continue;
         out.push({
           key: `rec:${report.id}`, communeId: snapshot.commune.id, expenseId: expense.id, title: expense.title,
-          payerName: memberName(snapshot, expense.paidByUserId), amountMinor: report.amountMinor,
+          payerId: expense.paidByUserId, payerName: memberName(snapshot, expense.paidByUserId), amountMinor: report.amountMinor,
           currency: snapshot.commune.currency, report,
         });
       }
@@ -677,4 +677,108 @@ export function billPeople(expense: Expense, snapshot: Snapshot, viewerId: strin
     backMinor: people.reduce((sum, person) => sum + person.amountMinor - person.leftMinor, 0),
     dueMinor: people.reduce((sum, person) => sum + person.amountMinor, 0),
   };
+}
+
+export type SettlePerson = {
+  key: string;
+  userId: string;
+  name: string;
+  currency: CurrencyCode;
+  /** What you still owe them, and the bills, overdue first. */
+  oweMinor: number;
+  owe: ShareNeed[];
+  /** What they still owe you, and the bills. */
+  owedMinor: number;
+  owed: Array<{ waiting: Waiting; debtor: Debtor }>;
+  /** Payments you've told them about that they haven't confirmed yet. */
+  sent: Recorded[];
+  /** Their payments to you, waiting for you to confirm. */
+  toConfirm: Array<{ waiting: Waiting; debtor: Debtor }>;
+  late: boolean;
+};
+
+/**
+ * Settle by person: everyone you owe or who owes you, once per currency,
+ * both ways together. Overdue first, then payments waiting for you to
+ * confirm, then what you owe, then what you're owed.
+ */
+export function settlePeople(settled: Settle, sentByYou: Recorded[]): SettlePerson[] {
+  const people = new Map<string, SettlePerson>();
+  const get = (userId: string, name: string, currency: CurrencyCode) => {
+    const key = `${userId}:${currency}`;
+    let person = people.get(key);
+    if (!person) { person = { key, userId, name, currency, oweMinor: 0, owe: [], owedMinor: 0, owed: [], sent: [], toConfirm: [], late: false }; people.set(key, person); }
+    return person;
+  };
+  for (const row of settled.youOwe) {
+    const person = get(row.userId, row.name, row.currency);
+    person.oweMinor += row.amountMinor;
+    person.owe.push(...row.items);
+    person.late ||= row.items.some((item) => item.band === "Overdue");
+  }
+  for (const row of settled.owedToYou) {
+    const person = get(row.userId, row.name, row.currency);
+    person.owedMinor += row.amountMinor;
+    person.owed.push(...row.items);
+    person.toConfirm.push(...row.items.filter((item) => item.debtor.pending));
+  }
+  for (const item of sentByYou) get(item.payerId, item.payerName, item.currency).sent.push(item);
+  const rank = (person: SettlePerson) => person.late ? 0 : person.toConfirm.length ? 1 : person.oweMinor ? 2 : person.owedMinor ? 3 : 4;
+  for (const person of people.values()) person.owe.sort((a, b) => BAND_ORDER.indexOf(a.band) - BAND_ORDER.indexOf(b.band) || (a.dueOn ?? "9").localeCompare(b.dueOn ?? "9"));
+  return [...people.values()].sort((a, b) => rank(a) - rank(b) || (b.oweMinor + b.owedMinor) - (a.oweMinor + a.owedMinor));
+}
+
+/**
+ * Where you stand with one person, each way on its own line, because each
+ * bill is paid on its own: "You owe £21.85, overdue", "Owes you £60.60, £21.60 to confirm".
+ */
+export function settleLines(person: SettlePerson): Array<{ text: string; tone: Tone }> {
+  const lines: Array<{ text: string; tone: Tone }> = [];
+  if (person.oweMinor) lines.push({ text: `You owe ${money(person.oweMinor, person.currency)}${person.late ? ", overdue" : ""}`, tone: person.late ? "late" : "attention" });
+  else if (person.sent.length) lines.push({ text: `You’ve sent ${money(person.sent.reduce((sum, item) => sum + item.amountMinor, 0), person.currency)}, waiting for ${firstName(person.name)}`, tone: "plain" });
+  if (person.owedMinor) {
+    const sent = person.toConfirm.reduce((sum, item) => sum + (item.debtor.pending?.amountMinor ?? 0), 0);
+    lines.push(sent ? { text: `Owes you ${money(person.owedMinor, person.currency)}, ${money(sent, person.currency)} to confirm`, tone: "attention" }
+      : { text: `Owes you ${money(person.owedMinor, person.currency)}`, tone: "plain" });
+  }
+  return lines;
+}
+
+export type FoundShare = { snapshot: Snapshot; expense: Expense; share: Share };
+
+/** The shares a pay or paid sheet is about, in the order asked. */
+export function findShares(snapshots: Snapshot[], shareIds: string[]): FoundShare[] {
+  const found: FoundShare[] = [];
+  for (const id of shareIds) {
+    const hit = snapshots.flatMap((snapshot) => snapshot.expenses.flatMap((expense) => expense.shares
+      .filter((share) => share.id === id).map((share) => ({ snapshot, expense, share }))))[0];
+    if (hit && !found.some((item) => item.share.id === id)) found.push(hit);
+  }
+  return found;
+}
+
+/**
+ * Paying someone everything at once: the shares in the list still open to
+ * the first one's payer, in the first one's currency. A share already
+ * reported, settled, voided, or owed to someone else drops out.
+ */
+export function payAllShares(snapshots: Snapshot[], shareIds: string[]): FoundShare[] {
+  const open = findShares(snapshots, shareIds).filter(({ expense, share }) => !expense.voidedAt && outstanding(share) > 0 && !pendingReport(share));
+  const first = open[0];
+  if (!first) return [];
+  return open.filter(({ snapshot, expense }) => expense.paidByUserId === first.expense.paidByUserId && snapshot.commune.currency === first.snapshot.commune.currency);
+}
+
+/**
+ * The words that close paying someone several bills at once, as paidOutcome
+ * does for one: square with everyone, square with them, or what is left.
+ */
+export function paidAllOutcome(settled: Settle, shareIds: string[], creditorId: string, name: string, currency: CurrencyCode, sentMinor: number) {
+  const rest = (items: ShareNeed[]) => items.filter((item) => !shareIds.includes(item.shareId)).reduce((sum, item) => sum + item.amountMinor, 0);
+  const rows = settled.youOwe.filter((row) => row.currency === currency);
+  const withThem = rows.filter((row) => row.userId === creditorId).reduce((sum, row) => sum + rest(row.items), 0);
+  const overall = rows.reduce((sum, row) => sum + rest(row.items), 0);
+  if (overall <= 0) return { title: "All square.", body: `${name} gets a note to confirm each bill. Nothing is left for you to pay. Commune records it, it never moves your money.` };
+  if (withThem <= 0) return { title: `All square with ${name}.`, body: `${name} gets a note to confirm each bill. You still have ${money(overall, currency)} to settle with others.` };
+  return { title: "Recorded.", body: `${name} gets a note to confirm your ${money(sentMinor, currency)}. You still owe ${name} ${money(withThem, currency)}.` };
 }
