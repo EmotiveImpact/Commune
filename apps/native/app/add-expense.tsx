@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Keyboard, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { activeMembers } from "../src/lib/derive";
+import { activeMembers, CURRENCY_WORD } from "../src/lib/derive";
+import type { CurrencyCode } from "../src/lib/types";
 import { addDays, amountShares, equalShares, money, parseAmount, shortDate } from "../src/lib/format";
 import { readReceipt, scanReceipt } from "../src/lib/receiptReader";
 import { failure, useApp } from "../src/state";
@@ -43,7 +44,8 @@ function AddBody({ close }: { close: () => void }) {
   // A receipt photo, and what came of reading it: everything ("read"), a total nothing called a total ("unsure"),
   // no total ("blank"), or a phone with nothing to read it with ("manual").
   const [photo, setPhoto] = useState<string | null>(null);
-  const [reading, setReading] = useState<"idle" | "busy" | "read" | "unsure" | "blank" | "manual">("idle");
+  const [reading, setReading] = useState<"idle" | "busy" | "read" | "unsure" | "foreign" | "blank" | "manual">("idle");
+  const [readIn, setReadIn] = useState<CurrencyCode | null>(null);
   const [receiptDay, setReceiptDay] = useState<string | null>(null);
   // The name the last receipt gave the bill, so another scan may replace it but never what was typed.
   const [readTitle, setReadTitle] = useState("");
@@ -106,7 +108,10 @@ function AddBody({ close }: { close: () => void }) {
       if (found.category && category === "Other") setCategory(found.category);
       // A receipt from today is due today. An older one keeps the usual week, with its own date offered beside it.
       if (found.date) { setReceiptDay(found.date); if (found.date === today) setDue(today); }
-      setReading(!found.amountMinor ? "blank" : found.amountSure ? "read" : "unsure");
+      // A receipt printed in other money keeps its figure: nothing is converted, so the person is told to check.
+      const foreign = !!found.currency && found.currency !== currency;
+      setReadIn(foreign ? found.currency : null);
+      setReading(!found.amountMinor ? "blank" : foreign ? "foreign" : found.amountSure ? "read" : "unsure");
       if (found.amountMinor) {
         // Straight to the slip, so everything it filled in can be checked at once.
         tap("success");
@@ -117,7 +122,7 @@ function AddBody({ close }: { close: () => void }) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
     }
   }
-  const unsnap = () => { setPhoto(null); setReading("idle"); setReceiptDay(null); };
+  const unsnap = () => { setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); };
 
   async function save() {
     if (!valid || !shares || !minor) return;
@@ -141,6 +146,7 @@ function AddBody({ close }: { close: () => void }) {
     idle: ["", ""], busy: ["Reading the receipt…", ""],
     read: ["Read from your receipt", "Check it before adding."],
     unsure: [`Is ${minor ? money(minor, currency) : "this"} the total?`, "No line said total, so check it."],
+    foreign: [`This receipt is in ${readIn ? CURRENCY_WORD[readIn] : "other money"}`, `The bill is in ${CURRENCY_WORD[currency]}, so check the amount.`],
     blank: ["Couldn’t find the total", "Type the amount. The photo stays with the bill."],
     manual: ["Receipt attached", "Type the amount. The photo stays with the bill."],
   };

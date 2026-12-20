@@ -355,7 +355,7 @@ export function activeMembers(snapshot: Snapshot) {
   return snapshot.members.filter((member) => member.active !== false);
 }
 
-const CURRENCY_WORD: Record<CurrencyCode, string> = { GBP: "pounds", EUR: "euros", USD: "dollars" };
+export const CURRENCY_WORD: Record<CurrencyCode, string> = { GBP: "pounds", EUR: "euros", USD: "dollars" };
 
 /**
  * Where you stand once both directions count, per currency: positive when

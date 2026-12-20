@@ -83,7 +83,9 @@ Add a bill can be filled in from a receipt. Everything happens on the phone and 
   **Choose a photo** takes one from the library. Where there is no scanner (the simulator), the ordinary camera opens.
 - The local module in `modules/receipt-text` reads the photo with Apple's text reader (Vision) and returns each piece of
   text with where it sits. `src/lib/receiptText.ts` then finds the total, the shop, the date and a likely category;
-  `tests/receipt.test.ts` covers it with whole receipts. The person checks the slip before adding.
+  `tests/receipt.test.ts` covers it with whole receipts, and with what Apple's reader really gave for six sample photos
+  (`tests/fixtures/receipt-seen.json`). The person checks the slip before adding.
+- A receipt printed in other money (euros in a pounds commune) keeps its figure and says so; nothing is converted.
 - The photo is kept with the bill: copied into the app's own folder when the bill is added (`src/receipts.tsx`), shown on
   the bill page and opened full screen from there. Like your own photo and commune covers, it stays on this phone until
   Commune's server stores photos, so the people you share the bill with don't see it yet.

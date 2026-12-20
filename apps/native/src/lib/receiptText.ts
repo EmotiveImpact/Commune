@@ -1,4 +1,5 @@
 import { addDays } from "./format";
+import type { CurrencyCode } from "./types";
 
 /**
  * Finds the total, the shop and the date in the text read from a receipt
@@ -18,9 +19,11 @@ export type ReceiptReading = {
   title: string | null;
   date: string | null;
   category: string | null;
+  /** The money the receipt is printed in, when its signs say so. The amount is never converted. */
+  currency: CurrencyCode | null;
 };
 
-export const NOTHING_READ: ReceiptReading = { amountMinor: null, amountSure: false, title: null, date: null, category: null };
+export const NOTHING_READ: ReceiptReading = { amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null };
 
 type Piece = { text: string; x0: number; x1: number; y: number; h: number };
 type Row = { pieces: Piece[]; text: string; y: number; h: number };
@@ -243,6 +246,17 @@ function shopOf(rows: Row[]): { title: string | null; category: string | null } 
  * category. Anything it can't find is null, and the person types it.
  * A date is kept only when it is in the last year and not in the future.
  */
+const MONEY_SIGNS: [CurrencyCode, RegExp][] = [
+  ["GBP", /£|\bGBP\b/g], ["EUR", /€|\bEUR\b|\beuros?\b/gi], ["USD", /\$|\bUSD\b/g],
+];
+
+/** The money a receipt is printed in: whichever sign it shows most, and nothing when two tie or none shows. */
+function currencyOf(rows: Row[]): ReceiptReading["currency"] {
+  const text = rows.map((row) => row.text).join("\n");
+  const counts = MONEY_SIGNS.map(([code, sign]) => [code, text.match(sign)?.length ?? 0] as const).sort((a, b) => b[1] - a[1]);
+  return counts[0][1] > 0 && counts[0][1] > counts[1][1] ? counts[0][0] : null;
+}
+
 export function readReceiptText(seen: Seen, options: { today: string; monthFirst?: boolean }): ReceiptReading {
   const rows = rowsOf(seen);
   if (!rows.length) return NOTHING_READ;
@@ -250,5 +264,5 @@ export function readReceiptText(seen: Seen, options: { today: string; monthFirst
   const shop = shopOf(rows);
   const earliest = addDays(options.today, -366);
   const date = rows.flatMap((row) => datesIn(row.text, !!options.monthFirst)).find((value) => value <= options.today && value >= earliest) ?? null;
-  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category };
+  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency: currencyOf(rows) };
 }

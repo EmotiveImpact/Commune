@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readReceiptText, rowsOf, type Seen, type SeenText } from "../src/lib/receiptText";
 import { addReceipt, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
+import sampleReads from "./fixtures/receipt-seen.json";
 
 type Line = string | [label: string, price: string] | { text: string; big: true };
 
@@ -41,7 +42,7 @@ const TESCO: Line[] = [
 
 describe("reading a receipt", () => {
   it("reads a supermarket receipt: the total, not the subtotal or the savings", () => {
-    expect(read(TESCO)).toEqual({ amountMinor: 1942, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries" });
+    expect(read(TESCO)).toEqual({ amountMinor: 1942, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
   });
 
   it("reads the same receipt from a photo taken at an angle", () => {
@@ -64,7 +65,7 @@ describe("reading a receipt", () => {
   it("takes the last total when service is added after the first", () => {
     const got = read([{ text: "THE GOLDEN LION", big: true }, "Pub & Kitchen", ["2 x Fish and chips", "31.00"], ["1 x Pie of the day", "14.50"], ["Total", "45.50"],
       ["Service 12.5%", "5.69"], ["Total to pay", "51.19"], "Thank you", "19/12/2026 20:41"]);
-    expect(got).toEqual({ amountMinor: 5119, amountSure: true, title: "The Golden Lion", date: "2026-12-19", category: "Food" });
+    expect(got).toEqual({ amountMinor: 5119, amountSure: true, title: "The Golden Lion", date: "2026-12-19", category: "Food", currency: null });
   });
 
   it("finds a total printed above its price", () => {
@@ -125,8 +126,16 @@ describe("reading a receipt", () => {
     expect(read(["SHOP ONE", ["Total", "5.00"], "Est. 01/01/1998"]).date).toBeNull();
   });
 
+  it("says which money a receipt is printed in, and nothing when its signs disagree or are missing", () => {
+    expect(read(["CAFE", ["Flat white", "£3.40"], ["TOTAL", "£3.40"]]).currency).toBe("GBP");
+    expect(read(["DINER", ["Pancakes", "$9.00"], ["TOTAL", "$9.00"]]).currency).toBe("USD");
+    expect(read(["BOULANGERIE PAUL", ["Baguette", "1,40"], ["TOTAL EUR", "1,40"]]).currency).toBe("EUR");
+    expect(read(["DUTY FREE", ["Chocolate", "£4.00"], ["TOTAL", "€4.60"]]).currency).toBeNull();
+    expect(read(["CAFE", ["Flat white", "3.40"], ["TOTAL", "3.40"]]).currency).toBeNull();
+  });
+
   it("gives nothing for a photo with no text, or text with no prices", () => {
-    expect(read([])).toEqual({ amountMinor: null, amountSure: false, title: null, date: null, category: null });
+    expect(read([])).toEqual({ amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null });
     expect(read(["Gone for lunch", "Back at two"]).amountMinor).toBeNull();
   });
 });
@@ -150,5 +159,34 @@ describe("receipt photos kept on the phone", () => {
     expect(receiptName("3f0c2d1e-aaaa-4bbb-8ccc-1234567890ab", "file:///tmp/ImagePicker/shot.PNG")).toBe("receipt-3f0c2d1e-aaaa-4bbb-8ccc-1234567890ab.png");
     expect(receiptName("abc", "file:///tmp/photo")).toBe("receipt-abc.jpg");
     expect(receiptName("a/b c", "x.heic")).toBe("receipt-abc.heic");
+  });
+});
+
+/**
+ * What Apple's reader really gave for six sample receipt photos (drawn for the
+ * purpose, shot at a slant, one faint), recorded on a Mac with
+ * modules/receipt-text/tests/run.sh. Its habits are in here: a price read
+ * level while its label carries the slant, "1, 63" with a space, a split line.
+ */
+describe("what Apple's reader gave for the sample photos", () => {
+  const seen = sampleReads as unknown as Record<string, Seen>;
+  const reads = (name: string) => readReceiptText(seen[name], { today: "2026-12-20" });
+
+  it("reads a supermarket receipt, photographed or scanned", () => {
+    for (const name of ["supermarket.jpg", "supermarket-scanned.jpg"]) {
+      expect(reads(name)).toEqual({ amountMinor: 8640, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
+    }
+  });
+  it("takes the total to pay at a pub, after service", () => {
+    expect(reads("pub.jpg")).toMatchObject({ amountMinor: 10643, amountSure: true, title: "The Golden Lion", date: "2026-12-19", category: "Food" });
+  });
+  it("takes the total on a faint corner shop receipt, never the cash handed over or the change", () => {
+    expect(reads("corner-shop-faint.jpg")).toMatchObject({ amountMinor: 1109, amountSure: true, title: "Park Street News", date: "2026-12-18" });
+  });
+  it("says a receipt in euros is in euros", () => {
+    expect(reads("bakery-euros.jpg")).toMatchObject({ amountMinor: 3120, title: "Boulangerie du Port", date: "2026-12-17", category: "Food", currency: "EUR" });
+  });
+  it("offers the largest figure, unsure, when no line says total", () => {
+    expect(reads("cafe-no-total.jpg")).toMatchObject({ amountMinor: 1700, amountSure: false, title: "Sunny Side Cafe", category: "Food" });
   });
 });
