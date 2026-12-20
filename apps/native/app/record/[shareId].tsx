@@ -4,7 +4,7 @@ import { Linking, ScrollView, View } from "react-native";
 import { Text, TextInput } from "../../src/ui/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { Copy, ExternalLink, Landmark, X } from "lucide-react-native";
+import { Copy, Landmark, X } from "lucide-react-native";
 import { handBackSoon } from "../../src/lib/settled";
 import { paidOutcome, memberName, outstanding, payLinksOf, pendingReport } from "../../src/lib/derive";
 import { SheetDone } from "../../src/ui/settled";
@@ -114,8 +114,7 @@ function RecordBody({ close }: { close: () => void }) {
             onPress={() => { tap(); void Linking.openURL(target.href); }}
             left={<Mark c={link.provider === "monzo" ? c.monzo : link.provider === "paypal" ? c.paypal : c.revolut}><Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>{PAY_PROVIDER_NAME[link.provider][0]}</Text></Mark>}
             title={`Pay with ${PAY_PROVIDER_NAME[link.provider]}`}
-            meta={<T kind="label" muted>{payLinkLabel(link)} · {target.amountFilled ? `${shown} filled in` : `enter ${shown} when it opens`}</T>}
-            right={<ExternalLink size={17} color={c.ink2} />} />;
+            meta={<T kind="label" muted>{payLinkLabel(link)} · {target.amountFilled ? `${shown} filled in` : `enter ${shown} when it opens`}</T>} />;
         })}</Panel> : <T kind="body" muted>{name} hasn’t added how they like to be paid. Pay them however you usually do.</T>}
       </View>
 

@@ -1,7 +1,6 @@
 import { View } from "react-native";
 import { Text } from "./text";
 import { useRouter } from "expo-router";
-import { ArrowUpRight, ChevronRight } from "lucide-react-native";
 import { payLinksOf } from "../lib/derive";
 import { firstName, money } from "../lib/format";
 import { payLinkHref, PAY_PROVIDER_NAME, type PayLink } from "../lib/payLinks";
@@ -22,7 +21,6 @@ export type PayTarget = {
  * them; with none, it records a payment made however you usually pay them.
  */
 export function PayPrimary({ target, size = "lg", onStart, allow }: { target: PayTarget; size?: "lg" | "md"; onStart?(): void; allow?(): boolean }) {
-  const { c } = useTheme();
   const router = useRouter();
   const { snapshots, openPayLink } = useApp();
   const links = payLinksOf(snapshots.find((item) => item.commune.id === target.communeId), target.payerId);
@@ -46,7 +44,7 @@ export function PayPrimary({ target, size = "lg", onStart, allow }: { target: Pa
     return <>
       {href
         ? <Button size={size} block label={`Pay ${amount} with ${provider}`} accessibilityLabel={`Pay ${amount} with ${provider}, opens ${provider}`}
-          trailing={<ArrowUpRight size={16} color={c.onAction} />} onPress={() => { if (!ok()) return; onStart?.(); openPayLink(target.shareId, provider, href.href); }} />
+          onPress={() => { if (!ok()) return; onStart?.(); openPayLink(target.shareId, provider, href.href); }} />
         : <Button size={size} block label={`Pay ${amount} by bank transfer`} onPress={sheet} />}
       <View style={{ flexDirection: "row", gap: 10 }}>
         {others > 0 ? <View style={{ flex: 1 }}><Button block variant="secondary" label={`Other ways (${others})`} onPress={sheet} /></View> : null}
@@ -57,7 +55,7 @@ export function PayPrimary({ target, size = "lg", onStart, allow }: { target: Pa
     </>;
   }
   return <>
-    <Button size={size} block label={`Pay ${name} ${amount}`} trailing={<ChevronRight size={16} color={c.onAction} />} onPress={sheet} />
+    <Button size={size} block label={`Pay ${name} ${amount}`} onPress={sheet} />
     <PayWith name={name} links={links} />
     <TextLink centred muted label={`Already paid? Tell ${name}`} onPress={tell} />
   </>;

@@ -3,7 +3,6 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, useWindowD
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BlurView } from "expo-blur";
 import { springs, useCalm } from "./motion";
 import { hiddenButton, lastSheet, recentPress, sheetDepth, type Rect } from "./origin";
 import { useTheme } from "./theme";
@@ -11,8 +10,6 @@ import { useTheme } from "./theme";
 const TOP_RADIUS = 22;
 /** How dark the screen behind goes, so the sheet clearly comes forward. */
 const SHADE = 0.56;
-/** How soft it goes (expo-blur intensity). */
-const BLUR = 14;
 
 /**
  * A bottom sheet the app draws itself, used for the pay, record, switch and
@@ -30,12 +27,11 @@ const BLUR = 14;
  * The screen behind steps back into a card while it is up (sheetDepth), and
  * comes forward as the sheet is dragged down. Let go past 100 px or with a
  * flick and it closes on the same spring, otherwise it springs back. Set
- * `closing` to send it away; `onClosed` runs after. `bleed` lets the content
- * start at the very top, under the handle.
+ * `closing` to send it away; `onClosed` runs after.
  */
 const GROW_FROM_BUTTON = false;
 
-export function Sheet({ children, closing = false, onClosed, bleed = false }: { children: ReactNode; closing?: boolean; onClosed: () => void; bleed?: boolean }) {
+export function Sheet({ children, closing = false, onClosed }: { children: ReactNode; closing?: boolean; onClosed: () => void }) {
   const { c } = useTheme();
   const calm = useCalm();
   const insets = useSafeAreaInsets();
@@ -159,25 +155,20 @@ export function Sheet({ children, closing = false, onClosed, bleed = false }: { 
   });
   const card = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: morphing && !finalH ? 0 : 1 }));
   const dim = useAnimatedStyle(() => ({ opacity: shade.value * SHADE }));
-  const frost = useAnimatedStyle(() => ({ opacity: shade.value }));
   const colour = useAnimatedStyle(() => ({ opacity: fill.value }));
 
   const base = { backgroundColor: c.canvas, borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, overflow: "hidden" as const };
-  // `bleed`: the content runs to the top edge (a photo, say) and the handle
-  // sits over it, light so it shows on the picture.
   const body = <>
-    {bleed ? children : null}
     <GestureDetector gesture={drag}>
-      <View accessibilityLabel="Drag down to close" style={[{ alignItems: "center", paddingTop: 8, paddingBottom: 2 }, bleed ? { position: "absolute", top: 0, left: "50%", marginLeft: -70, width: 140, height: 28, zIndex: 2 } : null]}>
-        <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: bleed ? "rgba(255,255,255,0.72)" : c.outline }} />
+      <View accessibilityLabel="Drag down to close" style={{ alignItems: "center", paddingTop: 8, paddingBottom: 2 }}>
+        <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: c.outline }} />
       </View>
     </GestureDetector>
-    {bleed ? null : children}
+    {children}
   </>;
 
   return <View style={styles.fill}>
-    {/* The screen behind goes soft as well as dark, so only the sheet reads. */}
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, frost]}><BlurView intensity={BLUR} tint="dark" style={StyleSheet.absoluteFill} /></Animated.View>
+    {/* The screen behind steps back, so only the sheet reads. */}
     <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#080a10" }, dim]} />
     <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
     {/* One tree throughout, so the content never remounts: while growing,
