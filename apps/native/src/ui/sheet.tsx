@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, useWindowD
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardUp } from "./keyboard";
 import { springs, useCalm } from "./motion";
 import { hiddenButton, lastSheet, recentPress, sheetDepth, type Rect } from "./origin";
 import { useTheme } from "./theme";
@@ -35,6 +36,7 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   const { c } = useTheme();
   const calm = useCalm();
   const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
   const { width, height } = useWindowDimensions();
   const done = useRef(false);
 
@@ -185,7 +187,7 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
     {/* With the phone's keyboard up the sheet lifts above it, but never under the status bar. */}
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.end, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
       <Animated.View onLayout={onCard} style={[base, { maxHeight: height * 0.92, flexShrink: 1 }, card, grow]}>
-        <Animated.View style={[{ paddingBottom: insets.bottom, flexShrink: 1 }, inner]}>{body}</Animated.View>
+        <Animated.View style={[{ paddingBottom: keyboardUp ? 0 : insets.bottom, flexShrink: 1 }, inner]}>{body}</Animated.View>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: start.kind === "grow" ? start.color : "transparent" }, colour]} />
       </Animated.View>
     </KeyboardAvoidingView>

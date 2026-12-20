@@ -224,10 +224,10 @@ function AddBody({ close }: { close: () => void }) {
     {split}
   </Receipt>;
 
-  // The phone's keyboard sits under the sheet, so the figure takes the space that's left.
-  const page = pad ? <View key="pad" style={{ flex: 1, gap: 18 }}>
+  // Just the amount, so the sheet is only as tall as this and sits on the phone's keyboard.
+  const page = pad ? <View key="pad" style={{ gap: 18, paddingTop: 12 }}>
     {receipt}
-    <View style={{ flex: 1, minHeight: 96, justifyContent: "center", gap: 8 }}>{amountTop}{scanLinks}</View>
+    <View style={{ gap: 12 }}>{amountTop}{scanLinks}</View>
   </View> : <View key="bill" style={{ gap: 16 }}>
     {photo ? receipt : null}
     {amountTop}
@@ -237,7 +237,7 @@ function AddBody({ close }: { close: () => void }) {
   const footer = pad
     ? <Button size="lg" block label="Done" disabled={!minor} onPress={() => { tap("select"); Keyboard.dismiss(); setPad(false); }} />
     : <Button size="lg" block label={minor ? `Add ${money(minor, currency)}` : "Add the bill"} busy={busy} disabled={!valid} onPress={() => void save()} />;
-  return <Steps step={0} title="Add a bill" onBack={() => setPad(true)} onCancel={close} pages={[page]} footer={footer} count={0} />;
+  return <Steps step={0} title="Add a bill" onBack={() => setPad(true)} onCancel={close} pages={[page]} footer={footer} count={0} fit={pad} />;
 }
 
 export default function AddExpense() {
