@@ -22,7 +22,7 @@ type Next = { kind: "back" } | { kind: "to"; href: string; swap: boolean };
 function WhoPaidBody({ close }: { close: (next: Next) => void }) {
   const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { snapshots, user, today } = useApp();
+  const { snapshots, user, today, waiting } = useApp();
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
   if (!snapshot || !expense) {
@@ -36,7 +36,10 @@ function WhoPaidBody({ close }: { close: (next: Next) => void }) {
   const who = billPeople(expense, snapshot, viewerId, today);
   const me = who.people.find((person) => person.you && person.state === "owes");
   const sent = who.payerName === "You" ? who.people.find((person) => person.state === "sent" && person.reportId) : undefined;
-  const owing = who.payerName === "You" ? who.people.filter((person) => person.state === "owes") : [];
+  // Only people who can be nudged today, the same ones the nudge sheet offers.
+  const nudgeable = new Set(waiting.find((item) => item.expenseId === expense.id)?.debtors
+    .filter((debtor) => debtor.canNudge && !debtor.nudgedToday && !debtor.pending).map((debtor) => debtor.shareId) ?? []);
+  const owing = who.payerName === "You" ? who.people.filter((person) => person.state === "owes" && nudgeable.has(person.shareId)) : [];
   const payable = payLinksOf(snapshot, expense.paidByUserId).length > 0;
   const sub = `${who.payerName} paid ${money(expense.amountMinor, currency)}${expense.dueOn ? ` · ${shortDate(expense.dueOn)}` : ""}`;
 

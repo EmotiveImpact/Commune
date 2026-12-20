@@ -23,7 +23,7 @@ export default function ExpenseDetail() {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { snapshots, user, today, withdrawReport } = useApp();
+  const { snapshots, user, today, withdrawReport, waiting } = useApp();
   const [busy, setBusy] = useState(false);
   // Paid from the dock: the dock itself says All square, as in the opening flow.
   const place = useInPlace();
@@ -55,11 +55,14 @@ export default function ExpenseDetail() {
   const iPaid = expense.paidByUserId === viewerId;
   // As in the who-paid sheet: a payment someone sent you waits for your Confirm; whoever still owes can be nudged.
   const sent = iPaid && !expense.voidedAt ? back.people.find((person) => person.state === "sent" && person.reportId) : undefined;
-  const owing = iPaid && !expense.voidedAt ? back.people.filter((person) => person.state === "owes") : [];
+  // Only people who can be nudged today: the nudge sheet shows the same ones, so the button never opens onto "No one to nudge".
+  const nudgeable = new Set(waiting.find((item) => item.expenseId === expense.id)?.debtors
+    .filter((debtor) => debtor.canNudge && !debtor.nudgedToday && !debtor.pending).map((debtor) => debtor.shareId) ?? []);
+  const owing = iPaid && !expense.voidedAt ? back.people.filter((person) => person.state === "owes" && nudgeable.has(person.shareId)) : [];
   const due = expense.dueOn ? `Due ${dayDate(expense.dueOn)}` : "No due date";
   const canEdit = !expense.voidedAt && (iPaid || snapshot.commune.role === "admin");
   const links = expense.voidedAt ? null : <View style={{ flexDirection: "row", justifyContent: "center", gap: 28 }}>
-    <TextLink muted label="Remind me" accessibilityLabel={`Remind me about ${expense.title}`} onPress={remindFor(`expense:${expense.id}`)} />
+    <TextLink muted label="Remind me" accessibilityLabel={`Remind me about ${expense.title}`} onPress={remindFor(`expense:${expense.id}`, true)} />
     {canEdit ? <TextLink muted label="Edit bill" accessibilityLabel={`Edit ${expense.title}`} onPress={() => router.push(`/edit-expense/${expense.id}`)} /> : null}
   </View>;
   const allBack = back.people.length > 0 && back.backCount === back.people.length;

@@ -11,5 +11,6 @@ export const HOLD = 450;
  */
 export function useRemind() {
   const router = useRouter();
-  return (key: string) => () => { tap("light"); router.push(remindHref(key) as never); };
+  // here: opened from the very bill or chore it is about, so the drawer doesn't offer to open it.
+  return (key: string, here?: boolean) => () => { tap("light"); router.push(`${remindHref(key)}${here ? "?here=1" : ""}` as never); };
 }

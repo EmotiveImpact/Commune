@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useState, type ReactNode, type Ref } from "react";
+import { Pressable, StyleSheet, View, type TextInput as RNTextInput } from "react-native";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { longDate, shortDate } from "../lib/format";
+import { longDate, money, parseAmount, shortDate } from "../lib/format";
+import { typedAmount } from "../lib/keypad";
+import type { CurrencyCode } from "../lib/types";
 import { monthGrid, monthStart, shiftMonth } from "../lib/month";
 import { Text, TextInput } from "./text";
 import { Avatar, T } from "./kit";
@@ -29,11 +31,11 @@ export function Field({ label, value, onChange, placeholder, multiline, max = 80
   label: string; value: string; onChange(value: string): void; placeholder?: string; multiline?: boolean; max?: number; autoFocus?: boolean;
   keyboardType?: "default" | "decimal-pad" | "email-address"; note?: string;
 }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   return <View style={{ gap: 6 }}>
     <T kind="label" style={{ fontWeight: "600" }}>{label}</T>
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} maxLength={max} placeholder={placeholder} placeholderTextColor={c.ink2}
-      multiline={multiline} autoFocus={autoFocus} keyboardType={keyboardType}
+      multiline={multiline} autoFocus={autoFocus} keyboardType={keyboardType} keyboardAppearance={dark ? "dark" : "light"}
       style={{ minHeight: multiline ? 96 : 48, paddingVertical: multiline ? 12 : 0, textAlignVertical: multiline ? "top" : "center", borderRadius: radius.control, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface, paddingHorizontal: 14, fontSize: 16, color: c.ink }} />
     {note ? <T kind="note" muted>{note}</T> : null}
   </View>;
@@ -119,20 +121,32 @@ export function DateChips({ label, options, chosen, onPick, min }: {
   </View>;
 }
 
-/** The v7 sheet header: Cancel on the left, the title centred, as in the pay sheet. */
-export function SheetBar({ title, onCancel }: { title: string; onCancel(): void }) {
-  return <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40 }}>
-    <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={8} style={{ minWidth: 64 }}><T kind="body" style={{ fontSize: 16 }}>Cancel</T></Pressable>
-    <T kind="strong" accessibilityRole="header" style={{ flex: 1, textAlign: "center" }} lines={1}>{title}</T>
-    <View style={{ minWidth: 64 }} />
-  </View>;
-}
-
 /** The big centred amount (v7 `.amt`, DM Sans 500 44/48), grey while there is nothing to show. */
 export function BigAmount({ text, empty, label }: { text: string; empty?: boolean; label?: string }) {
   const { c } = useTheme();
   return <Text accessibilityLabel={label} accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit
     style={{ fontSize: 44, lineHeight: 48, fontWeight: "500", letterSpacing: -1.3, textAlign: "center", fontVariant: ["tabular-nums"], color: empty ? c.ink2 : c.ink }}>{text}</Text>;
+}
+
+/**
+ * The big amount, typed on the phone's own number keyboard. The figure shows
+ * the money as it is typed; the field that takes the keys lies unseen over it,
+ * so tapping the figure brings the keyboard up. Used wherever a sheet asks for
+ * one amount (Add a bill, Tell them you've paid), so they all type the same way.
+ */
+export function AmountField({ value, onChange, currency, label, hint, autoFocus, inputRef }: {
+  value: string; onChange(value: string): void; currency: CurrencyCode; label: string; hint?: ReactNode; autoFocus?: boolean; inputRef?: Ref<RNTextInput>;
+}) {
+  const { dark } = useTheme();
+  const minor = parseAmount(value);
+  return <View style={{ alignItems: "center", gap: 2 }}>
+    <BigAmount text={money(minor ?? 0, currency)} empty={!minor} />
+    {hint}
+    <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint="Type the amount" value={value} onChangeText={(text) => onChange(typedAmount(text))}
+      autoFocus={autoFocus} keyboardType="decimal-pad" inputMode="decimal" keyboardAppearance={dark ? "dark" : "light"}
+      caretHidden contextMenuHidden selection={{ start: value.length, end: value.length }}
+      style={[StyleSheet.absoluteFill, { opacity: 0, color: "transparent" }]} />
+  </View>;
 }
 
 /** A person as a pill: a 28 px avatar in a 38 px chip. A chip that is off sits at half strength. */
@@ -158,13 +172,3 @@ export function People({ label, children }: { label: string; children: ReactNode
   </View>;
 }
 
-/** Label and value rows in one panel, such as How, When and Note. */
-export function Facts({ rows }: { rows: Array<[string, string]> }) {
-  const { c } = useTheme();
-  return <View style={{ borderRadius: 14, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface }}>
-    {rows.map(([label, value], index) => <View key={label} style={{ flexDirection: "row", alignItems: "flex-start", gap: 16, paddingHorizontal: 16, paddingVertical: 13, borderTopWidth: index ? 1 : 0, borderTopColor: c.outline }}>
-      <T kind="body" muted style={{ width: 52 }}>{label}</T>
-      <T kind="body" style={{ flex: 1, textAlign: "right" }}>{value}</T>
-    </View>)}
-  </View>;
-}

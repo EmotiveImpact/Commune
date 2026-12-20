@@ -24,7 +24,7 @@ export function CheckLine({ label, value, onEdit, first }: { label: string; valu
 /**
  * The step drawer: a steady height, Back (or Cancel) with the step's title and
  * four thin progress bars, the pages side by side sliding on the smooth
- * spring, and the step's button fixed at the bottom.
+ * spring, and the step's button fixed at the bottom, above the keyboard when it is up.
  */
 export function Steps({ step, title, onBack, onCancel, pages, footer, count = pages.length, locked }: {
   step: number; title: string; onBack(): void; onCancel(): void; pages: ReactNode[]; footer: ReactNode;
@@ -44,7 +44,8 @@ export function Steps({ step, title, onBack, onCancel, pages, footer, count = pa
   const page = (content: ReactNode, index: number) => <ScrollView key={index} style={{ width }} keyboardShouldPersistTaps="handled"
     contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 }}
     importantForAccessibility={index === step ? "auto" : "no-hide-descendants"} accessibilityElementsHidden={index !== step}>{content}</ScrollView>;
-  return <View style={[FITTED, { height: Math.min(height * 0.88, 760), backgroundColor: c.canvas }]}>
+  // It gives way when the phone's keyboard is up (the sheet lifts above it), so the button at the bottom stays in sight.
+  return <View style={[FITTED, { height: Math.min(height * 0.88, 760), flexShrink: 1, backgroundColor: c.canvas }]}>
     <View style={{ paddingHorizontal: 20, paddingTop: 14, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40 }}>
         {locked ? <View style={{ minWidth: 72 }} /> : <Pressable accessibilityRole="button" accessibilityLabel={step ? "Back" : "Cancel"} onPress={step ? onBack : onCancel} hitSlop={8}

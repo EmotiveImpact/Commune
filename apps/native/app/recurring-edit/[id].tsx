@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { memberName } from "../../src/lib/derive";
 import { addDays, firstName, money, parseAmount, shortDate, word } from "../../src/lib/format";
+import { typedAmount } from "../../src/lib/keypad";
 import { isEven, rescale } from "../../src/lib/recurringSplit";
 import { failure, useApp } from "../../src/state";
 import { DateChips, SheetHead } from "../../src/ui/form";
@@ -25,7 +26,7 @@ export default function RecurringEdit() {
 }
 
 function EditBody({ close }: { close(): void }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { current, user, backend, refresh, today } = useApp();
@@ -69,7 +70,7 @@ function EditBody({ close }: { close(): void }) {
       <T kind="label" style={{ fontWeight: "600" }}>Amount each time</T>
       <View style={{ justifyContent: "center" }}>
         <Text style={{ position: "absolute", left: 12, fontSize: 15, color: c.ink2 }}>{symbol}</Text>
-        <TextInput accessibilityLabel="Amount each time" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" inputMode="decimal"
+        <TextInput accessibilityLabel="Amount each time" value={amount} onChangeText={(text) => setAmount(typedAmount(text))} keyboardType="decimal-pad" inputMode="decimal" keyboardAppearance={dark ? "dark" : "light"}
           style={{ height: 48, borderRadius: radius.control, borderWidth: 1, borderColor: amount && !minor ? c.late : c.outline, backgroundColor: c.surface, paddingLeft: 26, paddingRight: 12, fontSize: 16, color: c.ink, fontVariant: ["tabular-nums"] }} />
       </View>
     </View>

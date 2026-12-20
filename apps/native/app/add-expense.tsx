@@ -1,18 +1,17 @@
 import { clearFresh, markFresh } from "../src/lib/fresh";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Keyboard, Pressable, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { activeMembers } from "../src/lib/derive";
 import { addDays, amountShares, equalShares, firstName, money, parseAmount, shortDate } from "../src/lib/format";
+import { typedAmount } from "../src/lib/keypad";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T, tap, Panel, TextLink } from "../src/ui/kit";
-import { Dashes, Receipt, SlipLine } from "../src/ui/receipt";
+import { Dashes, Pill, Receipt, SlipLine } from "../src/ui/receipt";
 import { Text } from "../src/ui/text";
-import { BigAmount, Chips, DateChips, People, PersonChip } from "../src/ui/form";
+import { AmountField, Chips, DateChips, People, PersonChip } from "../src/ui/form";
 import { Steps } from "../src/ui/steps";
-import { Keypad } from "../src/ui/keypad";
 import { Sheet } from "../src/ui/sheet";
 import { useToast } from "../src/ui/toast";
 import { useTheme } from "../src/ui/theme";
@@ -20,14 +19,14 @@ import { useTheme } from "../src/ui/theme";
 const CATEGORIES = ["Bills", "Groceries", "Household", "Food", "Rent", "Travel", "Other"];
 
 /**
- * Add a bill to the commune in view, on one page. The amount comes first on
- * the app's own keypad; Done folds the keypad away and leaves the amount at
- * the top, with the bill under it as one slip: its name, three small choices
- * (who paid, category, due date) that open in place, and who shares it,
- * equally or by amount. Tap the amount to bring the keypad back.
+ * Add a bill to the commune in view, on one page. The amount comes first, on
+ * the phone's own number keyboard as in every sheet; Done puts the keyboard
+ * away and leaves the amount at the top, with the bill under it as one slip:
+ * its name, three small choices (who paid, category, due date) that open in
+ * place, and who shares it, equally or by amount. Tap the amount to type it again.
  */
 function AddBody({ close }: { close: () => void }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   const toast = useToast();
   const { current, user, today, addExpense, backend } = useApp();
   const people = current ? activeMembers(current) : [];
@@ -43,7 +42,7 @@ function AddBody({ close }: { close: () => void }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [reading, setReading] = useState<"idle" | "busy" | "read" | "manual">("idle");
   const [receiptDay, setReceiptDay] = useState<string | null>(null);
-  // The keypad shows under the amount until Done, then folds away; tap the amount to bring it back.
+  // The amount alone with the keyboard up until Done, then the slip under it.
   const [pad, setPad] = useState(true);
   // Which of the three small choices is open under them, if any.
   const [open, setOpen] = useState<null | "payer" | "category" | "due">(null);
@@ -159,12 +158,11 @@ function AddBody({ close }: { close: () => void }) {
     setByAmount(next);
   }
 
-  // The amount stays at the top of the page; tap it to bring the keypad back.
-  const amountTop = <Pressable accessibilityRole="button" accessibilityLabel={`Amount, ${money(minor ?? 0, currency)}. Change the amount`}
-    disabled={pad} onPress={() => { tap("select"); setPad(true); }} style={{ alignItems: "center", gap: 2, paddingTop: 4 }}>
-    <BigAmount text={money(minor ?? 0, currency)} empty={!minor} />
-    <T kind="label" muted style={{ textAlign: "center" }}>{current.commune.name}{pad ? "" : " · Tap to change"}</T>
-  </Pressable>;
+  // The amount stays at the top of the page; tap it and the keyboard comes back up.
+  const amountTop = <View style={{ paddingTop: 4 }}>
+    <AmountField value={amount} onChange={setAmount} currency={currency} label="Amount" autoFocus={pad}
+      hint={<T kind="label" muted style={{ textAlign: "center" }}>{current.commune.name}{pad ? "" : " · Tap to change"}</T>} />
+  </View>;
 
   // Who shares it, equally (tap a person to take them off or put them back) or by the amount typed beside each.
   const split = <>
@@ -185,9 +183,9 @@ function AddBody({ close }: { close: () => void }) {
       const name = label(member.userId, member.name);
       return byAmount
         ? <SlipLine key={member.userId} fullName={fullName(member.userId, member.name)} name={name} words={lineWords(member.userId, on)} on={on}
-          right={<TextInput accessibilityLabel={`${name}’s amount`} value={typed[member.userId] ?? ""} onChangeText={(text) => setTyped({ ...typed, [member.userId]: text.replace(/[^0-9.]/g, "") })}
+          right={<TextInput accessibilityLabel={`${name}’s amount`} value={typed[member.userId] ?? ""} onChangeText={(text) => setTyped({ ...typed, [member.userId]: typedAmount(text) })}
             onBlur={() => { const typedMinor = parseAmount(typed[member.userId] ?? ""); setTyped({ ...typed, [member.userId]: typedMinor ? (typedMinor / 100).toFixed(2) : "" }); }}
-            keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={c.ink2} selectTextOnFocus
+            keyboardType="decimal-pad" keyboardAppearance={dark ? "dark" : "light"} placeholder="0.00" placeholderTextColor={c.ink2} selectTextOnFocus
             style={{ width: 92, height: 40, borderRadius: 10, borderWidth: 1, borderColor: c.outline, backgroundColor: c.canvas, paddingHorizontal: 10, textAlign: "right", fontSize: 15, fontWeight: "500", color: c.ink, fontVariant: ["tabular-nums"] }} />} />
         : <SlipLine key={member.userId} fullName={fullName(member.userId, member.name)} name={name} words={lineWords(member.userId, on)} on={on}
           label={`${name}, ${on ? "sharing" : "not sharing"}`} onToggle={() => { tap("select"); toggle(member.userId); }}
@@ -203,13 +201,9 @@ function AddBody({ close }: { close: () => void }) {
 
   // The bill as one slip: the name is its heading; who paid, category and due are three small choices that open in place.
   const dueChoice = due ? (due === today ? "Due today" : `Due ${shortDate(due)}`) : "No due date";
-  const pill = (key: "payer" | "category" | "due", text: string) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ expanded: open === key }}
-    accessibilityLabel={key === "payer" ? `${text}. Change who paid` : key === "category" ? `Category, ${text}. Change it` : `${text}. Change the due date`}
-    onPress={() => { tap("select"); setOpen(open === key ? null : key); }} hitSlop={{ top: 4, bottom: 4 }}
-    style={{ height: 32, paddingLeft: 11, paddingRight: 8, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: c.canvas, borderWidth: 1, borderColor: open === key ? c.ink : c.outline }}>
-    <Text style={{ fontSize: 13, fontWeight: "500", color: c.ink }}>{text}</Text>
-    {open === key ? <ChevronUp size={13} color={c.ink2} /> : <ChevronDown size={13} color={c.ink2} />}
-  </Pressable>;
+  const pill = (key: "payer" | "category" | "due", text: string) => <Pill key={key} text={text} open={open === key}
+    label={key === "payer" ? `${text}. Change who paid` : key === "category" ? `Category, ${text}. Change it` : `${text}. Change the due date`}
+    onPress={() => { tap("select"); setOpen(open === key ? null : key); }} />;
   const slip = <Receipt style={{ paddingHorizontal: 16, paddingTop: 18 }}>
     <TextInput accessibilityLabel="What was it for?" value={title} onChangeText={setTitle} maxLength={80} placeholder="What was it for?" placeholderTextColor={c.ink2} autoFocus={!title}
       style={{ fontSize: 20, lineHeight: 26, fontWeight: "600", color: c.ink, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.outline }} />
@@ -230,11 +224,10 @@ function AddBody({ close }: { close: () => void }) {
     {split}
   </Receipt>;
 
+  // The phone's keyboard sits under the sheet, so the figure takes the space that's left.
   const page = pad ? <View key="pad" style={{ flex: 1, gap: 18 }}>
     {receipt}
-    {/* The figure in the space above, the keys under the thumb. */}
     <View style={{ flex: 1, minHeight: 96, justifyContent: "center", gap: 8 }}>{amountTop}{scanLinks}</View>
-    <Keypad value={amount} onChange={setAmount} />
   </View> : <View key="bill" style={{ gap: 16 }}>
     {photo ? receipt : null}
     {amountTop}
@@ -242,7 +235,7 @@ function AddBody({ close }: { close: () => void }) {
     <ErrorText>{error}</ErrorText>
   </View>;
   const footer = pad
-    ? <Button size="lg" block label="Done" disabled={!minor} onPress={() => { tap("select"); setPad(false); }} />
+    ? <Button size="lg" block label="Done" disabled={!minor} onPress={() => { tap("select"); Keyboard.dismiss(); setPad(false); }} />
     : <Button size="lg" block label={minor ? `Add ${money(minor, currency)}` : "Add the bill"} busy={busy} disabled={!valid} onPress={() => void save()} />;
   return <Steps step={0} title="Add a bill" onBack={() => setPad(true)} onCancel={close} pages={[page]} footer={footer} count={0} />;
 }

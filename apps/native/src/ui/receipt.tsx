@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Line, Path } from "react-native-svg";
-import { Check } from "lucide-react-native";
+import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
 import type { BillPerson } from "../lib/derive";
 import { money } from "../lib/format";
 import type { CurrencyCode } from "../lib/types";
@@ -79,4 +79,14 @@ export function SlipLine({ fullName, name, words, tone, right, on, onToggle, lab
     </View> : null}
   </View>;
   return onToggle ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!on }} accessibilityLabel={label ?? name} onPress={onToggle} hitSlop={{ top: 2, bottom: 2 }}>{row}</Pressable> : row;
+}
+
+/** A small choice on a slip ("Paid by you", "Today"): tap it and its options open under the row of pills. */
+export function Pill({ text, open, onPress, label }: { text: string; open?: boolean; onPress(): void; label?: string }) {
+  const { c } = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!open }} accessibilityLabel={label ?? text} onPress={onPress} hitSlop={{ top: 4, bottom: 4 }}
+    style={{ height: 32, paddingLeft: 11, paddingRight: 8, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: c.canvas, borderWidth: 1, borderColor: open ? c.ink : c.outline }}>
+    <Text style={{ fontSize: 13, fontWeight: "500", color: c.ink }}>{text}</Text>
+    {open ? <ChevronUp size={13} color={c.ink2} /> : <ChevronDown size={13} color={c.ink2} />}
+  </Pressable>;
 }

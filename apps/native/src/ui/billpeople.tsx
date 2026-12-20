@@ -52,7 +52,7 @@ export function spoken(person: BillPerson, currency: CurrencyCode, payerName: st
 export function personWords(person: BillPerson, payerName: string): string {
   const to = payerName === "You" ? "you" : payerName;
   return person.state === "paid" ? `Paid ${to} back${person.on ? ` · ${shortDate(person.on)}` : ""}`
-    : person.state === "sent" ? `Sent${person.on ? ` ${shortDate(person.on)}` : ""}, ${to === "you" ? "to confirm" : `${to} to confirm`}`
+    : person.state === "sent" ? `Sent${person.on ? ` ${shortDate(person.on)}` : ""}, ${to === "you" ? "to confirm" : "unconfirmed"}`
     : person.late ? "Overdue" : "Still to pay";
 }
 

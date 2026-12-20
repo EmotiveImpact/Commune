@@ -5,6 +5,7 @@ import { activeMembers } from "../../src/lib/derive";
 import type { Snapshot } from "../../src/lib/types";
 import { changed, correctedShares, wasEven } from "../../src/lib/correction";
 import { addDays, firstName, money, parseAmount, requestId, shortDate } from "../../src/lib/format";
+import { typedAmount } from "../../src/lib/keypad";
 import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, FITTED, Panel, T, tap } from "../../src/ui/kit";
 import { Chips, DateChips, Field, People, PersonChip, SheetHead } from "../../src/ui/form";
@@ -116,7 +117,7 @@ function Form({ close, opened }: { close(): void; opened: Snapshot }) {
   return <ScrollView style={FITTED} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 16 }}>
     <SheetHead title="Edit bill" sub={`${snapshot.commune.name} · everyone sees what changed`} onClose={close} />
     <Field label="What was it for?" value={title} onChange={setTitle} placeholder="Big Tesco shop" />
-    <Field label="Amount" value={amount} onChange={(value) => setAmount(value.replace(/[^0-9.]/g, ""))} max={12} keyboardType="decimal-pad"
+    <Field label="Amount" value={amount} onChange={(value) => setAmount(typedAmount(value))} max={12} keyboardType="decimal-pad"
       placeholder="0.00" note={minor ? money(minor, currency) : "Type the amount, such as 23.40"} />
     <People label="Who paid">
       {everyone.map((member) => <PersonChip key={member.userId} name={member.name} label={label(member.userId, member.name)}
