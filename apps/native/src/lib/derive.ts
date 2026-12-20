@@ -378,6 +378,15 @@ export function standingClause(net: { currency: CurrencyCode; netMinor: number }
   return `so ${where}you’re even${end}`;
 }
 
+/** Under the Hub's two money tiles: where both directions leave you in this commune. */
+export function hubStanding(oweMinor: number, owedMinor: number, currency: CurrencyCode, place: string): string {
+  const net = owedMinor - oweMinor;
+  if (!oweMinor && !owedMinor) return `Nothing is owed either way in ${place}.`;
+  if (net > 0) return `All told you’re ${money(net, currency)} ahead in ${place}.`;
+  if (net < 0) return `All told you’re ${money(-net, currency)} behind in ${place}.`;
+  return `All told you’re even in ${place}.`;
+}
+
 /** The Hub's money sentence under the headline, matching the web Hub. */
 export function hubMoneyLine(oweMinor: number, owedMinor: number, currency: CurrencyCode): string {
   if (oweMinor > 0 && owedMinor > 0) {

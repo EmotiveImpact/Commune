@@ -1,4 +1,4 @@
-import { InPlaceCard, TickRing, useInPlace } from "../../src/ui/settled";
+import { InPlaceRow, useInPlace } from "../../src/ui/settled";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Image, Linking, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -8,22 +8,21 @@ import { BlurView } from "expo-blur";
 import * as Clipboard from "expo-clipboard";
 import Animated, { interpolate, useAnimatedRef, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, Extrapolation, type SharedValue } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Files, Phone, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
+import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Files, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
 import {
-  activeMembers, essentials, hubMoneyLine, oweTotals, owedTotals, people, week, weekSentence,
-  type Essential, type WeekItem,
+  activeMembers, essentials, hubStanding, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week, weekSentence,
+  type Essential, type ShareNeed, type WeekItem,
 } from "../../src/lib/derive";
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
 import { usePrefs } from "../../src/prefs";
-import { failure, useApp } from "../../src/state";
+import { useApp } from "../../src/state";
 import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
-import { Avatar, Button, Cal, Empty, Faces, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
+import { Avatar, Button, Empty, Faces, Group, Meta, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
 import { haptic, PressScale, springs, useCalm } from "../../src/ui/motion";
-import { NeedsList, TaskCheck, WaitingList } from "../../src/ui/parts";
+import { NeedsYouList, TaskCheck, WaitingList } from "../../src/ui/parts";
 import { JoinWaitingCard } from "../../src/ui/joins";
 import { HOLD, useRemind } from "../../src/ui/remind";
 import { SwipeRow } from "../../src/ui/swipe";
-import { PayPrimary } from "../../src/ui/pay";
 import { HERO_HEIGHT, heroHidden, heroReveal, hubHooks } from "../../src/ui/hero";
 import { Rolling } from "../../src/ui/rolling";
 import { useToast } from "../../src/ui/toast";
@@ -109,10 +108,10 @@ export default function Hub() {
   if (!current) return <View style={{ flex: 1 }}><TopBar title="Hub" /><Body><Pad><T kind="body" muted>You’re not in a commune yet.</T></Pad></Body></View>;
   const pills = <HubPills tab={tab} onPick={(next) => choose(next)} left={left} right={right} floating={hubTabsAt === "bottom"} scrollY={pull.y} />;
   const pages: Record<HubTab, ReactNode[]> = {
-    overview: [<JoinWaitingCard key="joins" communeId={current.commune.id} />, <Notice key="notice" />, <YourPart key="part" onMore={() => choose("money")} />, <WeekPanel key="week" onAll={() => choose("chores")} />, <PeoplePanel key="people" />],
+    overview: [<JoinWaitingCard key="joins" communeId={current.commune.id} />, <Notice key="notice" />, <MoneyHere key="money" onOpen={() => choose("money")} />, <WeekPanel key="week" onAll={() => choose("chores")} />, <PeoplePanel key="people" />],
     money: moneySections(),
     chores: [<ChoresPage key="chores" />],
-    notes: [<Essentials key="essentials" />, <NotesList key="notes" />],
+    notes: [<Essentials key="essentials" />],
   };
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <TopBar title="Hub" />
@@ -274,86 +273,90 @@ function HubPills({ tab, onPick, left, right, floating, scrollY }: {
   </Animated.View>;
 }
 
-/** Where you stand here, and the one payment to record next. */
-function YourPart({ onMore }: { onMore(): void }) {
+/**
+ * Hub option B (Edem, 20 Dec), with the answer to "does B remove the payment
+ * card?": money here is one card. Where you stand in two numbers, each with
+ * its one warning, and under them the one money thing that needs you here
+ * (the most urgent bill, or a payment someone says they sent) with its one
+ * button. Every other bill is a tap away in the Money tab.
+ */
+function MoneyHere({ onOpen }: { onOpen(): void }) {
   const { c } = useTheme();
   const router = useRouter();
-  const { current, needs, waiting, resolveReport } = useApp();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const remindFor = useRemind();
-  // Paying or confirming here ends here: the white box turns into All square, as in the opening flow.
-  const place = useInPlace();
+  const { current, needs, waiting } = useApp();
+  // Paid or confirmed from the card: the row says so in place, as on Home, then the next one comes up.
+  const place = useInPlace(3400);
   if (!current) return null;
   const { commune } = current;
-  const owe = oweTotals(needs, commune.id)[commune.currency] ?? 0;
-  const owed = owedTotals(waiting, commune.id)[commune.currency] ?? 0;
-  const shares = needs.filter((need) => need.communeId === commune.id && need.kind === "share");
-  const first = shares[0]?.kind === "share" ? shares[0] : undefined;
-  const confirms = waiting.filter((entry) => entry.communeId === commune.id).flatMap((entry) => entry.debtors.filter((debtor) => debtor.pending).map((debtor) => ({ entry, debtor })));
-  const toConfirm = !first ? confirms[0] : undefined;
-  async function confirm() {
-    if (!toConfirm?.debtor.pending) return;
-    setBusy(true);
-    try {
-      const { debtor } = toConfirm;
-      const pending = debtor.pending!;
-      await resolveReport(commune.id, pending.id, "confirm");
-      tap("success");
-      const name = firstName(debtor.name);
-      const rest = debtor.amountMinor - pending.amountMinor;
-      place.show(rest > 0
-        ? { id: pending.id, title: "Confirmed.", body: `${name}’s ${money(pending.amountMinor, commune.currency)} is recorded. They still owe you ${money(rest, commune.currency)} for ${toConfirm.entry.title}.` }
-        : { id: pending.id, title: `${name} paid.`, body: `${name}’s ${money(pending.amountMinor, commune.currency)} for ${toConfirm.entry.title} is recorded.` });
-    } catch (cause) {
-      toast(failure(cause, "Couldn’t confirm it. Try again."));
-    } finally {
-      setBusy(false);
+  const currency = commune.currency;
+  const owe = oweTotals(needs, commune.id)[currency] ?? 0;
+  const owed = owedTotals(waiting, commune.id)[currency] ?? 0;
+  const shares = needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id);
+  const here = waiting.filter((entry) => entry.communeId === commune.id);
+  const late = shares.filter((need) => need.band === "Overdue").length;
+  const confirms = here.reduce((sum, entry) => sum + entry.debtors.filter((debtor) => debtor.pending).length, 0);
+  const debtors = new Set(here.flatMap((entry) => entry.debtors.map((debtor) => debtor.userId))).size;
+  const next = needsYou(shares, here).items[0] ?? null;
+  const oweState = late ? { text: `${late} overdue`, tone: "late" as const }
+    : { text: shares.length ? `${shares.length} ${shares.length === 1 ? "bill" : "bills"}` : "All paid", tone: "plain" as const };
+  const owedState = confirms ? { text: `${confirms} to confirm`, tone: "attention" as const }
+    : { text: debtors ? `From ${debtors} ${debtors === 1 ? "person" : "people"}` : "Nobody owes you", tone: "plain" as const };
+  const payable = (payerId: string) => payLinksOf(current, payerId).length > 0;
+  const pay = (need: ShareNeed) => { place.claim(need.shareId); router.push(payable(need.payerId) ? `/pay/${need.shareId}` : `/record/${need.shareId}`); };
+  const standing = <T kind="label" muted style={{ paddingHorizontal: 4 }}>{hubStanding(owe, owed, currency, commune.name)}</T>;
+  const head = <SectionHead title="Money here" right={<TextLink label="Open Money" onPress={onOpen} />} />;
+
+  let bottom: ReactNode = null;
+  if (place.done) bottom = <InPlaceRow done={place.done} />;
+  else if (next?.kind === "need" && next.need.kind === "share") {
+    const need = next.need;
+    const amount = money(need.amountMinor, need.currency);
+    bottom = <Row onPress={() => router.push(`/expense/${need.expenseId}`)} accessibilityLabel={`${need.title}. You owe ${firstName(need.payerName)} ${amount}. ${need.status.text}.`}
+      left={<Avatar name={need.payerName} size={36} />}
+      title={need.title}
+      meta={<><Meta>{firstName(need.payerName)}</Meta><State text={need.status.text} tone={need.status.tone} /></>}
+      right={payable(need.payerId)
+        ? <Button size="sm" label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={() => pay(need)} />
+        : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={() => pay(need)} />} />;
+  } else if (next?.kind === "confirm") {
+    const entry = next.entry;
+    const sent = entry.debtors.find((debtor) => debtor.pending);
+    if (sent?.pending) {
+      const report = sent.pending;
+      const amount = money(report.amountMinor, entry.currency);
+      bottom = <Row onPress={() => router.push(`/expense/${entry.expenseId}`)}
+        left={<Avatar name={sent.name} size={36} />}
+        title={entry.title}
+        meta={<State text={`Sent by ${firstName(sent.name)}`} tone="attention" />}
+        right={<Button size="sm" label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
+          onPress={() => { place.claim(report.id); router.push(`/confirm/${report.id}`); }} />} />;
     }
   }
-  const big = { color: c.ink, fontSize: 25, lineHeight: 30, fontWeight: "500" as const, letterSpacing: -0.5 };
-  // The amount sits in its own small white chip with rounded corners, as in v7.
-  const chip = (amount: number) => <View style={{ backgroundColor: c.surface, borderRadius: 8, paddingHorizontal: 6, marginHorizontal: 6 }}><Rolling text={money(amount, commune.currency)} style={big} /></View>;
-  return <View accessibilityLabel="Your part" style={{ backgroundColor: mix(c.settled, c.canvas, 0.55), borderRadius: 15, borderWidth: 1, borderColor: c.outline2, padding: 16, gap: 8 }}>
-    <T kind="note" muted style={{ fontSize: 12.5, fontWeight: "600" }}>Your part in {commune.name}</T>
-    <View accessibilityRole="header" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-      {owe > 0 ? <><Text style={big}>You owe</Text>{chip(owe)}<Text style={big}>here.</Text></>
-        : owed > 0 ? <><Text style={big}>You’re owed</Text>{chip(owed)}<Text style={big}>here.</Text></>
-        : <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><TickRing size={34} /><Text style={big}>You’re all square here.</Text></View>}
-    </View>
-    <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{hubMoneyLine(owe, owed, commune.currency)}</T>
-    {place.done ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12 }}><InPlaceCard done={place.done} /></View>
-    : first ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
-      <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityHint="Hold for a reminder" onLongPress={remindFor(first.key)} delayLongPress={HOLD}
-        onPress={() => router.push(`/expense/${first.expenseId}`)} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="body" style={{ fontSize: 14, fontWeight: "500" }}>{first.title}</T>
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <T kind="label" muted>You owe {firstName(first.payerName)}</T>
-            <State text={first.status.text} tone={first.status.tone} />
-          </View>
-        </View>
-        <T kind="amount" style={{ fontSize: 19, lineHeight: 24 }}>{money(first.amountMinor, first.currency)}</T>
-      </PressScale>
-      <PayPrimary size="md" onStart={() => place.claim(first.shareId)} target={{ shareId: first.shareId, communeId: first.communeId, payerId: first.payerId, payerName: first.payerName, amountMinor: first.amountMinor, currency: first.currency, title: first.title }} />
-      {shares.length > 1 ? <TextLink centred label={`${shares.length - 1} more to settle`} onPress={onMore} /> : null}
-    </View> : toConfirm?.debtor.pending ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{toConfirm.entry.title}</T>
-          <T kind="label" muted>{firstName(toConfirm.debtor.name)} says they sent it</T>
-        </View>
-        <T kind="amount" style={{ fontSize: 19, lineHeight: 24 }}>{money(toConfirm.debtor.pending.amountMinor, commune.currency)}</T>
+  return <View style={{ gap: 12 }}>
+    {head}
+    <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row" }}>
+        <MoneyHalf label="You owe" amount={money(owe, currency)} state={oweState} onPress={onOpen} />
+        <View style={{ width: 1, marginVertical: 16, backgroundColor: c.outline2 }} />
+        <MoneyHalf label="Owed to you" amount={money(owed, currency)} state={owedState} onPress={onOpen} />
       </View>
-      <Button block busy={busy} label={`Confirm ${money(toConfirm.debtor.pending.amountMinor, commune.currency)} received`} onPress={() => void confirm()} />
-      <TextLink label="Not received" onPress={() => router.push("/settle")} />
-    </View> : null}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-      <Button variant="secondary" label="Add expense" icon={<Plus size={15} color={c.ink} />} onPress={() => router.push("/add-expense")} />
-      <View style={{ height: 42, justifyContent: "center" }}><TextLink label="View settlement" onPress={() => router.push("/settle")} /></View>
-      {first && confirms.length ? <T kind="label" muted>{confirms.length} to confirm</T> : null}
+      {bottom}
     </View>
+    {standing}
   </View>;
+}
+
+type MoneyState = { text: string; tone: "plain" | "late" | "attention" };
+
+/** One of the two numbers in the money card: a label, the amount, and its one warning. */
+function MoneyHalf({ label, amount, state, onPress }: { label: string; amount: string; state: MoneyState; onPress(): void }) {
+  const { c } = useTheme();
+  return <PressScale scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${label} ${amount}. ${state.text}.`} accessibilityHint="Opens Money"
+    onPress={onPress} pressedStyle={{ backgroundColor: c.press }} style={{ flex: 1, paddingVertical: 16, paddingHorizontal: 16, gap: 2 }}>
+    <T kind="label" muted style={{ fontWeight: "500" }}>{label}</T>
+    <Rolling text={amount} style={{ fontSize: 24, lineHeight: 30, fontWeight: "500", letterSpacing: -0.6, color: c.ink, fontVariant: ["tabular-nums"] }} />
+    <View style={{ marginTop: 2 }}><State text={state.text} tone={state.tone} lines={1} /></View>
+  </PressScale>;
 }
 
 /**
@@ -488,42 +491,34 @@ function PeoplePanel() {
 
 /** The details people look up, with the facts in place. Passwords and codes stay hidden until asked for. */
 function Essentials() {
+  const router = useRouter();
   const { current } = useApp();
   if (!current) return null;
   const items = essentials(current, 8);
+  const notes = current.notes?.length ?? 0;
   return <View style={{ gap: 12 }}>
     <SectionHead title="Shared essentials" count={items.length} />
     {items.length ? items.map((item) => <EssentialCard key={item.id} item={item} />)
       : <Panel pad><T kind="body" muted>Nothing written down in {current.commune.name} yet.</T></Panel>}
     <T kind="label" muted style={{ paddingHorizontal: 4 }}>Only people in {current.commune.name} can see these. Passwords and codes stay hidden until you tap Show.</T>
-    <AddButton label="Add a note" href="/add-note" />
+    <View style={{ gap: 10 }}>
+      <AddButton label="Add a note" href="/add-note" />
+      {notes ? <TextLink centred label={`All ${notes} ${notes === 1 ? "note" : "notes"}`} onPress={() => router.push("/notes")} /> : null}
+    </View>
   </View>;
 }
 
-/** Every note, in full, under the essentials. */
-function NotesList() {
-  const router = useRouter();
-  const { current } = useApp();
-  const notes = current?.notes ?? [];
-  if (!notes.length) return null;
-  return <View style={{ gap: 12 }}>
-    <SectionHead title="All notes" count={notes.length} right={<TextLink label="Open" onPress={() => router.push("/notes")} />} />
-    <Panel>{notes.map((note, index) => <Row key={note.id} first={index === 0} onPress={() => router.push("/notes")} title={note.title}
-      meta={note.lede || note.body ? <T kind="label" muted lines={1}>{note.lede || note.body}</T> : undefined} />)}</Panel>
-  </View>;
-}
-
-/** What you owe in this commune, oldest first, each with its way to pay. */
+/** What you owe in this commune, oldest first, in the same rows as Home: tap one for the Pay sheet. */
 function OweHere() {
   const { c } = useTheme();
   const { current, needs } = useApp();
   if (!current) return null;
-  const mine = needs.filter((need) => need.communeId === current.commune.id && need.kind === "share");
+  const mine = needs.filter((need): need is ShareNeed => need.communeId === current.commune.id && need.kind === "share");
   const total = oweTotals(mine, current.commune.id)[current.commune.currency] ?? 0;
   return <View style={{ gap: 12 }}>
-    <SectionHead title="You owe here" right={mine.length ? <T kind="label" muted>{mine.length} · {money(total, current.commune.currency)}</T> : undefined} />
-    <Panel>{mine.length ? <NeedsList items={mine} />
-      : <Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing to pay here" body={`Every bill you share in ${current.commune.name} is recorded.`} />}</Panel>
+    <SectionHead title="You owe here" countText={mine.length ? `${mine.length} · ${money(total, current.commune.currency)}` : undefined} />
+    {mine.length ? <NeedsYouList here items={mine.map((need) => ({ kind: "need" as const, key: need.key, need }))} undated={[]} initial={mine.length} />
+      : <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing to pay here" body={`Every bill you share in ${current.commune.name} is recorded.`} /></Panel>}
   </View>;
 }
 
@@ -535,19 +530,22 @@ function OwedHere() {
   const mine = waiting.filter((entry) => entry.communeId === current.commune.id);
   const total = owedTotals(mine, current.commune.id)[current.commune.currency] ?? 0;
   return <View style={{ gap: 12 }}>
-    <SectionHead title="Owed to you here" right={mine.length ? <T kind="label" muted>{money(total, current.commune.currency)}</T> : undefined} />
+    <SectionHead title="Owed to you here" countText={mine.length ? money(total, current.commune.currency) : undefined} />
     <Panel>{mine.length ? <WaitingList items={mine} />
       : <Empty icon={<Check size={18} color={c.onSettled} />} title="Nobody owes you here" />}</Panel>
   </View>;
 }
 
+/** One outlined Add expense, as Add a chore and Add a note, with the two money pages as quiet links under it. */
 function MoneyActions() {
-  const { c } = useTheme();
   const router = useRouter();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-    <Button label="Add expense" icon={<Plus size={15} color={c.onAction} />} onPress={() => router.push("/add-expense")} />
-    <TextLink label="All expenses" onPress={() => router.navigate("/expenses")} />
-    <TextLink label="Settlement" onPress={() => router.navigate("/settle")} />
+  return <View style={{ gap: 10 }}>
+    <AddButton label="Add expense" href="/add-expense" />
+    <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 }}>
+      <TextLink label="All expenses" onPress={() => router.navigate("/expenses")} />
+      <T kind="label" muted>·</T>
+      <TextLink label="Settlement" onPress={() => router.navigate("/settle")} />
+    </View>
   </View>;
 }
 
@@ -595,8 +593,8 @@ function Notice() {
 }
 
 /**
- * v7's Chores tab: each day as a row, its calendar on the left and that day's
- * chores stacked as chips on the right, late ones first. Then the rota, and
+ * The Chores tab as one list, grouped by day (Late, Today, Tomorrow, then
+ * the date), each chore a row with its tick, as on Home. Then the rota, and
  * a button to add a chore.
  */
 function ChoresPage() {
@@ -605,25 +603,29 @@ function ChoresPage() {
   const { current, user, today } = useApp();
   if (!current) return null;
   const value = week(current, user?.id ?? "", today);
-  const late = value.late;
-  const days = value.days.map((day) => ({ ...day, items: day.items.filter((item) => item.kind === "task") })).filter((day) => day.items.length);
-  const count = late.length + days.reduce((sum, day) => sum + day.items.length, 0);
+  const tasks = (items: WeekItem[]) => items.filter((item) => item.kind === "task" && item.operation);
+  const groups = [
+    ...(tasks(value.late).length ? [{ key: "late", label: "Late", late: true, items: tasks(value.late) }] : []),
+    ...value.days.map((day) => ({ key: day.date, label: dayLabel(day.date, today), late: false, items: tasks(day.items) })).filter((group) => group.items.length),
+  ];
+  const count = groups.reduce((sum, group) => sum + group.items.length, 0);
   const rotas = (current.operations ?? []).filter((item) => item.kind === "task" && item.status === "open" && (item.rotationIds?.length ?? 0) > 1);
   const nameOf = (id: string) => (id === user?.id ? "you" : firstName(current.members.find((member) => member.userId === id)?.name ?? "someone"));
+  const fullName = (id: string | null, fallback: string) => (id === user?.id ? user?.name ?? "You" : current.members.find((member) => member.userId === id)?.name ?? fallback);
   return <View style={{ gap: 22 }}>
     <View style={{ gap: 12 }}>
       <SectionHead title="This week" count={count} right={<TextLink label="All tasks" onPress={() => router.push("/tasks")} />} />
-      {!count ? <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="No chores left this week" /></Panel> : <View style={{ gap: 6 }}>
-        {late.length ? <DayRow left={<View accessibilityLabel={`Late, ${late.length}`} style={{ width: 46, height: 52, borderRadius: 10, borderWidth: 1, borderColor: c.calEdge, backgroundColor: c.calFace, alignItems: "center", overflow: "hidden" }}>
-          <View style={{ alignSelf: "stretch", height: 15, borderTopLeftRadius: 9, borderTopRightRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.late }}><Text maxFontSizeMultiplier={1} style={{ fontSize: 9, fontWeight: "800", letterSpacing: 0.7, color: "#fff" }}>LATE</Text></View>
-          <Text maxFontSizeMultiplier={1} style={{ fontSize: 18, lineHeight: 22, fontWeight: "800", color: c.late }}>{late.length}</Text>
-          <Text maxFontSizeMultiplier={1} style={{ fontSize: 9.5, lineHeight: 12, fontWeight: "700", color: c.late }}>to do</Text></View>}>
-          {late.map((item) => <WeekChip key={item.key} item={item} late />)}
-        </DayRow> : null}
-        {days.map((day) => <DayRow key={day.date} left={<Cal iso={day.date} today={today} small />}>
-          {day.items.map((item) => <WeekChip key={item.key} item={item} />)}
-        </DayRow>)}
-      </View>}
+      <Panel>{!count ? <Empty icon={<Check size={18} color={c.onSettled} />} title="No chores left this week" />
+        : groups.map((group, index) => <View key={group.key}>
+          <Group label={group.label} count={group.items.length} late={group.late} first={index === 0} />
+          {group.items.map((item) => {
+            const who = item.mine ? "You" : item.assigneeId ? item.who : "Nobody yet";
+            const operation = item.operation!;
+            return <TaskCheck key={item.key} plain communeId={current.commune.id} operationId={operation.id} date={operation.date} title={item.title}
+              assigneeId={item.assigneeId} assigneeName={fullName(item.assigneeId, item.who)} late={group.late}
+              meta={group.late ? `${who} · ${midSentence(statusFor(operation.date, today, "task").text)}` : who} />;
+          })}
+        </View>)}</Panel>
     </View>
     {rotas.length ? <View style={{ gap: 12 }}>
       <SectionHead title="Rota" />
@@ -633,58 +635,46 @@ function ChoresPage() {
         const next = [ids[at], ids[(at + 1) % ids.length]].map(nameOf);
         return <Row key={item.id} first={index === 0} title={item.title}
           meta={<T kind="label" muted>{item.repeat === "monthly" ? "Monthly" : item.repeat === "weekly" ? "Weekly" : "Once"} · next: {next[0]}, then {next[1]}</T>}
-          right={<Faces names={ids.map((id) => (id === user?.id ? user?.name ?? "You" : current.members.find((member) => member.userId === id)?.name ?? "?"))} size={24} />} />;
+          right={<Faces names={ids.map((id) => fullName(id, "?"))} size={24} />} />;
       })}</Panel>
     </View> : null}
     <AddButton label="Add a chore" href="/add-chore" />
   </View>;
 }
 
-function DayRow({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 4 }}>
-    {left}
-    <View style={{ flex: 1, minWidth: 0, gap: 6 }}>{children}</View>
-  </View>;
+/** "Today", "Tomorrow", or the day as "Wed 23 Dec". */
+function dayLabel(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  const parts = calParts(date, today);
+  return `${parts.dow} ${parts.day} ${parts.mon}`;
 }
 
 function EssentialCard({ item }: { item: Essential }) {
   const { c } = useTheme();
   const toast = useToast();
   const [shown, setShown] = useState(false);
-  const secrets = item.facts.filter((fact) => fact.secret);
-  const phone = item.facts.find((fact) => fact.phone);
-  async function copy() {
-    const text = (secrets[0] ?? item.facts[0])?.value ?? "";
-    if (!text) return;
-    await Clipboard.setStringAsync(text);
+  async function copy(label: string, value: string) {
+    if (!value) return;
+    await Clipboard.setStringAsync(value);
     tap();
-    toast(`Copied ${(secrets[0] ?? item.facts[0])?.label.toLowerCase()}.`);
+    toast(`Copied ${label.toLowerCase()}.`);
   }
   // v7's note card: title, then a grid of labels (84 px) and values; secrets
-  // show as dots until asked for, then in a fixed-width face.
+  // show as dots until asked for, then in a fixed-width face. What you can do
+  // with a line (Call, Show, Copy) sits at its end as quiet words, not buttons.
   const mono = Platform.OS === "ios" ? "Menlo" : "monospace";
   return <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
     <T kind="strong" style={{ fontSize: 16, fontWeight: "600" }}>{item.title}</T>
-    {item.facts.length ? <View style={{ gap: 6 }}>{item.facts.map((fact) => <View key={fact.label} style={{ flexDirection: "row", gap: 10 }}>
+    {item.facts.length ? <View style={{ gap: 6 }}>{item.facts.map((fact) => <View key={fact.label} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24 }}>
       <Text style={{ width: 84, fontSize: 14, lineHeight: 20, color: c.ink2 }}>{fact.label}</Text>
       <Text style={fact.secret && shown ? { flex: 1, fontFamily: mono, fontSize: 13.5, lineHeight: 20, color: c.ink } : { flex: 1, fontSize: 14, lineHeight: 20, color: c.ink, letterSpacing: fact.secret ? 1.1 : 0 }}>{fact.secret && !shown ? "••••••••" : fact.value}</Text>
+      {fact.phone ? <TextLink label="Call" accessibilityLabel={`Call ${item.title} ${fact.label.toLowerCase()}`}
+        onPress={() => void Linking.openURL(`tel:${fact.value.replace(/[^\d+]/g, "")}`)} /> : null}
+      {fact.secret ? <View style={{ flexDirection: "row", gap: 14 }}>
+        <TextLink label={shown ? "Hide" : "Show"} accessibilityLabel={`${shown ? "Hide" : "Show"} ${item.title} ${fact.label.toLowerCase()}`} onPress={() => setShown(!shown)} />
+        <TextLink label="Copy" accessibilityLabel={`Copy ${item.title} ${fact.label.toLowerCase()}`} onPress={() => void copy(fact.label, fact.value)} />
+      </View> : null}
     </View>)}</View> : <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{item.summary}</T>}
-    {secrets.length || phone ? <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
-      {secrets.length ? <>
-        <Button size="sm" variant="secondary" label={shown ? "Hide" : "Show"} accessibilityLabel={`${shown ? "Hide" : "Show"} ${item.title} ${secrets[0].label.toLowerCase()}`}
-          icon={shown ? <EyeOff size={14} color={c.ink} /> : <Eye size={14} color={c.ink} />} onPress={() => setShown(!shown)} />
-        <Button size="sm" variant="secondary" label="Copy" accessibilityLabel={`Copy ${item.title} ${secrets[0].label.toLowerCase()}`} icon={<Copy size={14} color={c.ink} />} onPress={() => void copy()} />
-      </> : null}
-      {phone ? <Button size="sm" variant="secondary" label={`Call ${phone.label.toLowerCase()}`} icon={<Phone size={14} color={c.ink} />}
-        onPress={() => void Linking.openURL(`tel:${phone.value.replace(/[^\d+]/g, "")}`)} /> : null}
-    </View> : null}
   </View>;
-}
-
-/** Mixes two #rrggbb colours: `amount` of the first, the rest of the second. */
-function mix(a: string, b: string, amount: number): string {
-  const parse = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
-  const [x, y] = [parse(a), parse(b)];
-  return `#${x.map((v, i) => Math.round(v * amount + y[i] * (1 - amount)).toString(16).padStart(2, "0")).join("")}`;
 }

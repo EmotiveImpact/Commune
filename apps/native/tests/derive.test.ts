@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
-import { aheadBy, essentials, feed, hubMoneyLine, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
+import { aheadBy, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
 import { equalShares, moneyList, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
@@ -45,6 +45,24 @@ describe("what Maya has to do", () => {
     const list = needsYou(undated, []);
     expect(list.items.map((item) => item.key)).toEqual(undated.map((need) => need.key));
     expect(list.undated).toEqual([]);
+  });
+
+  it("puts the Hub's one money thing first: a late bill, then a payment to confirm", async () => {
+    const { user, snapshots } = await load();
+    const park = "demo-park";
+    const shares = needs(snapshots, user.id, TODAY).filter((need) => need.kind === "share" && need.communeId === park);
+    const owed = waiting(snapshots, user.id, TODAY).filter((entry) => entry.communeId === park);
+    const first = needsYou(shares, owed).items[0];
+    expect(first.kind === "need" && first.need.title).toBe("Broadband");
+    const next = needsYou(shares.filter((need) => need.title !== "Broadband"), owed).items[0];
+    expect(next.kind === "confirm" && next.entry.title).toBe("Big Tesco shop");
+  });
+
+  it("says where you stand in one commune", () => {
+    expect(hubStanding(7335, 18180, "GBP", "14 Park Street")).toBe("All told you’re £108.45 ahead in 14 Park Street.");
+    expect(hubStanding(1600, 0, "GBP", "Studio East")).toBe("All told you’re £16.00 behind in Studio East.");
+    expect(hubStanding(500, 500, "GBP", "Studio East")).toBe("All told you’re even in Studio East.");
+    expect(hubStanding(0, 0, "EUR", "Lisbon")).toBe("Nothing is owed either way in Lisbon.");
   });
 
   it("keeps pounds and euros apart", async () => {

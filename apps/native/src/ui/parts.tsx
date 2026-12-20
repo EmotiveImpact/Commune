@@ -191,7 +191,10 @@ export function WaitingList({ items }: { items: Waiting[] }) {
  * what it is, where and when, then the amount or a tick box. Bills with no due
  * date become one line under the list.
  */
-export function NeedsYouList({ items, undated, initial = 6 }: { items: NeedsYouItem[]; undated: ShareNeed[]; initial?: number }) {
+export function NeedsYouList({ items, undated, initial = 6, here }: { items: NeedsYouItem[]; undated: ShareNeed[]; initial?: number;
+  /** Inside one commune (the Hub's Money tab): the line under each row leaves out the commune's name. */
+  here?: boolean;
+}) {
   const { c } = useTheme();
   const router = useRouter();
   const { user, snapshotOf } = useApp();
@@ -202,7 +205,7 @@ export function NeedsYouList({ items, undated, initial = 6 }: { items: NeedsYouI
     const first = index === 0;
     if (item.kind === "confirm") return <ConfirmRow key={item.key} entry={item.entry} first={first} onClaim={(id) => claim(id, index)} />;
     const { need } = item;
-    const where = `${snapshotOf(need.communeId)?.commune.name ?? ""} · ${midSentence(need.status.text)}`;
+    const where = here ? need.status.text : `${snapshotOf(need.communeId)?.commune.name ?? ""} · ${midSentence(need.status.text)}`;
     if (need.kind === "task") return <TaskCheck key={item.key} plain first={first} communeId={need.communeId} operationId={need.operationId} date={need.date}
       title={need.title} assigneeId={user?.id ?? null} assigneeName={user?.name ?? "You"} late={need.band === "Overdue"} meta={where} />;
     return <PayRow key={item.key} need={need} where={where} first={first} onClaim={(id) => claim(id, index)} />;
