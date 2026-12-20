@@ -133,6 +133,19 @@ export function equalShares(amountMinor: number, userIds: string[]): Array<{ use
   return userIds.map((userId, index) => ({ userId, amountMinor: base + (index < remainder ? 1 : 0) }));
 }
 
+/**
+ * A split by amount: each person's own typed amount, and anyone left blank or
+ * at nothing is not on the bill. `leftMinor` is what is still to share (below
+ * zero when the amounts come to more than the total); `shares` is set only once
+ * they add up.
+ */
+export function amountShares(totalMinor: number, userIds: string[], typed: Record<string, string>): { shares: Array<{ userId: string; amountMinor: number }> | null; leftMinor: number } {
+  const parts = userIds.map((userId) => ({ userId, amountMinor: parseAmount(typed[userId] ?? "") ?? 0 })).filter((part) => part.amountMinor > 0);
+  const leftMinor = totalMinor - parts.reduce((sum, part) => sum + part.amountMinor, 0);
+  const ok = totalMinor > 0 && parts.length > 0 && leftMinor === 0;
+  return { shares: ok ? parts : null, leftMinor };
+}
+
 /** "12.5" or "£12.50" to 1250 pence; null when it is not a usable amount. */
 export function parseAmount(text: string): number | null {
   const cleaned = text.replace(/[£€$,\s]/g, "");

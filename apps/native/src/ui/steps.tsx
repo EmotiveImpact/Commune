@@ -21,15 +21,6 @@ export function CheckLine({ label, value, onEdit, first }: { label: string; valu
   </View>;
 }
 
-/** One person's share of the split. */
-export function ShareLine({ name, amount, first }: { name: string; amount: string; first?: boolean }) {
-  const { c } = useTheme();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingHorizontal: 16, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.outline }}>
-    <T kind="body" style={{ flex: 1 }}>{name}</T>
-    <T kind="body" style={{ fontWeight: "600", fontVariant: ["tabular-nums"] }}>{amount}</T>
-  </View>;
-}
-
 /**
  * The step drawer: a steady height, Back (or Cancel) with the step's title and
  * four thin progress bars, the pages side by side sliding on the smooth

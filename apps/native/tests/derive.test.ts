@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
 import { aheadBy, billMonths, billPeople, billStand, findShares, paidAllOutcome, payAllShares, settleLines, settlePeople, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
-import { equalShares, moneyList, monthLabel, parseAmount } from "../src/lib/format";
+import { amountShares, equalShares, moneyList, monthLabel, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
 
@@ -300,5 +300,17 @@ describe("Settle by person", () => {
     expect(end.title).toBe("All square with Theo.");
     expect(end.body).toContain("still have");
     expect(paidAllOutcome(rows, ids.slice(0, 1), theo.userId, "Theo", "GBP", 1600).body).toBe("Theo gets a note to confirm your £16.00. You still owe Theo £5.85.");
+  });
+});
+
+describe("Split by amount", () => {
+  it("only gives shares once the typed amounts add up to the total", () => {
+    expect(amountShares(4260, ["a", "b"], { a: "20", b: "22.60" })).toEqual({ shares: [{ userId: "a", amountMinor: 2000 }, { userId: "b", amountMinor: 2260 }], leftMinor: 0 });
+    expect(amountShares(4260, ["a", "b"], { a: "20", b: "20" })).toEqual({ shares: null, leftMinor: 260 });
+    expect(amountShares(4260, ["a", "b"], { a: "30", b: "20" }).leftMinor).toBe(-740);
+  });
+  it("leaves anyone at nothing off the bill", () => {
+    expect(amountShares(1000, ["a", "b"], { a: "10", b: "" })).toEqual({ shares: [{ userId: "a", amountMinor: 1000 }], leftMinor: 0 });
+    expect(amountShares(1000, ["a", "b"], { a: "", b: "0" })).toEqual({ shares: null, leftMinor: 1000 });
   });
 });

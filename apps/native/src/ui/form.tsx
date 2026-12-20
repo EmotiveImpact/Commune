@@ -50,8 +50,8 @@ export function Chips<V extends string>({ label, options, chosen, onPick, many, 
       {options.map(([value, text]) => {
         const on = chosen.includes(value);
         return <PressScale key={value} accessibilityRole={many ? "checkbox" : "radio"} accessibilityState={many ? { checked: on } : { selected: on }} onPress={() => onPick(value)}
-          hitSlop={{ top: 4, bottom: 4 }} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
-          <Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
+          hitSlop={{ top: 4, bottom: 4 }} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", backgroundColor: on ? c.ink : c.surface, borderWidth: 1, borderColor: on ? c.ink : c.outline }}>
+          <Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.canvas : c.ink }}>{text}</Text>
         </PressScale>;
       })}
     </View>
@@ -74,8 +74,8 @@ export function DateChips({ label, options, chosen, onPick, min }: {
   const [month, setMonth] = useState(() => monthStart(chosen || min || options.find(([value]) => value)?.[0] || new Date().toISOString().slice(0, 10)));
   const chip = (key: string, text: string, on: boolean, onPress: () => void, icon?: ReactNode) =>
     <PressScale key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={onPress}
-      hitSlop={{ top: 4, bottom: 4 }} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? c.frame : c.surface, borderWidth: 1, borderColor: on ? c.frame : c.outline }}>
-      {icon}<Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.onFrame : c.ink }}>{text}</Text>
+      hitSlop={{ top: 4, bottom: 4 }} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? c.ink : c.surface, borderWidth: 1, borderColor: on ? c.ink : c.outline }}>
+      {icon}<Text style={{ fontSize: 13.5, fontWeight: "500", color: on ? c.canvas : c.ink }}>{text}</Text>
     </PressScale>;
   const pickedText = !preset && chosen ? shortDate(chosen) : "Pick a date";
   const weeks = monthGrid(month);
@@ -86,7 +86,7 @@ export function DateChips({ label, options, chosen, onPick, min }: {
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {options.map(([value, text]) => chip(value || "none", text, chosen === value, () => { onPick(value); setOpen(false); }))}
       {chip("pick", pickedText, (!preset && !!chosen) || open, () => { haptic.select(); setOpen((now) => !now); },
-        <CalendarDays size={15} color={(!preset && !!chosen) || open ? c.onFrame : c.ink} />)}
+        <CalendarDays size={15} color={(!preset && !!chosen) || open ? c.canvas : c.ink} />)}
     </View>
     {open ? <Animated.View entering={calm ? undefined : FadeIn.duration(180)} accessibilityLabel="Calendar"
       style={{ marginTop: 4, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface, gap: 6 }}>
@@ -109,8 +109,8 @@ export function DateChips({ label, options, chosen, onPick, min }: {
           return <Pressable key={d} disabled={off} accessibilityRole="button" accessibilityState={{ selected: on, disabled: off }} accessibilityLabel={longDate(iso)}
             onPress={() => { haptic.select(); onPick(iso); setOpen(false); }}
             style={{ flex: 1, height: 42, alignItems: "center", justifyContent: "center" }}>
-            <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.frame : "transparent", borderWidth: isToday && !on ? 1.5 : 0, borderColor: c.action }}>
-              <Text maxFontSizeMultiplier={1.1} style={{ fontSize: 15, fontWeight: on || isToday ? "600" : "400", color: on ? c.onFrame : off ? c.outline : c.ink, fontVariant: ["tabular-nums"] }}>{Number(iso.slice(8))}</Text>
+            <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.ink : "transparent", borderWidth: isToday && !on ? 1.5 : 0, borderColor: c.action }}>
+              <Text maxFontSizeMultiplier={1.1} style={{ fontSize: 15, fontWeight: on || isToday ? "600" : "400", color: on ? c.canvas : off ? c.outline : c.ink, fontVariant: ["tabular-nums"] }}>{Number(iso.slice(8))}</Text>
             </View>
           </Pressable>;
         })}

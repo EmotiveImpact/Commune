@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Line, Path } from "react-native-svg";
+import { Check } from "lucide-react-native";
 import type { BillPerson } from "../lib/derive";
 import { money } from "../lib/format";
 import type { CurrencyCode } from "../lib/types";
@@ -55,4 +56,27 @@ export function ReceiptLine({ person, payer, currency, payerName }: {
     </View>
     <T kind="amount" color={quiet ? c.ink2 : undefined} style={{ flexShrink: 0, fontWeight: "500", fontVariant: ["tabular-nums"] }}>{money(amount, currency)}</T>
   </View>;
+}
+
+/**
+ * A line on a slip being filled in: a face, the name, a few words, what sits on
+ * the right, and a tick when it can be switched on and off.
+ */
+export function SlipLine({ fullName, name, words, tone, right, on, onToggle, label }: {
+  fullName: string; name: string; words?: string; tone?: string; right?: ReactNode; on?: boolean; onToggle?: () => void; label?: string;
+}) {
+  const { c } = useTheme();
+  const row = <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 7 }}>
+    <View style={{ opacity: on === false ? 0.45 : 1 }}><Avatar name={fullName} size={36} /></View>
+    <View style={{ flex: 1, minWidth: 0, gap: 1, opacity: on === false ? 0.55 : 1 }}>
+      <T kind="body" lines={1} style={{ fontWeight: "600" }}>{name}</T>
+      {words ? <T kind="label" lines={1} color={tone ?? c.ink2} style={{ fontWeight: "500" }}>{words}</T> : null}
+    </View>
+    {right}
+    {onToggle ? <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center",
+      backgroundColor: on ? c.action : "transparent", borderWidth: on ? 0 : 1.5, borderColor: c.outline }}>
+      {on ? <Check size={13} color="#fff" strokeWidth={3} /> : null}
+    </View> : null}
+  </View>;
+  return onToggle ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!on }} accessibilityLabel={label ?? name} onPress={onToggle} hitSlop={{ top: 2, bottom: 2 }}>{row}</Pressable> : row;
 }
