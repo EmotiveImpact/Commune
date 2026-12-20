@@ -133,8 +133,16 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   // and the content inside stays where it will end up.
   const from = start.kind === "rise" ? null : start.from;
   const finalH = measured?.h ?? 0;
+  // Once the change of height is over, both styles hand back the sheet's own
+  // layout. An animated style keeps any key it stops returning, so they return
+  // every key: left as the last frame, a swapped sheet stayed pinned at that
+  // height, cut off what opened inside it and stayed under the keyboard.
   const grow = useAnimatedStyle(() => {
-    if (!from || !morphing || !finalH) return {};
+    if (!from) return {};
+    if (!morphing || !finalH) return {
+      position: "relative", top: 0, left: 0, width: "100%", height: "auto",
+      borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+    };
     const k = p.value;
     const top = from.y + (height - finalH - from.y) * k;
     const h = from.h + (finalH - from.h) * k;
@@ -148,7 +156,8 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
     };
   });
   const inner = useAnimatedStyle(() => {
-    if (!from || !morphing || !finalH) return {};
+    if (!from) return {};
+    if (!morphing || !finalH) return { position: "relative", width: "100%", height: "auto", top: 0, left: 0 };
     const k = p.value;
     const top = from.y + (height - finalH - from.y) * k;
     return { position: "absolute", width, height: finalH, top: (height - finalH) - top, left: -from.x * (1 - k) };
