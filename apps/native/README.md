@@ -27,8 +27,9 @@ experiments.
 - **Confirm or "Not received"**, **Nudge**, **Mark done**, **Add an expense**
   (split equally), **How people pay you** (add, change, remove), notifications.
 
-Uneven splits, corrections, invitations, new communes and adding chores or notes stay on the web
-app for now.
+Adding and editing bills (split equally or by amount), invitations, new
+communes, chores and notes all work on the phone too. A receipt can be scanned
+to fill in the bill, and its photo is kept with the bill (see Receipts below).
 
 ## Motion
 
@@ -36,6 +37,20 @@ app for now.
 and bouncy), the press scale and the rise-in with its stagger. It uses
 Reanimated and Gesture Handler at the versions Expo SDK 54 expects. With
 Reduce Motion on, moves become fades. Form sheets keep the native iOS drag.
+
+## Sheets and amounts
+
+Every sheet opens with the same top, `SheetHead` in `src/ui/form.tsx`: a title,
+a line on what it is about, and a close button. A sheet whose subject has gone
+(paid, removed, another commune) uses `SheetGone`, the same top with one line
+on why. Sheets are only as tall as what is on them; `Steps` takes `fit` for
+steps that are short.
+
+Amounts are typed on the phone's own number keyboard, never a drawn keypad.
+`AmountField` shows the amount as a big figure with an unseen decimal-pad box
+over it; tap the figure to type. Every amount box reads what was typed with
+`typedAmount` (`src/lib/keypad.ts`): two decimals at most, and a comma works as
+the point. Add a bill and Edit bill share one slip, `src/ui/billslip.tsx`.
 
 ## Where its data comes from
 
