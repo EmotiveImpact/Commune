@@ -1,4 +1,4 @@
-import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money, moneyList, word } from "./format";
+import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money, moneyList, monthLabel, word } from "./format";
 import { parsePayLinks, type PayLink } from "./payLinks";
 import type { CurrencyCode, Expense, Operation, PaymentReport, Share, Snapshot } from "./types";
 
@@ -591,4 +591,37 @@ export function essentials(snapshot: Snapshot, limit = 4): Essential[] {
       const category = note.pill && note.pill !== note.title ? note.pill : null;
       return { id: note.id, title: note.title, category, facts, summary: facts.length ? "" : (note.lede || note.body || "").slice(0, 120) };
     });
+}
+
+/** Bills newest first by their date; bills with no date last, newest added first. */
+export function byBillDate(a: Expense, b: Expense): number {
+  if (a.dueOn && b.dueOn) return b.dueOn.localeCompare(a.dueOn) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+  if (a.dueOn) return -1;
+  if (b.dueOn) return 1;
+  return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+}
+
+/** Bills under the month of their date ("December", "No due date"), in the order given, with each month's total. */
+export function billMonths(list: Expense[], today: string): Array<{ key: string; label: string; totalMinor: number; items: Expense[] }> {
+  const groups: Array<{ key: string; label: string; totalMinor: number; items: Expense[] }> = [];
+  for (const expense of list) {
+    const key = expense.dueOn ? expense.dueOn.slice(0, 7) : "none";
+    let group = groups.find((item) => item.key === key);
+    if (!group) { group = { key, label: expense.dueOn ? monthLabel(expense.dueOn, today) : "No due date", totalMinor: 0, items: [] }; groups.push(group); }
+    group.items.push(expense);
+    group.totalMinor += expense.amountMinor;
+  }
+  return groups;
+}
+
+/** Where the viewer stands on one bill, in a few words, for the Expenses list. */
+export function billStand(expense: Expense, viewerId: string, today: string, currency: CurrencyCode): { kind: "owe" | "owed" | "settled" | "others"; text: string; tone: Tone } {
+  const mine = expense.shares.find((share) => share.userId === viewerId);
+  const paidByMe = expense.paidByUserId === viewerId;
+  const owedToMe = paidByMe ? expense.shares.reduce((sum, share) => sum + (share.userId === viewerId ? 0 : outstanding(share)), 0) : 0;
+  const iOwe = !paidByMe && mine ? outstanding(mine) : 0;
+  if (iOwe) return { kind: "owe", text: `You owe ${money(iOwe, currency)}`, tone: expense.dueOn && expense.dueOn < today ? "late" : "attention" };
+  if (owedToMe) return { kind: "owed", text: `You’re owed ${money(owedToMe, currency)}`, tone: "plain" };
+  if (!expense.shares.some((share) => outstanding(share) > 0)) return { kind: "settled", text: "Settled", tone: "plain" };
+  return { kind: "others", text: "Others still to pay", tone: "plain" };
 }

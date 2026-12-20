@@ -70,6 +70,12 @@ export function longDate(iso: string): string {
   const date = dateFromIso(iso);
   return `${DAY_LONG[date.getDay()]} ${date.getDate()} ${MON_LONG[date.getMonth()]}`;
 }
+/** "December", or "December 2025" outside the current year. */
+export function monthLabel(iso: string, today: string): string {
+  const date = dateFromIso(iso);
+  const name = MON_LONG[date.getMonth()];
+  return iso.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${iso.slice(0, 4)}`;
+}
 /** 11 Oct */
 export function shortDate(iso: string): string {
   const date = dateFromIso(iso);

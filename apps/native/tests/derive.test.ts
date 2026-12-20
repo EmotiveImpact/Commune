@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
-import { aheadBy, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
-import { equalShares, moneyList, parseAmount } from "../src/lib/format";
+import { aheadBy, billMonths, billStand, byBillDate, essentials, feed, hubMoneyLine, hubStanding, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
+import { equalShares, moneyList, monthLabel, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
 
@@ -228,5 +228,30 @@ describe("a favourite way to be paid", () => {
     expect(marked.find((link) => link.provider === "monzo")?.preferred).toBe(true);
     const cleared = await backend.setPreferredPayLink(null);
     expect(cleared.some((link) => link.preferred)).toBe(false);
+  });
+});
+
+describe("the Expenses list", () => {
+  it("puts bills newest date first, under their month with its total, and bills with no date last", async () => {
+    const { snapshots } = await load();
+    const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
+    const list = [...park.expenses].sort(byBillDate);
+    expect(list.map((expense) => expense.title)).toEqual([
+      "Council tax, October", "Cleaning supplies", "British Gas", "Broadband", "Big Tesco shop", "Water rates", "Pizza night",
+    ]);
+    expect(billMonths(list, TODAY).map((month) => [month.label, month.totalMinor, month.items.length])).toEqual([
+      ["October", 48180, 5], ["September", 9600, 1], ["No due date", 5400, 1],
+    ]);
+    expect(monthLabel("2025-12-03", TODAY)).toBe("December 2025");
+  });
+
+  it("says where you stand on each bill, red once it is overdue", async () => {
+    const { user, snapshots } = await load();
+    const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
+    const stand = (title: string) => billStand(park.expenses.find((expense) => expense.title === title)!, user.id, TODAY, park.commune.currency);
+    expect(stand("Broadband")).toEqual({ kind: "owe", text: "You owe £12.00", tone: "late" });
+    expect(stand("British Gas")).toEqual({ kind: "owe", text: "You owe £42.00", tone: "attention" });
+    expect(stand("Council tax, October")).toEqual({ kind: "owed", text: "You’re owed £117.00", tone: "plain" });
+    expect(stand("Water rates")).toMatchObject({ kind: "settled", text: "Settled" });
   });
 });
