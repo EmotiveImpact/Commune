@@ -152,10 +152,10 @@ function AddBody({ close }: { close: () => void }) {
         : <T kind="strong">{readWords[reading][0]}</T>}
       {reading !== "busy" ? <T kind="label" muted>{readWords[reading][1]}</T> : null}
     </View>
-    <View style={{ gap: 4 }}>
+    {reading === "busy" ? null : <View style={{ gap: 4 }}>
       <Button size="sm" variant="quiet" label="Retake" onPress={() => void snap("camera")} />
       <Button size="sm" variant="quiet" label="Remove" onPress={unsnap} />
-    </View>
+    </View>}
   </Panel>
     : null;
   const scanLinks = photo ? null : <View style={{ flexDirection: "row", justifyContent: "center", gap: 24 }}>
