@@ -1,4 +1,4 @@
-import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money } from "./format";
+import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money, moneyList, word } from "./format";
 import { parsePayLinks, type PayLink } from "./payLinks";
 import type { CurrencyCode, Expense, Operation, PaymentReport, Share, Snapshot } from "./types";
 
@@ -449,25 +449,59 @@ export function weekSentence(value: Week): string {
   return `${cap(joinAnd(parts))}.`;
 }
 
-/** A short pulse for a commune tile on Home: at most two things, the most pressing first. */
+/** The one line under a commune's photo on Home: the most pressing thing there, short enough for one line. */
 export function tilePulse(snapshot: Snapshot, viewerId: string, today: string): { text: string; late: boolean } {
   const value = week(snapshot, viewerId, today);
   const overdue = live(snapshot).filter((expense) => expense.dueOn && expense.dueOn < today && expense.shares.some((share) => outstanding(share) > 0)).length;
+  if (overdue) return { text: `${overdue} ${overdue === 1 ? "bill" : "bills"} overdue`, late: true };
+  if (value.late.length) return { text: `${value.late.length} ${value.late.length === 1 ? "chore" : "chores"} late`, late: true };
   const bills = value.days.reduce((sum, day) => sum + day.items.filter((item) => item.kind === "bill").length, 0);
-  const parts = [
-    value.late.length ? `${value.late.length} late ${value.late.length === 1 ? "chore" : "chores"}` : "",
-    overdue ? `${overdue} overdue ${overdue === 1 ? "bill" : "bills"}` : "",
-    bills ? `${bills} ${bills === 1 ? "bill" : "bills"} this week` : "",
-  ].filter(Boolean);
-  if (parts.length) return { text: parts.slice(0, 2).join(" · "), late: !!(value.late.length || overdue) };
+  if (bills) return { text: `${bills} ${bills === 1 ? "bill" : "bills"} this week`, late: false };
   const next = live(snapshot)
     .filter((expense) => expense.dueOn && expense.dueOn > today && expense.shares.some((share) => outstanding(share) > 0))
     .sort((a, b) => a.dueOn!.localeCompare(b.dueOn!))[0];
   if (next) {
     const days = daysBetween(today, next.dueOn!);
-    return { text: `${next.title} due in ${days} ${days === 1 ? "day" : "days"}`, late: false };
+    return { text: `Bill due in ${days} ${days === 1 ? "day" : "days"}`, late: false };
   }
   return { text: "Nothing due", late: false };
+}
+
+/** One row of Home's list: something of yours to do, or a payment someone says they sent you. */
+export type NeedsYouItem = { kind: "need"; key: string; need: Need } | { kind: "confirm"; key: string; entry: Waiting };
+
+/**
+ * Home's one list of what needs you: late things first, then payments
+ * someone says they sent you, then the rest by date. Bills with no due date
+ * are handed back apart, for a line under the list.
+ */
+export function needsYou(items: Need[], owed: Waiting[]): { items: NeedsYouItem[]; undated: ShareNeed[] } {
+  const undated = items.filter((need): need is ShareNeed => need.kind === "share" && need.band === "No due date");
+  const dated = items.filter((need) => !undated.includes(need as ShareNeed));
+  const row = (need: Need): NeedsYouItem => ({ kind: "need", key: need.key, need });
+  const confirms = owed.filter(hasReport).map((entry): NeedsYouItem => ({ kind: "confirm", key: `confirm:${entry.key}`, entry }));
+  const list = [...dated.filter((need) => need.band === "Overdue").map(row), ...confirms, ...dated.filter((need) => need.band !== "Overdue").map(row)];
+  // With nothing else to list, the undated bills are the list.
+  return list.length ? { items: list, undated } : { items: undated.map(row), undated: [] };
+}
+
+/** The line under Home's list for bills with no due date: "Pizza night, £13.50, has no due date." */
+export function undatedLine(undated: ShareNeed[]): string {
+  if (!undated.length) return "";
+  const total = moneyList(oweTotals(undated));
+  if (undated.length === 1) return `${undated[0].title}, ${total}, has no due date.`;
+  const what = undated.length === 2 ? joinAnd(undated.map((need) => need.title)) : `${cap(word(undated.length))} bills`;
+  return `${what}, ${total} in all, have no due date.`;
+}
+
+/** The start of a status written mid-sentence: "Due Thu" reads "due Thu" after a commune's name. */
+export function midSentence(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** True when someone on this bill says they have paid you and waits for you to confirm. */
+export function hasReport(entry: Waiting): boolean {
+  return entry.debtors.some((debtor) => debtor.pending);
 }
 
 export type PersonLine = {

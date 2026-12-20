@@ -6,13 +6,13 @@ import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
 import { Check, ChevronDown, Clock3 } from "lucide-react-native";
-import { standing, tilePulse, type Need, type Waiting } from "../lib/derive";
+import { midSentence, standing, tilePulse, undatedLine, type Need, type NeedsYouItem, type ShareNeed, type Waiting } from "../lib/derive";
 import { firstName, joinAnd, money } from "../lib/format";
 import { failure, useApp } from "../state";
 import type { Snapshot } from "../lib/types";
-import { useCover, useCovers } from "./faces";
+import { useCover } from "./faces";
 import type { Rect as Box } from "./origin";
-import { Avatar, Button, Cal, FadeImage, Faces, Group, Meta, Row, State, T, TextLink, Who, tap } from "./kit";
+import { Avatar, Button, Cal, FadeImage, Faces, Group, Meta, Panel, Row, State, T, TextLink, tap } from "./kit";
 import { PayPrimary, usePayable } from "./pay";
 import { Arrive, InPlaceCard, Sent, TickRing, useDeferred, useInPlace, withLanded } from "./settled";
 import type { Settled } from "../lib/settled";
@@ -185,6 +185,82 @@ export function WaitingList({ items }: { items: Waiting[] }) {
     onClaim={(id) => claim(id, index)} />), done)}</>;
 }
 
+/**
+ * Home's one list of what needs you (option C, Edem 20 Dec): chores, bills to
+ * pay and payments to confirm, most urgent first, all in one row shape. A face,
+ * what it is, where and when, then the amount or a tick box. Bills with no due
+ * date become one line under the list.
+ */
+export function NeedsYouList({ items, undated, initial = 6 }: { items: NeedsYouItem[]; undated: ShareNeed[]; initial?: number }) {
+  const { c } = useTheme();
+  const router = useRouter();
+  const { user, snapshotOf } = useApp();
+  const [open, setOpen] = useState(false);
+  const shown = open ? items : items.slice(0, initial);
+  const { done, claim } = useInPlace(3400);
+  const rows = shown.map((item, index) => {
+    const first = index === 0;
+    if (item.kind === "confirm") return <ConfirmRow key={item.key} entry={item.entry} first={first} onClaim={(id) => claim(id, index)} />;
+    const { need } = item;
+    const where = `${snapshotOf(need.communeId)?.commune.name ?? ""} · ${midSentence(need.status.text)}`;
+    if (need.kind === "task") return <TaskCheck key={item.key} plain first={first} communeId={need.communeId} operationId={need.operationId} date={need.date}
+      title={need.title} assigneeId={user?.id ?? null} assigneeName={user?.name ?? "You"} late={need.band === "Overdue"} meta={where} />;
+    return <PayRow key={item.key} need={need} where={where} first={first} onClaim={(id) => claim(id, index)} />;
+  });
+  return <View style={{ gap: 10 }}>
+    <Panel>
+      {withLanded(rows, done)}
+      {items.length > initial
+        ? <PressScale scaleTo={0.985} accessibilityRole="button" onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.outline }}>
+          <T kind="label" style={{ fontWeight: "500" }}>{open ? "Show less" : `Show ${items.length - initial} more`}</T>
+          <ChevronDown size={15} color={c.ink} style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
+        </PressScale>
+        : null}
+    </Panel>
+    {undated.length ? <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.push(undated.length === 1 ? `/expense/${undated[0].expenseId}` : "/settle")}
+      style={({ pressed }) => ({ alignSelf: "center", paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
+      <T kind="label" muted style={{ textAlign: "center" }}>{undatedLine(undated)}</T>
+    </Pressable> : null}
+  </View>;
+}
+
+/** A bill to pay in Home's list: "Pay Mei for Broadband". Tap it for the Pay sheet; swipe or hold for a reminder. */
+function PayRow({ need, where, first, onClaim }: { need: ShareNeed; where: string; first?: boolean; onClaim?(id: string): void }) {
+  const router = useRouter();
+  const remind = useRemind()(need.key);
+  const name = firstName(need.payerName);
+  const amount = money(need.amountMinor, need.currency);
+  return <Arrive communeId={need.communeId} title={need.title}><SwipeRow label={need.title} onRemind={remind}>{(guard) => <Row first={first}
+    accessibilityLabel={`Pay ${name} ${amount} for ${need.title}. ${need.status.text}.`}
+    onPress={guard(() => { onClaim?.(need.shareId); router.push(`/pay/${need.shareId}`); })} onLongPress={guard(remind)}
+    left={<Avatar name={need.payerName} size={32} />}
+    title={`Pay ${name} for ${need.title}`}
+    meta={need.band === "Overdue" ? <State text={where} tone="late" /> : <Meta>{where}</Meta>}
+    right={<T kind="amount">{amount}</T>} />}</SwipeRow></Arrive>;
+}
+
+/** Someone says they paid you: their face, the bill, the amount, and Confirm under it. */
+function ConfirmRow({ entry, first, onClaim }: { entry: Waiting; first?: boolean; onClaim?(id: string): void }) {
+  const router = useRouter();
+  const sent = entry.debtors.filter((debtor) => debtor.pending);
+  const one = sent.length === 1 ? sent[0] : null;
+  const amount = money(sent.reduce((sum, debtor) => sum + (debtor.pending?.amountMinor ?? 0), 0), entry.currency);
+  const remind = useRemind()(`expense:${entry.expenseId}`);
+  const confirm = () => {
+    if (one?.pending) { onClaim?.(one.pending.id); router.push(`/confirm/${one.pending.id}`); return; }
+    router.push("/settle");
+  };
+  return <Arrive communeId={entry.communeId} title={entry.title}><SwipeRow label={entry.title} onRemind={remind}>{(guard) => <Row first={first}
+    onPress={guard(() => router.push(`/expense/${entry.expenseId}`))} onLongPress={guard(remind)}
+    left={one ? <Avatar name={one.name} size={32} /> : <Faces names={sent.map((debtor) => debtor.name)} size={28} />}
+    title={entry.title}
+    meta={<State text={`${joinAnd(sent.map((debtor) => firstName(debtor.name)))} ${one ? "says they’ve" : "say they’ve"} paid`} tone="attention" />}
+    right={<View style={{ alignItems: "flex-end", gap: 6 }}>
+      <T kind="amount">{amount}</T>
+      <Button size="sm" label={one ? "Confirm" : "Review"} accessibilityLabel={one ? `Confirm ${firstName(one.name)} paid ${amount} for ${entry.title}` : `Review payments for ${entry.title}`} onPress={confirm} />
+    </View>} />}</SwipeRow></Arrive>;
+}
+
 export function CommuneTiles() {
   const { c } = useTheme();
   const router = useRouter();
@@ -244,7 +320,7 @@ function Tile({ snapshot, info, pulse, onPress, c, placeholder, isCurrent }: {
     <View style={{ gap: 2, paddingHorizontal: 2 }}>
       <T kind="strong" lines={1}>{snapshot.commune.name}</T>
       <Rolling text={info.line} style={{ fontSize: 12, lineHeight: 16, color: c }} />
-      <Swap value={pulse.text}><State text={pulse.text} tone={pulse.late ? "late" : "plain"} /></Swap>
+      <Swap value={pulse.text}><State text={pulse.text} tone={pulse.late ? "late" : "plain"} lines={1} /></Swap>
     </View>
   </PressScale>;
 }
@@ -351,11 +427,10 @@ export function NextStep({ needs }: { needs: Need[] }) {
   const { c } = useTheme();
   const router = useRouter();
   const { snapshotOf, waiting, today } = useApp();
-  const coverOf = useCovers();
   const task = useCompleteTask();
   const remindFor = useRemind();
   const remind = need ? remindFor(need.key) : undefined;
-  const card = { backgroundColor: c.surface, borderRadius: 15, padding: 18, paddingBottom: 20, gap: 16, shadowColor: "#121622", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 6 };
+  const card = { backgroundColor: c.surface, borderRadius: 15, padding: 18, paddingTop: 18, paddingBottom: 18, gap: 14, shadowColor: "#121622", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 6 };
   // Paid from this card: the card itself says All square, as in the opening flow, then moves on.
   const { done, claim, show, clear } = useInPlace(3400);
   const later = useDeferred(2800);
@@ -401,18 +476,18 @@ export function NextStep({ needs }: { needs: Need[] }) {
     </View>
     <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityHint="Hold for a reminder" onLongPress={() => { if (allow()) remind?.(); }} delayLongPress={HOLD}
       onPress={() => allow() && router.push(need.kind === "share" ? `/expense/${need.expenseId}` : "/tasks")} style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-      {need.kind === "share" && commune ? <Who name={need.payerName} photo={coverOf(commune)} /> : <Cal iso={need.dueOn} today={today} small />}
+      {need.kind === "share" ? <Avatar name={need.payerName} size={44} /> : <Cal iso={need.dueOn} today={today} small />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Swap value={need.key}><T kind="strong" style={{ fontSize: 17, lineHeight: 23 }}>{need.title}</T></Swap>
         <T kind="label" muted>{commune?.name} · {need.kind === "task" ? "your turn" : "your share"}</T>
         <View style={{ marginTop: 6 }}><State text={need.status.text} tone={need.status.tone} /></View>
       </View>
-      {need.kind === "share" ? <Rolling text={money(need.amountMinor, need.currency)} style={{ fontSize: 22, lineHeight: 26, fontWeight: "600", letterSpacing: -0.15, fontVariant: ["tabular-nums"], color: c.ink }} /> : null}
+      {need.kind === "share" ? <Rolling text={money(need.amountMinor, need.currency)} style={{ fontSize: 24, lineHeight: 28, fontWeight: "500", letterSpacing: -0.6, fontVariant: ["tabular-nums"], color: c.ink }} /> : null}
     </PressScale>
     <View style={{ gap: 10 }}>
       {need.kind === "share"
         ? <>
-          <PayPrimary allow={allow} onStart={() => claim(need.shareId)} target={{ shareId: need.shareId, communeId: need.communeId, payerId: need.payerId, payerName: need.payerName, amountMinor: need.amountMinor, currency: need.currency, title: need.title }} />
+          <PayPrimary quiet allow={allow} onStart={() => claim(need.shareId)} target={{ shareId: need.shareId, communeId: need.communeId, payerId: need.payerId, payerName: need.payerName, amountMinor: need.amountMinor, currency: need.currency, title: need.title }} />
         </>
         : <Button size="lg" block label="Mark done" busy={task.busy === need.key} onPress={() => { if (allow()) markDone(need); }} />}
     </View>
@@ -424,9 +499,11 @@ export function NextStep({ needs }: { needs: Need[] }) {
  * A task you can tick off. Your own or an unclaimed one completes straight
  * away; someone else's asks first whether you did it or they did.
  */
-export function TaskCheck({ communeId, operationId, date, title, assigneeId, assigneeName, meta, late, first }: {
+export function TaskCheck({ communeId, operationId, date, title, assigneeId, assigneeName, meta, late, first, plain }: {
   communeId: string; operationId: string; date: string; title: string; assigneeId: string | null; assigneeName: string;
   meta: string; late?: boolean; first?: boolean;
+  /** In Home's one list: no pink row when late, a red dot by the words instead, and the list's larger faces. */
+  plain?: boolean;
 }) {
   const { c } = useTheme();
   const calm = useCalm();
@@ -477,12 +554,12 @@ export function TaskCheck({ communeId, operationId, date, title, assigneeId, ass
   const remind = useRemind()(key);
   return <Animated.View exiting={calm ? FadeOut.duration(150) : undefined}
     onLayout={(event) => { if (!ticked) rowH.value = event.nativeEvent.layout.height; }}
-    style={[{ borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2, backgroundColor: late ? c.lateSoft : "transparent" }, rowStyle]}>
+    style={[{ borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2, backgroundColor: late && !plain ? c.lateSoft : "transparent" }, rowStyle]}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingLeft: 16, paddingRight: 6 }}>
       {/* Hold the chore for a reminder. */}
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${meta}`} accessibilityHint="Hold for a reminder" onLongPress={remind} delayLongPress={HOLD}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Avatar name={assigneeId ? assigneeName : "?"} size={28} />
+        <Avatar name={assigneeId ? assigneeName : "?"} size={plain ? 32 : 28} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T kind="body" style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{title}</T>
           {undoable
@@ -490,7 +567,8 @@ export function TaskCheck({ communeId, operationId, date, title, assigneeId, ass
               <T kind="label" color={c.action} style={{ fontWeight: "600" }}>Done</T>
               <TextLink muted label="Undo" accessibilityLabel={`Undo ${title}`} onPress={undo} />
             </Animated.View>
-            : <T kind="label" color={late ? c.late : c.ink2}>{meta}</T>}
+            : plain && late ? <View style={{ marginTop: 2 }}><State text={meta} tone="late" /></View>
+              : <T kind="label" color={late ? c.late : c.ink2}>{meta}</T>}
         </View>
       </Pressable>
       <PressScale accessibilityRole="checkbox" accessibilityState={{ checked: on, busy: task.busy === key }} accessibilityLabel={`Mark ${title} done`}
@@ -505,7 +583,7 @@ export function TaskCheck({ communeId, operationId, date, title, assigneeId, ass
       </PressScale>
     </View>
     {/* "I’ll do it" sits under the chore, so its name is not squeezed between two controls. */}
-    {!assigneeId && !on ? <View style={{ paddingLeft: 56, paddingBottom: 12, marginTop: -2 }}>
+    {!assigneeId && !on ? <View style={{ paddingLeft: plain ? 60 : 56, paddingBottom: 12, marginTop: -2 }}>
       <Button size="sm" variant="secondary" label="I’ll do it" busy={claimer.busy === operationId}
         onPress={() => void claimer.claim(communeId, operationId, date, title)} />
     </View> : null}

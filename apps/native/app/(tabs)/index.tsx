@@ -3,14 +3,14 @@ import { ImageBackground, RefreshControl, StyleSheet, View } from "react-native"
 import { Text } from "../../src/ui/text";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useState } from "react";
-import { aheadBy, comingUp, hasAny, oweTotals, standingClause, type Need } from "../../src/lib/derive";
+import { aheadBy, comingUp, hasAny, hasReport, needsYou, standingClause } from "../../src/lib/derive";
 import { cap, feedTime, firstName, joinAnd, longDate, money, moneyList, plural, word } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
 import { useApp } from "../../src/state";
 import { Body, TopBar } from "../../src/ui/chrome";
 import { Avatar, Cal, Faces, Panel, Row, SectionHead, T } from "../../src/ui/kit";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CommuneTiles, NeedsList, NextStep, TaskCheck, WaitingList } from "../../src/ui/parts";
+import { CommuneTiles, NeedsYouList, NextStep, WaitingList } from "../../src/ui/parts";
 import { useTheme } from "../../src/ui/theme";
 import { Still } from "../../src/ui/motion";
 import { useRemind } from "../../src/ui/remind";
@@ -92,10 +92,12 @@ export default function Home() {
   const sub = oweCurrencies.length
     ? `${hasAny(owed) ? `You’re owed ${moneyList(owed)}, ${net}. ` : ""}${lateText}`
     : `You owe nothing. ${choresLeft ? `${cap(plural(choresLeft, "chore is", "chores are"))} left.` : "Nothing needs you."}`;
-  const rest = needs.slice(1);
-  const chores = rest.filter((need): need is Extract<Need, { kind: "task" }> => need.kind === "task");
-  const toPay = rest.filter((need) => need.kind === "share");
-  const toPayTotal = moneyList(oweTotals(toPay));
+  // Option C (Edem, 20 Dec): the next step card, then one list of everything
+  // else that needs you. A payment to confirm moves up into that list, so
+  // Waiting on others keeps only what others still owe.
+  const list = needsYou(needs.slice(1), waiting);
+  const stillWaiting = waiting.filter((entry) => !hasReport(entry));
+  const listTitle = !needs.length ? "To confirm" : "Also needs you";
 
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <TopBar />
@@ -110,25 +112,16 @@ export default function Home() {
         <OpeningCards />
         <FirstDayCard />
         <JoinWaitingCard />
-        <Still index={1} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
-        {chores.length ? <Still index={2} style={{ gap: 12 }}>
-          <SectionHead title="Today" countText={`${chores.length} ${chores.length === 1 ? "chore" : "chores"}`} />
-          <Panel>{chores.map((need, index) => {
-            const snapshot = app.snapshotOf(need.communeId);
-            return <TaskCheck key={need.key} first={index === 0} communeId={need.communeId} operationId={need.operationId} date={need.date}
-              title={need.title} assigneeId={user?.id ?? null} assigneeName={user?.name ?? "You"} late={need.band === "Overdue"}
-              meta={`${snapshot?.commune.name ?? ""} · ${need.band === "Overdue" ? need.status.text.toLowerCase() : "today"}`} />;
-          })}</Panel>
+        {list.items.length ? <Still index={1} style={{ gap: 12 }}>
+          <SectionHead title={listTitle} count={list.items.length} />
+          <NeedsYouList items={list.items} undated={list.undated} />
         </Still> : null}
-        {toPay.length ? <Still index={3} style={{ gap: 12 }}>
-          <SectionHead title="Still to pay" countText={toPayTotal ? `${toPay.length} · ${toPayTotal}` : String(toPay.length)} />
-          <Panel><NeedsList items={toPay} initial={4} /></Panel>
+        <Still index={2} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
+        {stillWaiting.length ? <Still index={3} style={{ gap: 12 }}>
+          <SectionHead title="Waiting on others" count={stillWaiting.length} />
+          <Panel><WaitingList items={stillWaiting} /></Panel>
         </Still> : null}
-        {waiting.length ? <Still index={4} style={{ gap: 12 }}>
-          <SectionHead title="Waiting on others" count={waiting.length} />
-          <Panel><WaitingList items={waiting} /></Panel>
-        </Still> : null}
-        <Still index={5}><Feed /></Still>
+        <Still index={4}><Feed /></Still>
       </View>
     </Body>
   </View>;

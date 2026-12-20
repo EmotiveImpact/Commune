@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
-import { aheadBy, essentials, feed, hubMoneyLine, needs, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, waiting, week, weekSentence } from "../src/lib/derive";
+import { aheadBy, essentials, feed, hubMoneyLine, needs, needsYou, owedTotals, oweTotals, people, recorded, settle, standing, standingClause, statusFor, tilePulse, undatedLine, waiting, week, weekSentence } from "../src/lib/derive";
 import { equalShares, moneyList, parseAmount } from "../src/lib/format";
 import { parsePayLinks, payLinkHref } from "../src/lib/payLinks";
 import type { Snapshot } from "../src/lib/types";
@@ -25,6 +25,26 @@ describe("what Maya has to do", () => {
     expect(items[0]).toMatchObject({ kind: "share", amountMinor: 1600, payerName: "Theo", band: "Overdue", status: { text: "6 days overdue", tone: "late" } });
     expect(items[2]).toMatchObject({ kind: "task", status: { text: "Due yesterday" } });
     expect(items.at(-1)).toMatchObject({ band: "No due date", status: { text: "Whenever suits" } });
+  });
+
+  it("puts everything after the next step in one list: late first, then payments to confirm, then the rest", async () => {
+    const { user, snapshots } = await load();
+    const mine = needs(snapshots, user.id, TODAY);
+    const list = needsYou(mine.slice(1), waiting(snapshots, user.id, TODAY));
+    expect(list.items.map((item) => item.kind === "need" ? item.need.title : `confirm ${item.entry.title}`)).toEqual([
+      "Broadband", "Put the bins out", "confirm Big Tesco shop", "Hoover the stairs", "British Gas", "Cleaning supplies",
+    ]);
+    expect(list.undated.map((need) => need.title)).toEqual(["Pizza night"]);
+    expect(undatedLine(list.undated)).toBe("Pizza night, £13.50, has no due date.");
+    expect(undatedLine([...list.undated, { ...list.undated[0], title: "Takeaway" }])).toBe("Pizza night and Takeaway, £27.00 in all, have no due date.");
+  });
+
+  it("lists bills with no due date when nothing else needs you", async () => {
+    const { user, snapshots } = await load();
+    const undated = needs(snapshots, user.id, TODAY).filter((need) => need.band === "No due date");
+    const list = needsYou(undated, []);
+    expect(list.items.map((item) => item.key)).toEqual(undated.map((need) => need.key));
+    expect(list.undated).toEqual([]);
   });
 
   it("keeps pounds and euros apart", async () => {
@@ -136,12 +156,12 @@ describe("the Hub at a glance", () => {
     expect(items[1].facts.find((fact) => fact.label === "Password")).toMatchObject({ secret: true, phone: false });
   });
 
-  it("gives each commune tile a short pulse", async () => {
+  it("gives each commune tile one short line, the most pressing thing first", async () => {
     const { user, snapshots } = await load();
     expect(snapshots.map((snapshot) => tilePulse(snapshot, user.id, TODAY))).toEqual([
-      { text: "1 late chore · 2 overdue bills", late: true },
-      { text: "1 overdue bill", late: true },
-      { text: "Apartment due in 12 days", late: false },
+      { text: "2 bills overdue", late: true },
+      { text: "1 bill overdue", late: true },
+      { text: "Bill due in 12 days", late: false },
     ]);
   });
 
