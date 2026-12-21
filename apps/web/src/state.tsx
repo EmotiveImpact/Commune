@@ -454,6 +454,8 @@ export type AppState = {
   acceptInvite: (token: string) => Promise<string>;
   previewJoinCode: (token: string) => Promise<JoinCodePreview | null>;
   requestToJoin: (token: string, requestId: string) => Promise<JoinCodeResult>;
+  /** A short code someone typed (PARK-7Q4M2), turned into the join code it stands for, or null. */
+  findJoinCode: (code: string) => Promise<string | null>;
   /** requestId stays the same across retries of one open form. */
   createFund: (name: string, targetMinor: number | null, requestId: string) => Promise<string>;
   pledgeFund: (fundId: string, amountMinor: number, dueOn: string, requestId: string) => Promise<string>;
@@ -1751,6 +1753,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const result = await api<{ preview: JoinCodePreview | null }>(`/join/${encodeURIComponent(token)}`);
     return result.preview;
   }, []);
+  const findJoinCode = useCallback(async (code: string) => {
+    const result = await post<{ token: string | null }>("/join-code-lookups", { code });
+    return result.token ?? null;
+  }, []);
   // Asking to join with a code: with the commune's "approve" setting this
   // waits for an admin; with "instant", or when already a member, it opens
   // the commune.
@@ -2083,7 +2089,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     removeOperation, createHub, updateCommune, recordExpense, confirmExpenseShare, correctExpense, voidExpense, recordShareReceipt, reverseShareReceipt,
     reportSharePayment, withdrawPaymentReport, resolvePaymentReport,
     announcements, postAnnouncement, acknowledgeAnnouncement, archiveAnnouncement,
-    markExpensePaid, createInvite, sendInviteEmail, revokeInvite, previewInvite, inviteAddressHint, acceptInvite, previewJoinCode, requestToJoin, createFund,
+    markExpensePaid, createInvite, sendInviteEmail, revokeInvite, previewInvite, inviteAddressHint, acceptInvite, previewJoinCode, requestToJoin, findJoinCode, createFund,
     pledgeFund, recordFundContribution, sendReminder, markNotificationRead,
     updateFund, archiveFund, updatePledge, voidContribution, saveRecurringBill, pauseRecurringBill, archiveRecurringBill, recordRecurringBill, recordRecurringPeriod, skipRecurringPeriod, saveSplitTemplate, manageMember,
     pageTitle, pageLede,

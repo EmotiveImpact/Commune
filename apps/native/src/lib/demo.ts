@@ -1,6 +1,6 @@
 import { addDays, requestId as newId, todayIso } from "./format";
 import type { Backend } from "./backend";
-import type { JoinCode, JoinMode, JoinRequest, JoinState } from "./joinCodes";
+import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
 import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share, Snapshot, User } from "./types";
@@ -208,8 +208,13 @@ export function demoBackend(now: () => string = todayIso): Backend {
   const viewer = (): User => (name ? { ...MAYA, name } : MAYA);
   return {
     mode: "demo",
+    // The sample build shows every way in; none of them sends anything.
+    ways: { code: true, password: false, apple: true, google: true, number: true },
     async me() { return signedIn ? viewer() : null; },
     async signIn() { signedIn = true; if (!fresh) name = null; data = fresh ? [] : demoData(now()); fresh = false; return viewer(); },
+    async sendCode() { return { devCode: "482913" }; },
+    async signInWithCode() { const wasFresh = fresh; return { user: await this.signIn("", ""), fresh: wasFresh }; },
+    async setName(as) { name = as.trim() || null; return viewer(); },
     async signOut() { signedIn = false; },
     startFresh(as) { fresh = true; name = as?.trim() || null; },
     async communes() { return data.map((snapshot) => clone(snapshot.commune)); },
@@ -452,13 +457,20 @@ export function demoBackend(now: () => string = todayIso): Backend {
       const state = joinStateOf(communeId);
       if (state.joinMode === "off") throw new ApiError("Joining by code is turned off for this commune", 409);
       if (kind === "sticker") joinCodes = joinCodes.filter((code) => !(code.communeId === communeId && code.kind === "sticker"));
-      const code = { id: `jc-${newId()}`, communeId, kind, token: hex(), createdAt: new Date().toISOString(),
+      const code = { id: `jc-${newId()}`, communeId, kind, token: hex(), code: shortCodeFor(data.find((item) => item.commune.id === communeId)?.commune.name ?? ""), createdAt: new Date().toISOString(),
         expiresAt: kind === "now" ? new Date(Date.now() + 3600_000).toISOString() : null };
       joinCodes.push(code);
       const { communeId: _, ...shown } = code;
       return shown;
     },
     async revokeJoinCode(codeId) { joinCodes = joinCodes.filter((code) => code.id !== codeId); },
+    async findJoinCode(typed) {
+      const short = tidyShortCode(typed);
+      if (!short) return null;
+      const own = joinCodes.find((item) => item.code === short && (!item.expiresAt || new Date(item.expiresAt) > new Date()));
+      // Any other well-formed code opens the sample house next door, so joining can be tried.
+      return own?.token ?? DEMO_ELM_STICKER;
+    },
     async previewJoinCode(token) {
       if (token === DEMO_ELM_STICKER) {
         if (data.some((snapshot) => snapshot.commune.id === "demo-elm")) {

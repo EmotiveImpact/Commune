@@ -1,7 +1,8 @@
 /**
- * Making an account: sign-up, number, code, name, and sign-in for people
- * coming back. On the demo build nothing is sent; the code screen offers
- * the demo code the way iOS offers one from Messages.
+ * Making an account: sign-up, email or number, code, name, and sign-in for
+ * people coming back. On a real server the code is emailed and typing it
+ * signs you in, making the account the first time. On the demo build nothing
+ * is sent; the code screen offers the demo code the way iOS offers one.
  */
 import { useEffect, useRef, useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, Pressable, View, type TextInput as RNTextInput } from "react-native";
@@ -11,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/text";
 import { haptic, useCalm } from "../ui/motion";
 import { unlock } from "../lib/faceId";
-import { useApp } from "../state";
+import { failure, useApp } from "../state";
 import { billInSentence } from "./engine";
 import { useActive, useFlow } from "./flow";
 import { EASE, Foot, LinkBtn, O, Pill, Shade, St, TopBar, Wordmark, FILL, img, type } from "./ui";
@@ -25,7 +26,8 @@ const GoogleLogo = () => <Svg width={18} height={18} viewBox="0 0 18 18">
 </Svg>;
 
 const fieldStyle = { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, height: 62, paddingHorizontal: 18, borderRadius: 18, backgroundColor: O.surface, marginTop: 26 };
-const inputText = { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "500" as const, color: O.ink, letterSpacing: 0.2, paddingVertical: 0 };
+// On the web the field's border is the focus mark, so the browser's own ring is left off.
+const inputText = { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "500" as const, color: O.ink, letterSpacing: 0.2, paddingVertical: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) };
 
 function Field({ children, focused }: { children: React.ReactNode; focused: boolean }) {
   return <View style={[fieldStyle, { borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }]}>{children}</View>;
@@ -46,14 +48,60 @@ export function Signup() {
         ? `${flow.inv.by} and the others are waiting. About thirty seconds, and nothing to pay: the commune already has a plan.`
         : `Keep the ${billInSentence(flow.story.bill.n)} you just split. About a minute to set up, and your free week starts when you pick a plan.`}</Text></St>
       <View style={{ marginTop: "auto", gap: 10 }}>
-        <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => flow.go("name")} /></St>
-        <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => flow.go("name")} /></St>
-        <St i={4}><Pill label="Continue with your number" onPress={() => flow.go("phone")} /></St>
-        <St i={5}><LinkBtn text="Use email instead" onPress={() => flow.go("phone")} style={{ padding: 8 }} /></St>
+        {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => flow.go("name")} /></St> : null}
+        {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => flow.go("name")} /></St> : null}
+        {flow.ways.number ? <>
+          <St i={4}><Pill label="Continue with your number" onPress={() => { flow.set({ returning: false }); flow.go("phone"); }} /></St>
+          <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false }); flow.go("email"); }} style={{ padding: 8 }} /></St>
+        </> : <St i={4}><Pill label="Continue with email" onPress={() => { flow.set({ returning: false }); flow.go("email"); }} /></St>}
       </View>
       <St i={6}><Text style={{ fontSize: 11.5, lineHeight: 16.7, color: O.ink2, textAlign: "center", marginTop: 12, marginHorizontal: 8 }}>By continuing you agree to Commune's Terms and Privacy Policy.</Text></St>
     </View>
   </View>;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function Problem({ text }: { text: string }) {
+  return text ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: O.attention, marginTop: 12 }}>{text}</Text> : null;
+}
+
+export function Email() {
+  const flow = useFlow();
+  const { backend } = useApp();
+  const [focused, setFocused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const address = flow.email.trim().toLowerCase();
+  const send = async () => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try {
+      const sent = await backend.sendCode(address);
+      flow.set({ email: address, codeVia: "email", devCode: sent.devCode ?? null });
+      flow.go("code");
+    } catch (cause) { setProblem(failure(cause, "Commune couldn’t send the code. Try again.")); } finally { setBusy(false); }
+  };
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
+    <TopBar onBack={flow.back} />
+    <View style={{ paddingHorizontal: 24 }}>
+      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>What's your email?</Text></St>
+      <St i={1}><Text style={type.lede}>{flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
+      <St i={2}><Field focused={focused}>
+        <TextInput value={flow.email} onChangeText={(v) => { flow.set({ email: v.replace(/\s/g, "").slice(0, 254) }); setProblem(""); }} keyboardType="email-address" textContentType="emailAddress"
+          autoComplete="email" autoCapitalize="none" autoCorrect={false} placeholder="you@example.com" placeholderTextColor={O.outline} accessibilityLabel="Email address"
+          returnKeyType="send" onSubmitEditing={() => { if (EMAIL.test(address)) void send(); }}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
+      </Field></St>
+      <Problem text={problem} />
+    </View>
+    <View style={{ flex: 1 }} />
+    <Foot>
+      <Pill label={busy ? "Sending…" : "Send code"} disabled={!EMAIL.test(address) || busy} onPress={() => void send()} />
+      {flow.returning && flow.ways.password && flow.backendMode === "server"
+        ? <LinkBtn text="Use a password instead" onPress={() => { flow.set({ usePassword: true }); void flow.finish(); }} /> : null}
+    </Foot>
+  </KeyboardAvoidingView>;
 }
 
 export function Phone() {
@@ -73,7 +121,7 @@ export function Phone() {
       </Field></St>
     </View>
     <View style={{ flex: 1 }} />
-    <Foot><Pill label="Send code" disabled={digits.length < 9} onPress={() => flow.go("code")} /></Foot>
+    <Foot><Pill label="Send code" disabled={digits.length < 9} onPress={() => { flow.set({ codeVia: "number", devCode: flow.backendMode === "demo" ? "482913" : null }); flow.go("code"); }} /></Foot>
   </KeyboardAvoidingView>;
 }
 
@@ -82,35 +130,69 @@ export function Code() {
   const active = useActive();
   const calm = useCalm();
   const insets = useSafeAreaInsets();
+  const { backend, refresh } = useApp();
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
   const input = useRef<RNTextInput>(null);
   const pulse = useSharedValue(1);
+  const byEmail = flow.codeVia === "email";
+  // A real server checks the code. The sample build takes any six digits.
+  const real = flow.backendMode === "server" && byEmail;
   useEffect(() => {
     const t = setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 0)), 1000);
     const f = setTimeout(() => input.current?.focus(), 600);
     return () => { clearInterval(t); clearTimeout(f); };
   }, []);
+  const check = async (typed: string) => {
+    setBusy(true); setProblem("");
+    try {
+      const result = await backend.signInWithCode(flow.email, typed);
+      await refresh();
+      haptic.success();
+      if (!active) return;
+      // Someone who has been here before goes straight in; a new account is asked its name.
+      if (result.fresh) { flow.set({ returning: false }); flow.go("name"); }
+      else { flow.set({ returning: true, name: result.user.name.split(" ")[0] ?? "" }); flow.go("loading"); }
+    } catch (cause) {
+      setCode("");
+      setProblem(failure(cause, "That code isn’t right. Check it and try again."));
+      input.current?.focus();
+    } finally { setBusy(false); }
+  };
   const take = (v: string) => {
+    if (busy) return;
     const next = v.replace(/\D/g, "").slice(0, 6);
     setCode(next);
+    if (next.length) setProblem("");
     if (next.length === 6) {
-      haptic.success();
       if (!calm) pulse.value = withSequence(withTiming(1.02, { duration: 180, easing: EASE }), withTiming(1, { duration: 180, easing: EASE }));
-      setTimeout(() => { if (active) flow.go("name"); }, 520);
+      if (real) { void check(next); return; }
+      haptic.success();
+      setTimeout(() => { if (active) flow.go(flow.returning ? "loading" : "name"); }, 520);
     }
   };
-  const fillDemo = () => { "482913".split("").forEach((_, i) => setTimeout(() => take("482913".slice(0, i + 1)), i * 70)); };
+  const again = async () => {
+    if (left > 0) return;
+    setLeft(30); setCode(""); setProblem("");
+    if (!real) return;
+    try { const sent = await backend.sendCode(flow.email); flow.set({ devCode: sent.devCode ?? null }); }
+    catch (cause) { setProblem(failure(cause, "Commune couldn’t send a new code. Try again.")); }
+  };
+  const offered = flow.devCode;
+  const fill = () => { if (offered) offered.split("").forEach((_, i) => setTimeout(() => take(offered.slice(0, i + 1)), i * 70)); };
   const p = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
-  const shown = flow.phone.trim() || "7700 900482";
+  const sentTo = byEmail ? flow.email || "your email" : `+44 ${flow.phone.trim() || "7700 900482"}`;
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Enter the code</Text></St>
-      <St i={1}><Text style={type.lede}>{`Sent to +44 ${shown}. `}<Text style={[type.num, { color: O.ink2 }]}>{left > 0 ? `Send again in 0:${String(left).padStart(2, "0")}` : "Send again"}</Text></Text></St>
+      <St i={1}><Text style={type.lede}>{`Sent to ${sentTo}. `}<Text accessibilityRole={left > 0 ? undefined : "button"} onPress={left > 0 ? undefined : () => void again()}
+        style={[type.num, { color: left > 0 ? O.ink2 : O.action, fontWeight: left > 0 ? "400" : "600" }]}>{left > 0 ? `Send again in 0:${String(left).padStart(2, "0")}` : "Send again"}</Text></Text></St>
       <St i={2}>
         <Pressable accessibilityLabel="Six-digit code" onPress={() => input.current?.focus()}>
-          <Animated.View style={[{ flexDirection: "row", gap: 8, marginTop: 28 }, p]}>
+          <Animated.View style={[{ flexDirection: "row", gap: 8, marginTop: 28, opacity: busy ? 0.55 : 1 }, p]}>
             {Array.from({ length: 6 }, (_, i) => {
               const ch = code[i] ?? "";
               const focus = i === Math.min(code.length, 5);
@@ -121,17 +203,19 @@ export function Code() {
             })}
           </Animated.View>
         </Pressable>
-        <TextInput ref={input} value={code} onChangeText={take} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={6}
+        <TextInput ref={input} value={code} onChangeText={take} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete={byEmail ? "one-time-code" : "sms-otp"} maxLength={6}
           caretHidden style={{ position: "absolute", opacity: 0, width: 1, height: 1 }} />
       </St>
+      <Problem text={problem} />
+      {real && !problem ? <St i={3}><Text style={[type.small, { marginTop: 14 }]}>It can take a minute. Check junk if it isn't there.</Text></St> : null}
     </View>
     <View style={{ flex: 1 }} />
-    {flow.backendMode === "demo" ? <View style={{ alignItems: "center", paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Fill in the demo code, 482 913" onPress={fillDemo}
+    {offered ? <View style={{ alignItems: "center", paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Fill in the code, ${offered.slice(0, 3)} ${offered.slice(3)}`} onPress={fill}
         style={({ pressed }) => ({ backgroundColor: "#fff", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 16, alignItems: "center", gap: 3, opacity: pressed ? 0.7 : 1,
           shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 0, shadowOffset: { width: 0, height: 1 } })}>
-        <Text style={{ fontSize: 11, color: "#6b6f78" }}>From Messages</Text>
-        <Text style={{ fontSize: 14, color: O.ink }}>482 913</Text>
+        <Text style={{ fontSize: 11, color: "#6b6f78" }}>{flow.backendMode === "demo" ? (byEmail ? "From Mail" : "From Messages") : "Local test code"}</Text>
+        <Text style={{ fontSize: 14, color: O.ink }}>{`${offered.slice(0, 3)} ${offered.slice(3)}`}</Text>
       </Pressable>
     </View> : null}
   </KeyboardAvoidingView>;
@@ -139,7 +223,20 @@ export function Code() {
 
 export function Name() {
   const flow = useFlow();
+  const { backend, refresh } = useApp();
   const [focused, setFocused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const next = async () => {
+    if (flow.backendMode !== "server") { flow.go("start"); return; }
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try {
+      await backend.setName(flow.name.trim());
+      await refresh();
+      flow.go("start");
+    } catch (cause) { setProblem(failure(cause, "Commune couldn’t save your name. Try again.")); } finally { setBusy(false); }
+  };
   const initial = (flow.name.trim().charAt(0) || "?").toUpperCase();
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
@@ -157,9 +254,10 @@ export function Name() {
           placeholder="Your first name" placeholderTextColor={O.outline} accessibilityLabel="First name" returnKeyType="done"
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
       </Field></St>
+      <Problem text={problem} />
     </View>
     <View style={{ flex: 1 }} />
-    <Foot><Pill label="Continue" disabled={!flow.name.trim()} onPress={() => flow.go("kind")} /></Foot>
+    <Foot><Pill label="Continue" disabled={!flow.name.trim() || busy} onPress={() => void next()} /></Foot>
   </KeyboardAvoidingView>;
 }
 
@@ -194,7 +292,7 @@ export function Signin() {
   const [state, setState] = useState<"idle" | "scan" | "done">("idle");
   const firstName = user?.name.split(" ")[0];
   const go = async () => {
-    if (flow.backendMode !== "demo") { flow.set({ returning: true }); void flow.finish(); return; }
+    if (flow.backendMode !== "demo") { flow.set({ returning: true }); flow.go("email"); return; }
     setState("scan");
     const [ok] = await Promise.all([unlock("Sign in to Commune"), new Promise((r) => setTimeout(r, 1100))]);
     if (!ok) { setState("idle"); return; }
@@ -213,8 +311,10 @@ export function Signin() {
       </Text></St>
     </View>
     <Foot>
-      <Pill label={flow.backendMode === "demo" ? "Sign in with Face ID" : "Sign in"} onPress={() => void go()} />
-      <LinkBtn text="Use my number instead" color="#f5f1ea" onPress={() => flow.go("phone")} />
+      <Pill label={flow.backendMode === "demo" ? "Sign in with Face ID" : "Sign in with your email"} onPress={() => void go()} />
+      {flow.backendMode !== "demo"
+        ? (flow.ways.password ? <LinkBtn text="Use a password instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true, usePassword: true }); void flow.finish(); }} /> : null)
+        : <LinkBtn text="Use my number instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true }); flow.go("phone"); }} />}
     </Foot>
   </View>;
 }

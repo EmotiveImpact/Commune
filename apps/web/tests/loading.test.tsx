@@ -651,6 +651,7 @@ describe("commune loading", () => {
   it("publishes a created commune after the save, without a full refresh", async () => {
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [] });
     const location = mount("/onboard");
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new commune" }));
     await screen.findByRole("heading", { name: "Name your commune." });
     vi.mocked(post).mockResolvedValue({ id: "new-home" });
     await act(async () => {
@@ -734,6 +735,7 @@ describe("commune loading", () => {
   it("does not display a commune when the save fails", async () => {
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [] });
     mount("/onboard");
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new commune" }));
     await screen.findByRole("heading", { name: "Name your commune." });
     vi.mocked(post).mockRejectedValue(new Error("Save failed"));
     await act(async () => {

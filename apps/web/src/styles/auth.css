@@ -111,6 +111,12 @@
   color: #5f6878;
 }
 
+/* Start or join, after sign-up: two full-width choices, one above the other. */
+.commune-onboard-choice {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .commune-auth-alert {
   margin: 0 0 18px;
   padding: 12px 14px;

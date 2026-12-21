@@ -64,6 +64,24 @@ validated database functions with a request id.
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
 
+Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
+and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
+HTTP for sign-in, the Data API with the short-lived token for everything else,
+the session kept in the phone's keychain (`src/lib/sessionStore.ts`). The
+other values it reads: `EXPO_PUBLIC_NEON_DATA_API_URL` (worked out from the
+auth address when not set), `EXPO_PUBLIC_COMMUNE_SITE` (the trusted site sent
+as `Origin` and used in invite and join links, default
+`https://app.ourcommune.io`), `EXPO_PUBLIC_COMMUNE_EMAIL_URL` (the email
+sender; without it invitation emails say to share the link), and
+`EXPO_PUBLIC_APPLE_SIGN_IN` / `EXPO_PUBLIC_GOOGLE_SIGN_IN` (`true` to show
+those buttons; both need the bounce page that is not built yet). Tested
+against a stand-in (`tests/neon.test.ts`), not yet against the real service.
+
+Sign-up on a server is by emailed six-digit code (`/auth/email-code` then
+`/auth/email-code/verify`), then a name, then "Start a commune or join one"
+(`src/opening/screensJoin.tsx`). The local API sends no email; it returns the
+code as `devCode`, which the app shows as "Local test code".
+
 ## The table (picking items from your own phone)
 
 When a receipt's lines are read, "Who had what" can offer "Let the table

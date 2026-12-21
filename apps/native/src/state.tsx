@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
-import { type Backend, serverBackend } from "./lib/backend";
+import { type Backend, routedBackend, serverBackend } from "./lib/backend";
+import { dataUrlFromAuth, neonCall } from "./lib/neon";
+import { sessionStore } from "./lib/sessionStore";
 import { demoBackend } from "./lib/demo";
 import {
   feed, needs, oweTotals, owedTotals, recorded, settle, waiting,
@@ -18,11 +20,29 @@ import { EMPTY_JOIN, type JoinCode, type JoinCodeKind, type JoinMode, type JoinS
 import type { Commune, Snapshot, User } from "./lib/types";
 
 /**
- * Where the app gets its data. EXPO_PUBLIC_COMMUNE_API names a server that
- * speaks the local API's routes ("same-origin" for a web build served next
- * to it). Without one the app runs on Maya's demo data, on the phone only.
+ * Where the app gets its data.
+ * - EXPO_PUBLIC_NEON_AUTH_URL: Commune's real accounts on hosted Neon. The
+ *   Data API address is worked out from it unless EXPO_PUBLIC_NEON_DATA_API_URL
+ *   says otherwise. EXPO_PUBLIC_COMMUNE_SITE is the website Neon Auth trusts
+ *   (https://app.ourcommune.io unless set). These are addresses, never secrets.
+ * - EXPO_PUBLIC_COMMUNE_API: a server that speaks the local API's routes
+ *   ("same-origin" for a web build served next to it), for development.
+ * - Neither: Maya's demo data, on the phone only.
  */
 export function chooseBackend(): Backend {
+  const authUrl = process.env.EXPO_PUBLIC_NEON_AUTH_URL?.trim();
+  if (authUrl) {
+    const dataUrl = process.env.EXPO_PUBLIC_NEON_DATA_API_URL?.trim() || dataUrlFromAuth(authUrl);
+    if (!dataUrl) throw new Error("EXPO_PUBLIC_NEON_AUTH_URL is not a Neon Auth address");
+    return routedBackend(neonCall({
+      authUrl, dataUrl, site: process.env.EXPO_PUBLIC_COMMUNE_SITE?.trim() || "https://app.ourcommune.io",
+      store: sessionStore, ownCookies: Platform.OS !== "web", emailUrl: process.env.EXPO_PUBLIC_COMMUNE_EMAIL_URL?.trim() || undefined,
+    }), {
+      code: true, password: true, number: false,
+      // Each needs its keys in Neon Auth and a return page on the website first.
+      apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "true", google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === "true",
+    });
+  }
   const base = process.env.EXPO_PUBLIC_COMMUNE_API?.trim();
   return base ? serverBackend(base) : demoBackend();
 }

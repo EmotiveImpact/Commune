@@ -6,7 +6,8 @@
  */
 export type JoinMode = "approve" | "instant" | "off";
 export type JoinCodeKind = "sticker" | "now";
-export type JoinCode = { id: string; kind: JoinCodeKind; token: string; createdAt: string; expiresAt: string | null };
+/** `code` is the short one to say or type (PARK-7Q4M2, migration 0048); a server without it leaves it out. */
+export type JoinCode = { id: string; kind: JoinCodeKind; token: string; code?: string; createdAt: string; expiresAt: string | null };
 export type JoinRequest = { id: string; userId: string; name: string; email: string | null; createdAt: string; codeKind: JoinCodeKind };
 export type JoinState = { joinMode: JoinMode; codes: JoinCode[]; requests: JoinRequest[] };
 export type JoinCodePreview = {
@@ -38,6 +39,32 @@ export function joinCodeUrl(token: string): string {
 export function tokenFromJoinLink(link: string): string | null {
   const match = /(?:\/j\/|join-code\/|[?&]code=)([0-9a-f]{32})(?:$|[/?#&])/.exec(link.trim());
   return match ? match[1] : null;
+}
+
+/**
+ * A typed short code, tidied the way the server reads it: PARK-7Q4M2 from
+ * "park 7q4m2". Null until it has the shape of one (a word of three or four
+ * letters, then five characters). 0 and 1 are read as O and I, which codes never use.
+ */
+export function tidyShortCode(typed: string): string | null {
+  const plain = typed.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/0/g, "O").replace(/1/g, "I");
+  if (!/^[A-Z]{3,4}[A-HJKMNP-Z2-9]{5}$/.test(plain)) return null;
+  return `${plain.slice(0, -5)}-${plain.slice(-5)}`;
+}
+
+const SHORT_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/** A short code in the server's shape, for the sample build: the commune's first real word, then five characters. */
+export function shortCodeFor(communeName: string, random: () => number = Math.random): string {
+  const word = (communeName.replace(/[^A-Za-z ]/g, "").split(" ").find((w) => w.length >= 3) ?? "HOME").toUpperCase().slice(0, 4);
+  return `${word}-${Array.from({ length: 5 }, () => SHORT_ALPHABET[Math.floor(random() * SHORT_ALPHABET.length)]).join("")}`;
+}
+
+/** What someone gave you to join with: a link or QR text (the long code), or a short code to look up. */
+export function readJoinEntry(entry: string): { token: string } | { code: string } | null {
+  const token = tokenFromJoinLink(entry);
+  if (token) return { token };
+  const code = tidyShortCode(entry);
+  return code ? { code } : null;
 }
 
 /** "Stops working at 13:05", or null for a sticker. */

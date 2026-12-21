@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
-import { changePassword, createAccount, getUser, login, logout, logoutOthers, setSessionCookie, type User } from "./auth.js";
+import { changePassword, codeSignIn, createAccount, getUser, login, logout, logoutOthers, rename, setSessionCookie, type User } from "./auth.js";
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
 import { invitationEmailSetting } from "./invitation-email.js";
@@ -291,6 +291,47 @@ route("POST", /^\/api\/auth\/login$/, async (req, res) => {
   failures.delete(key);
   setSessionCookie(res, result.token);
   send(res, { user: result.user });
+});
+
+// Signing in with an emailed six-digit code, as the phone app does on hosted
+// Neon. This API is loopback-only, is never deployed and sends no email, so
+// the reply carries the code for whoever is developing (devCode). A code
+// works once, for ten minutes, and five wrong tries end it.
+const emailCodes = new Map<string, { code: string; until: number; tries: number }>();
+route("POST", /^\/api\/auth\/email-code$/, async (req, res) => {
+  const input = await body(req);
+  const address = email(input.email);
+  checkThrottle(req, address);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  for (const [key, item] of emailCodes) if (item.until <= Date.now()) emailCodes.delete(key);
+  emailCodes.set(address, { code, until: Date.now() + 10 * 60 * 1000, tries: 0 });
+  send(res, { ok: true, devCode: code });
+});
+
+route("POST", /^\/api\/auth\/email-code\/verify$/, async (req, res) => {
+  const input = await body(req);
+  const address = email(input.email);
+  if (typeof input.code !== "string" || !/^\d{6}$/.test(input.code)) throw new ApiError(400, "Enter the six-digit code");
+  const key = checkThrottle(req, address);
+  const item = emailCodes.get(address);
+  const right = !!item && item.until > Date.now() && item.tries < 5 &&
+    timingSafeEqual(Buffer.from(item.code), Buffer.from(input.code));
+  if (!right) {
+    if (item) item.tries += 1;
+    failed(key);
+    throw new ApiError(401, "That code isn’t right, or it has run out. Check it, or send a new one.");
+  }
+  emailCodes.delete(address);
+  failures.delete(key);
+  const result = await codeSignIn(address);
+  setSessionCookie(res, result.token);
+  send(res, { user: result.user, fresh: result.fresh });
+});
+
+route("POST", /^\/api\/auth\/name$/, async (req, res) => {
+  const user = await actor(req);
+  const input = await body(req);
+  send(res, { user: await rename(user.id, text(input.name, "name", 80)) });
 });
 
 route("POST", /^\/api\/auth\/logout$/, async (req, res) => {
@@ -967,6 +1008,16 @@ route("POST", /^\/api\/join-codes\/([0-9a-f-]{36})\/revoke$/, async (req, res, m
   await body(req);
   await userAction(req, async (client) => client.query("SELECT public.revoke_join_code($1)", [uuid(match[1])]));
   send(res, { ok: true });
+});
+
+// A typed short code (0048), such as PARK-7Q4M2, gives the long code its link
+// carries, or null. The database counts misses and stops an account guessing.
+route("POST", /^\/api\/join-code-lookups$/, async (req, res) => {
+  const input = await body(req);
+  if (typeof input.code !== "string" || input.code.length > 40) throw new ApiError(400, "Enter the code you were given");
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.find_join_code($1) AS token", [input.code]));
+  send(res, { token: result.rows[0].token ?? null });
 });
 
 route("GET", /^\/api\/join\/([0-9a-f]{32})$/, async (req, res, match) => {

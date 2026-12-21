@@ -11,8 +11,19 @@ import type { JoinCode, JoinCodeKind, JoinCodePreview, JoinMode, JoinResult, Joi
  */
 export interface Backend {
   readonly mode: "demo" | "server";
+  /** The ways of signing in this build offers. */
+  readonly ways: SignInWays;
   me(): Promise<User | null>;
   signIn(email: string, password: string): Promise<User>;
+  /**
+   * Emails a six-digit code to sign in with: no password to remember. Only
+   * the local development API, which sends no email, hands the code back.
+   */
+  sendCode(email: string): Promise<{ devCode?: string }>;
+  /** Signs in with that code, making the account the first time. `fresh` says it has no name yet. */
+  signInWithCode(email: string, code: string): Promise<{ user: User; fresh: boolean }>;
+  /** Sets the name you show up as on bills, chores and nudges. */
+  setName(name: string): Promise<User>;
   signOut(): Promise<void>;
   /** Demo only: the next sign-in starts an empty account, as a new person would have, not the sample one. */
   startFresh?(name?: string): void;
@@ -97,12 +108,20 @@ export interface Backend {
   /** Admins only: a QR code for now (an hour) or a sticker (until turned off; a new one replaces the old). */
   createJoinCode(communeId: string, kind: JoinCodeKind, requestId: string): Promise<JoinCode>;
   revokeJoinCode(codeId: string): Promise<void>;
+  /** The long code a typed short code (PARK-7Q4M2) stands for, or null when no working code matches. */
+  findJoinCode(code: string): Promise<string | null>;
   /** What a scanned code shows: name, kind, head count. Null when it no longer works. */
   previewJoinCode(token: string): Promise<JoinCodePreview | null>;
   requestToJoin(token: string, requestId: string): Promise<JoinResult>;
   /** Admins only: approve adds them as an ordinary member. */
   decideJoinRequest(requestId: string, decision: "approve" | "decline"): Promise<JoinState>;
 }
+
+/**
+ * Email codes work wherever there is a server. Apple and Google need their
+ * keys and a return page first, and a texted code needs a paid text service.
+ */
+export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean };
 
 export type CommuneEdit = {
   name: string; kind: "household" | "workspace" | "trip"; currency: CurrencyCode;
@@ -141,6 +160,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Sends one of the local API's routes somewhere that answers it: that API itself, or hosted Neon (neon.ts). */
+export type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
+
 /**
  * The local development API (apps/local-api), or any server that speaks its
  * routes. It signs in with a session cookie, which the phone's own HTTP stack
@@ -166,12 +188,21 @@ export function serverBackend(base: string): Backend {
     }
     return body as T;
   }
+  return routedBackend(call, { code: true, password: true, apple: false, google: false, number: false });
+}
+
+/** Every command as one of the local API's routes, sent through `call`. */
+export function routedBackend(call: Call, ways: SignInWays): Backend {
   const post = <T>(path: string, payload: unknown = {}) => call<T>(path, { method: "POST", body: JSON.stringify(payload) });
   const send = <T>(method: "PUT" | "PATCH", path: string, payload: unknown) => call<T>(path, { method, body: JSON.stringify(payload) });
   return {
     mode: "server",
+    ways,
     async me() { return (await call<{ user: User | null }>("/auth/me")).user; },
     async signIn(email, password) { return (await post<{ user: User }>("/auth/login", { email, password })).user; },
+    async sendCode(email) { return { devCode: (await post<{ devCode?: string }>("/auth/email-code", { email })).devCode }; },
+    signInWithCode: (email, code) => post<{ user: User; fresh: boolean }>("/auth/email-code/verify", { email, code }),
+    async setName(name) { return (await post<{ user: User }>("/auth/name", { name })).user; },
     async signOut() { await post("/auth/logout"); },
     async communes() { return (await call<{ communes: Commune[] }>("/communes")).communes; },
     snapshot: (commune) => call<Snapshot>(`/communes/${encodeURIComponent(commune.id)}/snapshot`),
@@ -240,6 +271,7 @@ export function serverBackend(base: string): Backend {
       return await post<JoinCode>(`/communes/${communeId}/join-codes`, { kind, requestId: request });
     },
     async revokeJoinCode(codeId) { await post(`/join-codes/${codeId}/revoke`); },
+    async findJoinCode(code) { return (await post<{ token: string | null }>("/join-code-lookups", { code })).token; },
     async previewJoinCode(token) {
       return (await call<{ preview: JoinCodePreview | null }>(`/join/${encodeURIComponent(token)}`)).preview;
     },
