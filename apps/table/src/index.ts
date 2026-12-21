@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { hostAddGuest, hostSet, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "./table";
+import { hostAddGuest, hostSet, hostSync, join, LIMITS, mailed, markPaid, maskEmail, members, newTable, remindersDue, setEmail, sharesDue, tick, view, type Mail, type TableData } from "./table";
+import { renderMail } from "./email";
 import { page, gonePage } from "./page";
 
 /**
@@ -8,9 +9,19 @@ import { page, gonePage } from "./page";
  * page a friend opens; /t/<id>/live is the live connection the page and the
  * app keep open. Each table is its own Durable Object and wipes itself a day
  * after it was made.
+ *
+ * A guest can ask for their share by email. It goes once everything is
+ * picked, with one reminder about a day later if they haven't said they've
+ * paid, through Resend when RESEND_API_KEY and MAIL_FROM are set. With
+ * MAIL_TEST set instead, emails are kept on the table for the tests and
+ * nothing is sent. With neither, the page doesn't offer email at all.
  */
 
-type Env = { TABLES: DurableObjectNamespace<Table>; TABLE_HOURS?: string; TABLE_SECONDS?: string };
+type Env = {
+  TABLES: DurableObjectNamespace<Table>; TABLE_HOURS?: string; TABLE_SECONDS?: string;
+  RESEND_API_KEY?: string; MAIL_FROM?: string; MAIL_TEST?: string;
+};
+type TestMail = { to: string; subject: string; text: string; html: string };
 type Seat = { id: string | null };
 
 const randomId = (bytes: number) => {
@@ -33,9 +44,11 @@ export class Table extends DurableObject<Env> {
     return this.table;
   }
   private async save() { if (this.table) await this.ctx.storage.put("table", this.table); }
+  private get canEmail() { return this.env.MAIL_TEST === "1" || !!(this.env.RESEND_API_KEY && this.env.MAIL_FROM); }
+  private state(table: TableData) { return { ...view(table), canEmail: this.canEmail }; }
   private broadcast() {
     if (!this.table) return;
-    const state = view(this.table);
+    const state = this.state(this.table);
     const message = JSON.stringify({ t: "state", ...state });
     const forHost = JSON.stringify({ t: "state", ...state, members: members(this.table) });
     for (const socket of this.ctx.getWebSockets()) {
@@ -45,22 +58,81 @@ export class Table extends DurableObject<Env> {
   }
 
   /** Makes the table. False if this id is already taken. */
-  async create(table: TableData): Promise<boolean> {
+  async create(table: TableData, url: string): Promise<boolean> {
     if (await this.load()) return false;
+    const seconds = Number(this.env.TABLE_SECONDS) || (Number(this.env.TABLE_HOURS) || 24) * 3600;
+    // The reminder goes a couple of hours before the wipe, so the table it links to is still open.
+    table.wipeAt = table.createdAt + seconds * 1000;
+    table.remindAt = table.createdAt + Math.round(seconds * 1000 * 22 / 24);
+    table.url = url;
     this.table = table;
     await this.save();
-    const seconds = Number(this.env.TABLE_SECONDS) || (Number(this.env.TABLE_HOURS) || 24) * 3600;
-    await this.ctx.storage.setAlarm(Date.now() + seconds * 1000);
+    await this.ctx.storage.setAlarm(table.remindAt);
     return true;
   }
 
   async read() {
     const table = await this.load();
-    return table ? view(table) : null;
+    return table ? this.state(table) : null;
   }
 
-  /** A day after it was made: everything goes. */
+  /** Emails kept instead of sent, for the tests. Empty unless MAIL_TEST is set. */
+  async testMail(): Promise<TestMail[]> {
+    return this.env.MAIL_TEST === "1" ? (await this.ctx.storage.get<TestMail[]>("testmail")) ?? [] : [];
+  }
+
+  /** Sends one email. False if it didn't go, so it is tried again at the next change. */
+  private async deliver(table: TableData, mail: Mail): Promise<boolean> {
+    const message = renderMail(mail, { title: table.title, host: table.host.name, day: table.day, currency: table.currency, payWith: table.pay?.provider ?? null, tableUrl: table.url ?? "" });
+    if (this.env.MAIL_TEST === "1") {
+      const kept = (await this.ctx.storage.get<TestMail[]>("testmail")) ?? [];
+      kept.push({ to: mail.to, ...message });
+      await this.ctx.storage.put("testmail", kept);
+      return true;
+    }
+    if (!this.env.RESEND_API_KEY || !this.env.MAIL_FROM) return false;
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.env.RESEND_API_KEY}`, "Content-Type": "application/json",
+          // A retry after a lost answer can't send the same email twice.
+          "Idempotency-Key": `commune-table/${this.ctx.id.toString()}/${mail.id}/${mail.kind}/${mail.to}`.slice(0, 256),
+        },
+        body: JSON.stringify({ from: this.env.MAIL_FROM, to: [mail.to], subject: message.subject, html: message.html, text: message.text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return response.ok;
+    } catch { return false; }
+  }
+
+  /** Emails every share that is due, and tells each guest's phone it went. */
+  private async sendShares(table: TableData) {
+    if (!this.canEmail) return;
+    const sent: Mail[] = [];
+    for (const mail of sharesDue(table)) if (await this.deliver(table, mail)) { mailed(table, mail, Date.now()); sent.push(mail); }
+    if (!sent.length) return;
+    await this.save();
+    for (const socket of this.ctx.getWebSockets()) {
+      const seat = socket.deserializeAttachment() as Seat | null;
+      const mail = sent.find((m) => m.id === seat?.id);
+      if (mail) { try { socket.send(JSON.stringify({ t: "email", to: maskEmail(mail.to), sent: true })); } catch { /* gone */ } }
+    }
+  }
+
+  /** The reminder time: the one reminder to anyone who hasn't paid. A day after the table was made: everything goes. */
   async alarm() {
+    const table = await this.load();
+    if (table?.remindAt && table.wipeAt && Date.now() < table.wipeAt - 1000) {
+      if (this.canEmail) {
+        // Only to guests whose share went at least a twelfth of the table's life ago (two hours in a day).
+        const gap = (table.wipeAt - table.createdAt) / 12;
+        for (const mail of remindersDue(table, Date.now(), gap)) if (await this.deliver(table, mail)) mailed(table, mail, Date.now());
+        await this.save();
+      }
+      await this.ctx.storage.setAlarm(table.wipeAt);
+      return;
+    }
     this.table = null;
     await this.ctx.storage.deleteAll();
     for (const socket of this.ctx.getWebSockets()) { try { socket.send(JSON.stringify({ t: "gone" })); socket.close(1000, "This table has closed"); } catch { /* gone */ } }
@@ -72,7 +144,7 @@ export class Table extends DurableObject<Env> {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ id: null } satisfies Seat);
-    server.send(JSON.stringify({ t: "state", ...view(this.table!) }));
+    server.send(JSON.stringify({ t: "state", ...this.state(this.table!) }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -91,8 +163,9 @@ export class Table extends DurableObject<Env> {
         const result = join(table, { name: message.name, member: message.member, seat: message.seat }, () => randomId(6));
         if (typeof result === "string") { say({ t: "error", text: result }); return; }
         socket.serializeAttachment({ id: result.id } satisfies Seat);
-        say({ t: "you", id: result.id, seat: result.seat });
-        if (result.id === table.hostId) say({ t: "state", ...view(table), members: members(table) });
+        const person = table.people[result.id];
+        say({ t: "you", id: result.id, seat: result.seat, email: person.email ? maskEmail(person.email) : null, emailSent: !!person.email && person.mailedTo === person.email });
+        if (result.id === table.hostId) say({ t: "state", ...this.state(table), members: members(table) });
         changed = true;
         break;
       }
@@ -106,9 +179,19 @@ export class Table extends DurableObject<Env> {
         break;
       }
       case "close": changed = isHost && !table.closed && (table.closed = true); break;
+      case "email": {
+        if (!seat.id || !this.canEmail) return;
+        const result = setEmail(table, seat.id, message.email);
+        if (typeof result === "string") { say({ t: "emailError", text: result }); return; }
+        const person = table.people[seat.id];
+        say({ t: "email", to: result.to, sent: !!person.email && person.mailedTo === person.email });
+        await this.save();
+        await this.sendShares(table);
+        return;
+      }
       default: return;
     }
-    if (changed) { await this.save(); this.broadcast(); }
+    if (changed) { await this.save(); this.broadcast(); await this.sendShares(table); }
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string) {
@@ -133,8 +216,11 @@ export default {
         const table = newTable(parsed, Date.now(), seat, () => randomId(6));
         if (typeof table === "string") return json({ error: table }, 400);
         const id = randomId(16);
-        if (!(await stub(id).create(table))) return json({ error: "Try again." }, 409);
+        if (!(await stub(id).create(table, `${url.origin}/t/${id}`))) return json({ error: "Try again." }, 409);
         return json({ id, seat, url: `${url.origin}/t/${id}` }, 201);
+      }
+      if (parts.length === 4 && parts[3] === "mail" && request.method === "GET" && env.MAIL_TEST === "1" && TABLE_ID.test(parts[2])) {
+        return json(await stub(parts[2]).testMail());
       }
       if (parts.length === 3 && request.method === "GET" && TABLE_ID.test(parts[2])) {
         const state = await stub(parts[2]).read();

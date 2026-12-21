@@ -15,6 +15,14 @@ export type Person = {
   name: string; member: string | null; paid: boolean; seat: string;
   /** Put at the table by whoever paid. A housemate put there takes the place over when they open the table themselves. */
   added?: boolean;
+  /** A guest's email, only if they asked for their share by email. Never shown to anyone, gone when the table is. */
+  email?: string;
+  /** How many times they have set an address, so the box can't be used to email strangers again and again. */
+  emailSets?: number;
+  /** When their share went out, and to which address. */
+  mailedAt?: number; mailedTo?: string;
+  /** True once the one reminder has gone. */
+  reminded?: boolean;
 };
 export type TableData = {
   title: string; day: string; currency: CurrencyCode;
@@ -29,9 +37,13 @@ export type TableData = {
   order: string[];
   closed: boolean;
   createdAt: number;
+  /** When the one reminder goes, and when everything is wiped. Tables made before reminders have neither and are just wiped. */
+  remindAt?: number; wipeAt?: number;
+  /** The table's own address, for the emails. */
+  url?: string;
 };
 
-export const LIMITS = { lines: 150, extras: 12, people: 30, name: 30, title: 80, message: 8_000 };
+export const LIMITS = { lines: 150, extras: 12, people: 30, name: 30, title: 80, message: 8_000, emailSets: 3, emailsPerTable: 40 };
 const CURRENCIES: CurrencyCode[] = ["GBP", "EUR", "USD"];
 
 const text = (value: unknown, max: number): string | null => typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : null;
@@ -216,4 +228,89 @@ export function view(table: TableData) {
     parts: split.parts, untaken: split.untaken, offByMinor: split.offByMinor, ready: !!split.shares,
     closed: table.closed,
   };
+}
+
+const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[A-Za-z]{2,}$/;
+
+/** An address as typed, tidied, or null when it can't be one. */
+export function emailOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && EMAIL.test(email) ? email : null;
+}
+
+/** "kofi@gmail.com" as "k•••@gmail.com", so the page can say where it went without showing it to whoever holds the phone next. */
+export function maskEmail(email: string): string {
+  const [name, domain] = email.split("@");
+  return `${name.slice(0, 1)}•••@${domain}`;
+}
+
+/**
+ * A guest asks for their share by email (or, with an empty value, changes
+ * their mind). Only guests: whoever paid and housemates have Commune. Says why
+ * not, or gives the masked address.
+ */
+export function setEmail(table: TableData, id: string, value: unknown): { to: string | null } | string {
+  const person = table.people[id];
+  if (!person || id === table.hostId || person.member) return "Only guests can get their share by email.";
+  if (value === "" || value === null) { delete person.email; return { to: null }; }
+  const email = emailOf(value);
+  if (!email) return "That doesn’t look like an email address.";
+  if (email === person.email) return { to: maskEmail(email) };
+  if ((person.emailSets ?? 0) >= LIMITS.emailSets) return "You’ve changed your email too many times for this table.";
+  const mailed = table.order.filter((key) => table.people[key].mailedTo).length;
+  if (mailed >= LIMITS.emailsPerTable) return "This table can’t send any more emails.";
+  person.email = email;
+  person.emailSets = (person.emailSets ?? 0) + 1;
+  return { to: maskEmail(email) };
+}
+
+export type Mail = { id: string; kind: "share" | "reminder"; to: string; name: string; amountMinor: number; payHref: string | null; lines: Array<{ name: string; minor: number; shared: boolean }>; extrasMinor: number };
+
+function mailFor(table: TableData, state: ReturnType<typeof view>, id: string, kind: Mail["kind"]): Mail | null {
+  const person = table.people[id];
+  const part = state.parts[id];
+  const amount = part ? part.itemsMinor + part.extrasMinor : 0;
+  if (!person.email || amount <= 0) return null;
+  const lines = state.lines.flatMap((line, index) => {
+    const who = state.claims[index] ?? [];
+    return who.includes(id) ? [{ name: line.name || "Something else", minor: state.lineShares[index][id] ?? 0, shared: who.length > 1 }] : [];
+  });
+  return { id, kind, to: person.email, name: person.name, amountMinor: amount, payHref: state.pay[id] ?? null, lines, extrasMinor: part?.extrasMinor ?? 0 };
+}
+
+/**
+ * Shares to email now: guests who gave an address, once everything is picked
+ * and they owe something, and haven't said they've paid. A new address after
+ * the share went gets it again.
+ */
+export function sharesDue(table: TableData): Mail[] {
+  const state = view(table);
+  if (!state.ready) return [];
+  return table.order.flatMap((id) => {
+    const person = table.people[id];
+    if (!person.email || person.paid || person.mailedTo === person.email) return [];
+    const mail = mailFor(table, state, id, "share");
+    return mail ? [mail] : [];
+  });
+}
+
+/** The one reminder: guests whose share went out a while ago and who still haven't said they've paid. */
+export function remindersDue(table: TableData, now: number, gapMs: number): Mail[] {
+  const state = view(table);
+  if (!state.ready) return [];
+  return table.order.flatMap((id) => {
+    const person = table.people[id];
+    if (!person.email || person.paid || person.reminded || person.mailedTo !== person.email || !person.mailedAt || now - person.mailedAt < gapMs) return [];
+    const mail = mailFor(table, state, id, "reminder");
+    return mail ? [mail] : [];
+  });
+}
+
+/** Notes a mail as sent. */
+export function mailed(table: TableData, mail: Mail, now: number) {
+  const person = table.people[mail.id];
+  if (!person) return;
+  if (mail.kind === "share") { person.mailedAt = now; person.mailedTo = mail.to; }
+  else person.reminded = true;
 }

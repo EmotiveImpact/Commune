@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { hostAddGuest, hostSet, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "../src/table";
+import { emailOf, hostAddGuest, hostSet, hostSync, join, LIMITS, mailed, markPaid, maskEmail, members, newTable, remindersDue, setEmail, sharesDue, tick, view, type TableData } from "../src/table";
+import { renderMail } from "../src/email";
 
 let counter = 0;
 const nextId = () => `id${(counter += 1)}`;
@@ -208,5 +209,98 @@ describe("what only the host can change", () => {
     expect(at.people[theo].added).toBeUndefined();
     expect(at.claims[2]).toEqual([theo]);
     expect(join(at, { name: "Theo", member: "user-theo" }, nextId)).toMatch(/already joined/);
+  });
+});
+
+describe("a guest's share by email", () => {
+  /** Kofi (a friend) and Mei (a housemate) at a table where everything is picked. */
+  function picked() {
+    const at = table();
+    const kofi = joined(at, { name: "Kofi" }).id;
+    const mei = joined(at, { name: "Mei", member: "user-mei" }).id;
+    tick(at, kofi, 0, true); tick(at, mei, 1, true); tick(at, at.hostId, 2, true); tick(at, at.hostId, 3, true);
+    return { at, kofi, mei };
+  }
+
+  it("takes an address from a guest only, and never shows it", () => {
+    const { at, kofi, mei } = picked();
+    expect(setEmail(at, kofi, "  Kofi@Example.com ")).toEqual({ to: "k•••@example.com" });
+    expect(at.people[kofi].email).toBe("kofi@example.com");
+    expect(setEmail(at, mei, "mei@example.com")).toMatch(/Only guests/);
+    expect(setEmail(at, at.hostId, "edem@example.com")).toMatch(/Only guests/);
+    expect(JSON.stringify(view(at))).not.toContain("example.com");
+  });
+
+  it("refuses things that aren't addresses", () => {
+    for (const bad of ["kofi", "kofi@", "@x.com", "a b@x.com", "<a>@x.com", "a@x", 5, null]) expect(emailOf(bad)).toBeNull();
+    expect(emailOf("first.last+meal@mail.co.uk")).toBe("first.last+meal@mail.co.uk");
+    expect(maskEmail("kofi@example.com")).toBe("k•••@example.com");
+  });
+
+  it("stops one phone emailing address after address", () => {
+    const { at, kofi } = picked();
+    for (let n = 1; n <= LIMITS.emailSets; n += 1) expect(setEmail(at, kofi, `k${n}@example.com`)).toEqual({ to: `k•••@example.com` });
+    expect(setEmail(at, kofi, "k9@example.com")).toMatch(/too many/);
+    expect(setEmail(at, kofi, "")).toEqual({ to: null });
+    expect(at.people[kofi].email).toBeUndefined();
+  });
+
+  it("sends the share only once everything is picked, once per address", () => {
+    const at = table();
+    const kofi = joined(at, { name: "Kofi" }).id;
+    tick(at, kofi, 0, true);
+    setEmail(at, kofi, "kofi@example.com");
+    expect(sharesDue(at)).toEqual([]);
+    tick(at, at.hostId, 1, true); tick(at, at.hostId, 2, true); tick(at, at.hostId, 3, true);
+    const [mail] = sharesDue(at);
+    expect(mail).toMatchObject({ id: kofi, kind: "share", to: "kofi@example.com", amountMinor: 1744, payHref: "https://monzo.me/edem/17.44?d=The%20Crown" });
+    expect(mail.lines).toEqual([{ name: "Fish and chips", minor: 1550, shared: false }]);
+    mailed(at, mail, 5_000);
+    expect(sharesDue(at)).toEqual([]);
+    setEmail(at, kofi, "kofi@work.example.com");
+    expect(sharesDue(at)).toHaveLength(1);
+  });
+
+  it("sends nothing to someone who has said they've paid", () => {
+    const { at, kofi } = picked();
+    setEmail(at, kofi, "kofi@example.com");
+    markPaid(at, kofi, true);
+    expect(sharesDue(at)).toEqual([]);
+  });
+
+  it("reminds once, a while after the share, and only if not paid", () => {
+    const { at, kofi } = picked();
+    setEmail(at, kofi, "kofi@example.com");
+    mailed(at, sharesDue(at)[0], 10_000);
+    expect(remindersDue(at, 10_500, 1_000)).toEqual([]);
+    const [reminder] = remindersDue(at, 11_000, 1_000);
+    expect(reminder).toMatchObject({ kind: "reminder", to: "kofi@example.com", amountMinor: 1744 });
+    mailed(at, reminder, 11_000);
+    expect(remindersDue(at, 99_000, 1_000)).toEqual([]);
+    const other = picked();
+    setEmail(other.at, other.kofi, "kofi@example.com");
+    mailed(other.at, sharesDue(other.at)[0], 10_000);
+    markPaid(other.at, other.kofi, true);
+    expect(remindersDue(other.at, 99_000, 1_000)).toEqual([]);
+  });
+
+  it("writes an email about the bill, with names kept as text and a small line about Commune", () => {
+    const { at, kofi } = picked();
+    at.people[kofi].name = "Kofi<b>";
+    setEmail(at, kofi, "kofi@example.com");
+    const mail = sharesDue(at)[0];
+    const share = renderMail(mail, { title: "The Crown", host: "Edem", day: "2026-12-20", currency: "GBP", payWith: "monzo", tableUrl: "https://tables.example/t/abc" });
+    expect(share.subject).toBe("Your share of The Crown: £17.44 to Edem");
+    expect(share.html).toContain("Pay with Monzo");
+    expect(share.html).toContain('href="https://monzo.me/edem/17.44?d=The%20Crown"');
+    expect(share.html).toContain("Kofi&lt;b&gt;");
+    expect(share.html).not.toContain("Kofi<b>");
+    expect(share.html).toContain("Want to try it?");
+    expect(share.text).toContain("Open the table: https://tables.example/t/abc");
+    expect(share.html).not.toMatch(/\u2014/);
+    const reminder = renderMail({ ...mail, kind: "reminder" }, { title: "The Crown", host: "Edem", day: "2026-12-20", currency: "GBP", payWith: "monzo", tableUrl: "javascript:alert(1)" });
+    expect(reminder.subject).toBe("Reminder: £17.44 to Edem for The Crown");
+    expect(reminder.html).toContain("This is the only reminder.");
+    expect(reminder.html).not.toContain("javascript:");
   });
 });

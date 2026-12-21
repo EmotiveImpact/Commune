@@ -2,12 +2,17 @@
 //   npx wrangler dev --port 8787 --var TABLE_SECONDS:20   (then, in another terminal)
 //   node tests/live.mjs
 // BASE picks another address. Uses Node's own fetch and WebSocket (Node 22+).
+// With MAIL=1 it also checks the emails, against a Worker started with
+// --var MAIL_TEST:1 (emails are kept on the table, never sent).
 import assert from "node:assert/strict";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:8787";
 const WAIT_FOR_WIPE = Number(process.env.WIPE_SECONDS ?? 20);
+const MAIL = process.env.MAIL === "1";
 let passed = 0;
 const check = async (name, fn) => { await fn(); passed += 1; console.log(`ok ${passed} ${name}`); };
+const mailCheck = (name, fn) => MAIL ? check(name, fn) : Promise.resolve();
+const mails = async () => (await fetch(`${BASE}/api/tables/${made.id}/mail`)).json();
 
 /** A live connection with a queue, so each step can wait for the message it expects. */
 function connect(id) {
@@ -120,6 +125,18 @@ await check("a tick reaches everyone", async () => {
   await kofi.next((m) => m.t === "state" && m.claims[0]?.includes(kofiId));
 });
 
+await mailCheck("a friend asks for their share by email, and nothing goes until everything is picked", async () => {
+  host.drain();
+  kofi.send({ t: "email", email: "not an address" });
+  assert.match((await kofi.next((m) => m.t === "emailError")).text, /doesn’t look like/);
+  kofi.send({ t: "email", email: "Kofi@Example.com" });
+  const said = await kofi.next((m) => m.t === "email");
+  assert.deepEqual(said, { t: "email", to: "k•••@example.com", sent: false });
+  await quiet();
+  assert.ok(!JSON.stringify(host.drain()).includes("example.com"));
+  assert.deepEqual(await mails(), []);
+});
+
 await check("a friend can't change the list, add people or close the table", async () => {
   host.drain();
   kofi.send({ t: "sync", totalMinor: 1, claims: {} });
@@ -160,7 +177,9 @@ await check("a friend's phone comes back as the same person after losing signal"
   kofi = connect(made.id);
   await kofi.open;
   kofi.send({ t: "join", seat: kofiSeat });
-  assert.equal((await kofi.next((m) => m.t === "you")).id, kofiId);
+  const you = await kofi.next((m) => m.t === "you");
+  assert.equal(you.id, kofiId);
+  if (MAIL) assert.equal(you.email, "k•••@example.com");
 });
 
 await check("the host adds someone with no phone and hands out the rest", async () => {
@@ -177,11 +196,29 @@ await check("the host adds someone with no phone and hands out the rest", async 
   assert.ok(state.pay[added.id]);
 });
 
+await mailCheck("the share goes by email once everything is picked, and only to the friend who asked", async () => {
+  const said = await kofi.next((m) => m.t === "email" && m.sent, 5000);
+  assert.equal(said.to, "k•••@example.com");
+  const kept = await mails();
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].to, "kofi@example.com");
+  assert.equal(kept[0].subject, "Your share of The Crown: £17.44 to Edem");
+  assert.match(kept[0].html, /https:\/\/monzo\.me\/edem\/17\.44/);
+  assert.match(kept[0].text, new RegExp(`Open the table: ${BASE}/t/${made.id}`));
+  assert.match(kept[0].text, /Want to try it\? https:\/\/ourcommune\.io/);
+});
+
 await check("a friend says they've paid", async () => {
   host.drain();
   kofi.send({ t: "paid", paid: true });
   const state = await host.next((m) => m.t === "state" && m.people.find((p) => p.id === kofiId)?.paid);
   assert.ok(state);
+});
+
+await mailCheck("a friend takes it back: they haven't paid after all", async () => {
+  host.drain();
+  kofi.send({ t: "paid", paid: false });
+  await host.next((m) => m.t === "state" && m.people.find((p) => p.id === kofiId)?.paid === false);
 });
 
 await check("the host closes the table; nobody new can join, but friends still see what they owe", async () => {
@@ -196,6 +233,14 @@ await check("the host closes the table; nobody new can join, but friends still s
   await quiet();
   const state = await (await fetch(`${BASE}/api/tables/${made.id}`)).json();
   assert.deepEqual(state.claims[2], [hostId]);
+});
+
+await mailCheck("one reminder goes to a friend who hasn't paid, before the table wipes", async () => {
+  let kept = [];
+  for (let n = 0; n < WAIT_FOR_WIPE + 5 && kept.length < 2; n += 1) { await quiet(1000); kept = await mails(); }
+  assert.equal(kept.length, 2);
+  assert.equal(kept[1].subject, "Reminder: £17.44 to Edem for The Crown");
+  assert.match(kept[1].html, /This is the only reminder/);
 });
 
 await check(`the table wipes itself (after ${WAIT_FOR_WIPE} s here, 24 h for real)`, async () => {

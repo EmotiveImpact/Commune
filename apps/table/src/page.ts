@@ -58,7 +58,7 @@ const SCRIPT = `
 const ID = document.body.dataset.table;
 const SIGN = { GBP: "£", EUR: "€", USD: "$" };
 const TONES = [["#f3d9e1","#8a2f4c"],["#dbe7f3","#244a74"],["#e3eedb","#3c5a24"],["#f4e3cf","#7a4a17"],["#e6def3","#4b3478"],["#d8efec","#1f5d55"]];
-let state = null, me = null, view = "join", seat = null;
+let state = null, me = null, view = "join", seat = null, mail = { to: null, sent: false, editing: false, error: "" };
 try { seat = JSON.parse(localStorage.getItem("commune.table." + ID) || "null"); } catch {}
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -77,8 +77,10 @@ function connect() {
   socket.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     if (msg.t === "state") { state = msg; draw(); }
-    else if (msg.t === "you") { me = msg.id; seat = msg.seat; try { localStorage.setItem("commune.table." + ID, JSON.stringify(seat)); } catch {} if (view === "join") view = "pick"; draw(); }
+    else if (msg.t === "you") { me = msg.id; seat = msg.seat; mail.to = msg.email || null; mail.sent = !!msg.emailSent; try { localStorage.setItem("commune.table." + ID, JSON.stringify(seat)); } catch {} if (view === "join") view = "pick"; draw(); }
     else if (msg.t === "error") { const e = $("#error"); if (e) { e.textContent = msg.text; e.hidden = false; } }
+    else if (msg.t === "email") { mail = { to: msg.to, sent: !!msg.sent, editing: false, error: "" }; draw(); }
+    else if (msg.t === "emailError") { mail.error = msg.text; draw(); }
     else if (msg.t === "gone") { state = null; drawGone(); }
   };
   socket.onclose = () => { if (state) setTimeout(connect, wait = Math.min(wait * 2, 8000)); };
@@ -98,10 +100,13 @@ function drawGone() {
 }
 function draw() {
   if (!state) return;
+  // Someone else ticking redraws the page: keep whatever is being typed, and where.
+  const typing = [...document.querySelectorAll("input[id]")].map((i) => ({ id: i.id, value: i.value, focus: document.activeElement === i }));
   const main = $("main"); main.replaceChildren(head());
-  if (!me) return drawJoin(main);
-  if (state.closed || view === "owe") return drawOwe(main);
-  drawPick(main);
+  if (!me) drawJoin(main);
+  else if (state.closed || view === "owe") drawOwe(main);
+  else drawPick(main);
+  for (const t of typing) { const i = document.getElementById(t.id); if (i) { i.value = t.value; if (t.focus) i.focus(); } }
 }
 function drawJoin(main) {
   const others = state.people.filter((p) => !p.added).map((p) => p.name);
@@ -172,6 +177,7 @@ function drawOwe(main) {
   if (!part) slip.append(el("p", "body muted", "You haven’t picked anything yet."));
   main.append(slip);
   const person = state.people.find((p) => p.id === me) || {};
+  if (state.canEmail && me !== state.hostId && !person.member && amount > 0 && !person.paid) main.append(emailPanel());
   if (me !== state.hostId && !person.member) {
     const panel = el("div", "panel");
     panel.append(el("strong", "body", "Share a home or a trip?"), el("p", "label", "Commune keeps the bills straight, so nobody has to chase."));
@@ -191,6 +197,26 @@ function drawOwe(main) {
   }
   if (!state.closed) { const back = el("button", "link", "Change what I had"); back.onclick = () => { view = "pick"; draw(); }; foot.append(back); }
   main.append(foot);
+}
+function emailPanel() {
+  const panel = el("div", "panel");
+  if (mail.to && !mail.editing) {
+    panel.append(el("p", "body" + (mail.sent ? " ok" : ""), mail.sent ? "Sent to " + mail.to : "We’ll email " + mail.to + " once everything is picked."));
+    panel.append(el("p", "label", "One reminder tomorrow if you haven’t paid. Nothing else."));
+    const change = el("button", "link", "Change"); change.style.alignSelf = "flex-start";
+    change.onclick = () => { mail.editing = true; mail.error = ""; draw(); };
+    panel.append(change);
+    return panel;
+  }
+  panel.append(el("strong", "body", "Email me my share"), el("p", "label", "With the pay link, and one reminder tomorrow if you haven’t paid. Nothing else."));
+  const row = el("form"); row.style.cssText = "display:flex;gap:8px;margin-top:8px";
+  const input = el("input"); input.id = "email"; input.type = "email"; input.autocomplete = "email"; input.inputMode = "email"; input.placeholder = "you@example.com"; input.setAttribute("aria-label", "Your email"); input.maxLength = 254; input.enterKeyHint = "send"; input.autocapitalize = "off"; input.spellcheck = false;
+  const go = el("button", "btn second", "Send"); go.type = "submit"; go.style.cssText = "width:auto;padding:0 20px;height:48px;flex:0 0 auto";
+  row.append(input, go);
+  row.onsubmit = (e) => { e.preventDefault(); const email = input.value.trim(); if (!email) { input.focus(); return; } mail.error = ""; send({ t: "email", email }); };
+  panel.append(row);
+  if (mail.error) { const error = el("p", "label", mail.error); error.style.color = "var(--attention)"; panel.append(error); }
+  return panel;
 }
 connect();
 })();
