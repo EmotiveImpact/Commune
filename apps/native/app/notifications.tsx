@@ -91,7 +91,7 @@ export default function Notifications() {
       const amount = item.amountMinor != null ? money(item.amountMinor, snapshot.commune.currency) : "";
       const title = item.title ?? snapshot.expenses.find((expense) => expense.id === item.expenseId || expense.shares.some((share) => share.id === item.sourceId))?.title ?? "an expense";
       const next = action(entry);
-      return <Row top key={item.id} first={index === 0} onPress={open(entry)}
+      return <Row key={item.id} first={index === 0} onPress={open(entry)}
         accessibilityLabel={WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
         left={<View>
           <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />
