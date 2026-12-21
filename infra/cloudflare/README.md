@@ -8,9 +8,8 @@ says what runs where, how each piece is deployed, and what is still to do.
 Cloudflare account, and the app uses a Neon project in Commune's own Neon
 organisation. The owner chose to start with a clean database: nothing was
 copied from the old Vercel-made Neon project. Vercel no longer serves either
-address. The email sender `commune-email` is deployed (21 December 2026) but
-has no Resend settings yet, so invitation and reminder emails do not send
-(see "The email sender").
+address. The email sender `commune-email` runs on Cloudflare too and sends
+through Commune's own Resend account (see "The email sender").
 
 ## What goes where
 
@@ -140,15 +139,17 @@ account ("Edit Cloudflare Workers" plus Hyperdrive edit), at
   generator so nobody has seen it.
 - The timer, every 15 minutes, gated as `src/timer.ts` describes.
 
-Until `RESEND_API_KEY` and `RESEND_FROM` are set, every route answers 503
-"Mail provider not configured" and a sweep stops before touching the
-database. To finish:
+Resend (21 December 2026, Commune's own Resend account, where
+`notify.ourcommune.io` is verified):
 
-1. `npx wrangler secret put` for `RESEND_API_KEY`, `RESEND_FROM` and
-   `RESEND_WEBHOOK_SECRET`. Use a new Resend key and a new webhook pointing at
-   `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
-2. Rebuild the app with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
-   address and redeploy `commune-app`.
+- `RESEND_API_KEY` is a send-only key for `notify.ourcommune.io`, made for
+  this Worker and passed straight into `wrangler secret put`.
+- `RESEND_FROM` is `Commune <reminders@notify.ourcommune.io>`.
+- `RESEND_WEBHOOK_SECRET` belongs to a Resend webhook for `email.bounced` and
+  `email.complained` at `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
+
+The app is built with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
+address, so Nudge and invitations call it directly.
 
 Checks:
 
@@ -161,8 +162,11 @@ Checks:
 - **CPU time.** The free plan allows 10 ms of CPU per request. A sweep with
   many emails waiting may exceed it; the rows it had claimed are retried by
   the next sweep, and the flag stays set until they are sent.
-- **A real email arrives**, its unsubscribe link works, and a bounce reaches
-  `/webhooks/resend`. Not checked until Resend is set.
+- **A real email arrives.** Checked on 21 December 2026: invitations sent
+  from the live app reached Resend's test inbox and a real inbox, and one to
+  Resend's bounce address was recorded in `public.email_suppressions` through
+  the webhook. Not yet checked: a reminder (Nudge) email and its unsubscribe
+  link, which need a commune with two members.
 
 ## Differences from Vercel
 
@@ -194,8 +198,7 @@ Checks:
 
 Still to do:
 
-- Give `commune-email` its Resend settings (above) and rebuild the app with
-  its address.
+- Check a Nudge email and its unsubscribe link with two real accounts.
 - Connect the repository to the Workers, or add a deploy token, so merges go
   live.
 - Give Neon Auth Commune's own Google client, its own email sender and, if
