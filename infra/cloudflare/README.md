@@ -1,19 +1,19 @@
 # Commune on Cloudflare
 
-The move of Commune's hosting from Vercel to Cloudflare, begun on 14 December
-2026. This file says what runs where, how each piece is deployed, and what has
-and has not been switched.
+Commune's hosting moved from Vercel to Cloudflare in December 2026. This file
+says what runs where, how each piece is deployed, and what is still to do.
 
-**Nothing live has been switched.** `ourcommune.io` and `app.ourcommune.io`
-are still served by Vercel, the live database is still the Vercel-made Neon
-project, and the live email sender is still the Neon Function. What exists on
-Cloudflare is a set of preview copies. Changing DNS, pointing a domain at a
-Worker, turning Vercel off or touching the live database each needs the
-owner's explicit go-ahead.
+**The website and the app are live on Cloudflare** since 21 December 2026:
+`ourcommune.io` and `app.ourcommune.io` are served by Workers in Commune's own
+Cloudflare account, and the app uses a Neon project in Commune's own Neon
+organisation. The owner chose to start with a clean database: nothing was
+copied from the old Vercel-made Neon project. Vercel no longer serves either
+address. The email sender is not on Cloudflare yet, so invitation and reminder
+emails do not send (see "What the email sender still needs").
 
 ## What goes where
 
-| Piece | Today | On Cloudflare | Config |
+| Piece | Until 21 December 2026 | On Cloudflare | Config |
 | --- | --- | --- | --- |
 | Website (`web/`) | Vercel `commune-website` | Worker `commune-website`, static assets only | `web/wrangler.jsonc`, `web/public/_headers`, `web/public/_redirects` |
 | App (`apps/web`) | Vercel `commune-web` | Worker `commune-app`, static assets with a small fallback script | `apps/web/wrangler.jsonc`, `apps/web/public/_headers`, `apps/web/cloudflare/fallback.js` |
@@ -29,41 +29,52 @@ Static requests to a Worker's assets are free and do not count towards the
 Workers request allowance (100,000 a day on the free plan). Only requests that
 run Worker code count: the email routes, and the app's fallback script.
 
-The Vercel files (`vercel.json` in `apps/web` and `web`) stay until the
-switch. `apps/web/tests/security-headers.test.ts` fails if the app's
+The Vercel files (`vercel.json` in `apps/web` and `web`) are kept for now as
+the way back. `apps/web/tests/security-headers.test.ts` fails if the app's
 `_headers` and `vercel.json` send different headers.
 
-## The preview copies
+## What is live
 
-All three are in Commune's own Cloudflare account, named "Commune", which
-owns the `ourcommune` workers.dev subdomain. Nothing else lives in that
-account, so its free allowances (100,000 Worker requests a day, five timers)
-are Commune's alone. They were moved there on 21 December 2026 from an account
-shared with other projects, and the copies in the shared account were removed.
+Everything is in Commune's own Cloudflare account, named "Commune". Nothing
+from another project lives there, so its free allowances (100,000 Worker
+requests a day, five timers) are Commune's alone.
 
-- Website: `https://commune-website.ourcommune.workers.dev`
-- App: `https://commune-app.ourcommune.workers.dev`, built against the test
-  database below with `VITE_GOOGLE_OAUTH_ENABLED=true`
-- Test database: Neon project `commune` in the Neon organisation named
-  "Commune" (London, PostgreSQL 16), with Neon Auth and the Data API,
-  migrations 0001 to 0043 applied. It holds test accounts only. It is not a
-  copy of the live data. Google sign-in runs on Neon's shared test
-  credentials, which are for testing only: the Google screen says "Neon Auth"
-  until Commune has its own Google client. Apple sign-in has no shared
-  credentials and needs a Services ID, a key, the key id and the team id.
-- Email sender: not deployed yet (see "What the email sender still needs")
-- KV namespace `commune-email-flags` exists in that account and is named in
-  the email Worker's config.
-
-Both workers.dev addresses send `X-Robots-Tag: noindex`.
+- Website: Worker `commune-website` at `https://ourcommune.io`.
+  `www.ourcommune.io` is a proxied placeholder record with a redirect rule on
+  the zone that sends it to `ourcommune.io` (308), as Vercel did.
+- App: Worker `commune-app` at `https://app.ourcommune.io`, built with
+  `VITE_GOOGLE_OAUTH_ENABLED=true`.
+- Both keep their workers.dev addresses
+  (`commune-website.ourcommune.workers.dev`,
+  `commune-app.ourcommune.workers.dev`) as check copies; those send
+  `X-Robots-Tag: noindex`.
+- Database: Neon project `commune` in the Neon organisation named "Commune"
+  (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
+  0043 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
+  workers.dev address. Sign-up codes go out through Neon's shared sender.
+  Google sign-in runs on Neon's shared test credentials, which are meant for
+  testing: the Google screen says "Neon Auth" until Commune has its own Google
+  client. Apple sign-in has no shared credentials and needs a Services ID, a
+  key, the key id and the team id.
+- DNS: the `ourcommune.io` zone is on Cloudflare (nameservers changed at
+  Spaceship, where the domain is still registered). The mail records were
+  copied as they were: the root domain's forwarding MX and SPF, and Resend's
+  DKIM, SPF and MX records for `notify.ourcommune.io` and the root. DNSSEC is
+  off. "Always use HTTPS" is on, and Cloudflare's automatic analytics script
+  is off because the app's content security policy refuses it.
+- Email sender: not deployed (see "What the email sender still needs"). KV
+  namespace `commune-email-flags` exists and is named in its config.
 
 ## Deploying
+
+**A merge to `main` does not reach the live site by itself yet.** Until one of
+the two routes below is set up, each release is put live by hand.
 
 Each Worker is deployed from its own folder with `npx wrangler deploy`, after
 the build for that folder. That needs either a Cloudflare API token in
 `CLOUDFLARE_API_TOKEN`, or the repository connected to each Worker in the
 Cloudflare dashboard (Workers Builds), which then builds and deploys on every
-push to `main` as Vercel does today. With Workers Builds, set each Worker's
+push to `main` as Vercel used to. With Workers Builds, set each Worker's
 root directory to the folder that holds its `wrangler.jsonc`:
 
 | Worker | Root directory | Build command |
@@ -73,7 +84,8 @@ root directory to the folder that holds its `wrangler.jsonc`:
 | `commune-email` | `apps/reminder-worker` | `pnpm install --frozen-lockfile --filter @commune/reminder-worker` |
 
 The app's build reads `VITE_NEON_AUTH_URL`, `VITE_NEON_DATA_API_URL` and
-`VITE_REMINDER_FUNCTION_URL` as build variables, as on Vercel. Its release id
+`VITE_REMINDER_FUNCTION_URL` as build variables, as on Vercel, and
+`VITE_GOOGLE_OAUTH_ENABLED=true` to show the Google button. Its release id
 comes from `WORKERS_CI_COMMIT_SHA`, which Workers Builds sets.
 
 ## The email timer, and why it is built this way
@@ -106,14 +118,17 @@ On Cloudflare the sender is arranged so that this cannot happen again:
 Four sweeps a day keep a 0.25 CU compute awake for about 20 minutes, which is
 under 3 CU-hours a month. Neon's free plan allows 100 per project.
 
-The Neon Function entry (`src/index.ts`) is unchanged in behaviour and still
-runs the live sender. Both entries run the same code, `src/worker.ts`.
+The Neon Function entry (`src/index.ts`) is unchanged in behaviour. It was the
+sender for the old database and is not connected to the new one. Both entries
+run the same code, `src/worker.ts`.
 
 ## What the email sender still needs
 
 `commune-email` cannot be deployed from a session that has only the Cloudflare
-connector: its bundle is too large to send that way, and Hyperdrive needs the
-database password. With a Cloudflare API token:
+connector: Hyperdrive needs the database password, and that must not be
+passed through anything but wrangler on the machine that holds it. With a
+Cloudflare API token for the Commune account ("Edit Cloudflare Workers" plus
+Hyperdrive edit):
 
 1. `npx wrangler hyperdrive create commune-db --caching-disabled
    --connection-string=<the database's direct, unpooled URL>` and put the id
@@ -123,12 +138,12 @@ database password. With a Cloudflare API token:
    minute old.
 2. `npx wrangler secret put` for `RESEND_API_KEY`, `RESEND_FROM`,
    `UNSUBSCRIBE_SECRET` and `RESEND_WEBHOOK_SECRET`. Use a new Resend key and
-   a new webhook for this Worker; do not move the live ones.
+   a new webhook for this Worker.
 3. `npx wrangler deploy` in `apps/reminder-worker`, then rebuild the app with
    `VITE_REMINDER_FUNCTION_URL` set to the Worker's address.
 
-Check these on the preview before any switch. None has been checked on
-Cloudflare itself yet; the Worker has only run on wrangler's local runtime
+Check these as soon as it is deployed. None has been checked on Cloudflare
+itself yet; the Worker has only run on wrangler's local runtime
 against a local PostgreSQL.
 
 - **The database still sleeps.** With the Worker deployed and idle, the Neon
@@ -154,17 +169,32 @@ against a local PostgreSQL.
   another host) has no equivalent in `_redirects`, which cannot proxy to
   another site. It would need a few lines of Worker code.
 
-## The switch
+## The switch, as it happened on 21 December 2026
 
-Not started, and each step needs the owner's go-ahead:
+1. The `ourcommune.io` zone was created on Cloudflare and every record was
+   copied from Spaceship and compared, still pointing at Vercel, so that the
+   nameserver change would alter nothing by itself.
+2. The nameservers were changed at Spaceship. **This broke the domain for
+   about forty minutes on most networks, longer on a few.** The domain had DNSSEC on. Spaceship stopped signing
+   the zone the moment the nameservers changed, while the `.io` registry went
+   on publishing the old DS record for several minutes and resolvers kept it
+   for up to an hour (its TTL), so validating resolvers refused every answer.
+   Before changing the nameservers of a signed domain, turn DNSSEC off at the
+   registrar and wait out the DS record's TTL first. The registry's own view
+   is at `https://rdap.identitydigital.services/rdap/domain/<name>`.
+3. Once the zone was active, `ourcommune.io` was attached to
+   `commune-website` and `app.ourcommune.io` to `commune-app` as Worker custom
+   domains (the copied A and CNAME records have to be deleted first), and
+   `https://app.ourcommune.io` was added to Neon Auth's trusted origins.
 
-1. Move the live data and sign-in accounts to the owner's Neon project, with a
-   check before switching.
-2. Copy every DNS record for `ourcommune.io` from Spaceship to Cloudflare
-   (Resend's DKIM, SPF and MX records for `notify.ourcommune.io`, and the root
-   domain's mail forwarding), then change the nameservers.
-3. Point `ourcommune.io` at `commune-website` and `app.ourcommune.io` at
-   `commune-app`; add the app's address to Neon Auth's trusted origins.
-4. Give `commune-email` its Resend key and webhook and stop the Neon
-   Function's schedule.
-5. Keep Vercel running for a week, then turn it off.
+Still to do:
+
+- Deploy `commune-email` (above) and rebuild the app with its address.
+- Connect the repository to the Workers, or add a deploy token, so merges go
+  live.
+- Give Neon Auth Commune's own Google client, its own email sender and, if
+  wanted, Apple sign-in.
+- Remove the test account and test commune from the database.
+- Turn on DNSSEC again, this time from Cloudflare, with its DS record added at
+  Spaceship.
+- Remove the Vercel projects and the old Neon project once the owner is ready.

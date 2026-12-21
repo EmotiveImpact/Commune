@@ -24,7 +24,7 @@
   // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, UNSUBSCRIBE_SECRET
   // and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
   "vars": {
-    "APP_URL": "https://commune-app.ourcommune.workers.dev",
+    "APP_URL": "https://app.ourcommune.io",
     "WORKER_PUBLIC_URL": "https://commune-email.ourcommune.workers.dev",
     "NEON_AUTH_BASE_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth",
     "NEON_AUTH_JWKS_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth/.well-known/jwks.json"

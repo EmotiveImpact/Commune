@@ -10,6 +10,8 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   },
+  // The live address. www.ourcommune.io is sent here by a redirect rule on the zone.
+  "routes": [{ "pattern": "ourcommune.io", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false
 }

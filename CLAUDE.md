@@ -9,14 +9,14 @@ Commune is a shared communal expense management and group management platform.
 - `docs/MONEY-LIFECYCLE-2026-10-02.md` and `docs/WORKFLOW-COMPLETION-2026-10-02.md`: what is implemented and how it was verified.
 - `docs/PRODUCT-DEPTH-ROADMAP-2026-10-02.md`: proposed next work.
 - `infra/neon/README.md`: the order migrations are released in, how a migration is written, and the hosted setup.
-- `infra/cloudflare/README.md`: the move to Cloudflare. What runs there as a preview, what is still live on Vercel and Neon, and how the email timer is kept from waking the database.
+- `infra/cloudflare/README.md`: the move to Cloudflare. What is live there since 21 December 2026, what is still to do, and how the email timer is kept from waking the database.
 
 `docs/VISION.md` and `docs/PRD.md` were the original product documents. They are not in this checkout; do not assume their contents. Documents that describe the earlier Supabase app say so at the top.
 
 ## Current architecture
 The application was migrated. The stack below is what runs today.
 
-- **Web (active app):** `apps/web`. React 19 + Vite 7 + TypeScript + wouter, plain CSS with shared tokens, tested with Vitest. pnpm. Vercel serves the production build (`apps/web/vercel.json`).
+- **Web (active app):** `apps/web`. React 19 + Vite 7 + TypeScript + wouter, plain CSS with shared tokens, tested with Vitest. pnpm. Since 21 December 2026 a Cloudflare Worker serves the production build at `app.ourcommune.io` (`apps/web/wrangler.jsonc`); `apps/web/vercel.json` is kept as the way back.
 - **Hosted data and auth:** Neon (Managed Auth, Postgres, Data API). Schema and functions live in `infra/neon/migrations`: 43 migrations, 0001 to 0043, applied in numeric order. `infra/neon/schema.sql` is the schema they produce, with every function in full. Production builds use `apps/web/src/live/neon.ts`.
 - **Local development backend:** `apps/local-api`, a loopback-only PostgreSQL API on port 3002 that calls the same database functions. Vite proxies `/api` to it. Its database is set up as `infra/local/README.md` describes. It is never deployed.
 - **Email:** `apps/reminder-worker`, a Neon Function that sends reminder and invitation emails from the outbox through Resend, with one-click unsubscribe and a bounce webhook. The same sender (`src/worker.ts`) also has a Cloudflare Worker entry (`src/cloudflare.ts`), not yet deployed.

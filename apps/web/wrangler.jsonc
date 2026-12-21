@@ -11,6 +11,8 @@
     // Worker. Everything else that matches no file goes to cloudflare/fallback.js.
     "not_found_handling": "single-page-application"
   },
+  // The live address. The workers.dev address stays on as a check copy.
+  "routes": [{ "pattern": "app.ourcommune.io", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false
 }
