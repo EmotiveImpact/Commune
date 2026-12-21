@@ -120,6 +120,7 @@ function Screens() {
       <Stack.Screen name="settle-with/[userId]" options={SHEET_SCREEN} />
       <Stack.Screen name="recurring-edit/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="remind/[key]" options={SHEET_SCREEN} />
+      <Stack.Screen name="table/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="new-commune" options={SHEET_SCREEN} />
       <Stack.Screen name="switch" options={SHEET_SCREEN} />
       <Stack.Screen name="invite" options={SHEET_SCREEN} />

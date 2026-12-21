@@ -33,7 +33,7 @@ WebSockets with hibernation). **Not deployed.** Deploying needs Edem's yes.
   - `GET /t/<id>`: the page for friends. `GET /t/<id>/live`: the WebSocket.
   - Messages in: `join {name, member?, seat?}`, `tick {line, on}`,
     `paid {paid}`, and from the host only `sync {items?, claims?,
-    totalMinor?, extrasBy?}`, `guest {name, ref}`, `close`.
+    totalMinor?, extrasBy?}`, `set {line, who}`, `guest {name, ref}`, `close`.
   - Messages out: `state` (plus `members` for the host), `you {id, seat}`,
     `guest {id, ref}`, `error {text}`, `gone`.
 - `src/page.ts`: the friend's page, one self-contained HTML file in the app's

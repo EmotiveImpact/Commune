@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { hostAddGuest, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "../src/table";
+import { hostAddGuest, hostSet, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "../src/table";
 
 let counter = 0;
 const nextId = () => `id${(counter += 1)}`;
@@ -88,6 +88,7 @@ describe("joining", () => {
     const at = table();
     expect(join(at, { name: "   " }, nextId)).toMatch(/first name/);
     expect(join(at, { name: "<b>" }, nextId)).toMatch(/first name/);
+    expect(at.people[joined(at, { name: "Jean Phil Mensah" }).id].name).toBe("Jean Phil");
     at.closed = true;
     expect(join(at, { name: "Late" }, nextId)).toMatch(/closed/);
     const full = table();
@@ -176,10 +177,36 @@ describe("what only the host can change", () => {
     expect(hostSync(at, { items: { lines: "no" } })).toBe(false);
   });
 
+  it("hands out one line without touching the others", () => {
+    const at = table();
+    const kofi = joined(at, { name: "Kofi" }).id;
+    tick(at, kofi, 0, true);
+    expect(hostSet(at, 2, [at.hostId, kofi, "g:stranger", at.hostId])).toBe(true);
+    expect(at.claims).toEqual({ 0: [kofi], 2: [at.hostId, kofi] });
+    expect(hostSet(at, 2, [at.hostId, kofi])).toBe(false);
+    expect(hostSet(at, 0, [])).toBe(true);
+    expect(at.claims).toEqual({ 2: [at.hostId, kofi] });
+    expect(hostSet(at, 7, [kofi])).toBe(false);
+  });
+
   it("adds someone with no phone by name", () => {
     const at = table();
     const id = hostAddGuest(at, "Gran", nextId);
     expect(id && at.people[id].name).toBe("Gran");
     expect(hostAddGuest(at, "", nextId)).toBeNull();
+  });
+
+  it("lets a housemate the host put at the table take their own place", () => {
+    const at = table();
+    const theo = hostAddGuest(at, "Theo", nextId, "user-theo")!;
+    tick(at, theo, 2, true);
+    expect(members(at)[theo]).toBe("user-theo");
+    expect(view(at).people.find((p) => p.id === theo)?.added).toBe(true);
+    const own = joined(at, { name: "Theodore", member: "user-theo" });
+    expect(own.id).toBe(theo);
+    expect(at.people[theo].name).toBe("Theodore");
+    expect(at.people[theo].added).toBeUndefined();
+    expect(at.claims[2]).toEqual([theo]);
+    expect(join(at, { name: "Theo", member: "user-theo" }, nextId)).toMatch(/already joined/);
   });
 });

@@ -1,5 +1,5 @@
 import { clearFresh, markFresh } from "../src/lib/fresh";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Keyboard, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -12,6 +12,9 @@ import type { Claims, ExtrasBy } from "../src/lib/itemSplit";
 import { billItems, guestName, isGuest, itemShares } from "../src/lib/billItems";
 import { firstName } from "../src/lib/format";
 import { WhoHad, type Eater } from "../src/ui/whohad";
+import { appIds, changesFor, claimsFor, claimsFrom, tableBody, tableServer, type Opened } from "../src/lib/table";
+import { useTableLive } from "../src/tableLive";
+import { TableCode, TableRow } from "../src/ui/tablePanel";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T, tap, Panel, TextLink } from "../src/ui/kit";
 import { BillSlip } from "../src/ui/billslip";
@@ -40,7 +43,7 @@ import { useTheme } from "../src/ui/theme";
 function AddBody({ close }: { close: () => void }) {
   const { c } = useTheme();
   const toast = useToast();
-  const { current, user, today, addExpense } = useApp();
+  const { current, user, today, addExpense, myPayLinks, loadMyPayLinks } = useApp();
   const people = current ? activeMembers(current) : [];
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -70,11 +73,65 @@ function AddBody({ close }: { close: () => void }) {
   const [extrasBy, setExtrasBy] = useState<ExtrasBy>("what-they-had");
   const [byItem, setByItem] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
+  // The table: everyone at the meal ticks what they had on their own phone, and the ticks arrive here.
+  const server = tableServer();
+  const [table, setTable] = useState<Opened | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [tableError, setTableError] = useState("");
+  const [codeOpen, setCodeOpen] = useState(false);
+  // People this phone put at the table (a housemate without their phone, or a guest typed here): their id there, and here.
+  const [added, setAdded] = useState<Record<string, string>>({});
+  const claimsNow = useRef(claims);
+  claimsNow.current = claims;
+  // Ticks made here for someone the table doesn't know yet, waiting until they've been put at it.
+  const pending = useRef<{ claims: Claims; missing: Set<string> } | null>(null);
+  const seeded = useRef(false);
+  const nameNow = useRef<(id: string) => string>(() => "");
+  const live = useTableLive(server, table?.id ?? null, table ? { seat: table.seat } : null, {
+    onGuest(id, ref) {
+      if (!ref) return;
+      setAdded((list) => ({ ...list, [id]: ref }));
+      const wait = pending.current;
+      if (!wait) return;
+      wait.missing.delete(ref);
+      idsNow.current = { ...idsNow.current, [id]: ref };
+      if (!wait.missing.size) { pending.current = null; live.send({ t: "sync", claims: claimsFor(wait.claims, idsNow.current) }); }
+    },
+  });
+  const hostState = live.state?.members ? live.state : null;
+  const ids = useMemo(() => hostState ? appIds(hostState, added) : {}, [hostState, added]);
+  const idsNow = useRef(ids);
+  idsNow.current = ids;
   // Opened straight from a link, the account and commune can arrive after the
   // first render: the payer is still you and everyone still shares it.
   const everyone = people.map((member) => member.userId).join(",");
   useEffect(() => { if (!payer && user?.id) setPayer(user.id); }, [payer, user?.id]);
   useEffect(() => { if (!included.length && everyone) setIncluded(everyone.split(",")); }, [everyone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What this phone changed, sent to the table: one line at a time, adding anyone it doesn't know first.
+  function sendChanges(before: Claims, after: Claims, lineCount: number) {
+    const { sets, missing } = changesFor(before, after, lineCount, idsNow.current);
+    if (missing.length) {
+      pending.current = { claims: after, missing: new Set(missing) };
+      for (const id of missing) live.send({ t: "guest", name: firstName(nameNow.current(id)) || "Guest", ref: id, member: isGuest(id) ? undefined : id });
+    }
+    for (const set of sets) live.send({ t: "set", ...set });
+  }
+  // Ticks from the table become the list here. Once, when it opens, what was handed out here already goes to it.
+  useEffect(() => {
+    if (!hostState) return;
+    if (!seeded.current) {
+      seeded.current = true;
+      if (Object.keys(claimsNow.current).length) { sendChanges({}, claimsNow.current, hostState.lines.length); return; }
+    }
+    if (pending.current) return;
+    setClaims(claimsFrom(hostState, ids));
+    const atTable = Object.values(ids).filter(isGuest);
+    setGuests((list) => atTable.every((id) => list.includes(id)) ? list : [...list, ...atTable.filter((id) => !list.includes(id))]);
+  }, [hostState, ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (server && myPayLinks === null) void loadMyPayLinks().catch(() => undefined); }, [server]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totalNow = parseAmount(amount);
+  useEffect(() => { if (hostState && totalNow && totalNow !== hostState.totalMinor) live.send({ t: "sync", totalMinor: totalNow }); }, [totalNow, !!hostState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!current) return null;
   const currency = current.commune.currency;
   const minor = parseAmount(amount);
@@ -92,6 +149,13 @@ function AddBody({ close }: { close: () => void }) {
   if (!minor) help = "Type the amount, then choose who shares it.";
   else if (!included.length) help = "Choose at least one person to share it.";
   else if (!shares) help = "That’s less than a penny each.";
+
+  // A new receipt, or none, means a new list: the old table closes.
+  function dropTable() {
+    if (!table) return;
+    live.send({ t: "close" });
+    setTable(null); setCodeOpen(false); setAdded({}); pending.current = null;
+  }
 
   async function snap(from: "camera" | "library") {
     setError("");
@@ -133,7 +197,7 @@ function AddBody({ close }: { close: () => void }) {
       setReading(!found.amountMinor ? "blank" : foreign ? "foreign" : found.amountSure ? "read" : "unsure");
       // Two or more lines read: the bill can be split by them. A new receipt starts the list again.
       setItems(found.items && found.items.lines.length >= 2 ? found.items : null);
-      setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false);
+      setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); dropTable();
       if (found.amountMinor) {
         // Straight to the slip, so everything it filled in can be checked at once.
         tap("success");
@@ -144,9 +208,10 @@ function AddBody({ close }: { close: () => void }) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
     }
   }
-  const unsnap = () => { setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
+  const unsnap = () => { dropTable(); setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
 
   const fullNameOf = (id: string) => isGuest(id) ? guestName(id) : id === user?.id ? user?.name ?? "You" : people.find((member) => member.userId === id)?.name ?? "";
+  nameNow.current = fullNameOf;
   const eaters: Eater[] = [
     ...people.map((member) => ({ id: member.userId, name: member.userId === user?.id ? user?.name ?? member.name : member.name, label: member.userId === user?.id ? "You" : firstName(member.name) })),
     ...guests.map((id) => ({ id, name: guestName(id), label: guestName(id) })),
@@ -172,6 +237,42 @@ function AddBody({ close }: { close: () => void }) {
     openLabel: untaken || offBy ? "Who had what" : "See the items",
   } : undefined;
 
+  function changeItems(nextItems: ReceiptItems, nextClaims: Claims) {
+    const before = claims;
+    setItems(nextItems); setClaims(nextClaims);
+    if (!hostState) return;
+    // A line split, taken off or added moves the lines along, so the whole list goes again.
+    if (nextItems !== items) live.send({ t: "sync", items: nextItems, claims: claimsFor(nextClaims, idsNow.current), totalMinor: minor });
+    else sendChanges(before, nextClaims, nextItems.lines.length);
+  }
+  function changeExtrasBy(value: ExtrasBy) {
+    setExtrasBy(value);
+    if (hostState) live.send({ t: "sync", extrasBy: value });
+  }
+  async function openTable() {
+    if (!server || !items || !minor || !user) return;
+    setOpening(true); setTableError("");
+    try {
+      const response = await fetch(`${server}/api/tables`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(tableBody({ title: title.trim() || current!.commune.name, day: receiptDay ?? today, currency, hostName: user.name, hostId: user.id,
+          payLinks: myPayLinks, items, totalMinor: minor, extrasBy })),
+      });
+      const made = await response.json() as Opened & { error?: string };
+      if (!response.ok || !made.id) throw new Error(made.error);
+      seeded.current = false;
+      setTable({ id: made.id, seat: made.seat, url: made.url });
+      tap("success");
+      Keyboard.dismiss();
+      setCodeOpen(true);
+    } catch {
+      setTableError("Couldn’t open the table. Check your signal and try again.");
+    } finally { setOpening(false); }
+  }
+  // The table closes when the bill is added or put away; friends can still see what they owe until it's cleared.
+  const closeTable = () => { if (table) live.send({ t: "close" }); };
+  const leave = () => { closeTable(); close(); };
+
   async function save() {
     if (!valid || !shares || !minor) return;
     setBusy(true); setError("");
@@ -180,6 +281,7 @@ function AddBody({ close }: { close: () => void }) {
     try {
       const kept = byItem && items ? billItems(items, claims, extrasBy, fullNameOf) : null;
       const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, photo, kept);
+      closeTable();
       tap("success");
       toast(result === "queued"
         ? `Saved on this phone. ${title.trim()} goes to ${current!.commune.name} when you’re back online.`
@@ -242,20 +344,27 @@ function AddBody({ close }: { close: () => void }) {
   </View>;
   // "Who had what", beside the bill: every line, and who had it.
   const whoPage = items && !pad ? <View key="who">
-    <WhoHad items={items} claims={claims} onChange={(nextItems, nextClaims) => { setItems(nextItems); setClaims(nextClaims); }}
+    <WhoHad items={items} claims={claims} onChange={changeItems}
       people={eaters} onAddGuest={(name) => setGuests((list) => list.includes(`guest:${name}`) ? list : [...list, `guest:${name}`])}
-      communeName={current.commune.name} extrasBy={extrasBy} onExtrasBy={setExtrasBy} currency={currency} totalMinor={minor ?? 0} heading={title.trim() || "The receipt"} />
+      communeName={current.commune.name} extrasBy={extrasBy} onExtrasBy={changeExtrasBy} currency={currency} totalMinor={minor ?? 0} heading={title.trim() || "The receipt"}
+      top={server && payer === user?.id && minor ? <TableRow state={hostState} opening={opening} error={tableError} onOpen={() => void openTable()} onShow={() => setCodeOpen(true)} /> : null} />
   </View> : null;
+  // The code friends scan, beside the list.
+  const codePage = table && whoPage ? <View key="code"><TableCode url={table.url} state={hostState} title={title.trim() || current.commune.name} /></View> : null;
   const footer = pad
     ? <Button size="lg" block label="Done" disabled={!minor} onPress={() => { tap("select"); Keyboard.dismiss(); setPad(false); }} />
+    : codeOpen && codePage
+      ? <Button size="lg" block label="See the list" onPress={() => { tap("select"); setCodeOpen(false); }} />
     : whoOpen
       ? <View style={{ gap: 8 }}>
         <T kind="label" muted style={{ textAlign: "center" }}>{untaken ? `${untaken} ${untaken === 1 ? "item" : "items"} to go. Tap one to say who had it.` : offBy ? "Fix the lines so they come to the total." : "Everything’s picked."}</T>
         <Button size="lg" block label="Done" onPress={() => { tap("select"); Keyboard.dismiss(); setByItem(true); setWhoOpen(false); }} />
       </View>
       : <Button size="lg" block label={minor ? `Add ${money(minor, currency)}` : "Add the bill"} busy={busy} disabled={!valid} onPress={() => void save()} />;
-  return <Steps step={whoOpen ? 1 : 0} title={whoOpen ? "Who had what" : "Add a bill"} onBack={() => whoOpen ? setWhoOpen(false) : setPad(true)} onCancel={close}
-    pages={whoPage ? [page, whoPage] : [page]} footer={footer} count={0} fit={pad} />;
+  const showCode = codeOpen && !!codePage;
+  return <Steps step={showCode ? 2 : whoOpen ? 1 : 0} title={showCode ? "The table" : whoOpen ? "Who had what" : "Add a bill"}
+    onBack={() => showCode ? setCodeOpen(false) : whoOpen ? setWhoOpen(false) : setPad(true)} onCancel={leave}
+    pages={whoPage ? (codePage ? [page, whoPage, codePage] : [page, whoPage]) : [page]} footer={footer} count={0} fit={pad} />;
 }
 
 export default function AddExpense() {

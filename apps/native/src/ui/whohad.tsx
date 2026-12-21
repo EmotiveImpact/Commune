@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import { guestId, type BillItems } from "../lib/billItems";
@@ -23,11 +23,13 @@ export type Eater = { id: string; name: string; label: string };
  * receipt adds or takes off at the foot is shared by what each person had,
  * or equally; tap its words to switch.
  */
-export function WhoHad({ items, claims, onChange, people, onAddGuest, communeName, extrasBy, onExtrasBy, currency, totalMinor, heading }: {
+export function WhoHad({ items, claims, onChange, people, onAddGuest, communeName, extrasBy, onExtrasBy, currency, totalMinor, heading, top }: {
   items: ReceiptItems; claims: Claims; onChange(items: ReceiptItems, claims: Claims): void;
   people: Eater[]; onAddGuest(name: string): void; communeName: string;
   extrasBy: ExtrasBy; onExtrasBy(value: ExtrasBy): void;
   currency: CurrencyCode; totalMinor: number; heading: string;
+  /** Above the list: the table, when everyone can pick from their own phone. */
+  top?: ReactNode;
 }) {
   const { c, dark } = useTheme();
   const [open, setOpen] = useState<number | null>(null);
@@ -58,6 +60,7 @@ export function WhoHad({ items, claims, onChange, people, onAddGuest, communeNam
 
   return <View style={{ gap: 14 }}>
     <T kind="label" muted style={{ textAlign: "center" }}>{heading} · {money(totalMinor, currency)}</T>
+    {top}
     {check.offByMinor !== 0 ? <View style={{ backgroundColor: c.attentionSoft, borderRadius: 14, padding: 12, gap: 2 }}>
       <T kind="strong" color={c.attention}>{check.offByMinor > 0 ? `${money(check.offByMinor, currency)} short of the total` : `${money(-check.offByMinor, currency)} more than the total`}</T>
       <T kind="label" color={c.attention}>{check.offByMinor > 0 ? "Something wasn’t read. Add what it missed or fix a price." : "Check the prices, or take off a line that isn’t yours."}</T>

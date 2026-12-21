@@ -2,6 +2,7 @@ import { itemSplit, shareOut, type Claims, type ExtrasBy } from "../../native/sr
 import { payLinkHref, type PayLink } from "../../native/src/lib/payLinks";
 import type { ItemLine, ReceiptExtra, ReceiptItems } from "../../native/src/lib/receiptText";
 import type { CurrencyCode } from "../../native/src/lib/types";
+import { firstName } from "../../native/src/lib/format";
 
 /**
  * What a table holds, and the rules for changing it. Kept apart from the
@@ -10,7 +11,11 @@ import type { CurrencyCode } from "../../native/src/lib/types";
  */
 
 /** `seat` is the secret a phone keeps to come back as the same person; it is never shown to anyone else. */
-export type Person = { name: string; member: string | null; paid: boolean; seat: string };
+export type Person = {
+  name: string; member: string | null; paid: boolean; seat: string;
+  /** Put at the table by whoever paid. A housemate put there takes the place over when they open the table themselves. */
+  added?: boolean;
+};
 export type TableData = {
   title: string; day: string; currency: CurrencyCode;
   host: { name: string; member: string };
@@ -33,9 +38,9 @@ const text = (value: unknown, max: number): string | null => typeof value === "s
 const minor = (value: unknown, below = false): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && Math.abs(value) <= 99_999_999 && (below || value >= 0) ? value : null;
 
-/** A first name as typed: its first word, at most 30 letters. */
+/** A first name as typed: its first word (or "Jean Phil", as the app reads names), at most 30 letters. */
 export function firstNameOf(value: unknown): string | null {
-  const name = typeof value === "string" ? value.trim().split(/\s+/)[0]?.slice(0, LIMITS.name) ?? "" : "";
+  const name = typeof value === "string" && value.trim() ? firstName(value).slice(0, LIMITS.name) : "";
   return name && !/[<>]/.test(name) ? name : null;
 }
 
@@ -103,7 +108,14 @@ export function join(table: TableData, who: { name: unknown; member?: unknown; s
   const name = firstNameOf(who.name);
   if (!name) return "Type your first name.";
   const member = text(who.member, 80);
-  if (member && table.order.some((key) => table.people[key].member === member)) return "You’ve already joined this table on another phone.";
+  const there = member ? table.order.find((key) => table.people[key].member === member) : undefined;
+  if (there) {
+    const person = table.people[there];
+    if (!person.added) return "You’ve already joined this table on another phone.";
+    delete person.added;
+    person.name = name;
+    return { id: there, seat: person.seat };
+  }
   const id = `${member ? "m" : "g"}:${newId()}`;
   if (table.closed) return "This table has closed.";
   if (table.order.length >= LIMITS.people) return "This table is full.";
@@ -146,10 +158,22 @@ export function hostSync(table: TableData, body: { items?: unknown; claims?: unk
   return true;
 }
 
-/** Adds someone at the table who has no phone with them, as the host types their name. */
-export function hostAddGuest(table: TableData, name: unknown, newId: () => string): string | null {
-  const result = join(table, { name, seat: null }, newId);
-  return typeof result === "string" ? null : result.id;
+/** Whoever paid says who had one line, leaving every other line as the table has it. */
+export function hostSet(table: TableData, line: unknown, who: unknown): boolean {
+  if (typeof line !== "number" || !Number.isInteger(line) || line < 0 || line >= table.items.lines.length || !Array.isArray(who)) return false;
+  const next = [...new Set(who.filter((id): id is string => typeof id === "string" && !!table.people[id]))];
+  const before = table.claims[line] ?? [];
+  if (next.length === before.length && next.every((id, at) => before[at] === id)) return false;
+  if (next.length) table.claims[line] = next; else delete table.claims[line];
+  return true;
+}
+
+/** Adds someone at the table who has no phone with them (or hasn't opened it yet), as the host types their name; a housemate by their Commune id too. */
+export function hostAddGuest(table: TableData, name: unknown, newId: () => string, member?: unknown): string | null {
+  const result = join(table, { name, member, seat: null }, newId);
+  if (typeof result === "string") return null;
+  table.people[result.id].added = true;
+  return result.id;
 }
 
 /** "I've paid": a guest says they've paid whoever paid. */
@@ -182,7 +206,7 @@ export function view(table: TableData) {
     payWith: table.pay?.provider ?? null, pay,
     lines: table.items.lines, extras: table.items.extras, totalMinor: table.totalMinor, extrasBy: table.extrasBy,
     claims: table.claims,
-    people: table.order.map((id) => ({ id, name: table.people[id].name, member: !!table.people[id].member, paid: table.people[id].paid })),
+    people: table.order.map((id) => ({ id, name: table.people[id].name, member: !!table.people[id].member, paid: table.people[id].paid, added: !!table.people[id].added })),
     // Each person's part of each line, to the penny, as the split shares it.
     lineShares: table.items.lines.map((line, index) => {
       const who = [...new Set(table.claims[index] ?? [])].filter((id) => table.order.includes(id)).sort((a, b) => table.order.indexOf(a) - table.order.indexOf(b));

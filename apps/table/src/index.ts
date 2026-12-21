@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { hostAddGuest, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "./table";
+import { hostAddGuest, hostSet, hostSync, join, LIMITS, markPaid, members, newTable, tick, view, type TableData } from "./table";
 import { page, gonePage } from "./page";
 
 /**
@@ -99,8 +99,9 @@ export class Table extends DurableObject<Env> {
       case "tick": changed = !!seat.id && tick(table, seat.id, message.line, message.on); break;
       case "paid": changed = !!seat.id && markPaid(table, seat.id, message.paid); break;
       case "sync": changed = isHost && hostSync(table, message); break;
+      case "set": changed = isHost && hostSet(table, message.line, message.who); break;
       case "guest": {
-        const id = isHost ? hostAddGuest(table, message.name, () => randomId(6)) : null;
+        const id = isHost ? hostAddGuest(table, message.name, () => randomId(6), message.member) : null;
         if (id) { say({ t: "guest", id, ref: message.ref ?? null }); changed = true; }
         break;
       }

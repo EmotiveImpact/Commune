@@ -64,6 +64,16 @@ validated database functions with a request id.
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
 
+## The table (picking items from your own phone)
+
+When a receipt's lines are read, "Who had what" can offer "Let the table
+pick": a QR code everyone at the meal scans to tick what they had on their own
+phone, friends on a web page and housemates in the app (`commune://table/<id>`,
+`app/table/[id].tsx`). The ticks arrive on the payer's list as they are made.
+It is off unless `EXPO_PUBLIC_TABLE_URL` names the table service
+(`apps/table`, a Cloudflare Worker, not deployed yet), for example
+`http://127.0.0.1:8787` with `npx wrangler dev` running there.
+
 ## Faces and photos
 
 `src/ui/faces.ts` decides whose face an avatar shows: your own photo if you

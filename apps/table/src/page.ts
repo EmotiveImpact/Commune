@@ -26,8 +26,9 @@ h1{font-size:21px;line-height:27px;font-weight:600;letter-spacing:-.2px}
 .slip{background:var(--surface);border-radius:20px 20px 0 0;padding:8px 16px 8px;position:relative;margin-bottom:10px}
 .slip:after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:10px;background:linear-gradient(-45deg,transparent 6px,var(--surface) 0) 0 0/10px 10px,linear-gradient(45deg,transparent 6px,var(--surface) 0) 0 0/10px 10px;background-repeat:repeat-x}
 .line{display:flex;align-items:center;gap:12px;min-height:44px;width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.line .name{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;font-size:15px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.line .of{font-size:12px;color:var(--ink2);font-weight:400}
+.line .name{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;font-size:15px;font-weight:500}
+.line .name>span:first-child{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.line .of{flex-shrink:0;white-space:nowrap;font-size:12px;color:var(--ink2);font-weight:400}
 .line .price{font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
 .line.theirs .name,.line.theirs .price{opacity:.6}
 .tick{flex:0 0 22px;height:22px;border-radius:50%;border:1.5px solid var(--outline);display:flex;align-items:center;justify-content:center}
@@ -103,7 +104,7 @@ function draw() {
   drawPick(main);
 }
 function drawJoin(main) {
-  const others = state.people.map((p) => p.name);
+  const others = state.people.filter((p) => !p.added).map((p) => p.name);
   const row = el("div", "head"); row.append(faces(others, 28), el("p", "label", andList(others) + (others.length === 1 ? " is" : " are") + " picking"));
   main.append(row);
   if (state.closed) { main.append(el("p", "body muted", "This table has closed. Ask " + state.host + " what you owe.")); return; }
