@@ -6,6 +6,7 @@ import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
 import { formatMoney } from "./money.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
 import { resendWebhook } from "./webhooks.ts";
+import { revenueCatWebhook } from "./storeWebhook.ts";
 
 type Outbox = {
   reminder_id: string;
@@ -416,6 +417,9 @@ export default {
     // Provider events need only their own signing secret, not the mail settings.
     if (new URL(request.url).pathname === "/webhooks/resend") {
       return resendWebhook(pool, request, process.env.RESEND_WEBHOOK_SECRET);
+    }
+    if (new URL(request.url).pathname === "/webhooks/revenuecat") {
+      return revenueCatWebhook(pool, request, process.env.REVENUECAT_WEBHOOK_AUTH);
     }
     const config = mailConfig();
     if (!config) {

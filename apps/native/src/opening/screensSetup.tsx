@@ -16,6 +16,8 @@ import { QrCode } from "../ui/qr";
 import { requestId } from "../lib/format";
 import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
 import { useApp } from "../state";
+import { offerFor, useBilling } from "../billing";
+import { covers, dayMonth, planById, type PlanState } from "../lib/plans";
 import { addDays, billInSentence, longDate, shortDate, shuffled } from "./engine";
 import { CHORE_CHIPS, MONEY_CHIPS, PLANS, useActive, useFlow, type Currency } from "./flow";
 import type { ImageKey } from "./images";
@@ -268,23 +270,42 @@ export function Reminders() {
 
 export function Plans() {
   const flow = useFlow();
-  const [restore, setRestore] = useState(false);
+  const billing = useBilling();
+  const active = useActive();
+  const [restore, setRestore] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const offer = offerFor(billing.offers, flow.plan.id);
+  async function lookForPlan() {
+    setRestore("Looking…");
+    const found = await billing.restore().catch(() => null);
+    if (found && covers(found)) { setRestore(`Found your ${planById(found.plan!).name} plan.`); setTimeout(() => { if (active) flow.go("welcome"); }, 900); }
+    else setRestore(`Nothing to restore yet. Plans you buy through ${STORE} come back here.`);
+  }
+  // A host who has had their free week starts the plan straight away.
+  async function startNow() {
+    setBusy(true);
+    const result = await billing.buy(flow.plan.id);
+    setBusy(false);
+    if (result === "bought") { haptic.success(); flow.go("welcome"); }
+    else if (result === "failed") setRestore("The store couldn’t start the plan. Nothing was charged. Try again in a moment.");
+  }
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
-    <TopBar onBack={flow.back} right={<Pressable accessibilityRole="button" onPress={() => setRestore(true)} hitSlop={8} style={{ paddingVertical: 10, paddingHorizontal: 4 }}>
+    <TopBar onBack={flow.back} right={<Pressable accessibilityRole="button" onPress={() => void lookForPlan()} hitSlop={8} style={{ paddingVertical: 10, paddingHorizontal: 4 }}>
       <Text style={{ fontSize: 14, fontWeight: "600", color: O.ink2 }}>Restore</Text></Pressable>} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
-      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 10 }]}>{`${flow.communeOrDefault} is ready. Keep it free for a week.`}</Text></St>
-      {restore ? <Text style={[type.small, { marginTop: 10 }]}>Nothing to restore yet. Plans you buy through the App Store come back here.</Text> : null}
+      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 10 }]}>{offer.trialDays ? `${flow.communeOrDefault} is ready. Keep it free for a week.` : `${flow.communeOrDefault} is ready. Pick a plan to keep it.`}</Text></St>
+      {restore ? <Text style={[type.small, { marginTop: 10 }]}>{restore}</Text> : null}
       <View accessibilityRole="radiogroup" accessibilityLabel="Plans" style={{ gap: 10, marginTop: 20 }}>
         {PLANS.map((p, i) => {
           const on = flow.plan.n === p.n;
+          const price = offerFor(billing.offers, p.id).price;
           return <St key={p.n} i={1 + i}>
-            <PressScale accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${p.n}, £${p.p} a month. ${p.lead} ${p.line}`} scaleTo={0.985}
+            <PressScale accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${p.n}, ${price} a month. ${p.lead} ${p.line}`} scaleTo={0.985}
               onPress={() => { haptic.select(); flow.set({ plan: p }); }}
               style={{ backgroundColor: O.surface, borderRadius: 22, paddingVertical: 16, paddingHorizontal: 18, borderWidth: on ? 2.5 : 1.5, borderColor: on ? O.action : O.outline2 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
                 <Text style={{ fontSize: 18, fontWeight: "600", color: O.ink }}>{p.n}</Text>
-                <Text style={{ fontSize: 20, fontWeight: "600", letterSpacing: -0.4, color: O.ink }}>{`£${p.p}`}<Text style={{ fontSize: 13, fontWeight: "500", color: O.ink2, letterSpacing: 0 }}> /month</Text></Text>
+                <Text style={{ fontSize: 20, fontWeight: "600", letterSpacing: -0.4, color: O.ink }}>{price}<Text style={{ fontSize: 13, fontWeight: "500", color: O.ink2, letterSpacing: 0 }}> /month</Text></Text>
               </View>
               <Text style={{ fontSize: 13.5, lineHeight: 18.9, color: O.ink2, marginTop: 7, paddingRight: 30 }}><Text style={{ fontWeight: "600", color: O.ink }}>{p.lead}</Text>{`\n${p.line}`}</Text>
               <View style={{ position: "absolute", right: 18, bottom: 16, width: 22, height: 22, borderRadius: 11, borderWidth: on ? 7 : 2, borderColor: on ? O.action : O.outline }} />
@@ -294,7 +315,12 @@ export function Plans() {
       </View>
       <St i={4}><Text style={{ marginTop: 16, fontSize: 13, lineHeight: 19.5, color: O.ink2 }}><Text style={{ fontWeight: "600", color: O.ink }}>Every plan has it all:</Text> bills and splits, chores and rotas, pay links, reminders, receipts and statements.</Text></St>
     </ScrollView>
-    <Foot><Pill label={`Try ${flow.plan.n} free for 7 days`} onPress={() => flow.go("trial")} /></Foot>
+    <Foot>{offer.trialDays
+      ? <Pill label={`Try ${flow.plan.n} free for ${offer.trialDays} days`} onPress={() => flow.go("trial")} />
+      : <>
+        <Text style={{ fontSize: 13, color: O.ink2, textAlign: "center" }}>Your free week has been used. Each host gets one.</Text>
+        <Pill disabled={busy} label={busy ? "Opening the store" : `Start ${flow.plan.n}, ${offer.price} a month`} onPress={() => void startNow()} />
+      </>}</Foot>
   </View>;
 }
 
@@ -320,7 +346,10 @@ function Step({ lit, when, title, body, Icon }: { lit: boolean; when: string; ti
 
 export function Trial() {
   const flow = useFlow();
+  const billing = useBilling();
   const active = useActive();
+  const price = offerFor(billing.offers, flow.plan.id).price;
+  const [failed, setFailed] = useState<string | null>(null);
   const calm = useCalm();
   const today = useMemo(() => new Date(), []);
   const [lit, setLit] = useState(0);
@@ -335,10 +364,16 @@ export function Trial() {
     return () => ts.forEach(clearTimeout);
   }, [h, calm, fill]);
   const fillStyle = useAnimatedStyle(() => ({ height: fill.value }));
-  const confirm = () => {
-    setBuy("checking");
-    setTimeout(() => { haptic.success(); setBuy("done"); setTimeout(() => { if (active) flow.go("welcome"); }, 650); }, 1000);
+  const confirm = async () => {
+    setBuy("checking"); setFailed(null);
+    const result = await billing.buy(flow.plan.id);
+    if (result === "bought") { haptic.success(); setBuy("done"); setTimeout(() => { if (active) flow.go("welcome"); }, 650); return; }
+    setBuy("idle");
+    if (result === "pending") setFailed("Waiting for the store to finish. Your free week starts when it does.");
+    else if (result === "failed") setFailed("The store couldn’t start your free week. Nothing was charged. Try again in a moment.");
   };
+  // With a real store, its own payment sheet is the confirmation; the sample build shows ours.
+  const start = () => { if (billing.mode === "store") void confirm(); else setOpen(true); };
   const plan = flow.plan;
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
@@ -349,26 +384,27 @@ export function Trial() {
         <Animated.View style={[{ position: "absolute", left: 15, top: 14, width: 3, borderRadius: 2, backgroundColor: O.action }, fillStyle]} />
         <St i={1}><Step lit={lit >= 1} Icon={Lock} when={`Today · ${shortDate(today)}`} title="Everything unlocked" body={`Set up ${flow.communeOrDefault}, bring people in, split the first bill.`} /></St>
         <St i={2}><Step lit={lit >= 2} Icon={Bell} when={shortDate(addDays(today, 5))} title="We remind you" body="A notification two days before anything is charged." /></St>
-        <St i={3}><Step lit={lit >= 3} Icon={CardIcon} when={shortDate(addDays(today, 7))} title={`${plan.n} starts, £${plan.p} a month`} body="Cancel in Settings before then and you pay nothing." /></St>
+        <St i={3}><Step lit={lit >= 3} Icon={CardIcon} when={shortDate(addDays(today, 7))} title={`${plan.n} starts, ${price} a month`} body={`Cancel in ${STORE} before then and you pay nothing.`} /></St>
       </View>
     </View>
     <View style={{ flex: 1 }} />
     <Foot>
       <St i={4} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}><Tick size={16} color={O.onSettled} width={2.6} /><Text style={{ fontSize: 14, fontWeight: "500", color: O.onSettled }}>Nothing to pay today</Text></St>
-      <Pill label="Start my free week" onPress={() => setOpen(true)} />
+      {failed ? <Text style={{ fontSize: 13, color: O.ink2, textAlign: "center" }}>{failed}</Text> : null}
+      <Pill disabled={billing.mode === "store" && buy !== "idle"} label={billing.mode === "store" && buy === "checking" ? "Opening the store" : "Start my free week"} onPress={start} />
     </Foot>
     <Drawer open={open} onClose={() => { if (buy === "idle") setOpen(false); }} label="Confirm your free week">
       <Handle />
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-        <View><Text style={{ fontSize: 20, lineHeight: 24, fontWeight: "600", color: O.ink }}>Confirm your free week</Text><Text style={type.small}>Billed through the App Store</Text></View>
+        <View><Text style={{ fontSize: 20, lineHeight: 24, fontWeight: "600", color: O.ink }}>Confirm your free week</Text><Text style={type.small}>{`Billed through ${STORE}`}</Text></View>
         <CloseX onPress={() => { if (buy === "idle") setOpen(false); }} />
       </View>
-      <RowC><View><Text style={{ fontSize: 14.5, fontWeight: "600", color: O.ink }}>{`Commune ${plan.n}`}</Text><Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 2 }}>{`Free for 7 days, then £${plan.p} a month`}</Text></View></RowC>
+      <RowC><View><Text style={{ fontSize: 14.5, fontWeight: "600", color: O.ink }}>{`Commune ${plan.n}`}</Text><Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 2 }}>{`Free for 7 days, then ${price} a month`}</Text></View></RowC>
       <RowC>
         <View style={{ flex: 1 }}><Text style={{ fontSize: 14.5, fontWeight: "600", color: O.ink }}>Today</Text><Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 2 }}>{`Free until ${longDate(addDays(today, 7))}`}</Text></View>
         <Text style={[type.num, { fontWeight: "600", color: O.ink }]}>£0.00</Text>
       </RowC>
-      <Pill style={{ marginTop: 10 }} disabled={buy !== "idle"} onPress={confirm}
+      <Pill style={{ marginTop: 10 }} disabled={buy !== "idle"} onPress={() => void confirm()}
         icon={buy === "done" ? <Tick size={20} width={2.8} /> : buy === "checking" ? <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" /></Svg> : undefined}
         label={buy === "done" ? "Done" : buy === "checking" ? "Checking" : "Confirm with Face ID"} />
     </Drawer>
@@ -377,18 +413,28 @@ export function Trial() {
 
 /* ---------- welcome ---------- */
 
+/** The store the plan is billed through, in a sentence. */
+const STORE = Platform.OS === "android" ? "Google Play" : "the App Store";
+
+function welcomePlanLine(name: string, state: PlanState): string {
+  if (state.inTrial && state.endsOn) return `${name} free until ${dayMonth(state.endsOn)}`;
+  if (covers(state)) return `${name} started`;
+  return `${name} free until ${longDate(addDays(new Date(), 7))}`;
+}
+
 export function Welcome() {
   const flow = useFlow();
+  const billingState = useBilling().state;
   const insets = useSafeAreaInsets();
   const m = flow.money.filter(Boolean).length;
   const c = flow.chores.filter(Boolean).length;
-  const items = [`${m} bills ready to split`, `${c} chore rota${c === 1 ? "" : "s"} started`, "Join code live for the next hour", `${flow.plan.n} free until ${longDate(addDays(new Date(), 7))}`];
+  const items = [`${m} bills ready to split`, `${c} chore rota${c === 1 ? "" : "s"} started`, "Join code live for the next hour", welcomePlanLine(flow.plan.n, billingState)];
   return <View style={{ flex: 1, backgroundColor: O.frame }}>
     <Image source={img("jeanphil")} resizeMode="cover" style={FILL} />
     <Shade stops={[[0, "rgba(10,30,70,0.35)"], [0.3, "rgba(0,0,0,0)"], [0.45, "rgba(0,0,0,0)"], [0.72, "rgba(9,14,10,0.7)"], [1, "rgba(9,14,10,0.92)"]]} />
     <View style={{ marginTop: Math.max(insets.top, 20) + 14, paddingHorizontal: 22 }}>
       <St i={0} style={{ alignSelf: "flex-start" }}><Glass alpha={0.2} radius={999} style={{ paddingVertical: 8, paddingHorizontal: 12, shadowOpacity: 0 }}>
-        <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#fff" }}>Day 1 of 7 · free</Text>
+        <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#fff" }}>{billingState.inTrial || billingState.status === "none" ? "Day 1 of 7 · free" : `${flow.plan.n} plan`}</Text>
       </Glass></St>
       <St i={1}><Text accessibilityRole="header" style={[type.h1, { marginTop: 16, fontSize: 44, lineHeight: 45, color: "#fff" }]}>{`You're in, ${flow.first}.`}</Text></St>
     </View>

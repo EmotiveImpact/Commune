@@ -346,6 +346,8 @@ export function neonCall(config: NeonConfig): Call {
       await rpc("mark_notification_read", { p_notification_id: m[1] });
       return { ok: true };
     }
+    if (path === "/plan" && method === "GET") return asObject(await rpc("my_plan"));
+    if (method === "GET" && (m = at(/^\/communes\/([^/]+)\/plan$/))) return asObject(await rpc("commune_plan", { p_commune_id: m[1] }));
     if (path === "/pay-links" && method === "GET") return { links: (await rpc("my_pay_links")) ?? [] };
     if (method === "PUT" && (m = at(/^\/pay-links\/(monzo|paypal|revolut|bank)$/))) {
       return { links: (await rpc("set_pay_link", {

@@ -10,6 +10,7 @@ import { PrefsProvider } from "../src/prefs";
 import { ReceiptsProvider } from "../src/receipts";
 import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
+import { BillingProvider } from "../src/billing";
 import { ConfirmProvider } from "../src/ui/confirm";
 import { HeroFlight } from "../src/ui/hero";
 import { ToastProvider } from "../src/ui/toast";
@@ -102,6 +103,7 @@ function Screens() {
       <Stack.Screen name="notification-settings" options={{ ...pushed, title: "Notification settings" }} />
       <Stack.Screen name="help" options={{ ...pushed, title: "Help and feedback" }} />
       <Stack.Screen name="pay-links" options={{ ...pushed, title: "How people pay you" }} />
+      <Stack.Screen name="plan" options={{ ...pushed, title: "Your plan" }} />
       <Stack.Screen name="tasks" options={{ ...pushed, title: "Chores and tasks" }} />
       <Stack.Screen name="notes" options={{ ...pushed, title: "Notes" }} />
       <Stack.Screen name="members" options={{ ...pushed, title: "Members" }} />
@@ -142,6 +144,6 @@ export default function Root() {
   const [ready, fontError] = useFonts({ CommuneWordmark25: require("../assets/fonts/commune-wordmark-25.ttf"), CommuneWordmark36: require("../assets/fonts/commune-wordmark-36.ttf"), DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   if (!ready && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}>
-    <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
+    <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><BillingProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></BillingProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
   </GestureHandlerRootView>;
 }

@@ -16,6 +16,7 @@ import {
 import { STORIES, type GroupKey, type Invite, type Kind, type Story } from "./stories";
 import { useOpening } from "./store";
 import type { SignInWays } from "../lib/backend";
+import { PLAN_LIST } from "../lib/plans";
 
 export type ScreenId =
   | "launch" | "pick" | "invited" | "intro" | "demo-split" | "demo-maths" | "demo-settle"
@@ -29,11 +30,8 @@ const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>
 
 export const MONEY_CHIPS: Array<[string, string, boolean]> = [["Rent", "home", true], ["Energy", "bolt", true], ["Water", "drop", false], ["Internet", "wifi", true], ["Council tax", "bank", true], ["Food shop", "cart", false], ["Takeaways", "bag", false], ["Streaming", "tv", false]];
 export const CHORE_CHIPS: Array<[string, string, boolean]> = [["Bins", "bin", true], ["Cleaning", "spray", true], ["Plants", "leaf", false], ["Laundry", "sock", false]];
-export const PLANS = [
-  { n: "Standard", p: "4.99", lead: "Up to 8 people · 1 commune.", line: "For a flatshare or a family home." },
-  { n: "Pro", p: "9.99", lead: "3 communes · up to 15 people in each.", line: "For a home, a trip and a team at once." },
-  { n: "Collective", p: "29.99", lead: "Up to 10 communes · 20 people in each.", line: "For everyone and everything you look after." },
-];
+/** The plans as the opening screens show them; prices come from the store when it answers (src/billing.tsx). */
+export const PLANS = PLAN_LIST.map((p) => ({ id: p.id, n: p.name, p: p.gbp, lead: p.lead, line: p.line }));
 export type Currency = "GBP" | "EUR" | "USD";
 
 export type FlowData = {

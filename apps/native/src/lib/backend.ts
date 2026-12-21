@@ -1,3 +1,4 @@
+import { parseCommunePlan, parseHostRecord, type CommunePlan, type HostRecord } from "./plans";
 import type { PayLink, PayLinkInput, PayProvider } from "./payLinks";
 import { parsePayLinks } from "./payLinks";
 import type { Commune, CurrencyCode, Operation, Snapshot, User } from "./types";
@@ -49,6 +50,10 @@ export interface Backend {
   nudge(shareId: string, requestId: string): Promise<void>;
   markRead(notificationId: string): Promise<void>;
   myPayLinks(): Promise<PayLink[]>;
+  /** Your plan as Commune's records have it, and whether your one free week is used. */
+  myPlan(): Promise<HostRecord>;
+  /** Whose plan covers this commune, and how full it is. Any member may ask. */
+  communePlan(communeId: string): Promise<CommunePlan>;
   savePayLink(provider: PayProvider, input: PayLinkInput): Promise<PayLink[]>;
   removePayLink(provider: PayProvider): Promise<PayLink[]>;
   /** Mark one of your links as your favourite, or none (null). */
@@ -249,6 +254,8 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
     },
     async emailInvitation(token) { await post("/invitation-email", { token }); },
     async myPayLinks() { return parsePayLinks((await call<{ links: unknown }>("/pay-links")).links); },
+    async myPlan() { return parseHostRecord(await call<unknown>("/plan")); },
+    async communePlan(communeId) { return parseCommunePlan(await call<unknown>(`/communes/${encodeURIComponent(communeId)}/plan`)); },
     async savePayLink(provider, input) {
       return parsePayLinks((await call<{ links: unknown }>(`/pay-links/${provider}`, { method: "PUT", body: JSON.stringify(input) })).links);
     },
