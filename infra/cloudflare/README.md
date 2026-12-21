@@ -152,11 +152,12 @@ database. To finish:
 
 Checks:
 
-- **The database still sleeps.** With the Worker deployed and idle, the Neon
-  compute must show as suspended after five minutes. Hyperdrive keeps its own
-  pool of connections to the database. If that pool stops the compute
-  sleeping, give the Worker the database URL as a secret and connect without
-  Hyperdrive.
+- **The database still sleeps.** Checked on 21 December 2026: with the Worker
+  and Hyperdrive deployed, the Neon compute suspended five minutes after its
+  last use (16:26:45 UTC) and the 16:30 timer tick did not wake it. Check again
+  once Resend is set and real sweeps run. If Hyperdrive's pool ever stops the
+  compute sleeping, give the Worker the database URL as a secret and connect
+  without Hyperdrive.
 - **CPU time.** The free plan allows 10 ms of CPU per request. A sweep with
   many emails waiting may exceed it; the rows it had claimed are retried by
   the next sweep, and the flag stays set until they are sent.
