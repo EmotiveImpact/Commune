@@ -19,7 +19,7 @@ import { readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/j
 import { failure, useApp } from "../state";
 import { useFlow } from "./flow";
 import type { ImageKey } from "./images";
-import { Chevron, CloseX, Foot, LinkBtn, O, Pill, Shade, St, TopBar, FILL, img, type } from "./ui";
+import { Chevron, CloseX, Foot, O, Pill, Shade, St, TopBar, FILL, img, type } from "./ui";
 
 /* ---------- start one, or join one ---------- */
 
@@ -66,16 +66,11 @@ function ScanIcon({ color }: { color: string }) {
     <Path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" /><Rect x={8.5} y={8.5} width={7} height={7} rx={1} />
   </Svg>;
 }
-function PasteIcon({ color }: { color: string }) {
-  return <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-    <Path d="M9 5H7a2 2 0 00-2 2v11a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" /><Rect x={9} y={3} width={6} height={4} rx={1.2} />
-  </Svg>;
-}
-
-function Quiet({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress(): void }) {
-  return <PressScale accessibilityRole="button" accessibilityLabel={label} scaleTo={0.98} onPress={() => { haptic.select(); onPress(); }}
-    style={{ flex: 1, height: 48, borderRadius: 16, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-    {icon}<Text style={{ fontSize: 14, fontWeight: "600", color: O.ink }}>{label}</Text>
+/** A small outlined button for the right of a row. The screen's one filled button is at the foot. */
+function SmallOutline({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel?: string; onPress(): void }) {
+  return <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} scaleTo={0.96} hitSlop={6} onPress={() => { haptic.select(); onPress(); }}
+    style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline, alignItems: "center", justifyContent: "center" }}>
+    <Text style={{ fontSize: 13.5, fontWeight: "600", color: O.ink }}>{label}</Text>
   </PressScale>;
 }
 
@@ -165,17 +160,16 @@ export function Join() {
             <Text numberOfLines={2} style={{ fontSize: 26, lineHeight: 30, letterSpacing: -0.5, color: "#fff", marginTop: 2, fontFamily: "DMSans_400Regular" }}>{preview.communeName}</Text>
           </View>
         </View></St>
-        <St i={2}><Text style={type.lede}>{preview.alreadyMember ? `You're already in ${preview.communeName}.`
-          : preview.waiting ? `You've already asked to join. An admin of ${preview.communeName} still needs to approve you.`
-          : instant ? `You join ${preview.communeName} as soon as you tap, and see what you share from today.`
-          : `An admin of ${preview.communeName} approves you. Until they do you see nothing of the group, and they see only your name and email.`}</Text></St>
+        <St i={2}><Text style={type.lede}>{preview.alreadyMember ? "You're already in. Its bills, chores and notes are waiting."
+          : preview.waiting ? "You've already asked. An admin still needs to approve you."
+          : instant ? "You join as soon as you tap, and see what you share from today."
+          : "An admin approves you. Until then you see nothing of the group, and they see only your name and email."}</Text></St>
         <Problem text={problem} />
       </View>
       <View style={{ flex: 1 }} />
       <Foot>
-        <Pill label={busy ? "One moment…" : preview.alreadyMember ? `Open ${preview.communeName}` : preview.waiting ? "Carry on" : instant ? `Join ${preview.communeName}` : "Ask to join"} disabled={busy}
+        <Pill label={busy ? "One moment…" : preview.alreadyMember ? "Open commune" : preview.waiting ? "Carry on" : instant ? "Join now" : "Ask to join"} disabled={busy}
           onPress={() => { if (preview.waiting && !preview.alreadyMember) { flow.set({ joining: { token: found.token, communeName: preview.communeName, status: "pending", communeId: null } }); flow.go("reminders"); } else void join(); }} />
-        <LinkBtn text="Not the right one" onPress={() => { setFound(null); setProblem(""); }} />
       </Foot>
     </View>;
   }
@@ -184,23 +178,27 @@ export function Join() {
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Join your people.</Text></St>
-      <St i={1}><Text style={type.lede}>Ask whoever set it up to open Invite. Scan the QR code on their screen, or type the code under it.</Text></St>
-      <St i={2}><View style={{ flexDirection: "row", alignItems: "center", height: 62, paddingHorizontal: 18, borderRadius: 18, backgroundColor: O.surface, marginTop: 26, borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }}>
+      <St i={1}><Text style={type.lede}>Type the code you were given, paste their link, or scan the QR code on their phone.</Text></St>
+      <St i={2}><View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 62, paddingLeft: 18, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, marginTop: 26, borderWidth: focused ? 2 : 1, borderColor: focused ? O.action : O.outline2 }}>
         <TextInput value={entry} onChangeText={(v) => { setEntry((/[/:]/.test(v) ? v : v.toUpperCase()).slice(0, 200)); setProblem(""); }} autoCapitalize="characters" autoCorrect={false} autoComplete="off" spellCheck={false}
           placeholder="PARK-7Q4M2" placeholderTextColor={O.outline} accessibilityLabel="Join code" returnKeyType="go" onSubmitEditing={() => void look()}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[type.num, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "600", color: O.ink, letterSpacing: 1.6, paddingVertical: 0 }, NO_RING]} />
+        {entry ? null : <SmallOutline label="Paste" accessibilityLabel="Paste a link or code" onPress={() => void paste()} />}
       </View></St>
-      <St i={3}><View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-        <Quiet icon={<ScanIcon color={O.ink} />} label="Scan a QR code" onPress={scan} />
-        <Quiet icon={<PasteIcon color={O.ink} />} label="Paste a link" onPress={() => void paste()} />
+      <St i={3}><View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline2 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: O.recessed, alignItems: "center", justifyContent: "center" }}><ScanIcon color={O.ink} /></View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: O.ink }}>Their QR code</Text>
+          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: O.ink2 }}>On their Invite screen</Text>
+        </View>
+        <SmallOutline label="Scan" accessibilityLabel="Scan a QR code" onPress={scan} />
       </View></St>
       <Problem text={problem} />
     </View>
     <View style={{ flex: 1 }} />
     <Foot>
       <Pill label={busy ? "Looking…" : "Find commune"} disabled={!read || busy} onPress={() => void look()} />
-      <LinkBtn text="I don't have a code." strong="Start a commune" strongColor={O.action} onPress={() => flow.go("kind")} />
     </Foot>
     <Scanner open={scanning} onClose={() => setScanning(false)} onFound={(token) => { setScanning(false); void look({ token }); }} />
   </KeyboardAvoidingView>;
