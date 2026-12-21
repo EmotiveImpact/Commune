@@ -149,32 +149,33 @@ export function WaitingRow({ entry, first, onClaim }: { entry: Waiting; first?: 
   const remind = useRemind()(`expense:${entry.expenseId}`);
   // Confirming and nudging open their sheets, which show the details first.
   // Swipe left or hold the row to be reminded to chase it.
+  const amount = money(total, entry.currency);
+  const one = toConfirm.length === 1 ? toConfirm[0] : null;
+  // Lead with the face of whoever the row is about: the one sending, or the
+  // people still to pay. Two faces at most, so the title keeps its width.
+  const who = toConfirm.length ? toConfirm : entry.debtors;
+  const button = toConfirm.length
+    ? one?.pending
+      ? <Button size="sm" variant="secondary" label={`Confirm ${money(one.pending.amountMinor, entry.currency)}`}
+        accessibilityLabel={`Confirm ${firstName(one.name)} paid ${money(one.pending.amountMinor, entry.currency)} for ${entry.title}`}
+        onPress={() => { onClaim?.(one.pending!.id); router.push(`/confirm/${one.pending!.id}`); }} />
+      : <Button size="sm" variant="secondary" label="Review" onPress={() => router.push("/settle")} />
+    : nudgeable.length
+      ? <Button size="sm" variant="secondary" label="Nudge" onPress={() => { onClaim?.(`nudge:${entry.expenseId}`); router.push(`/nudge/${entry.expenseId}`); }} />
+      : null;
+  // One line of what is happening, then what is still to come when a button
+  // takes the right-hand side; otherwise the amount sits on the right.
   return <Arrive communeId={entry.communeId} title={entry.title}><SwipeRow label={entry.title} onRemind={remind}>{(guard) => <Row first={first} onPress={guard(() => router.push(`/expense/${entry.expenseId}`))} onLongPress={guard(remind)}
-    left={<Faces names={entry.debtors.map((debtor) => debtor.name)} size={28} />}
-    // With something to confirm, the total rides on the title's line so the words below have the full width.
-    title={toConfirm.length ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-      <T kind="body" style={{ flex: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>
-      <T kind="amount" style={{ flexShrink: 0, lineHeight: 21 }}>{money(total, entry.currency)}</T>
-    </View> : entry.title}
-    top={toConfirm.length > 0}
-    meta={<>
+    left={who.length === 1 ? <Avatar name={who[0].name} size={36} /> : <Faces names={who.slice(0, 2).map((debtor) => debtor.name)} size={28} />}
+    title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>}
+    meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
       {toConfirm.length
-        ? <State text={`${joinAnd(toConfirm.map((debtor) => firstName(debtor.name)))} ${toConfirm.length === 1 ? "says they’ve" : "say they’ve"} paid`} tone="attention" />
-        : <State text={entry.status.text} tone={entry.status.tone} />}
-      {/* The long Confirm button goes under the words, so the name of the bill keeps its line. */}
-      {toConfirm.length ? <View style={{ width: "100%", paddingTop: 8, paddingBottom: 2 }}>
-        {toConfirm.length === 1 && toConfirm[0].pending
-          ? <Button size="sm" label={`Confirm ${money(toConfirm[0].pending.amountMinor, entry.currency)}`}
-            accessibilityLabel={`Confirm ${firstName(toConfirm[0].name)} paid ${money(toConfirm[0].pending.amountMinor, entry.currency)} for ${entry.title}`} onPress={() => { onClaim?.(toConfirm[0].pending!.id); router.push(`/confirm/${toConfirm[0].pending!.id}`); }} />
-          : <Button size="sm" label="Review" onPress={() => router.push("/settle")} />}
-      </View> : null}
-    </>}
-    right={toConfirm.length ? null
-      : <View style={{ alignItems: "flex-end", gap: 6 }}>
-        <T kind="amount">{money(total, entry.currency)}</T>
-        {nudgeable.length ? <Button size="sm" variant="secondary" label="Nudge" onPress={() => { onClaim?.(`nudge:${entry.expenseId}`); router.push(`/nudge/${entry.expenseId}`); }} />
-          : nudged ? <T kind="note" muted>Nudged today</T> : null}
-      </View>}
+        ? <State lines={1} text={`Sent by ${joinAnd(toConfirm.map((debtor) => firstName(debtor.name)))}`} tone="attention" />
+        : <State lines={1} text={entry.status.text} tone={entry.status.tone} />}
+      {button ? <T kind="label" muted lines={1}>{amount} to come</T>
+        : nudged ? <T kind="label" muted lines={1}>Nudged today</T> : null}
+    </View>}
+    right={button ?? <T kind="amount">{amount}</T>}
   />}</SwipeRow></Arrive>;
 }
 
@@ -203,12 +204,12 @@ export function NeedsYouList({ items, undated, initial = 6, here }: { items: Nee
   const { done, claim } = useInPlace(3400);
   const rows = shown.map((item, index) => {
     const first = index === 0;
-    if (item.kind === "confirm") return <ConfirmRow key={item.key} entry={item.entry} first={first} onClaim={(id) => claim(id, index)} />;
+    if (item.kind === "confirm") return <ConfirmRow key={item.key} entry={item.entry} first={first} place={here ? null : snapshotOf(item.entry.communeId)?.commune.name ?? null} onClaim={(id) => claim(id, index)} />;
     const { need } = item;
     const where = here ? need.status.text : `${snapshotOf(need.communeId)?.commune.name ?? ""} · ${midSentence(need.status.text)}`;
     if (need.kind === "task") return <TaskCheck key={item.key} plain first={first} communeId={need.communeId} operationId={need.operationId} date={need.date}
       title={need.title} assigneeId={user?.id ?? null} assigneeName={user?.name ?? "You"} late={need.band === "Overdue"} meta={where} />;
-    return <PayRow key={item.key} need={need} where={where} first={first} onClaim={(id) => claim(id, index)} />;
+    return <PayRow key={item.key} need={need} place={here ? null : snapshotOf(need.communeId)?.commune.name ?? null} first={first} onClaim={(id) => claim(id, index)} />;
   });
   return <View style={{ gap: 10 }}>
     <Panel>
@@ -227,23 +228,31 @@ export function NeedsYouList({ items, undated, initial = 6, here }: { items: Nee
   </View>;
 }
 
-/** A bill to pay in Home's list: "Pay Mei for Broadband". Tap it for the Pay sheet; swipe or hold for a reminder. */
-function PayRow({ need, where, first, onClaim }: { need: ShareNeed; where: string; first?: boolean; onClaim?(id: string): void }) {
+/**
+ * A bill to pay: the bill's name, who paid it and when it is due, the
+ * commune under that on Home, and Pay with the amount on the right. Tap it
+ * for the Pay sheet; swipe or hold for a reminder.
+ */
+function PayRow({ need, place, first, onClaim }: { need: ShareNeed; place: string | null; first?: boolean; onClaim?(id: string): void }) {
   const router = useRouter();
   const remind = useRemind()(need.key);
   const name = firstName(need.payerName);
   const amount = money(need.amountMinor, need.currency);
+  const pay = () => { onClaim?.(need.shareId); router.push(`/pay/${need.shareId}`); };
   return <Arrive communeId={need.communeId} title={need.title}><SwipeRow label={need.title} onRemind={remind}>{(guard) => <Row first={first}
-    accessibilityLabel={`Pay ${name} ${amount} for ${need.title}. ${need.status.text}.`}
-    onPress={guard(() => { onClaim?.(need.shareId); router.push(`/pay/${need.shareId}`); })} onLongPress={guard(remind)}
-    left={<Avatar name={need.payerName} size={32} />}
-    title={`Pay ${name} for ${need.title}`}
-    meta={need.band === "Overdue" ? <State text={where} tone="late" /> : <Meta>{where}</Meta>}
-    right={<T kind="amount">{amount}</T>} />}</SwipeRow></Arrive>;
+    accessibilityLabel={`Pay ${name} ${amount} for ${need.title}${place ? ` in ${place}` : ""}. ${need.status.text}.`}
+    onPress={guard(pay)} onLongPress={guard(remind)}
+    left={<Avatar name={need.payerName} size={36} />}
+    title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{need.title}</T>}
+    meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
+      <State lines={1} text={`${name} · ${need.status.text}`} tone={need.band === "Overdue" ? "late" : "plain"} />
+      {place ? <T kind="label" muted lines={1}>{place}</T> : null}
+    </View>}
+    right={<Button size="sm" variant="secondary" label={`Pay ${amount}`} accessibilityLabel={`Pay ${name} ${amount} for ${need.title}`} onPress={guard(pay)} />} />}</SwipeRow></Arrive>;
 }
 
-/** Someone says they paid you: their face, the bill, the amount, and Confirm under it. */
-function ConfirmRow({ entry, first, onClaim }: { entry: Waiting; first?: boolean; onClaim?(id: string): void }) {
+/** Someone says they paid you: their face, the bill, who sent it, and Confirm with the amount on the right. */
+function ConfirmRow({ entry, first, place, onClaim }: { entry: Waiting; first?: boolean; place: string | null; onClaim?(id: string): void }) {
   const router = useRouter();
   const sent = entry.debtors.filter((debtor) => debtor.pending);
   const one = sent.length === 1 ? sent[0] : null;
@@ -255,13 +264,14 @@ function ConfirmRow({ entry, first, onClaim }: { entry: Waiting; first?: boolean
   };
   return <Arrive communeId={entry.communeId} title={entry.title}><SwipeRow label={entry.title} onRemind={remind}>{(guard) => <Row first={first}
     onPress={guard(() => router.push(`/expense/${entry.expenseId}`))} onLongPress={guard(remind)}
-    left={one ? <Avatar name={one.name} size={32} /> : <Faces names={sent.map((debtor) => debtor.name)} size={28} />}
-    title={entry.title}
-    meta={<State text={`${joinAnd(sent.map((debtor) => firstName(debtor.name)))} ${one ? "says they’ve" : "say they’ve"} paid`} tone="attention" />}
-    right={<View style={{ alignItems: "flex-end", gap: 6 }}>
-      <T kind="amount">{amount}</T>
-      <Button size="sm" label={one ? "Confirm" : "Review"} accessibilityLabel={one ? `Confirm ${firstName(one.name)} paid ${amount} for ${entry.title}` : `Review payments for ${entry.title}`} onPress={confirm} />
-    </View>} />}</SwipeRow></Arrive>;
+    left={one ? <Avatar name={one.name} size={36} /> : <Faces names={sent.map((debtor) => debtor.name)} size={28} />}
+    title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>}
+    meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
+      <State lines={1} text={`Sent by ${joinAnd(sent.map((debtor) => firstName(debtor.name)))}`} tone="attention" />
+      {place ? <T kind="label" muted lines={1}>{place}</T> : null}
+    </View>}
+    right={<Button size="sm" variant="secondary" label={one ? `Confirm ${amount}` : `Review ${amount}`}
+      accessibilityLabel={one ? `Confirm ${firstName(one.name)} paid ${amount} for ${entry.title}` : `Review payments for ${entry.title}`} onPress={guard(confirm)} />} />}</SwipeRow></Arrive>;
 }
 
 export function CommuneTiles() {

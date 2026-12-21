@@ -24,7 +24,7 @@ describe("what Maya has to do", () => {
     ]);
     expect(items[0]).toMatchObject({ kind: "share", amountMinor: 1600, payerName: "Theo", band: "Overdue", status: { text: "6 days overdue", tone: "late" } });
     expect(items[2]).toMatchObject({ kind: "task", status: { text: "Due yesterday" } });
-    expect(items.at(-1)).toMatchObject({ band: "No due date", status: { text: "Whenever suits" } });
+    expect(items.at(-1)).toMatchObject({ band: "No due date", status: { text: "No due date" } });
   });
 
   it("puts everything after the next step in one list: late first, then payments to confirm, then the rest", async () => {
@@ -250,7 +250,7 @@ describe("the Expenses list", () => {
     const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
     const stand = (title: string) => billStand(park.expenses.find((expense) => expense.title === title)!, user.id, TODAY, park.commune.currency);
     expect(stand("Broadband")).toEqual({ kind: "owe", text: "You owe £12.00", tone: "late" });
-    expect(stand("British Gas")).toEqual({ kind: "owe", text: "You owe £42.00", tone: "attention" });
+    expect(stand("British Gas")).toEqual({ kind: "owe", text: "You owe £42.00", tone: "plain" });
     expect(stand("Council tax, October")).toEqual({ kind: "owed", text: "You’re owed £117.00", tone: "plain" });
     expect(stand("Water rates")).toMatchObject({ kind: "settled", text: "Settled" });
   });
@@ -278,7 +278,7 @@ describe("Settle by person", () => {
     expect(people.map((person) => `${person.name} ${person.currency}`)).toEqual(["Theo GBP", "Mei GBP", "Jean Phil GBP", "Mei EUR"]);
     expect(people[0].owe.map((item) => item.title)).toEqual(["Printer ink", "Cleaning supplies"]);
     expect(settleLines(people[0])).toEqual([{ text: "You owe £21.85, overdue", tone: "late" }, { text: "Owes you £60.60", tone: "plain" }]);
-    expect(settleLines(people[2])).toEqual([{ text: "You owe £55.50", tone: "attention" }, { text: "Owes you £60.60, £21.60 to confirm", tone: "attention" }]);
+    expect(settleLines(people[2])).toEqual([{ text: "You owe £55.50", tone: "plain" }, { text: "Owes you £60.60, £21.60 to confirm", tone: "attention" }]);
     expect(settleLines(people[3])).toEqual([{ text: "Owes you €320.00", tone: "plain" }]);
   });
 
