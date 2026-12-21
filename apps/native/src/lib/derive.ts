@@ -1,5 +1,6 @@
 import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money, moneyList, monthLabel, word } from "./format";
 import { parsePayLinks, type PayLink } from "./payLinks";
+import { shownFacts, shownLabel } from "./noteKinds";
 import type { CurrencyCode, Expense, Operation, PaymentReport, Share, Snapshot } from "./types";
 
 /**
@@ -117,7 +118,7 @@ export function bandFor(dueOn: string | null, today: string): Band {
 }
 
 export function statusFor(dueOn: string | null, today: string, kind: "share" | "task" = "share"): { text: string; tone: Tone } {
-  if (!dueOn) return { text: "Whenever suits", tone: "plain" };
+  if (!dueOn) return { text: "No due date", tone: "plain" };
   const late = daysBetween(dueOn, today);
   if (late > 0) {
     if (kind === "task" && late === 1) return { text: "Due yesterday", tone: "late" };
@@ -586,8 +587,8 @@ export function essentials(snapshot: Snapshot, limit = 4): Essential[] {
     .sort((a, b) => rank(a.pill) - rank(b.pill))
     .slice(0, limit)
     .map((note) => {
-      const facts = (note.facts ?? []).filter(([label, value]) => label !== "This Hub" && value).slice(0, 3)
-        .map(([label, value]) => ({ label, value, secret: SECRET.test(label), phone: !SECRET.test(label) && PHONE.test(value.trim()) }));
+      const facts = shownFacts(note).slice(0, 3)
+        .map(([label, value]) => ({ label: shownLabel(label), value, secret: SECRET.test(label), phone: !SECRET.test(label) && PHONE.test(value.trim()) }));
       const category = note.pill && note.pill !== note.title ? note.pill : null;
       return { id: note.id, title: note.title, category, facts, summary: facts.length ? "" : (note.lede || note.body || "").slice(0, 120) };
     });
@@ -620,7 +621,7 @@ export function billStand(expense: Expense, viewerId: string, today: string, cur
   const paidByMe = expense.paidByUserId === viewerId;
   const owedToMe = paidByMe ? expense.shares.reduce((sum, share) => sum + (share.userId === viewerId ? 0 : outstanding(share)), 0) : 0;
   const iOwe = !paidByMe && mine ? outstanding(mine) : 0;
-  if (iOwe) return { kind: "owe", text: `You owe ${money(iOwe, currency)}`, tone: expense.dueOn && expense.dueOn < today ? "late" : "attention" };
+  if (iOwe) return { kind: "owe", text: `You owe ${money(iOwe, currency)}`, tone: expense.dueOn && expense.dueOn < today ? "late" : "plain" };
   if (owedToMe) return { kind: "owed", text: `You’re owed ${money(owedToMe, currency)}`, tone: "plain" };
   if (!expense.shares.some((share) => outstanding(share) > 0)) return { kind: "settled", text: "Settled", tone: "plain" };
   return { kind: "others", text: "Others still to pay", tone: "plain" };
@@ -734,7 +735,7 @@ export function settlePeople(settled: Settle, sentByYou: Recorded[]): SettlePers
  */
 export function settleLines(person: SettlePerson): Array<{ text: string; tone: Tone }> {
   const lines: Array<{ text: string; tone: Tone }> = [];
-  if (person.oweMinor) lines.push({ text: `You owe ${money(person.oweMinor, person.currency)}${person.late ? ", overdue" : ""}`, tone: person.late ? "late" : "attention" });
+  if (person.oweMinor) lines.push({ text: `You owe ${money(person.oweMinor, person.currency)}${person.late ? ", overdue" : ""}`, tone: person.late ? "late" : "plain" });
   else if (person.sent.length) lines.push({ text: `You’ve sent ${money(person.sent.reduce((sum, item) => sum + item.amountMinor, 0), person.currency)}, waiting for ${firstName(person.name)}`, tone: "plain" });
   if (person.owedMinor) {
     const sent = person.toConfirm.reduce((sum, item) => sum + (item.debtor.pending?.amountMinor ?? 0), 0);

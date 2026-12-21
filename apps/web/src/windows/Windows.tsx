@@ -30,6 +30,7 @@ import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import type { Notification, UnreadNotice } from "../live/model";
 import { lazyComponent } from "../shell/lazyComponent";
 import { PayeeLinks, PayLinksEditor } from "../ui/PayLinks";
+import { noticeOn } from "../features";
 
 // Schedule items and announcements open less often: their windows load when
 // first opened (or once the browser is idle), behind the record skeleton.
@@ -285,7 +286,8 @@ function NoticeRow({ notice, currency, actor, onOpen }: {
  * from another commune switches to that commune.
  */
 function Notices() {
-  const { go, hub, places, funds, notifications, noticeCounts, markNotificationRead, loadUnreadNotices, personName } = useApp();
+  const { go, hub, places, funds, notifications: allNotices, noticeCounts, markNotificationRead, loadUnreadNotices, personName } = useApp();
+  const notifications = allNotices.filter((notice) => noticeOn(notice.kind));
   const [error, setError] = useState("");
   const others = places.filter((place) => place.id !== hub.id && (noticeCounts[place.id] ?? 0) > 0);
   // Read again whenever another commune's count changes while this is open.
@@ -327,7 +329,7 @@ function Notices() {
         }) : <p className="a-window-note">No notices for you in this commune.</p>}
       </section>
       {others.map((place, index) => {
-        const notices = elsewhere?.filter((notice) => notice.communeId === place.id) ?? [];
+        const notices = elsewhere?.filter((notice) => notice.communeId === place.id && noticeOn(notice.kind)) ?? [];
         return (
           <section className="c-notice-group" aria-labelledby={`${headingId}-${index}`} key={place.id}>
             <h3 id={`${headingId}-${index}`}>{place.name}</h3>
