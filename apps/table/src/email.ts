@@ -73,7 +73,8 @@ export function renderMail(mail: Mail, table: MailTable): { subject: string; htm
           <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e8e1d8;color:#6b736e;font-size:12px;line-height:18px;">${escape(why)}</p>
         </td></tr>
         <tr><td style="padding:16px 8px 0;color:#6b736e;font-size:12px;line-height:18px;text-align:center;">
-          Sent with Commune, for people who do life, together. <a href="https://ourcommune.io" style="color:#2d6a4f;text-decoration:underline;">Want to try it?</a>
+          Sent with Commune, for people who do life, together.<br>
+          <a href="https://ourcommune.io" style="display:inline-block;margin-top:6px;color:#2d6a4f;font-size:13px;font-weight:600;text-decoration:underline;">Want to try it?</a>
         </td></tr>
       </table>
     </td></tr>
@@ -91,7 +92,8 @@ export function renderMail(mail: Mail, table: MailTable): { subject: string; htm
     payHref ? `${payWord}: ${payHref}` : `Pay ${host} the way you usually do.`,
     `Open the table: ${tableUrl}`, "",
     why, "",
-    "Sent with Commune, for people who do life, together. Want to try it? https://ourcommune.io",
+    "Sent with Commune, for people who do life, together.",
+    "Want to try it? https://ourcommune.io",
   ].join("\n");
   return { subject, html, text };
 }

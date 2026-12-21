@@ -180,7 +180,7 @@ function drawOwe(main) {
   if (state.canEmail && me !== state.hostId && !person.member && amount > 0 && !person.paid) main.append(emailPanel());
   if (me !== state.hostId && !person.member) {
     const panel = el("div", "panel");
-    panel.append(el("strong", "body", "Share a home or a trip?"), el("p", "label", "Commune keeps the bills straight, so nobody has to chase."));
+    panel.append(el("strong", "body", "Share a home, a workspace or a trip?"), el("p", "label", "Commune keeps the bills straight, so nobody has to chase."));
     const get = el("a", "link", "Get Commune"); get.href = "https://ourcommune.io"; get.style.alignSelf = "flex-start"; get.rel = "noopener";
     panel.append(get);
     main.append(panel);
