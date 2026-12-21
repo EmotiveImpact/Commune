@@ -1,3 +1,5 @@
+import type { BillItems } from "./billItems";
+
 /**
  * Records made with no signal wait here and send once the phone is back
  * online. Each carries the request id it was made with, so sending it again
@@ -13,7 +15,9 @@ export type Queued =
   | { id: string; kind: "report"; communeId: string; shareId: string; input: ReportCommand; label: string }
   | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string;
     /** A receipt photo already kept on this phone, to tie to the bill once it is sent. */
-    receipt?: string };
+    receipt?: string;
+    /** Who had what, for a bill split by item, to keep with the bill once it is sent. */
+    items?: BillItems };
 
 export const OUTBOX_STORE = "commune.outbox.v1";
 

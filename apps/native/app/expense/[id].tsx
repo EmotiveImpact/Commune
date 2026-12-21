@@ -17,6 +17,7 @@ import { ToastLift, useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
 import { useRemind } from "../../src/ui/remind";
 import { useCovers } from "../../src/ui/faces";
+import { ItemsKept } from "../../src/ui/whohad";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight } from "lucide-react-native";
 
@@ -32,7 +33,9 @@ export default function ExpenseDetail() {
   const remindFor = useRemind();
   const router = useRouter();
   const coverOf = useCovers();
-  const receiptPhoto = useReceipts().photoOf(id ?? "");
+  const receipts = useReceipts();
+  const receiptPhoto = receipts.photoOf(id ?? "");
+  const keptItems = receipts.itemsOf(id ?? "");
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
   if (!snapshot || !expense) return <Body><Pad><T kind="body" muted>This expense is no longer here.</T></Pad></Body>;
@@ -88,6 +91,13 @@ export default function ExpenseDetail() {
       title="Receipt photo" meta={<T kind="label" muted>Only on this phone for now</T>} right={<ChevronRight size={18} color={c.ink2} />} /></Panel>
   </View> : null;
 
+  // Who had what, for a bill split by item on this phone.
+  const itemsPanel = keptItems ? <View style={{ gap: 8 }}>
+    <Kicker>Who had what</Kicker>
+    <Panel><ItemsKept record={keptItems} currency={currency} /></Panel>
+    <T kind="label" muted>Only on this phone for now</T>
+  </View> : null;
+
   async function withdraw() {
     if (!myReport) return;
     setBusy(true);
@@ -136,6 +146,7 @@ export default function ExpenseDetail() {
           </View> : null}
           {back.people.length ? <PaidBack who={back} currency={currency} /> : null}
         </Receipt>
+        {itemsPanel}
         {receiptPanel}
         {historyPanel}
         {links}

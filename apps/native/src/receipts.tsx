@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dropPhotoFile, keepPhotoFile, photoFileUri } from "./lib/receiptFiles";
 import { addReceipt, parseReceipts, receiptName, removeReceipt, RECEIPTS_STORE, type ReceiptPhotos } from "./lib/receiptPhotos";
+import { BILL_ITEMS_STORE, parseBillItemsList, type BillItems, type BillItemsList } from "./lib/billItems";
 
 type Receipts = {
   /** The photo kept with that bill, or null. */
@@ -18,10 +19,14 @@ type Receipts = {
   /** Throws a kept photo away, with its tie to a bill if it has one. */
   drop(kept: string): void;
   remove(expenseId: string): void;
+  /** Who had what, for a bill split by item on this phone, or null. */
+  itemsOf(expenseId: string): BillItems | null;
+  /** Keeps who had what with a bill. */
+  attachItems(expenseId: string, items: BillItems): void;
 };
 
 const none = () => undefined;
-const Context = createContext<Receipts>({ photoOf: () => null, keep: () => null, attach: none, drop: none, remove: none });
+const Context = createContext<Receipts>({ photoOf: () => null, keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none });
 
 /**
  * Receipt photos, kept with their bills on this phone. Like your own photo
@@ -33,6 +38,22 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
   const web = Platform.OS === "web";
   const [list, setList] = useState<ReceiptPhotos>({});
   const latest = useRef(list);
+  // Who had what, kept the same way: on this phone, and for the page's life in a browser.
+  const [items, setItems] = useState<BillItemsList>({});
+  const latestItems = useRef(items);
+  useEffect(() => {
+    if (web) return;
+    AsyncStorage.getItem(BILL_ITEMS_STORE).then((raw) => {
+      const next = { ...parseBillItemsList(raw), ...latestItems.current };
+      latestItems.current = next;
+      setItems(next);
+    }).catch(() => undefined);
+  }, [web]);
+  const changeItems = useCallback((next: BillItemsList) => {
+    latestItems.current = next;
+    setItems(next);
+    if (!web) AsyncStorage.setItem(BILL_ITEMS_STORE, JSON.stringify(next)).catch(() => undefined);
+  }, [web]);
   useEffect(() => {
     if (web) return;
     AsyncStorage.getItem(RECEIPTS_STORE).then((raw) => {
@@ -62,12 +83,15 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
       if (!web) dropPhotoFile(kept);
     },
     remove(expenseId) {
+      if (latestItems.current[expenseId]) { const next = { ...latestItems.current }; delete next[expenseId]; changeItems(next); }
       const kept = latest.current[expenseId];
       if (!kept) return;
       change(removeReceipt(latest.current, expenseId));
       if (!web) dropPhotoFile(kept);
     },
-  }), [list, web, change]);
+    itemsOf: (expenseId) => items[expenseId] ?? null,
+    attachItems: (expenseId, record) => changeItems({ ...latestItems.current, [expenseId]: record }),
+  }), [list, items, web, change, changeItems]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

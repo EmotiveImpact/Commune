@@ -5,7 +5,7 @@ import { typedAmount } from "../lib/keypad";
 import type { CurrencyCode } from "../lib/types";
 import { useApp } from "../state";
 import { Chips, DateChips, People, PersonChip } from "./form";
-import { T, tap } from "./kit";
+import { T, TextLink, tap } from "./kit";
 import { Dashes, Pill, Receipt, SlipLine } from "./receipt";
 import { Text } from "./text";
 import { useTheme } from "./theme";
@@ -23,7 +23,7 @@ type Share = { userId: string; amountMinor: number };
  * sits above the slip, so the slip never says the total again.
  */
 export function BillSlip({ people, currency, totalMinor, title, onTitle, autoFocusTitle, payer, onPayer, category, onCategory, due, onDue, dueOptions,
-  byAmount, onByAmount, included, onIncluded, typed, onTyped, shares, leftMinor, help, children }: {
+  byAmount, onByAmount, included, onIncluded, typed, onTyped, shares, leftMinor, help, children, byItem }: {
   people: SlipPerson[]; currency: CurrencyCode; totalMinor: number;
   title: string; onTitle(value: string): void; autoFocusTitle?: boolean;
   payer: string; onPayer(userId: string): void;
@@ -37,6 +37,16 @@ export function BillSlip({ people, currency, totalMinor, title, onTitle, autoFoc
   help: string;
   /** Anything more to say at the foot of the slip. */
   children?: ReactNode;
+  /**
+   * A third way to split, offered when the receipt's lines were read: by what
+   * each person had. While it is chosen the slip shows each person's part,
+   * read-only, and what is still to do.
+   */
+  byItem?: {
+    on: boolean; choose(): void; leave(): void;
+    lines: Array<{ id: string; fullName: string; name: string; words: string; minor: number | null }>;
+    status: string; tone: "done" | "todo" | "wrong"; open(): void; openLabel: string;
+  };
 }) {
   const { c, dark } = useTheme();
   const { user, today } = useApp();
@@ -84,15 +94,30 @@ export function BillSlip({ people, currency, totalMinor, title, onTitle, autoFoc
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 30 }}>
       <T kind="label" style={{ fontWeight: "600", flex: 1 }}>Who shares it</T>
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", backgroundColor: c.recessed, borderRadius: 15, padding: 2 }}>
-        {([[false, "Equally"], [true, "By amount"]] as const).map(([value, text]) => <Pressable key={text} accessibilityRole="radio" accessibilityState={{ selected: byAmount === value }}
-          onPress={() => { if (byAmount !== value) switchSplit(value); }} hitSlop={{ top: 6, bottom: 6 }}
-          style={{ height: 26, paddingHorizontal: 12, borderRadius: 13, justifyContent: "center", backgroundColor: byAmount === value ? c.surface : "transparent" }}>
-          <Text style={{ fontSize: 12.5, fontWeight: "600", color: byAmount === value ? c.ink : c.ink2 }}>{text}</Text>
-        </Pressable>)}
+        {([[false, "Equally"], [true, "By amount"]] as const).map(([value, text]) => {
+          const chosen = !byItem?.on && byAmount === value;
+          return <Pressable key={text} accessibilityRole="radio" accessibilityState={{ selected: chosen }}
+            onPress={() => { if (chosen) return; if (byItem?.on) { tap("select"); byItem.leave(); if (byAmount !== value) switchSplit(value); } else switchSplit(value); }} hitSlop={{ top: 6, bottom: 6 }}
+            style={{ height: 26, paddingHorizontal: byItem ? 10 : 12, borderRadius: 13, justifyContent: "center", backgroundColor: chosen ? c.surface : "transparent" }}>
+            <Text style={{ fontSize: 12.5, fontWeight: "600", color: chosen ? c.ink : c.ink2 }}>{text}</Text>
+          </Pressable>;
+        })}
+        {byItem ? <Pressable accessibilityRole="radio" accessibilityState={{ selected: byItem.on }} onPress={() => { if (!byItem.on) { tap("select"); byItem.choose(); } }} hitSlop={{ top: 6, bottom: 6 }}
+          style={{ height: 26, paddingHorizontal: 10, borderRadius: 13, justifyContent: "center", backgroundColor: byItem.on ? c.surface : "transparent" }}>
+          <Text style={{ fontSize: 12.5, fontWeight: "600", color: byItem.on ? c.ink : c.ink2 }}>By item</Text>
+        </Pressable> : null}
       </View>
     </View>
     <Dashes gap={8} />
-    {people.map((member) => {
+    {byItem?.on ? <>
+      {byItem.lines.map((line) => <SlipLine key={line.id} fullName={line.fullName} name={line.name} words={line.words} on={line.minor !== null}
+        right={<T kind="amount" color={line.minor === null ? c.ink2 : undefined} style={{ fontWeight: "500", fontVariant: ["tabular-nums"] }}>{line.minor === null ? "–" : money(line.minor, currency)}</T>} />)}
+      <Dashes gap={10} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <T kind="label" color={byItem.tone === "done" ? c.onSettled : byItem.tone === "todo" ? c.attention : c.late} style={{ fontWeight: "500", flex: 1 }}>{byItem.status}</T>
+        <TextLink muted label={byItem.openLabel} onPress={byItem.open} />
+      </View>
+    </> : people.map((member) => {
       const on = byAmount ? (parseAmount(typed[member.userId] ?? "") ?? 0) > 0 : included.includes(member.userId);
       const amountMinor = shareOf(member.userId);
       const name = label(member.userId, member.name);
@@ -106,8 +131,8 @@ export function BillSlip({ people, currency, totalMinor, title, onTitle, autoFoc
           label={`${name}, ${on ? "sharing" : "not sharing"}`} onToggle={() => { tap("select"); toggle(member.userId); }}
           right={<T kind="amount" color={on ? undefined : c.ink2} style={{ fontWeight: "500", fontVariant: ["tabular-nums"] }}>{on && amountMinor ? money(amountMinor, currency) : "–"}</T>} />;
     })}
-    <Dashes gap={10} />
-    {byAmount
+    {byItem?.on ? null : <Dashes gap={10} />}
+    {byItem?.on ? null : byAmount
       ? <T kind="label" color={leftMinor === 0 ? c.onSettled : leftMinor > 0 ? c.attention : c.late} style={{ fontWeight: "500" }}>
         {leftMinor === 0 ? "Adds up to the total." : leftMinor > 0 ? `${money(leftMinor, currency)} still to share out.` : `${money(-leftMinor, currency)} more than the total.`}</T>
       : <T kind="label" muted>{help}</T>}

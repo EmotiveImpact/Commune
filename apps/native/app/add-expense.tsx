@@ -7,6 +7,11 @@ import { activeMembers, CURRENCY_WORD } from "../src/lib/derive";
 import type { CurrencyCode } from "../src/lib/types";
 import { addDays, amountShares, equalShares, money, parseAmount, shortDate } from "../src/lib/format";
 import { readReceipt, scanReceipt } from "../src/lib/receiptReader";
+import type { ReceiptItems } from "../src/lib/receiptText";
+import type { Claims, ExtrasBy } from "../src/lib/itemSplit";
+import { billItems, guestName, isGuest, itemShares } from "../src/lib/billItems";
+import { firstName } from "../src/lib/format";
+import { WhoHad, type Eater } from "../src/ui/whohad";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T, tap, Panel, TextLink } from "../src/ui/kit";
 import { BillSlip } from "../src/ui/billslip";
@@ -26,7 +31,11 @@ import { useTheme } from "../src/ui/theme";
  *
  * A receipt can fill it in: the phone scans it, reads the total, the shop and
  * the date itself (nothing is sent anywhere), and shows the slip to check.
- * The photo is kept with the bill.
+ * The photo is kept with the bill. When it reads the lines too, the bill can
+ * be split by item: "Who had what" lists them, each person's part is what
+ * they had plus their share of the service, and who had what is kept with
+ * the bill. Someone at the table who isn't in the commune can have lines;
+ * their part sits with whoever paid.
  */
 function AddBody({ close }: { close: () => void }) {
   const { c } = useTheme();
@@ -54,6 +63,13 @@ function AddBody({ close }: { close: () => void }) {
   // Split equally, or by the amount each person typed (blank means not on the bill).
   const [byAmount, setByAmount] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // The receipt's lines, who had each, and whether the bill is split by them ("Who had what" open or not).
+  const [items, setItems] = useState<ReceiptItems | null>(null);
+  const [claims, setClaims] = useState<Claims>({});
+  const [guests, setGuests] = useState<string[]>([]);
+  const [extrasBy, setExtrasBy] = useState<ExtrasBy>("what-they-had");
+  const [byItem, setByItem] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
   // Opened straight from a link, the account and commune can arrive after the
   // first render: the payer is still you and everyone still shares it.
   const everyone = people.map((member) => member.userId).join(",");
@@ -64,7 +80,10 @@ function AddBody({ close }: { close: () => void }) {
   const minor = parseAmount(amount);
   let shares: Array<{ userId: string; amountMinor: number }> | null = null;
   let leftMinor = 0;
-  if (byAmount && minor) { const split = amountShares(minor, people.map((member) => member.userId), typed); shares = split.shares; leftMinor = split.leftMinor; }
+  const memberIds = people.map((member) => member.userId);
+  const byLines = byItem && items && minor ? itemShares(items, claims, minor, memberIds, guests, payer, extrasBy) : null;
+  if (byItem) shares = byLines?.shares ?? null;
+  else if (byAmount && minor) { const split = amountShares(minor, memberIds, typed); shares = split.shares; leftMinor = split.leftMinor; }
   else try { if (minor && included.length) shares = equalShares(minor, included); } catch { shares = null; }
   const valid = !!title.trim() && !!shares && !!payer;
 
@@ -112,6 +131,9 @@ function AddBody({ close }: { close: () => void }) {
       const foreign = !!found.currency && found.currency !== currency;
       setReadIn(foreign ? found.currency : null);
       setReading(!found.amountMinor ? "blank" : foreign ? "foreign" : found.amountSure ? "read" : "unsure");
+      // Two or more lines read: the bill can be split by them. A new receipt starts the list again.
+      setItems(found.items && found.items.lines.length >= 2 ? found.items : null);
+      setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false);
       if (found.amountMinor) {
         // Straight to the slip, so everything it filled in can be checked at once.
         tap("success");
@@ -122,7 +144,33 @@ function AddBody({ close }: { close: () => void }) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
     }
   }
-  const unsnap = () => { setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); };
+  const unsnap = () => { setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
+
+  const fullNameOf = (id: string) => isGuest(id) ? guestName(id) : id === user?.id ? user?.name ?? "You" : people.find((member) => member.userId === id)?.name ?? "";
+  const eaters: Eater[] = [
+    ...people.map((member) => ({ id: member.userId, name: member.userId === user?.id ? user?.name ?? member.name : member.name, label: member.userId === user?.id ? "You" : firstName(member.name) })),
+    ...guests.map((id) => ({ id, name: guestName(id), label: guestName(id) })),
+  ];
+  const payerName = payer === user?.id ? "you" : firstName(people.find((member) => member.userId === payer)?.name ?? "");
+  const lineCount = items?.lines.length ?? 0;
+  const untaken = byLines?.split.untaken ?? lineCount;
+  const offBy = byLines?.split.offByMinor ?? 0;
+  const hasService = !!items?.extras.some((extra) => extra.kind === "service" && extra.minor > 0);
+  const byItemSlip = items ? {
+    on: byItem,
+    choose: () => { setByItem(true); if (!Object.keys(claims).length) { Keyboard.dismiss(); setWhoOpen(true); } },
+    leave: () => setByItem(false),
+    // Only people who had something, and whoever paid, so the slip stays short.
+    lines: eaters.filter((eater) => byLines?.split.parts[eater.id] || eater.id === payer).map((eater) => {
+      const part = byLines?.split.parts[eater.id];
+      const words = isGuest(eater.id) ? `Not on Commune, pays ${payerName} back` : eater.id === payer ? "Paid the bill" : part ? `Owes ${payerName}` : "Had nothing";
+      return { id: eater.id, fullName: fullNameOf(eater.id), name: eater.label, words, minor: part ? part.itemsMinor + part.extrasMinor : null };
+    }),
+    status: untaken ? `${untaken} ${untaken === 1 ? "item" : "items"} to go` : offBy ? "The items don’t add up to the total yet" : `All ${lineCount} picked${hasService ? ", service included" : ""}`,
+    tone: (untaken ? "todo" : offBy ? "wrong" : "done") as "todo" | "wrong" | "done",
+    open: () => { Keyboard.dismiss(); setWhoOpen(true); },
+    openLabel: untaken || offBy ? "Who had what" : "See the items",
+  } : undefined;
 
   async function save() {
     if (!valid || !shares || !minor) return;
@@ -130,7 +178,8 @@ function AddBody({ close }: { close: () => void }) {
     // Marked before saving, so the lists that redraw with it can slide it in.
     markFresh(current!.commune.id, title.trim(), minor);
     try {
-      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, photo);
+      const kept = byItem && items ? billItems(items, claims, extrasBy, fullNameOf) : null;
+      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, photo, kept);
       tap("success");
       toast(result === "queued"
         ? `Saved on this phone. ${title.trim()} goes to ${current!.commune.name} when you’re back online.`
@@ -144,7 +193,7 @@ function AddBody({ close }: { close: () => void }) {
 
   const readWords: Record<typeof reading, [string, string]> = {
     idle: ["", ""], busy: ["Reading the receipt…", ""],
-    read: ["Read from your receipt", "Check it before adding."],
+    read: ["Read from your receipt", items ? `${items.lines.length} items found. Check it before adding.` : "Check it before adding."],
     unsure: [`Is ${minor ? money(minor, currency) : "this"} the total?`, "No line said total, so check it."],
     foreign: [`This receipt is in ${readIn ? CURRENCY_WORD[readIn] : "other money"}`, `The bill is in ${CURRENCY_WORD[currency]}, so check the amount.`],
     blank: ["Couldn’t find the total", "Type the amount. The photo stays with the bill."],
@@ -179,7 +228,7 @@ function AddBody({ close }: { close: () => void }) {
     dueOptions={[...(receiptDay && receiptDay !== today ? [[receiptDay, `Receipt date, ${shortDate(receiptDay)}`] as [string, string]] : []),
       [today, "Today"], [addDays(today, 7), `In a week, ${shortDate(addDays(today, 7))}`], ["", "No due date"]]}
     byAmount={byAmount} onByAmount={setByAmount} included={included} onIncluded={setIncluded} typed={typed} onTyped={setTyped}
-    shares={shares} leftMinor={leftMinor} help={help} />;
+    shares={shares} leftMinor={leftMinor} help={help} byItem={byItemSlip} />;
 
   // Just the amount, so the sheet is only as tall as this and sits on the phone's keyboard.
   const page = pad ? <View key="pad" style={{ gap: 18, paddingTop: 12 }}>
@@ -191,10 +240,22 @@ function AddBody({ close }: { close: () => void }) {
     {slip}
     <ErrorText>{error}</ErrorText>
   </View>;
+  // "Who had what", beside the bill: every line, and who had it.
+  const whoPage = items && !pad ? <View key="who">
+    <WhoHad items={items} claims={claims} onChange={(nextItems, nextClaims) => { setItems(nextItems); setClaims(nextClaims); }}
+      people={eaters} onAddGuest={(name) => setGuests((list) => list.includes(`guest:${name}`) ? list : [...list, `guest:${name}`])}
+      communeName={current.commune.name} extrasBy={extrasBy} onExtrasBy={setExtrasBy} currency={currency} totalMinor={minor ?? 0} heading={title.trim() || "The receipt"} />
+  </View> : null;
   const footer = pad
     ? <Button size="lg" block label="Done" disabled={!minor} onPress={() => { tap("select"); Keyboard.dismiss(); setPad(false); }} />
-    : <Button size="lg" block label={minor ? `Add ${money(minor, currency)}` : "Add the bill"} busy={busy} disabled={!valid} onPress={() => void save()} />;
-  return <Steps step={0} title="Add a bill" onBack={() => setPad(true)} onCancel={close} pages={[page]} footer={footer} count={0} fit={pad} />;
+    : whoOpen
+      ? <View style={{ gap: 8 }}>
+        <T kind="label" muted style={{ textAlign: "center" }}>{untaken ? `${untaken} ${untaken === 1 ? "item" : "items"} to go. Tap one to say who had it.` : offBy ? "Fix the lines so they come to the total." : "Everything’s picked."}</T>
+        <Button size="lg" block label="Done" onPress={() => { tap("select"); Keyboard.dismiss(); setByItem(true); setWhoOpen(false); }} />
+      </View>
+      : <Button size="lg" block label={minor ? `Add ${money(minor, currency)}` : "Add the bill"} busy={busy} disabled={!valid} onPress={() => void save()} />;
+  return <Steps step={whoOpen ? 1 : 0} title={whoOpen ? "Who had what" : "Add a bill"} onBack={() => whoOpen ? setWhoOpen(false) : setPad(true)} onCancel={close}
+    pages={whoPage ? [page, whoPage] : [page]} footer={footer} count={0} fit={pad} />;
 }
 
 export default function AddExpense() {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { addLine, claim, editExtra, editLine, itemSplit, removeLine, shareOut, splitLine, toggleClaim, type Claims } from "../src/lib/itemSplit";
 import { readReceiptText, type ReceiptItems, type Seen } from "../src/lib/receiptText";
+import { billItems, itemShares, parseBillItems, parseBillItemsList } from "../src/lib/billItems";
 import sampleReads from "./fixtures/receipt-seen.json";
 
 const pub = readReceiptText((sampleReads as unknown as Record<string, Seen>)["pub.jpg"], { today: "2026-12-20" });
@@ -91,5 +92,30 @@ describe("fixing the list by hand", () => {
     expect(claims[2]).toEqual(["mei", "jp"]);
     expect(toggleClaim(toggleClaim(claims, 2, "jp"), 2, "mei")[2]).toBeUndefined();
     expect(claim(claims, 2, [])).toEqual({});
+  });
+});
+
+describe("keeping who had what with the bill", () => {
+  it("adds a guest's part to whoever paid, since only housemates can be on a bill", () => {
+    const claims: Claims = { ...TABLE, 1: ["guest:Kofi"], 6: ["guest:Kofi"] };
+    const got = itemShares(PUB, claims, 10643, ["maya", "jp", "mei"], ["guest:Kofi"], "maya", "what-they-had");
+    expect(got.shares).toEqual([{ userId: "maya", amountMinor: 2301 + 2396 }, { userId: "jp", amountMinor: 3240 }, { userId: "mei", amountMinor: 2706 }]);
+    expect(got.split.parts["guest:Kofi"]).toEqual({ itemsMinor: 2130, extrasMinor: 266 });
+  });
+
+  it("puts the payer on the bill for a guest's part even when the payer had nothing", () => {
+    const items: ReceiptItems = { lines: [{ name: "Pizza", minor: 1000, group: 0, unit: 0, units: 1 }, { name: "Cola", minor: 300, group: 1, unit: 0, units: 1 }], extras: [] };
+    const got = itemShares(items, { 0: ["jp"], 1: ["guest:Ola"] }, 1300, ["maya", "jp"], ["guest:Ola"], "maya", "what-they-had");
+    expect(got.shares).toEqual([{ userId: "maya", amountMinor: 300 }, { userId: "jp", amountMinor: 1000 }]);
+  });
+
+  it("keeps names with each line and reads back only what looks like a record", () => {
+    const names: Record<string, string> = { maya: "Maya Chen", jp: "Jean Phil", mei: "Mei", kofi: "Kofi" };
+    const record = billItems(PUB, TABLE, "what-they-had", (id) => names[id]);
+    expect(record.lines[9]).toEqual({ name: "Sticky toffee pudding", minor: 750, who: ["Maya Chen", "Mei"] });
+    expect(record.extras).toEqual([{ name: "Service 12.5%", minor: 1183 }]);
+    expect(parseBillItemsList(JSON.stringify({ "exp-1": record, "exp-2": { lines: "no" }, "": record }))).toEqual({ "exp-1": record });
+    expect(parseBillItems({ lines: [{ name: "x", minor: 1.5, who: [] }], extras: [] })).toBeNull();
+    expect(parseBillItemsList("not json")).toEqual({});
   });
 });
