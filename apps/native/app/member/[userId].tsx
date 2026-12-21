@@ -10,6 +10,7 @@ import { Avatar, Button, FITTED, Kicker, Panel, Row, State, T } from "../../src/
 import { PayWith } from "../../src/ui/pay";
 import { PressScale, haptic } from "../../src/ui/motion";
 import { Sheet } from "../../src/ui/sheet";
+import { swapSheet } from "../../src/ui/origin";
 import { useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
 
@@ -22,7 +23,11 @@ export default function Member() {
   const router = useRouter();
   const [closing, setClosing] = useState(false);
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/members"));
-  return <Sheet closing={closing} onClosed={leave}><MemberBody close={() => setClosing(true)} go={(to) => { setClosing(true); setTimeout(() => router.push(to as never), 260); }} /></Sheet>;
+  // Paying, confirming and settling are sheets too: they take this sheet's
+  // place, as Settle with does. Closing first and pushing after a pause raced
+  // the close (it went back as well), which flashed and landed on Home.
+  const go = (to: string) => { swapSheet(); router.replace(to as never); };
+  return <Sheet closing={closing} onClosed={leave}><MemberBody close={() => setClosing(true)} go={go} /></Sheet>;
 }
 
 function MemberBody({ close, go }: { close(): void; go(to: string): void }) {
@@ -82,13 +87,17 @@ function MemberBody({ close, go }: { close(): void; go(to: string): void }) {
         {oweTotal ? <Row first
           title={`You owe ${name} ${money(oweTotal, commune.currency)}`}
           meta={<T kind="label" muted lines={2}>{mineHere.map((item) => item.title).join(", ")}</T>}
-          right={<Button size="sm" label="Pay" accessibilityLabel={`Pay ${name}`} onPress={() => go(`/pay/${mineHere[0].shareId}`)} />} /> : null}
+          right={<Button size="sm" label="Pay" accessibilityLabel={`Pay ${name}`} onPress={() => go(mineHere.length === 1 ? `/pay/${mineHere[0].shareId}` : `/settle-with/${member.userId}?currency=${commune.currency}`)} />} /> : null}
         {owedTotal ? <Row first={!oweTotal}
           title={`${name} owes you ${money(owedTotal, commune.currency)}`}
           meta={<T kind="label" muted lines={2}>{theirsHere.map((item) => item.waiting.title).join(", ")}</T>}
           right={sent ? <T kind="note" color={c.action} style={{ fontWeight: "600" }}>Nudge sent</T>
             : nudgeable.length ? <Button size="sm" variant="secondary" label="Nudge" accessibilityLabel={`Nudge ${name}`} busy={busy} onPress={() => void sendNudge()} />
-            : theirsHere.some((item) => item.debtor.pending) ? <Button size="sm" variant="secondary" label="Review" onPress={() => go("/settle")} /> : null} /> : null}
+            : theirsHere.some((item) => item.debtor.pending) ? <Button size="sm" variant="secondary" label="Review" onPress={() => {
+              // One payment to confirm opens it; more than one opens everything between you.
+              const sentNow = theirsHere.filter((item) => item.debtor.pending);
+              go(sentNow.length === 1 ? `/confirm/${sentNow[0].debtor.pending!.id}` : `/settle-with/${member.userId}?currency=${commune.currency}`);
+            }} /> : null} /> : null}
         {!oweTotal && !owedTotal ? <Row first title="All square" meta={<T kind="label" muted>Nothing owed either way here.</T>} /> : null}
       </Panel>
     </View>}
