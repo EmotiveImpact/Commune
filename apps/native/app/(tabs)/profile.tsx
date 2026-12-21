@@ -3,59 +3,76 @@ import { Pressable, View } from "react-native";
 import { Text } from "../../src/ui/text";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { ChevronRight, CircleHelp, LogOut, Pencil, Plus, Settings, Star } from "lucide-react-native";
-import { joinAnd, word } from "../../src/lib/format";
+import { ChevronRight, CircleHelp, LogOut, Plus, Settings, Star } from "lucide-react-native";
+import { firstName, joinAnd, word } from "../../src/lib/format";
 import { useConfirm } from "../../src/ui/confirm";
 import { payLinkLabel, PAY_PROVIDER_NAME, PAY_PROVIDERS, type PayProvider } from "../../src/lib/payLinks";
 import type { Snapshot } from "../../src/lib/types";
 import { failure, useApp } from "../../src/state";
 import { Body, TopBar } from "../../src/ui/chrome";
-import { Avatar, FadeImage, Panel, Row, SectionHead, T } from "../../src/ui/kit";
-import { useCovers } from "../../src/ui/faces";
+import { Avatar, Panel, Row, SectionHead, T } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
 import { haptic, Still, PressScale } from "../../src/ui/motion";
 import { useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
 import { useSignOut } from "../../src/opening/useSignOut";
 
-/** Bills you added this month and chores waiting on you, from your communes. */
-function activity(snapshots: Snapshot[], me: string, today: string) {
-  const month = today.slice(0, 7);
-  let billsAdded = 0, choresOnYou = 0;
+/**
+ * Your record across every commune: what you have done for the house, never
+ * what you owe now (Home and Settle say that). Bills you paid for, bills
+ * you paid back in full, and each time you ticked off a chore (a repeating
+ * chore counts every time).
+ */
+function record(snapshots: Snapshot[], me: string) {
+  let billsAdded = 0, paidBack = 0, choresDone = 0;
   for (const snapshot of snapshots) {
     for (const expense of snapshot.expenses) {
       if (expense.voidedAt) continue;
-      if (expense.paidByUserId === me && (expense.createdAt ?? "").slice(0, 7) === month) billsAdded += 1;
+      if (expense.paidByUserId === me) billsAdded += 1;
+      else if (expense.shares.some((share) => share.userId === me && share.amountMinor > 0 && share.settledMinor >= share.amountMinor)) paidBack += 1;
     }
-    choresOnYou += (snapshot.operations ?? []).filter((op) => op.kind === "task" && op.status === "open" && op.assigneeId === me).length;
+    for (const event of snapshot.activityEvents ?? []) {
+      if (event.kind !== "operations" || event.actorId !== me) continue;
+      if (/completed/i.test(event.description)) choresDone += 1;
+      else if (/completion undone/i.test(event.description)) choresDone -= 1;
+    }
   }
-  return { billsAdded, choresOnYou };
+  return { billsAdded, paidBack, choresDone: Math.max(0, choresDone) };
+}
+
+/** "Jean Phil, Mei and Theo", or "Jean Phil, Mei and ten others" past three. */
+function withWhom(snapshots: Snapshot[], me: string) {
+  const names = [...new Map(snapshots.flatMap((snapshot) => snapshot.members
+    .filter((member) => member.active !== false && member.userId !== me)
+    .map((member) => [member.userId, firstName(member.name)] as const))).values()];
+  if (!names.length) return "Just you so far";
+  return `With ${names.length <= 3 ? joinAnd(names) : `${names.slice(0, 2).join(", ")} and ${word(names.length - 2)} others`}`;
 }
 
 /**
- * Profile: one card for who you are (face, name, email, your communes and
- * three counts at a glance), then how people pay you, then settings, help
- * and signing out in one short list. Money lives on Settle.
+ * Profile: one card about you (your photo, name, who you live with and your
+ * record as chips), then how people pay you, then settings, help and
+ * signing out in one short list. Money lives on Settle; communes on Hub.
  */
 export default function Profile() {
   const { c } = useTheme();
   const router = useRouter();
   const toast = useToast();
-  const { user, snapshots, myPayLinks, loadMyPayLinks, setPreferredPayLink, today, needs } = useApp();
-  const coverOf = useCovers();
+  const { user, snapshots, myPayLinks, loadMyPayLinks, setPreferredPayLink } = useApp();
   const signOut = useSignOut();
   const confirm = useConfirm();
   async function askSignOut() {
     if (!(await confirm({ title: "Sign out of Commune on this phone?", message: "Your records stay in Commune. You’ll sign in again to see them.", yes: "Sign out", destructive: true }))) return;
     void signOut();
   }
-  const stats = activity(snapshots, user?.id ?? "", today);
-  const toPay = needs.filter((need) => need.kind === "share").length;
-  const glanceItems = [
-    { n: stats.billsAdded, label: stats.billsAdded === 1 ? "bill added\nthis month" : "bills added\nthis month", go: "/expenses" },
-    { n: toPay, label: toPay === 1 ? "bill still\nto pay" : "bills still\nto pay", go: "/settle" },
-    { n: stats.choresOnYou, label: stats.choresOnYou === 1 ? "chore\non you" : "chores\non you", go: "/tasks" },
-  ];
+  const me = user?.id ?? "";
+  const mine = record(snapshots, me);
+  // A number still at nought stays hidden, so nobody sees a row of noughts.
+  const chips = [
+    { n: mine.billsAdded, label: mine.billsAdded === 1 ? "bill added" : "bills added", go: "/expenses" },
+    { n: mine.paidBack, label: "paid back", go: "/settle" },
+    { n: mine.choresDone, label: mine.choresDone === 1 ? "chore done" : "chores done", go: "/tasks" },
+  ].filter((chip) => chip.n > 0);
   const [busy, setBusy] = useState(false);
   useEffect(() => { loadMyPayLinks().catch(() => undefined); }, [loadMyPayLinks]);
 
@@ -82,36 +99,28 @@ export default function Profile() {
   let step = 0;
   const next = () => step++;
 
-  // Who you are, your communes and at a glance, on one card.
+  // About you: your photo, name, who you live with and your record. Edit
+  // profile (top corner, or tap the photo) changes the photo and name.
   const card = <Still key="card" index={next()} style={{ paddingTop: 4 }}>
-    <View style={{ backgroundColor: c.surface, borderRadius: 24, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 18, paddingBottom: 14 }}>
-        <PressScale scaleTo={0.96} accessibilityRole="button" accessibilityLabel="Change your photo" onPress={() => router.push("/edit-profile")}>
-          <Avatar name={user?.name ?? "You"} size={72} />
-        </PressScale>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <T kind="title" accessibilityRole="header" lines={1}>{user?.name ?? "You"}</T>
-          <T kind="label" muted lines={1}>{user?.email}</T>
-        </View>
-        <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push("/edit-profile")} hitSlop={8}
-          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" }}>
-          <Pencil size={15} color={c.ink} />
-        </PressScale>
+    <View style={{ backgroundColor: c.surface, borderRadius: 24, borderWidth: 1, borderColor: c.outline2, paddingHorizontal: 14, paddingTop: 22, paddingBottom: 18, alignItems: "center", gap: 14 }}>
+      <PressScale scaleTo={0.96} accessibilityRole="button" accessibilityLabel="Edit your photo and name" onPress={() => router.push("/edit-profile")}>
+        <Avatar name={user?.name ?? "You"} size={88} />
+      </PressScale>
+      <PressScale scaleTo={0.94} accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push("/edit-profile")} hitSlop={8}
+        style={{ position: "absolute", top: 14, right: 14, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ fontSize: 13, fontWeight: "600", color: c.ink }}>Edit profile</Text>
+      </PressScale>
+      <View style={{ alignItems: "center", gap: 4, alignSelf: "stretch" }}>
+        <T kind="title" accessibilityRole="header" lines={1}>{user?.name ?? "You"}</T>
+        <T kind="body" muted lines={2} style={{ textAlign: "center" }}>{withWhom(snapshots, me)}</T>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, paddingBottom: 16 }}>
-        <View style={{ flexDirection: "row" }}>
-          {snapshots.slice(0, 3).map((snapshot, index) => <FadeImage key={snapshot.commune.id} source={coverOf(snapshot.commune)} placeholder={c.recessed}
-            style={{ width: 30, height: 30, borderRadius: 9, marginLeft: index ? -8 : 0, borderWidth: 2, borderColor: c.surface }} />)}
-        </View>
-        <T kind="label" muted lines={1} style={{ flex: 1 }}>{snapshots.length > 2 ? `${snapshots[0].commune.name} and ${word(snapshots.length - 1)} more` : joinAnd(snapshots.map((snapshot) => snapshot.commune.name))}</T>
-      </View>
-      <View style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: c.outline2 }}>
-        {glanceItems.map((item, index) => <PressScale key={item.label} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${item.n} ${item.label.replace("\n", " ")}`} onPress={() => router.push(item.go as never)}
-          style={({ pressed }) => ({ flex: 1, paddingVertical: 14, paddingHorizontal: 14, gap: 2, backgroundColor: pressed ? c.press : "transparent", borderLeftWidth: index ? 1 : 0, borderLeftColor: c.outline2 })}>
-          <Text style={{ fontSize: 22, lineHeight: 26, fontWeight: "600", color: c.ink, fontVariant: ["tabular-nums"] }}>{item.n}</Text>
-          <Text style={{ fontSize: 12.5, lineHeight: 17, color: c.ink2 }}>{item.label}</Text>
+      {chips.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+        {chips.map((chip) => <PressScale key={chip.go} scaleTo={0.96} accessibilityRole="button" accessibilityLabel={`${chip.n} ${chip.label}`} onPress={() => router.push(chip.go as never)} hitSlop={{ top: 5, bottom: 5 }}
+          style={{ height: 34, paddingHorizontal: 11, borderRadius: 17, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: c.recessed }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: c.ink, fontVariant: ["tabular-nums"] }}>{chip.n}</Text>
+          <Text style={{ fontSize: 13, fontWeight: "500", color: c.ink2 }}>{chip.label}</Text>
         </PressScale>)}
-      </View>
+      </View> : null}
     </View>
   </Still>;
 

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Appearance as RNAppearance, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DEFAULT_SAVED, readPrefs, type Appearance, type HubTabsAt, type NotifyKind, type RemindHour, type Saved } from "./lib/prefsStore";
+import { DEFAULT_SAVED, readPrefs, type Appearance, type HubTabsAt, type LockAfter, type NotifyKind, type RemindHour, type Saved } from "./lib/prefsStore";
 
 export type { Appearance, HubTabsAt, NotifyKind, RemindHour } from "./lib/prefsStore";
 export { NOTIFY_KINDS } from "./lib/prefsStore";
@@ -24,6 +24,8 @@ type Prefs = Saved & {
   setHubTabsAt(value: HubTabsAt): void;
   setAppearance(value: Appearance): void;
   setFaceId(value: boolean): void;
+  setLockAfter(value: LockAfter): void;
+  setLockOffered(): void;
   setNotify(kind: NotifyKind, on: boolean): void;
   setRemindHour(value: RemindHour): void;
   setDisplayName(value: string | null): void;
@@ -39,7 +41,7 @@ const PREFS_STORE = "commune.prefs.v1";
 const FIRST_DAY_STORE = "commune.firstday.v1";
 const DEFAULTS: Saved = DEFAULT_SAVED;
 const noop = () => undefined;
-const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setNotify: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, firstDay: null, setFirstDay: noop });
+const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setLockAfter: noop, setLockOffered: noop, setNotify: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, firstDay: null, setFirstDay: noop });
 
 /** Choices kept on this phone only. They never reach the server. */
 export function PrefsProvider({ children }: { children: ReactNode }) {
@@ -81,6 +83,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setHubTabsAt: (hubTabsAt) => change({ hubTabsAt }),
     setAppearance: (appearance) => change({ appearance }),
     setFaceId: (faceId) => change({ faceId }),
+    setLockAfter: (lockAfter) => change({ lockAfter }),
+    setLockOffered: () => change({ lockOffered: true }),
     setNotify: (kind, on) => change({ notify: { ...saved.notify, [kind]: on } }),
     setRemindHour: (remindHour) => change({ remindHour }),
     setDisplayName: (name) => change({ displayName: name && name.trim() ? name.trim().slice(0, 48) : null }),
