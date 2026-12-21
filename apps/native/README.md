@@ -136,6 +136,17 @@ for all three.
   Runtime's WebAssembly and the two model files (checked against pinned sums) into `public/receipt-reader`, which is not
   committed. The first reading fetches about 13 MB, which the browser then keeps. A page served cross-origin isolated
   (COOP and COEP headers) reads on several threads, about twice as fast. Without the files the bill is typed in as before.
+- A small picture (a receipt saved from a web page, or a screenshot) is drawn 2000 pixels long before it is read, on all
+  three readers: at a few pixels a line, the readers run the lines together and only one item is left.
+- Tills print prices in different ways, and the reading allows for the common ones: one figure after the point ("39.0")
+  when the whole receipt prints its prices that way, a tax code after a price ("8.99 T", "£1.35 A"), sales tax added
+  before the total (kept as an extra only when it makes the bill add up, so British VAT lines stay out), a time with a
+  dot ("07.22 PM"), and a "Subtotal" the reader misspelt. `tests/fixtures/receipt-seen-small.json` and
+  `receipt-seen-small-apple.json` hold two such receipts as the browser reader and Apple's reader gave them.
+- A reader can still misread a figure (96.0 as 98.0, or 85.0 as 850). The adding-up check says by how much the lines
+  miss the total, and splitting by item stays off until they agree.
+- Apple's scanner squares up what it takes to be the page, which can twist a receipt photographed at an angle or on a
+  screen. Tapping the page thumbnail before Save lets the person drag its corners onto the receipt's corners.
 - `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
   makes of them without building the app.
 
