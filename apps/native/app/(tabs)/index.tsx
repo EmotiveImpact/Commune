@@ -19,6 +19,7 @@ import { FirstDayCard } from "../../src/ui/firstday";
 import { JoinWaitingCard } from "../../src/ui/joins";
 import { useCovers } from "../../src/ui/faces";
 import { OpeningCards } from "../../src/opening/homeCards";
+import { useLockOffer } from "../../src/ui/lock";
 
 /** Home, Direction B: your standing on the dark band, the next step raised over it. */
 export default function Home() {
@@ -27,6 +28,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const coverOf = useCovers();
   const remindFor = useRemind();
+  useLockOffer();
   const { user, today, needs, waiting, owe, owed, snapshots, refresh } = app;
   const [pulling, setPulling] = useState(false);
   const pull = <RefreshControl refreshing={pulling} tintColor={c.onFrame} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />;

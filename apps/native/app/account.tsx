@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { Bell, Check, ChevronRight, CircleHelp, Coins, HandCoins, Info, LayoutPanelTop, Lock, LogOut, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
 import { faceIdReady, unlock } from "../src/lib/faceId";
-import { APPEARANCE_LABEL, hourWords, notifySummary } from "../src/lib/prefsStore";
+import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/lib/prefsStore";
 import { joinAnd } from "../src/lib/format";
 import { PAY_PROVIDER_NAME } from "../src/lib/payLinks";
 import { usePrefs, type HubTabsAt } from "../src/prefs";
@@ -33,7 +33,7 @@ export default function Account() {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
-  const { hubTabsAt, setHubTabsAt, appearance, faceId, setFaceId, notify, remindHour } = usePrefs();
+  const { hubTabsAt, setHubTabsAt, appearance, faceId, setFaceId, lockAfter, setLockAfter, notify, remindHour } = usePrefs();
   const { user, myPayLinks, loadMyPayLinks, backend } = useApp();
   const signOut = useSignOut();
   useEffect(() => { loadMyPayLinks().catch(() => undefined); }, [loadMyPayLinks]);
@@ -84,9 +84,14 @@ export default function Account() {
         </Panel>)}
 
         {group(2, "Security", <Panel>
-          <Row first left={icon(<ScanFace size={17} color={c.ink} />)} title="Unlock with Face ID" meta={sub("Asked when the app opens")}
+          <Row first left={icon(<ScanFace size={17} color={c.ink} />)} title="Unlock with Face ID" meta={sub("Asked when the app opens, so nobody else can look")}
             right={toggle("Unlock with Face ID", faceId, (on) => void toggleFaceId(on))} />
-        </Panel>)}
+          {faceId ? <View style={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, gap: 10 }}>
+            <T kind="label" muted>Ask again when you come back</T>
+            <Segmented tone="frame" label="Ask again" options={LOCK_AFTER.map((choice) => ({ value: String(choice.value), label: choice.label }))} value={String(lockAfter)}
+              onChange={(picked) => { const next = LOCK_AFTER.find((choice) => String(choice.value) === picked)?.value ?? 60; setLockAfter(next); toast(next === 0 ? "Commune asks for Face ID every time you come back." : `Commune asks again after ${next === 60 ? "a minute" : "five minutes"} away.`); }} />
+          </View> : null}
+        </Panel>, faceId ? "Your bills stay hidden in the app switcher too." : undefined)}
 
         {group(3, "Appearance", <Panel>
           <Row first onPress={() => router.push("/appearance")} left={icon(dark ? <Moon size={17} color={c.ink} /> : <Sun size={17} color={c.ink} />)}
