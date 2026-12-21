@@ -246,7 +246,7 @@ describe("reading and changing records", () => {
 
   it("joins by short code: look it up, see the commune, ask", async () => {
     const { svc, backend } = await signedIn();
-    const token = "0123456789abcdef0123456789abcdef";
+    const token = "c0de".repeat(8);
     svc.state.rpc.set("find_join_code", (args) => (args.p_code === "PARK-7Q4M2" ? token : null));
     svc.state.rpc.set("preview_join_code", (args) => (args.p_token === token ? [{ commune_name: "Park Street", commune_kind: "household", member_count: 3, join_mode: "approve", already_member: false, waiting: false }] : []));
     svc.state.rpc.set("request_to_join", (args) => ({ status: "pending", requestId: "r1", asked: args.p_request_id }));

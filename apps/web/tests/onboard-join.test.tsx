@@ -14,7 +14,7 @@ vi.mock("../src/live/api", async (importOriginal) => ({
 }));
 
 const user = { id: "user-1", name: "Theo Okafor", email: "theo@example.test", emailVerified: true };
-const TOKEN = "0123456789abcdef0123456789abcdef";
+const TOKEN = "c0de".repeat(8);
 
 function mount(path = "/onboard") {
   const location = memoryLocation({ path, record: true });
