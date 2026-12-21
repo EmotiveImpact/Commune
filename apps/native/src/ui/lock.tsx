@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ScanFace } from "lucide-react-native";
-import { faceIdReady, unlock } from "../lib/faceId";
+import { Fingerprint, LockKeyhole, ScanFace } from "lucide-react-native";
+import { unlock, unlockWith, useUnlockWith } from "../lib/faceId";
 import { shouldRelock } from "../lib/prefsStore";
 import { usePrefs } from "../prefs";
 import { Button } from "./kit";
@@ -12,8 +12,8 @@ import { useConfirm } from "./confirm";
 import { useToast } from "./toast";
 
 /**
- * Settings > Unlock with Face ID. When it is on, Commune opens behind this
- * cover and asks for Face ID, and asks again once it has been away for the
+ * Settings > Unlock with Face ID (or Touch ID, or the passcode on a phone
+ * without either). When it is on, Commune opens behind this cover and asks, and asks again once it has been away for the
  * time chosen in Settings (straight away, a minute or five). The moment the
  * app leaves the screen the cover goes up, so the app switcher's snapshot
  * shows the wordmark, never your bills.
@@ -22,6 +22,7 @@ export function LockGate() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { faceId, lockAfter, loaded } = usePrefs();
+  const lockWith = useUnlockWith();
   const [locked, setLocked] = useState(true);
   const [covered, setCovered] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -66,7 +67,7 @@ export function LockGate() {
   return <View accessibilityViewIsModal style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.frame, alignItems: "center", justifyContent: "center", paddingBottom: insets.bottom, zIndex: 1000 }}>
     {loaded && faceId ? <View style={{ alignItems: "center", gap: 28 }}>
       <Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 40, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>
-      <ScanFace size={40} color={c.onFrame2} strokeWidth={1.5} />
+      {lockWith === "your passcode" ? <LockKeyhole size={40} color={c.onFrame2} strokeWidth={1.5} /> : lockWith === "Touch ID" || lockWith === "your fingerprint" ? <Fingerprint size={40} color={c.onFrame2} strokeWidth={1.5} /> : <ScanFace size={40} color={c.onFrame2} strokeWidth={1.5} />}
       <View style={{ opacity: locked ? 1 : 0 }} pointerEvents={locked ? "auto" : "none"}>
         <Button onFrame label="Unlock" busy={asking} onPress={() => void ask()} />
       </View>
@@ -76,7 +77,7 @@ export function LockGate() {
 
 /**
  * Asks once, a moment after Home first opens, whether to lock Commune with
- * Face ID. Only on a phone that has Face ID set up, only while it is off,
+ * Face ID (or Touch ID, or the passcode). Only on a phone with a lock, only while it is off,
  * and never again whatever the answer (Settings can change it later).
  */
 export function useLockOffer() {
@@ -90,12 +91,13 @@ export function useLockOffer() {
     let live = true;
     const timer = setTimeout(() => {
       void (async () => {
-        if ((await faceIdReady()) !== "ready" || !live) return;
+        const found = await unlockWith();
+        if (!found || !live) return;
         setLockOffered();
-        const yes = await confirm({ title: "Lock Commune with Face ID?", message: "Then nobody who picks up your phone can see your bills. You can change this in Settings.", yes: "Turn on", no: "Not now" });
-        if (!yes || !(await unlock("Turn on Face ID for Commune"))) return;
+        const yes = await confirm({ title: `Lock Commune with ${found}?`, message: "Then nobody who picks up your phone can see your bills. You can change this in Settings.", yes: "Turn on", no: "Not now" });
+        if (!yes || !(await unlock("Turn on the lock for Commune"))) return;
         setFaceId(true);
-        toast("Commune will ask for Face ID when it opens.");
+        toast(`Commune will ask for ${found} when it opens.`);
       })();
     }, 1500);
     return () => { live = false; clearTimeout(timer); };
