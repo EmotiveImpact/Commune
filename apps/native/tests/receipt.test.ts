@@ -6,6 +6,7 @@ import sampleReads from "./fixtures/receipt-seen.json";
 import browserReads from "./fixtures/receipt-seen-web.json";
 import longReads from "./fixtures/receipt-seen-long.json";
 import smallReads from "./fixtures/receipt-seen-small.json";
+import smallApple from "./fixtures/receipt-seen-small-apple.json";
 
 type Line = string | [label: string, price: string] | { text: string; big: true };
 
@@ -393,6 +394,22 @@ describe("small pictures and other tills", () => {
     expect(addsUp(shop.items!, 4559).offByMinor).toBe(0);
   });
 
+  it("reads the same two receipts from Apple's reader, enlarged the same way", () => {
+    // Read on a Mac with the phone's own Swift code (modules/receipt-text/tests/run.sh).
+    const apple = smallApple as unknown as Record<string, Seen>;
+    const shop = readReceiptText(apple["trader-joes.png"], today);
+    expect(shop.amountMinor).toBe(4559);
+    expect(shop.items!.lines).toHaveLength(14);
+    // It read the tax as $1.25, so the check finds a cent missing.
+    expect(shop.items!.extras).toEqual([{ kind: "fee", name: "State tax", minor: 125 }]);
+    expect(addsUp(shop.items!, 4559).offByMinor).toBe(1);
+    const steak = readReceiptText(apple["black-hide.png"], today);
+    expect(steak.amountMinor).toBe(33400);
+    // "39:0" is read as 39.0; "85.0" came out as "850" with no point, so the eye fillet is missing and the check says £83.
+    expect(named(steak.items!.lines)).toEqual([["Entrée platter", 3900], ["Striploin 300G", 7800], ["Rib eye 350G", 9800], ["Cheddar mash", 1050], ["Cheddar mash", 1050], ["Red wine", 1500]]);
+    expect(addsUp(steak.items!, 33400).offByMinor).toBe(8300);
+  });
+
   it("keeps the lines apart when the reader boxes several lines as one", () => {
     const rows = rowsOf(seen("trader-joes-small.png"));
     expect(rows.some((row) => /SLICED BLACK OLIVES/.test(row.text) && /SUBTOTAL/.test(row.text))).toBe(false);
@@ -411,9 +428,10 @@ describe("small pictures and other tills", () => {
   it("only reads one-place figures as prices when the receipt prints its prices that way", () => {
     const mixed = read([{ text: "DELI", big: true }, ["HAM 0.5 KG", "£4.50"], ["SPRITZ 12.5", "£6.00"], ["TOTAL", "£10.50"]]);
     expect(named(mixed.items!.lines)).toEqual([["Ham 0.5 kg", 450], ["Spritz 12.5", 600]]);
-    const tenths = read([{ text: "GRILL", big: true }, "Time: 19.05", ["1 BURGER", "16.5"], ["2 CHIPS", "9.0"], ["TOTAL", "25.5"]]);
-    expect(tenths.amountMinor).toBe(2550);
-    expect(named(tenths.items!.lines)).toEqual([["Burger", 1650], ["Chips", 450], ["Chips", 450]]);
+    const tenths = read([{ text: "GRILL", big: true }, "Time: 19.05", ["1 BURGER", "16.5"], ["2 CHIPS", "9.0"], ["1 COLA", "4:5"], ["TOTAL", "30.0"]]);
+    expect(tenths.amountMinor).toBe(3000);
+    // Apple's reader took the point of "4.5" for a colon.
+    expect(named(tenths.items!.lines)).toEqual([["Burger", 1650], ["Chips", 450], ["Chips", 450], ["Cola", 450]]);
   });
 
   it("drops the code a till prints after a price, but not a weight", () => {

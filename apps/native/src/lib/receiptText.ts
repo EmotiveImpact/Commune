@@ -312,6 +312,8 @@ function readRows(read: Row[], options: ReadOptions): ReceiptReading {
 const ONE_PLACE = /(?<![\d.,])(\d{1,6}[.,]\d)(?![\d.,%])(?!\s?(?:kg|g|l|ml|lb|oz|cl)\b)/gi;
 const ENDS_ONE_PLACE = /(?<![\d.,])\d{1,6}[.,]\d\s*$/;
 const ENDS_TWO_PLACES = /\d[.,]\s?\d{2}\s*$/;
+// "39:0" at the end of a row: the point read as a colon. A time always has two figures after its colon.
+const COLON_PLACE = /(?<![\d.,:])(\d{1,6}):(\d)\s*$/;
 // A letter or two printed after a price: the tax code ("8.99 T", "2.50 A", "1.99 F"), never a unit. A reader can take a T for an arrow.
 const CODE_AFTER_PRICE = /(\d[.,]\s?\d{1,2})\s?(?:(?!(?:kg|lb|oz|ml|cl|ea|pc|pk|ct|am|pm|g|l)\b)[a-z]{1,2}\b|\*{1,2}|[↑†])\s*$/i;
 
@@ -327,7 +329,7 @@ function tidyRows(rows: Row[]): Row[] {
   const onePlace = coded.filter((row) => ENDS_ONE_PLACE.test(row.text)).length;
   const twoPlaces = coded.filter((row) => ENDS_TWO_PLACES.test(row.text)).length;
   if (onePlace < 2 || onePlace <= twoPlaces) return coded;
-  return coded.map((row) => ({ ...row, text: oneToTwo(row.text) }));
+  return coded.map((row) => ({ ...row, text: oneToTwo(row.text.replace(COLON_PLACE, "$1.$2")) }));
 }
 
 /** Two places for every one-place figure in a row, leaving its dates and times as they were. */
