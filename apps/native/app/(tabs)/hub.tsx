@@ -10,7 +10,7 @@ import Animated, { interpolate, useAnimatedRef, runOnJS, useAnimatedStyle, useSh
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Files, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
 import {
-  activeMembers, essentials, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week, weekSentence,
+  activeMembers, essentials, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week,
   type Essential, type ShareNeed, type WeekItem,
 } from "../../src/lib/derive";
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
@@ -27,7 +27,7 @@ import { HERO_HEIGHT, heroHidden, heroReveal, hubHooks } from "../../src/ui/hero
 import { Rolling } from "../../src/ui/rolling";
 import { useToast } from "../../src/ui/toast";
 import { useCovers } from "../../src/ui/faces";
-import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
+import { KIND_NAME, useTheme } from "../../src/ui/theme";
 
 type HubTab = "overview" | "money" | "chores" | "notes";
 const HUB_TABS: Array<{ id: HubTab; label: string }> = [
@@ -171,13 +171,12 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     const k = Math.max(0, Math.min(1, heroReveal.value * 1.25 - 0.25));
     return { opacity: k, transform: [{ translateY: 10 * (1 - k) }] };
   });
-  const { current, communes, user, today } = useApp();
+  const { current, communes } = useApp();
   const coverOf = useCovers();
   if (!current) return null;
   const { commune } = current;
   const members = activeMembers(current);
   const place = commune.address || commune.destination || "";
-  const sentence = weekSentence(week(current, user?.id ?? "", today));
   // v7's glass buttons: dark frosted glass with a soft light edge.
   const glass = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 18, overflow: "hidden" as const, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" };
   const glassIn = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, zIndex: 1 };
@@ -225,9 +224,6 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
         <Faces names={members.map((member) => member.name)} size={24} ring="rgba(255,255,255,0.9)" />
         <Text style={{ color: "#fff", fontSize: 12.5 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
-      </View>
-      <View style={{ alignSelf: "flex-start", marginTop: 8, backgroundColor: "rgba(250,248,244,0.94)", borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <Text style={{ color: "#1a1e2b", fontSize: 13, lineHeight: 17, fontWeight: "500" }}>{sentence}</Text>
       </View>
     </Animated.View>
   </View>;
@@ -299,14 +295,15 @@ function MoneyHere({ onOpen }: { onOpen(): void }) {
   const currency = commune.currency;
   const owe = oweTotals(needs, commune.id)[currency] ?? 0;
   const owed = owedTotals(waiting, commune.id)[currency] ?? 0;
-  const head = <SectionHead title="Money here" right={<TextLink label="Open Money" onPress={onOpen} />} />;
+  const count = needsYou(needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id), waiting.filter((entry) => entry.communeId === commune.id)).items.length;
+  const head = <SectionHead title="Money here" right={<TextLink label={count > 3 ? `See all ${count}` : "Open Money"} onPress={onOpen} />} />;
   return <View style={{ gap: 12 }}>
     {head}
     <View style={{ borderRadius: 18, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
       <PressScale scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`You owe ${money(owe, currency)}. Owed to you ${money(owed, currency)}.`} onPress={onOpen}
         pressedStyle={{ backgroundColor: c.press }} style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <MoneyKey label="You owe" amount={money(owe, currency)} dot={c.dot} />
+          <MoneyKey label="You owe" amount={money(owe, currency)} dot={c.ink} />
           <MoneyKey right label="Owed to you" amount={money(owed, currency)} dot={c.action} />
         </View>
         <MoneyBar owe={owe} owed={owed} />
@@ -321,7 +318,7 @@ function MoneyBar({ owe, owed }: { owe: number; owed: number }) {
   const { c } = useTheme();
   if (!owe && !owed) return <View style={{ height: 8, borderRadius: 4, backgroundColor: c.recessed }} />;
   return <View style={{ flexDirection: "row", gap: owe && owed ? 3 : 0, height: 8 }}>
-    {owe ? <View style={{ flex: owe, borderRadius: 4, backgroundColor: c.dot }} /> : null}
+    {owe ? <View style={{ flex: owe, borderRadius: 4, backgroundColor: c.ink }} /> : null}
     {owed ? <View style={{ flex: owed, borderRadius: 4, backgroundColor: c.action }} /> : null}
   </View>;
 }
@@ -367,7 +364,7 @@ function MoneyTodos({ onOpen }: { onOpen(): void }) {
         title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{need.title}</T>}
         meta={<State lines={1} text={`${firstName(need.payerName)} · ${need.status.text}`} tone={need.band === "Overdue" ? "late" : "plain"} />}
         right={payable(need.payerId)
-          ? <Button size="sm" label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />
+          ? <Button size="sm" variant={index > 0 ? "secondary" : "primary"} label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />
           : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />} />;
     }
     if (item.kind === "confirm") {
@@ -380,7 +377,7 @@ function MoneyTodos({ onOpen }: { onOpen(): void }) {
         left={<Avatar name={sent.name} size={36} />}
         title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>}
         meta={<State lines={1} text={`Sent by ${firstName(sent.name)}`} tone="attention" />}
-        right={<Button size="sm" label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
+        right={<Button size="sm" variant={index > 0 ? "secondary" : "primary"} label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
           onPress={() => { place.claim(report.id); router.push(`/confirm/${report.id}`); }} />} />;
     }
     return null;
@@ -392,11 +389,6 @@ function MoneyTodos({ onOpen }: { onOpen(): void }) {
       <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Check size={18} color={c.onSettled} /></View>
       <T kind="body" muted style={{ flex: 1 }}>Nothing needs you here</T>
     </View> : null}
-    {all.length > 3 ? <PressScale scaleTo={0.985} accessibilityRole="button" onPress={onOpen} pressedStyle={{ backgroundColor: c.press }}
-      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.outline2 }}>
-      <T kind="label" style={{ fontWeight: "500" }}>{all.length - 3} more in Money</T>
-      <ChevronRight size={15} color={c.ink} />
-    </PressScale> : null}
   </View>;
 }
 
