@@ -25,6 +25,8 @@ type Reader = { ocr: PaddleOCR; cv: OpenCv };
 
 /** The longest side a photo is read at, as on the iPhone: small print stays sharp without holding a huge photo. */
 const LONGEST_SIDE = 3000;
+/** The longest side a small picture is drawn up to, as on the phones: a receipt saved from a web page can print each line a few pixels tall. */
+const ENLARGED_SIDE = 2000;
 
 const here = new URL("./", self.location.href).href;
 let ready: Promise<Reader> | null = null;
@@ -52,10 +54,11 @@ function reader(): Promise<Reader> {
   return starting;
 }
 
-/** The photo the right way up (as the camera saw it), no longer than LONGEST_SIDE, as RGBA pixels. */
+/** The photo the right way up (as the camera saw it), no longer than LONGEST_SIDE and no shorter than ENLARGED_SIDE, as RGBA pixels. */
 async function pixelsOf(photo: Blob): Promise<ImageData> {
   const whole = await createImageBitmap(photo, { imageOrientation: "from-image" });
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(whole.width, whole.height));
+  const longest = Math.max(whole.width, whole.height);
+  const scale = longest > LONGEST_SIDE ? LONGEST_SIDE / longest : longest < ENLARGED_SIDE ? ENLARGED_SIDE / longest : 1;
   const width = Math.round(whole.width * scale), height = Math.round(whole.height * scale);
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
