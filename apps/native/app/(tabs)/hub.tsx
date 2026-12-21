@@ -10,14 +10,14 @@ import Animated, { interpolate, useAnimatedRef, runOnJS, useAnimatedStyle, useSh
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Files, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
 import {
-  activeMembers, essentials, hubStanding, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week, weekSentence,
+  activeMembers, essentials, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week, weekSentence,
   type Essential, type ShareNeed, type WeekItem,
 } from "../../src/lib/derive";
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
 import { usePrefs } from "../../src/prefs";
 import { useApp } from "../../src/state";
 import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
-import { Avatar, Button, Empty, Faces, Group, Meta, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
+import { Avatar, Button, Empty, Faces, Group, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
 import { haptic, PressScale, springs, useCalm } from "../../src/ui/motion";
 import { NeedsYouList, TaskCheck, WaitingList } from "../../src/ui/parts";
 import { JoinWaitingCard } from "../../src/ui/joins";
@@ -287,89 +287,117 @@ function HubPills({ tab, onPick, left, right, floating, scrollY }: {
 }
 
 /**
- * Hub option B (Edem, 20 Dec), with the answer to "does B remove the payment
- * card?": money here is one card. Where you stand in two numbers, each with
- * its one warning, and under them the one money thing that needs you here
- * (the most urgent bill, or a payment someone says they sent) with its one
- * button. Every other bill is a tap away in the Money tab.
+ * Money here (Edem, 21 Dec, card A): what you owe on the left and what is
+ * owed to you on the right, a bar under them weighing one against the other,
+ * then the money things that need you here, each with its button on the right.
  */
 function MoneyHere({ onOpen }: { onOpen(): void }) {
   const { c } = useTheme();
-  const router = useRouter();
   const { current, needs, waiting } = useApp();
-  // Paid or confirmed from the card: the row says so in place, as on Home, then the next one comes up.
-  const place = useInPlace(3400);
   if (!current) return null;
   const { commune } = current;
   const currency = commune.currency;
   const owe = oweTotals(needs, commune.id)[currency] ?? 0;
   const owed = owedTotals(waiting, commune.id)[currency] ?? 0;
-  const shares = needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id);
-  const here = waiting.filter((entry) => entry.communeId === commune.id);
-  const late = shares.filter((need) => need.band === "Overdue").length;
-  const confirms = here.reduce((sum, entry) => sum + entry.debtors.filter((debtor) => debtor.pending).length, 0);
-  const debtors = new Set(here.flatMap((entry) => entry.debtors.map((debtor) => debtor.userId))).size;
-  const next = needsYou(shares, here).items[0] ?? null;
-  const oweState = late ? { text: `${late} overdue`, tone: "late" as const }
-    : { text: shares.length ? `${shares.length} ${shares.length === 1 ? "bill" : "bills"}` : "All paid", tone: "plain" as const };
-  const owedState = confirms ? { text: `${confirms} to confirm`, tone: "attention" as const }
-    : { text: debtors ? `From ${debtors} ${debtors === 1 ? "person" : "people"}` : "Nobody owes you", tone: "plain" as const };
-  const payable = (payerId: string) => payLinksOf(current, payerId).length > 0;
-  const pay = (need: ShareNeed) => { place.claim(need.shareId); router.push(payable(need.payerId) ? `/pay/${need.shareId}` : `/record/${need.shareId}`); };
-  const standing = <T kind="label" muted style={{ paddingHorizontal: 4 }}>{hubStanding(owe, owed, currency, commune.name)}</T>;
   const head = <SectionHead title="Money here" right={<TextLink label="Open Money" onPress={onOpen} />} />;
-
-  let bottom: ReactNode = null;
-  if (place.done) bottom = <InPlaceRow done={place.done} />;
-  else if (next?.kind === "need" && next.need.kind === "share") {
-    const need = next.need;
-    const amount = money(need.amountMinor, need.currency);
-    bottom = <Row onPress={() => router.push(`/expense/${need.expenseId}`)} accessibilityLabel={`${need.title}. You owe ${firstName(need.payerName)} ${amount}. ${need.status.text}.`}
-      left={<Avatar name={need.payerName} size={36} />}
-      title={need.title}
-      meta={<><Meta>{firstName(need.payerName)}</Meta><State text={need.status.text} tone={need.status.tone} /></>}
-      right={payable(need.payerId)
-        ? <Button size="sm" label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={() => pay(need)} />
-        : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={() => pay(need)} />} />;
-  } else if (next?.kind === "confirm") {
-    const entry = next.entry;
-    const sent = entry.debtors.find((debtor) => debtor.pending);
-    if (sent?.pending) {
-      const report = sent.pending;
-      const amount = money(report.amountMinor, entry.currency);
-      bottom = <Row onPress={() => router.push(`/expense/${entry.expenseId}`)}
-        left={<Avatar name={sent.name} size={36} />}
-        title={entry.title}
-        meta={<State text={`Sent by ${firstName(sent.name)}`} tone="attention" />}
-        right={<Button size="sm" label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
-          onPress={() => { place.claim(report.id); router.push(`/confirm/${report.id}`); }} />} />;
-    }
-  }
   return <View style={{ gap: 12 }}>
     {head}
-    <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
-      <View style={{ flexDirection: "row" }}>
-        <MoneyHalf label="You owe" amount={money(owe, currency)} state={oweState} onPress={onOpen} />
-        <View style={{ width: 1, marginVertical: 16, backgroundColor: c.outline2 }} />
-        <MoneyHalf label="Owed to you" amount={money(owed, currency)} state={owedState} onPress={onOpen} />
-      </View>
-      {bottom}
+    <View style={{ borderRadius: 18, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
+      <PressScale scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`You owe ${money(owe, currency)}. Owed to you ${money(owed, currency)}.`} onPress={onOpen}
+        pressedStyle={{ backgroundColor: c.press }} style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 16, gap: 12 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <MoneyKey label="You owe" amount={money(owe, currency)} dot={c.dot} />
+          <MoneyKey right label="Owed to you" amount={money(owed, currency)} dot={c.action} />
+        </View>
+        <MoneyBar owe={owe} owed={owed} />
+      </PressScale>
+      <MoneyTodos onOpen={onOpen} />
     </View>
-    {standing}
   </View>;
 }
 
-type MoneyState = { text: string; tone: "plain" | "late" | "attention" };
-
-/** One of the two numbers in the money card: a label, the amount, and its one warning. */
-function MoneyHalf({ label, amount, state, onPress }: { label: string; amount: string; state: MoneyState; onPress(): void }) {
+/** Owe against owed as one bar: coral for what you owe, green for what is coming to you. */
+function MoneyBar({ owe, owed }: { owe: number; owed: number }) {
   const { c } = useTheme();
-  return <PressScale scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${label} ${amount}. ${state.text}.`} accessibilityHint="Opens Money"
-    onPress={onPress} pressedStyle={{ backgroundColor: c.press }} style={{ flex: 1, paddingVertical: 16, paddingHorizontal: 16, gap: 2 }}>
-    <T kind="label" muted style={{ fontWeight: "500" }}>{label}</T>
-    <Rolling text={amount} style={{ fontSize: 24, lineHeight: 30, fontWeight: "500", letterSpacing: -0.6, color: c.ink, fontVariant: ["tabular-nums"] }} />
-    <View style={{ marginTop: 2 }}><State text={state.text} tone={state.tone} lines={1} /></View>
-  </PressScale>;
+  if (!owe && !owed) return <View style={{ height: 8, borderRadius: 4, backgroundColor: c.recessed }} />;
+  return <View style={{ flexDirection: "row", gap: owe && owed ? 3 : 0, height: 8 }}>
+    {owe ? <View style={{ flex: owe, borderRadius: 4, backgroundColor: c.dot }} /> : null}
+    {owed ? <View style={{ flex: owed, borderRadius: 4, backgroundColor: c.action }} /> : null}
+  </View>;
+}
+
+/** One side of the money card: its colour dot and label, then the amount. */
+function MoneyKey({ label, amount, dot, right }: { label: string; amount: string; dot: string; right?: boolean }) {
+  const { c } = useTheme();
+  return <View style={{ alignItems: right ? "flex-end" : "flex-start", gap: 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+      <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", color: c.ink2 }}>{label}</Text>
+    </View>
+    <Rolling text={amount} style={{ fontSize: 24, lineHeight: 30, fontWeight: "600", letterSpacing: -0.6, color: c.ink, fontVariant: ["tabular-nums"] }} />
+  </View>;
+}
+
+/**
+ * The money things that need you here, most urgent first: a bill to pay or a
+ * payment to confirm, each with its button on the right. Three at most; the
+ * rest are in the Money tab.
+ */
+function MoneyTodos({ onOpen }: { onOpen(): void }) {
+  const { c } = useTheme();
+  const router = useRouter();
+  const { current, needs, waiting } = useApp();
+  // Paid or confirmed from here: the row says so in place, as on Home, then the next one comes up.
+  const place = useInPlace(3400);
+  if (!current) return null;
+  const { commune } = current;
+  const shares = needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id);
+  const here = waiting.filter((entry) => entry.communeId === commune.id);
+  const all = needsYou(shares, here).items;
+  const shown = all.slice(0, 3);
+  const payable = (payerId: string) => payLinksOf(current, payerId).length > 0;
+  const rows: ReactNode[] = shown.map((item, index) => {
+    const first = index === 0 && !place.done;
+    if (item.kind === "need" && item.need.kind === "share") {
+      const need = item.need;
+      const amount = money(need.amountMinor, need.currency);
+      const pay = () => { place.claim(need.shareId); router.push(payable(need.payerId) ? `/pay/${need.shareId}` : `/record/${need.shareId}`); };
+      return <Row key={item.key} first={first} onPress={() => router.push(`/expense/${need.expenseId}`)} accessibilityLabel={`${need.title}. You owe ${firstName(need.payerName)} ${amount}. ${need.status.text}.`}
+        left={<Avatar name={need.payerName} size={36} />}
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{need.title}</T>}
+        meta={<State lines={1} text={`${firstName(need.payerName)} · ${need.status.text}`} tone={need.band === "Overdue" ? "late" : "plain"} />}
+        right={payable(need.payerId)
+          ? <Button size="sm" label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />
+          : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />} />;
+    }
+    if (item.kind === "confirm") {
+      const entry = item.entry;
+      const sent = entry.debtors.find((debtor) => debtor.pending);
+      if (!sent?.pending) return null;
+      const report = sent.pending;
+      const amount = money(report.amountMinor, entry.currency);
+      return <Row key={item.key} first={first} onPress={() => router.push(`/expense/${entry.expenseId}`)}
+        left={<Avatar name={sent.name} size={36} />}
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>}
+        meta={<State lines={1} text={`Sent by ${firstName(sent.name)}`} tone="attention" />}
+        right={<Button size="sm" label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
+          onPress={() => { place.claim(report.id); router.push(`/confirm/${report.id}`); }} />} />;
+    }
+    return null;
+  });
+  return <View style={{ borderTopWidth: 1, borderTopColor: c.outline2 }}>
+    {place.done ? <InPlaceRow first done={place.done} /> : null}
+    {rows}
+    {!all.length && !place.done ? <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Check size={18} color={c.onSettled} /></View>
+      <T kind="body" muted style={{ flex: 1 }}>Nothing needs you here</T>
+    </View> : null}
+    {all.length > 3 ? <PressScale scaleTo={0.985} accessibilityRole="button" onPress={onOpen} pressedStyle={{ backgroundColor: c.press }}
+      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.outline2 }}>
+      <T kind="label" style={{ fontWeight: "500" }}>{all.length - 3} more in Money</T>
+      <ChevronRight size={15} color={c.ink} />
+    </PressScale> : null}
+  </View>;
 }
 
 /**
