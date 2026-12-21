@@ -109,7 +109,9 @@ export function Row({ left, title, meta, right, onPress, onLongPress, first, acc
       {typeof title === "string" ? <T kind="body" style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{title}</T> : title}
       {meta ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, marginTop: 2 }}>{meta}</View> : null}
     </View>
-    {right}
+    {/* Buttons hold themselves to the start of a column, so the right side is
+        centred here: on a row three lines tall it sits in the middle (Edem, 21 Dec). */}
+    {right ? <View style={{ alignSelf: top ? "flex-start" : "center" }}>{right}</View> : null}
   </>;
   const style = { flexDirection: "row" as const, alignItems: top ? "flex-start" as const : "center" as const, gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 };
   return onPress || onLongPress

@@ -36,15 +36,18 @@ export function SheetGone({ title, body, onClose }: { title: string; body?: stri
 }
 
 /** A labelled text box. */
-export function Field({ label, value, onChange, placeholder, multiline, max = 80, autoFocus, keyboardType, note }: {
+export function Field({ label, value, onChange, placeholder, multiline, max = 80, autoFocus, keyboardType, note, plain }: {
   label: string; value: string; onChange(value: string): void; placeholder?: string; multiline?: boolean; max?: number; autoFocus?: boolean;
-  keyboardType?: "default" | "decimal-pad" | "email-address"; note?: string;
+  keyboardType?: "default" | "decimal-pad" | "email-address" | "phone-pad"; note?: string;
+  /** Typed exactly as written: passwords, codes and emails get no capital and no autocorrect. */
+  plain?: boolean;
 }) {
   const { c, dark } = useTheme();
   return <View style={{ gap: 6 }}>
     <T kind="label" style={{ fontWeight: "600" }}>{label}</T>
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} maxLength={max} placeholder={placeholder} placeholderTextColor={c.ink2}
       multiline={multiline} autoFocus={autoFocus} keyboardType={keyboardType} keyboardAppearance={dark ? "dark" : "light"}
+      autoCapitalize={plain ? "none" : undefined} autoCorrect={plain ? false : undefined} spellCheck={plain ? false : undefined}
       style={{ minHeight: multiline ? 96 : 48, paddingVertical: multiline ? 12 : 0, textAlignVertical: multiline ? "top" : "center", borderRadius: radius.control, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface, paddingHorizontal: 14, fontSize: 16, color: c.ink }} />
     {note ? <T kind="note" muted>{note}</T> : null}
   </View>;
@@ -56,7 +59,7 @@ export function Chips<V extends string>({ label, options, chosen, onPick, many, 
 }) {
   const { c } = useTheme();
   return <View style={{ gap: 8 }}>
-    <T kind="label" style={{ fontWeight: "600" }}>{label}</T>
+    {label ? <T kind="label" style={{ fontWeight: "600" }}>{label}</T> : null}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {options.map(([value, text]) => {
         const on = chosen.includes(value);

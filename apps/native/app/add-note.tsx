@@ -6,16 +6,17 @@ import { failure, useApp } from "../src/state";
 import { Button, ErrorText, FITTED, TextLink, tap } from "../src/ui/kit";
 import { Chips, Field, SheetHead } from "../src/ui/form";
 import { Sheet } from "../src/ui/sheet";
+import { NOTE_KINDS, kindInfo, readNote, writeNote, type NoteDraft, type NoteKind } from "../src/lib/noteKinds";
 import { useConfirm } from "../src/ui/confirm";
 import { useToast } from "../src/ui/toast";
 import { useTheme } from "../src/ui/theme";
 
-const KINDS = ["Wi-Fi", "Codes", "Bins", "Contacts", "House rules", "Other"] as const;
-
 /**
- * Add a note to the commune in view: a title, what kind it is, a short line
- * and labelled details. Opened with ?id= it edits that note (earlier versions
- * are kept) and can remove it.
+ * Add a note to the commune in view. What kind it is comes first, and each
+ * kind has its own fields: Wi-Fi asks for the network and password, a contact
+ * for their name, what they do, phone and email, and so on, the same as the
+ * web app. Opened with ?id= it edits that note (earlier versions are kept) and
+ * can remove it.
  */
 export default function AddNote() {
   const router = useRouter();
@@ -36,28 +37,31 @@ function Body({ close }: { close(): void }) {
   const { backend, current, refresh } = useApp();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [editing] = useState(() => (id ? current?.notes?.find((item) => item.id === id) ?? null : null));
-  const [title, setTitle] = useState(editing?.title ?? "");
-  // A kind typed on the web that isn't one of these stays as it was.
-  const [kind, setKind] = useState<string>(editing?.pill ?? "Other");
-  const kinds: string[] = editing?.pill && !(KINDS as readonly string[]).includes(editing.pill) ? [editing.pill, ...KINDS] : [...KINDS];
-  const [lede, setLede] = useState(editing?.lede ?? "");
-  const [facts, setFacts] = useState<Array<[string, string]>>(editing?.facts?.length ? editing.facts.map(([a, b]) => [a, b] as [string, string]) : [["", ""]]);
+  const [draft, setDraft] = useState<NoteDraft>(() => readNote(editing));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!current) return null;
+  const info = kindInfo(draft.kind);
+  const change = (patch: Partial<NoteDraft>) => { setDraft((now) => ({ ...now, ...patch })); setError(""); };
+  const value = (label: string) => draft.values[label] ?? "";
+  const setValue = (label: string, next: string) => change({ values: { ...draft.values, [label]: next } });
+
+  function pickKind(kind: NoteKind) {
+    // A title still as the last kind suggested it follows the new kind.
+    const title = !draft.title.trim() || draft.title === kindInfo(draft.kind).title ? kindInfo(kind).title : draft.title;
+    change({ kind, title });
+  }
 
   async function save() {
-    if (!title.trim()) { setError("Give the note a title."); return; }
-    const kept = facts.map(([label, value]) => [label.trim(), value.trim()] as [string, string]).filter(([label, value]) => label || value);
-    if (kept.some(([label, value]) => !label || !value)) { setError("Each detail needs a label and what it says."); return; }
+    const input = writeNote(draft, editing);
+    if ("error" in input) { setError(input.error); return; }
     setBusy(true); setError("");
-    const input = { title: title.trim(), pill: kind === "Other" ? null : kind, lede: lede.trim() || null, body: editing?.body ?? null, facts: kept };
     try {
       if (editing) await backend.updateNote(editing.id, { ...input, expectedVersion: editing.version ?? 1 });
       else await backend.addNote(current!.commune.id, input);
       await refresh();
       tap("success");
-      toast(editing ? `${title.trim()} saved.` : `${title.trim()} added to ${current!.commune.name}.`);
+      toast(editing ? `${input.title} saved.` : `${input.title} added to ${current!.commune.name}.`);
       close();
     } catch (cause) {
       setError(failure(cause, editing ? "Couldn’t save the note. Try again." : "Couldn’t add the note. Try again."));
@@ -79,19 +83,28 @@ function Body({ close }: { close(): void }) {
     } finally { setBusy(false); }
   }
 
-  const set = (index: number, part: 0 | 1, value: string) => setFacts(facts.map((fact, i) => (i === index ? (part === 0 ? [value, fact[1]] : [fact[0], value]) : fact)));
+  const extra = draft.extra;
+  const setExtra = (index: number, part: 0 | 1, next: string) => change({ extra: extra.map((fact, i) => (i === index ? (part === 0 ? [next, fact[1]] : [fact[0], next]) : fact)) });
+  // "Other" is nothing but free details, so it opens with one empty line to fill in.
+  const lines = draft.kind === "other" && !extra.length ? [["", ""] as [string, string]] : extra;
   return <ScrollView style={FITTED} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 16 }}>
     <SheetHead title={editing ? "Edit note" : "Add a note"} sub={`Everyone in ${current.commune.name} can see it.`} onClose={close} />
-    <Field label="Title" value={title} onChange={setTitle} placeholder="Wi-Fi and the router" />
-    <Chips label="What kind" options={kinds.map((value) => [value, value])} chosen={[kind]} onPick={setKind} />
-    <Field label="A short line (optional)" value={lede} onChange={setLede} max={200} placeholder="Router is behind the TV" />
+    <Chips label="What kind" options={NOTE_KINDS.map((item) => [item.kind, item.pill])} chosen={[draft.kind]} onPick={pickKind} />
+    <Field label="Title" value={draft.title} onChange={(title) => change({ title })} placeholder={info.titleHint} />
+    {info.fields.map((field) => <View key={field.label} style={{ gap: 8 }}>
+      <Field label={field.name} value={value(field.label)} onChange={(next) => setValue(field.label, next)} max={120}
+        placeholder={field.placeholder} keyboardType={field.keyboard} plain={field.plain} />
+      {field.picks ? <Chips label="" options={field.picks.map((pick) => [pick, pick])} chosen={[value(field.label)]} onPick={(pick) => setValue(field.label, pick)} /> : null}
+    </View>)}
+    <Field label={draft.kind === "rules" ? "The rules" : "A note (optional)"} value={draft.body} onChange={(body) => change({ body })} multiline max={2000}
+      placeholder={info.bodyHint} />
     <View style={{ gap: 10 }}>
-      {facts.map(([label, value], index) => <View key={index} style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ width: 120 }}><Field label={index ? " " : "Details"} value={label} onChange={(v) => set(index, 0, v)} max={120} placeholder="Password" /></View>
-        <View style={{ flex: 1 }}><Field label={index ? " " : " "} value={value} onChange={(v) => set(index, 1, v)} max={120} placeholder="What it says" /></View>
+      {lines.map(([label, text], index) => <View key={index} style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ width: 120 }}><Field label={index ? " " : draft.kind === "other" ? "Details" : "More details"} value={label} onChange={(next) => (lines === extra ? setExtra(index, 0, next) : change({ extra: [[next, ""]] }))} max={120} placeholder="Meter" /></View>
+        <View style={{ flex: 1 }}><Field label=" " value={text} onChange={(next) => (lines === extra ? setExtra(index, 1, next) : change({ extra: [["", next]] }))} max={120} placeholder="Under the stairs" /></View>
       </View>)}
-      {facts.length < 8 ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Plus size={15} color={c.ink} /><TextLink label="Add another detail" onPress={() => setFacts([...facts, ["", ""]])} />
+      {lines.length < 8 ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Plus size={15} color={c.ink} /><TextLink label={lines.length ? "Add another detail" : "Add a detail"} onPress={() => change({ extra: [...lines, ["", ""]] })} />
       </View> : null}
     </View>
     <ErrorText>{error}</ErrorText>

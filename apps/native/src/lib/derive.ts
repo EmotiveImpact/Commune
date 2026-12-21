@@ -1,5 +1,6 @@
 import { addDays, calParts, cap, daysBetween, firstName, joinAnd, money, moneyList, monthLabel, word } from "./format";
 import { parsePayLinks, type PayLink } from "./payLinks";
+import { shownFacts, shownLabel } from "./noteKinds";
 import type { CurrencyCode, Expense, Operation, PaymentReport, Share, Snapshot } from "./types";
 
 /**
@@ -586,8 +587,8 @@ export function essentials(snapshot: Snapshot, limit = 4): Essential[] {
     .sort((a, b) => rank(a.pill) - rank(b.pill))
     .slice(0, limit)
     .map((note) => {
-      const facts = (note.facts ?? []).filter(([label, value]) => label !== "This Hub" && value).slice(0, 3)
-        .map(([label, value]) => ({ label, value, secret: SECRET.test(label), phone: !SECRET.test(label) && PHONE.test(value.trim()) }));
+      const facts = shownFacts(note).slice(0, 3)
+        .map(([label, value]) => ({ label: shownLabel(label), value, secret: SECRET.test(label), phone: !SECRET.test(label) && PHONE.test(value.trim()) }));
       const category = note.pill && note.pill !== note.title ? note.pill : null;
       return { id: note.id, title: note.title, category, facts, summary: facts.length ? "" : (note.lede || note.body || "").slice(0, 120) };
     });
