@@ -4,7 +4,8 @@ import { readReceiptText, type ReceiptReading, type Seen } from "./receiptText";
 type Scan = { status: "scanned"; uri: string } | { status: "cancelled" | "unavailable" | "failed" };
 type ReceiptText = { read(uri: string): Promise<Seen>; scan(): Promise<Scan> };
 
-// Built into the iPhone app (modules/receipt-text). Absent on Android and the web, where receipts are attached and typed in.
+// Built into the iPhone and Android apps (modules/receipt-text). Absent in Expo Go, where receipts are attached and typed in.
+// The web build reads with receiptReader.web.ts instead.
 const reader = () => requireOptionalNativeModule<ReceiptText>("ReceiptText");
 
 /**

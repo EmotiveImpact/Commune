@@ -102,20 +102,33 @@ The commune address box (New commune and Commune settings) suggests addresses as
 
 ## Receipts
 
-Add a bill can be filled in from a receipt. Everything happens on the phone and is free; no photo or text is sent anywhere.
+Add a bill can be filled in from a receipt. Everything happens on the device and is free; no photo or text is sent anywhere.
+Each kind of device has its own reader, and every one hands over the same thing: each piece of text with where it sits.
+`src/lib/receiptText.ts` then finds the total, the shop, the date, a likely category and each line bought, the same way
+for all three.
 
-- **Scan a receipt** opens Apple's document scanner (VisionKit), which squares the receipt up and crops the table away.
-  **Choose a photo** takes one from the library. Where there is no scanner (the simulator), the ordinary camera opens.
-- The local module in `modules/receipt-text` reads the photo with Apple's text reader (Vision) and returns each piece of
-  text with where it sits. `src/lib/receiptText.ts` then finds the total, the shop, the date and a likely category;
-  `tests/receipt.test.ts` covers it with whole receipts, and with what Apple's reader really gave for six sample photos
-  (`tests/fixtures/receipt-seen.json`). The person checks the slip before adding.
+| | Scanner | Reader |
+| --- | --- | --- |
+| iPhone | Apple's document scanner (VisionKit) | Apple's text reader (Vision), `modules/receipt-text/ios` |
+| Android | Google's document scanner (ML Kit, through Google Play services) | Google's text reader (ML Kit, Latin model inside the app), `modules/receipt-text/android` |
+| Web | none: the camera or a photo | PP-OCRv6 tiny (PaddleOCR.js, Apache 2.0) in a worker, `web-reader/` |
+
+- **Scan a receipt** opens the phone's document scanner, which squares the receipt up and crops the table away; a long
+  receipt can be scanned in up to four parts, joined top to bottom. **Choose a photo** takes one from the library. Where
+  there is no scanner (the simulator, an Android phone without Google Play services, a browser), the ordinary camera opens.
+- `tests/receipt.test.ts` covers the reading with whole receipts, and with what Apple's reader and the browser reader
+  really gave for six sample photos (`tests/fixtures/receipt-seen.json`, `receipt-seen-web.json`): both give the same
+  total, shop, date and lines. The person checks the slip before adding.
 - A receipt printed in other money (euros in a pounds commune) keeps its figure and says so; nothing is converted.
 - The photo is kept with the bill: copied into the app's own folder when the bill is added (`src/receipts.tsx`), shown on
   the bill page and opened full screen from there. Like your own photo and commune covers, it stays on this phone until
   Commune's server stores photos, so the people you share the bill with don't see it yet.
-- It needs a development or TestFlight build (a new native module, so not an over-the-air update). Android, Expo Go and
-  the web build attach the photo and leave the details to be typed.
+- The phones need a development, TestFlight or Play build (a native module, so not an over-the-air update). Expo Go
+  attaches the photo and leaves the details to be typed.
+- The web build reads with `web-reader/`: `pnpm run build:web-reader` (run by `export:web`) builds the worker, ONNX
+  Runtime's WebAssembly and the two model files (checked against pinned sums) into `public/receipt-reader`, which is not
+  committed. The first reading fetches about 13 MB, which the browser then keeps. A page served cross-origin isolated
+  (COOP and COEP headers) reads on several threads, about twice as fast. Without the files the bill is typed in as before.
 - `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
   makes of them without building the app.
 
