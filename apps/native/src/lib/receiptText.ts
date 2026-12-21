@@ -3,7 +3,8 @@ import type { CurrencyCode } from "./types";
 
 /**
  * Finds the total, the shop and the date in the text read from a receipt
- * photo. The reading itself happens on the phone (Apple's text reader); this
+ * photo. The reading itself happens on the device (Apple's text reader on an
+ * iPhone, Google's ML Kit on Android, PP-OCRv6 in a browser); this
  * file only makes sense of what it saw, so it runs anywhere and is tested
  * against whole receipts in tests/receipt.test.ts.
  */
@@ -35,6 +36,22 @@ export type ReceiptExtra = { kind: "service" | "fee" | "discount"; name: string;
 export type ReceiptItems = { lines: ItemLine[]; extras: ReceiptExtra[] };
 
 export const NOTHING_READ: ReceiptReading = { amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null, items: null };
+
+/** A piece of text with its four corners (top left, top right, bottom right, bottom left), as the browser's reader gives it. */
+export type CorneredText = { text: string; corners: [number, number][] };
+
+/** The browser reader's pieces in the shape every reader hands over: the middle of each left and right edge, and the height. */
+export function seenFromCorners(width: number, height: number, boxes: CorneredText[]): Seen {
+  const middle = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const apart = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const lines = boxes.filter((box) => box.corners.length === 4).map(({ text, corners: [topLeft, topRight, bottomRight, bottomLeft] }) => ({
+    text,
+    left: middle(topLeft, bottomLeft),
+    right: middle(topRight, bottomRight),
+    height: (apart(topLeft, bottomLeft) + apart(topRight, bottomRight)) / 2,
+  }));
+  return { width, height, lines };
+}
 
 type Piece = { text: string; x0: number; x1: number; y: number; h: number };
 export type Row = { pieces: Piece[]; text: string; y: number; h: number };
@@ -316,7 +333,11 @@ function quantityOf(words: string, priceMinor: number): { qty: number; trailing:
   return { qty: 1, trailing: false };
 }
 
-/** The name of the thing: the words without the quantity, in sentence case when printed in capitals. */
+/**
+ * The name of the thing: the words without the quantity, in sentence case when
+ * printed in capitals, and always starting with a capital (some readers take
+ * the C or S of a typewriter font for a small one).
+ */
 function itemName(words: string, trailing: boolean): string {
   let name = words.replace(AT_QTY, " ").replace(/@\s*$/, " ").replace(LEADING_QTY, "");
   if (trailing) name = name.replace(TRAILING_QTY, "");
@@ -324,9 +345,8 @@ function itemName(words: string, trailing: boolean): string {
   const capitals = name.replace(/[^a-z]/gi, "");
   if (capitals.length > 2 && capitals === capitals.toUpperCase()) {
     name = name.split(" ").map((word) => /\d/.test(word) ? word : word.toLowerCase()).join(" ");
-    name = name.charAt(0).toUpperCase() + name.slice(1);
   }
-  return name;
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /**

@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { addsUp, readReceiptText, rowsOf, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
+import { addsUp, readReceiptText, rowsOf, seenFromCorners, type CorneredText, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
 import { addReceipt, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
 import sampleReads from "./fixtures/receipt-seen.json";
+import browserReads from "./fixtures/receipt-seen-web.json";
 
 type Line = string | [label: string, price: string] | { text: string; big: true };
 
@@ -256,5 +257,30 @@ describe("reading what was bought", () => {
 
   it("finds nothing bought on a receipt with only a total", () => {
     expect(read([["TOTAL", "12.00"], ["VISA", "12.00"]]).items).toBeNull();
+  });
+});
+
+/**
+ * What the browser's reader (PP-OCRv6 tiny, web-reader/) really gave for the
+ * same six photos, recorded through the built reader in Chromium. It reads a
+ * piece of text as four corners rather than two edges, and once took the C of
+ * a typewriter font for a small c.
+ */
+describe("what the browser's reader gave for the same photos", () => {
+  const web = browserReads as unknown as Record<string, { width: number; height: number; boxes: CorneredText[] }>;
+  const apple = sampleReads as unknown as Record<string, Seen>;
+  const today = { today: "2026-12-20" };
+
+  it("turns four corners into the middle of each side and the height", () => {
+    const seen = seenFromCorners(100, 50, [{ text: "TOTAL", corners: [[10, 10], [60, 14], [60, 24], [10, 20]] }]);
+    expect(seen.lines).toEqual([{ text: "TOTAL", left: [10, 15], right: [60, 19], height: 10 }]);
+  });
+
+  it("finds the same total, shop, date, money and items as Apple's reader on every photo", () => {
+    expect(Object.keys(web).sort()).toEqual(Object.keys(apple).sort());
+    for (const name of Object.keys(apple)) {
+      const { width, height, boxes } = web[name];
+      expect(readReceiptText(seenFromCorners(width, height, boxes), today), name).toEqual(readReceiptText(apple[name], today));
+    }
   });
 });

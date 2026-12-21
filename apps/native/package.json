@@ -8,9 +8,10 @@
     "ios": "expo start --ios",
     "android": "expo start --android",
     "web": "expo start --web",
-    "export:web": "expo export --platform web",
+    "export:web": "pnpm run build:web-reader && expo export --platform web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:web-reader": "pnpm --dir web-reader install --ignore-workspace --frozen-lockfile && node web-reader/build.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "0.4.2",
