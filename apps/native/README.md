@@ -161,8 +161,9 @@ for all three.
   makes of them without building the app.
 
 TestFlight builds set none of the `EXPO_PUBLIC_NEON_*` values yet, so they run
-on the demo communes: sign-up, the emailed code and joining by code or QR all
-work there against demo data, and nothing reaches the hosted database. Pointing
+on the demo communes: sign-up and joining by code or QR work there against
+demo data, no email is sent (the code to type, 482913, shows on the code
+screen), and nothing reaches the hosted database. Pointing
 a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
 
 ## Running it
