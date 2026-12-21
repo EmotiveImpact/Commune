@@ -14,6 +14,7 @@ import { activeMembers } from "../lib/derive";
 import { T } from "./kit";
 import { useCover } from "./faces";
 import { BAR_HEIGHT, KIND_NAME, radius, useTheme } from "./theme";
+import { FEATURES } from "../lib/features";
 
 /**
  * The slim dark top bar: the wordmark on every tab, then on the right search,
@@ -27,7 +28,7 @@ export function TopBar({ title, children, clear }: { title?: string; children?: 
   const router = useRouter();
   const { snapshots, joinWaiting } = useApp();
   // Someone waiting to join counts as new until an admin decides.
-  const unread = joinWaiting.length > 0 || snapshots.some((snapshot) => snapshot.notifications.some((item) => !item.readAt));
+  const unread = joinWaiting.length > 0 || snapshots.some((snapshot) => snapshot.notifications.some((item) => !item.readAt && (FEATURES.funds || item.kind !== "chase")));
   const [searching, setSearching] = useState(false);
   return <View style={{ backgroundColor: clear ? "transparent" : c.frame, paddingTop: insets.top }}>
     <View style={{ height: BAR_HEIGHT, flexDirection: "row", alignItems: "center", paddingLeft: 20, paddingRight: 8, gap: 4 }}>

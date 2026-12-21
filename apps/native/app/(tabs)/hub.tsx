@@ -14,6 +14,7 @@ import {
   type Essential, type ShareNeed, type WeekItem,
 } from "../../src/lib/derive";
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
+import { FEATURES } from "../../src/lib/features";
 import { usePrefs } from "../../src/prefs";
 import { useApp } from "../../src/state";
 import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
@@ -584,7 +585,7 @@ function MoneyActions() {
   </View>;
 }
 
-/** Recurring bills, saved splits and shared pots, a tap away. */
+/** Recurring bills, saved splits and shared pots, a tap away (splits and pots only while switched on). */
 function MoneyMore() {
   const { c } = useTheme();
   const router = useRouter();
@@ -593,12 +594,12 @@ function MoneyMore() {
   const bills = current.recurringBills ?? [];
   const templates = (current.splitTemplates ?? []).filter((item) => !item.archivedAt);
   const funds = current.funds.filter((fund) => !fund.archivedAt);
-  const rows: Array<{ icon: typeof Repeat2; label: string; sub: string; href: Href }> = [
-    { icon: Repeat2, label: "Recurring", href: "/recurring", sub: bills.length ? joinAnd(bills.slice(0, 3).map((bill) => bill.title)) : "Nothing repeats here" },
-    { icon: Files, label: "Templates", href: "/templates", sub: templates.length ? `${templates.length} saved ${templates.length === 1 ? "split" : "splits"}` : "None saved yet" },
-    { icon: ShoppingBag, label: "Funds", href: "/funds", sub: funds.length ? `${funds.length} shared ${funds.length === 1 ? "pot" : "pots"}` : "No shared pots yet" },
+  const rows: Array<{ icon: typeof Repeat2; label: string; sub: string; href: Href; on: boolean }> = [
+    { on: true, icon: Repeat2, label: "Recurring", href: "/recurring", sub: bills.length ? joinAnd(bills.slice(0, 3).map((bill) => bill.title)) : "Nothing repeats here" },
+    { on: FEATURES.templates, icon: Files, label: "Templates", href: "/templates", sub: templates.length ? `${templates.length} saved ${templates.length === 1 ? "split" : "splits"}` : "None saved yet" },
+    { on: FEATURES.funds, icon: ShoppingBag, label: "Funds", href: "/funds", sub: funds.length ? `${funds.length} shared ${funds.length === 1 ? "pot" : "pots"}` : "No shared pots yet" },
   ];
-  return <Panel>{rows.map((row, index) => <Row key={row.label} first={index === 0} onPress={() => router.push(row.href)}
+  return <Panel>{rows.filter((row) => row.on).map((row, index) => <Row key={row.label} first={index === 0} onPress={() => router.push(row.href)}
     left={<View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><row.icon size={17} color={c.ink} /></View>}
     title={row.label} meta={<T kind="label" muted lines={1}>{row.sub}</T>} right={<ChevronRight size={17} color={c.ink2} />} />)}</Panel>;
 }
