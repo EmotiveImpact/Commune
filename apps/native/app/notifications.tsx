@@ -11,6 +11,7 @@ import { Body, Pad } from "../src/ui/chrome";
 import { Avatar, Button, Empty, Kicker, Panel, Row, T } from "../src/ui/kit";
 import { PressScale } from "../src/ui/motion";
 import { useTheme } from "../src/ui/theme";
+import { FEATURES } from "../src/lib/features";
 
 const WORDS: Record<Notification["kind"], (name: string, amount: string, title: string) => string> = {
   "nudge": (name, amount, title) => `${name} nudged you about ${title}${amount ? `, ${amount}` : ""}.`,
@@ -42,7 +43,8 @@ export default function Notifications() {
     marked.current = true;
     markAllRead().catch(() => undefined);
   }, [markAllRead]);
-  const items: Item[] = snapshots.flatMap((snapshot) => snapshot.notifications.map((item) => ({ snapshot, item })))
+  // A fund's "chase" waits while Funds is switched off.
+  const items: Item[] = snapshots.flatMap((snapshot) => snapshot.notifications.filter((item) => FEATURES.funds || item.kind !== "chase").map((item) => ({ snapshot, item })))
     .sort((a, b) => b.item.createdAt.localeCompare(a.item.createdAt));
   const todays = items.filter(({ item }) => item.createdAt.slice(0, 10) >= today);
   const earlier = items.filter(({ item }) => item.createdAt.slice(0, 10) < today);

@@ -10,6 +10,7 @@ import { cx } from "../ui/cx";
 import { LeaveWithParent } from "../ui/components";
 import { crossFadeContent } from "../ui/motion";
 import { showToast } from "../ui/Toast";
+import { screenOn } from "../features";
 
 type NavItem = { id: ScreenId; label: string; icon: IconName };
 
@@ -220,7 +221,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
         <NavButton item={{ id: "hub", label: "This Hub", icon: "hub" }} active={active("hub")} onClick={() => go("hub")} />
 
         <div className="a-nav-basic">
-          {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).map((item) => (
+          {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).filter((item) => screenOn(item.id)).map((item) => (
             <NavButton key={item.id} item={item} active={active(item.id)} onClick={() => go(item.id)} />
           ))}
         </div>
@@ -228,7 +229,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
         <div className="a-nav-advanced">
           <div className="a-group-label">Money</div>
           <div className="a-sub">
-            {MONEY.map((item) => (
+            {MONEY.filter((item) => screenOn(item.id)).map((item) => (
               <NavButton key={item.id} item={item} active={active(item.id)} onClick={() => go(item.id)} />
             ))}
           </div>

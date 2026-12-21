@@ -1,40 +1,75 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { UserPlus } from "lucide-react-native";
+import { Plus, X } from "lucide-react-native";
 import { firstName, joinAnd } from "../lib/format";
 import { askedWords } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
-import { Avatar, Button, ErrorText, Panel, Row, T } from "./kit";
-import { haptic } from "./motion";
+import { Avatar, Button, ErrorText, Faces, Panel, Row, T } from "./kit";
+import { haptic, PressScale } from "./motion";
 import { useToast } from "./toast";
 import { useTheme } from "./theme";
 
 /**
  * Someone scanned a QR code and is waiting for an admin. Shown on Hub
  * Overview (for that commune) and on Home (for all of yours), and only to
- * admins, who are the only ones the server tells.
+ * admins, who are the only ones the server tells. Their face, how and when
+ * they asked, and Approve with a small ✕ to decline on the right (Edem,
+ * 21 Dec). Two or more waiting: their faces and Review, which opens Members.
  */
 export function JoinWaitingCard({ communeId }: { communeId?: string }) {
   const { c } = useTheme();
   const router = useRouter();
-  const { joinWaiting, setCurrent } = useApp();
+  const toast = useToast();
+  const { joinWaiting, setCurrent, decideJoinRequest } = useApp();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const list = joinWaiting.filter((item) => !communeId || item.communeId === communeId);
   if (!list.length) return null;
   const first = list[0];
-  const names = joinAnd(list.slice(0, 2).map((item) => firstName(item.request.name)).concat(list.length > 2 ? [`${list.length - 2} more`] : []));
-  const places = [...new Set(list.map((item) => item.communeName))];
-  const title = list.length === 1 ? `${first.request.name} wants to join ${first.communeName}` : `${names} want to join ${places.length === 1 ? places[0] : "your communes"}`;
   const open = () => { setCurrent(first.communeId); router.push("/members"); };
-  return <View accessibilityLabel="Wants to join" style={{ flexDirection: "row", gap: 12, padding: 14, borderRadius: 15, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
-    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><UserPlus size={17} color={c.ink} /></View>
-    <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-      <View style={{ gap: 2 }}>
-        <T kind="body" style={{ fontSize: 15, fontWeight: "600" }}>{title}</T>
-        <T kind="label" muted>They scanned your QR code. They see nothing until you approve.</T>
-      </View>
-      <View style={{ alignSelf: "flex-start" }}><Button size="sm" label={list.length === 1 ? "Review" : `Review ${list.length}`} onPress={open} /></View>
+  const one = list.length === 1;
+  const names = list.map((item) => item.request.name);
+  const title = one ? `${firstName(first.request.name)} wants to join` : `${list.length} people want to join`;
+  const who = joinAnd(names.slice(0, 2).map(firstName).concat(list.length > 2 ? [`${list.length - 2} more`] : []));
+  const places = [...new Set(list.map((item) => item.communeName))];
+  const how = first.request.codeKind === "sticker" ? "By sticker" : "By QR code";
+  const meta = one ? (communeId ? `${how} · ${askedWords(first.request.createdAt).replace(/ minutes?/, " min")}` : first.communeName) : communeId || places.length === 1 ? who : `${who}, in your communes`;
+  async function decide(decision: "approve" | "decline") {
+    setBusy(decision); setError("");
+    try {
+      await decideJoinRequest(first.communeId, first.request.id, decision);
+      if (decision === "approve") haptic.success();
+      toast(decision === "approve" ? `${firstName(first.request.name)} is in.` : `You declined ${firstName(first.request.name)}.`);
+    } catch (cause) {
+      setError(failure(cause, "Couldn’t save that. Try again."));
+    } finally { setBusy(null); }
+  }
+  const right = one
+    ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <PressScale accessibilityRole="button" accessibilityLabel={`Decline ${first.request.name}`} disabled={!!busy} onPress={() => void decide("decline")} scaleTo={0.92}
+        hitSlop={5} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.outline, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
+        <X size={16} color={c.ink2} />
+      </PressScale>
+      <Button size="sm" label="Approve" busy={busy === "approve"} disabled={!!busy} accessibilityLabel={`Approve ${first.request.name}`} onPress={() => void decide("approve")} />
     </View>
+    : <Button size="sm" label={one ? "Review" : `Review ${list.length}`} onPress={open} />;
+  return <View accessibilityLabel="Wants to join" style={{ borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
+    <PressScale scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${title}. ${meta}.`} onPress={open} pressedStyle={{ backgroundColor: c.press }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 12 }}>
+      {one ? <View>
+        <Avatar name={first.request.name} size={42} />
+        <View style={{ position: "absolute", right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: c.action, borderWidth: 2, borderColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+          <Plus size={11} color={c.onAction} strokeWidth={3} />
+        </View>
+      </View> : <Faces names={names.slice(0, 3)} size={30} ring={c.surface} />}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T kind="body" lines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{title}</T>
+        <T kind="label" muted lines={1}>{meta}</T>
+      </View>
+      {right}
+    </PressScale>
+    {error ? <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}><ErrorText>{error}</ErrorText></View> : null}
   </View>;
 }
 

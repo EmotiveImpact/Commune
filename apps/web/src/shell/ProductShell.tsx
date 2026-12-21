@@ -15,6 +15,7 @@ import { lazyComponent, preloadWhenIdle } from "./lazyComponent";
 import { usePageTitle } from "./pageTitle";
 import { ToastHost } from "../ui/Toast";
 import { useLayoutMotion } from "../ui/motion";
+import { screenOn } from "../features";
 
 // The signed-in app. App draws it only for someone signed in, and starts
 // fetching it while the session is checked on one of its addresses (never on
@@ -215,9 +216,10 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
     case "recurring":
       return <RecurringScreen key={hub.id} />;
     case "funds":
-      return <FundsScreen key={hub.id} />;
+      // Switched off for now: an old link lands on the Hub.
+      return !screenOn("funds") ? <HubScreen /> : <FundsScreen key={hub.id} />;
     case "templates":
-      return <TemplatesScreen key={hub.id} />;
+      return !screenOn("templates") ? <HubScreen /> : <TemplatesScreen key={hub.id} />;
     case "members":
       return <MembersScreen key={hub.id} />;
     case "operations":

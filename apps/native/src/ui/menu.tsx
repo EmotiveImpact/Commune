@@ -17,6 +17,7 @@ import { useToast } from "./toast";
 import { BAR_HEIGHT, KIND_NAME, useTheme } from "./theme";
 import { useCovers } from "./faces";
 import { useSignOut } from "../opening/useSignOut";
+import { FEATURES } from "../lib/features";
 
 type Menu = { open(): void; close(): void; isOpen: boolean };
 const Context = createContext<Menu>({ open: () => undefined, close: () => undefined, isOpen: false });
@@ -160,8 +161,8 @@ function MenuPanel() {
       {row("notes", FileText, "Notes", () => go("/notes"), notes ? `${notes} written down` : "Nothing written down yet")}
       {row("members", UsersRound, "Members", () => go("/members"), current ? `${current.members.filter((member) => member.active !== false).length} people` : undefined)}
       {row("recurring", Repeat2, "Recurring", () => go("/recurring"), bills ? `${bills} repeating ${bills === 1 ? "bill" : "bills"}` : "Nothing repeats here")}
-      {row("funds", ShoppingBag, "Funds", () => go("/funds"), funds ? `${funds} shared ${funds === 1 ? "pot" : "pots"}` : "No shared pots yet")}
-      {row("templates", Files, "Templates", () => go("/templates"), templates ? `${templates} saved ${templates === 1 ? "split" : "splits"}` : "None saved yet")}
+      {FEATURES.funds ? row("funds", ShoppingBag, "Funds", () => go("/funds"), funds ? `${funds} shared ${funds === 1 ? "pot" : "pots"}` : "No shared pots yet") : null}
+      {FEATURES.templates ? row("templates", Files, "Templates", () => go("/templates"), templates ? `${templates} saved ${templates === 1 ? "split" : "splits"}` : "None saved yet") : null}
       {row("commune-settings", Settings, "Commune settings", () => go("/commune-settings"), current?.commune.role === "admin" ? "Name, kind, place and currency" : "Details, and leaving")}
 
       <Divider />
