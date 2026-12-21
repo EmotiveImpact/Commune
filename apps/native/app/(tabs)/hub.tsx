@@ -104,6 +104,16 @@ export default function Hub() {
     if (to !== i) { at.value = to; runOnJS(landed)(to); }
   });
   const track = useAnimatedStyle(() => ({ transform: [{ translateX: pager.value }] }));
+  // The tabs sit over the scroll view, not in it: under the photo, then held
+  // under the top bar once the photo has gone. Pulled down, they follow the
+  // photo's bottom edge exactly (the content moves PULL_SHOWN of the pull),
+  // including while the refresh spinner holds the page down. The scroll
+  // view's own sticky header dropped out of step with the photo on a pull.
+  const [tabsHeight, setTabsHeight] = useState(61);
+  const tabsAt = useAnimatedStyle(() => {
+    const y = pull.y.value;
+    return { transform: [{ translateY: y < 0 ? HERO_HEIGHT - y * PULL_SHOWN : Math.max(0, HERO_HEIGHT - y) }] };
+  });
 
   if (!current) return <View style={{ flex: 1 }}><TopBar title="Hub" /><Body><Pad><T kind="body" muted>You’re not in a commune yet.</T></Pad></Body></View>;
   const pills = <HubPills tab={tab} onPick={(next) => choose(next)} left={left} right={right} floating={hubTabsAt === "bottom"} scrollY={pull.y} />;
@@ -115,12 +125,12 @@ export default function Hub() {
   };
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <TopBar title="Hub" />
+    <View style={{ flex: 1 }}>
     <Animated.ScrollView ref={scroller} onScroll={pull.onScroll} scrollEventThrottle={16} style={{ flex: 1 }}
       refreshControl={<RefreshControl refreshing={pulling} tintColor="#ffffff" onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />}
-      stickyHeaderIndices={hubTabsAt === "top" ? [1] : undefined}
       contentContainerStyle={{ paddingBottom: hubTabsAt === "bottom" ? 96 : 32 }}>
       <Animated.View style={pull.damp}><Hero scrollY={pull.y} /></Animated.View>
-      {hubTabsAt === "top" ? <Animated.View style={pull.damp}>{pills}</Animated.View> : null}
+      {hubTabsAt === "top" ? <View style={{ height: tabsHeight }} /> : null}
       <Animated.View style={pull.damp}><GestureDetector gesture={swipe}>
         <View style={{ overflow: "hidden", height: heights[tab] }}>
           <Animated.View style={[{ flexDirection: "row", width: width * HUB_TABS.length, alignItems: "flex-start" }, track]}>
@@ -133,6 +143,9 @@ export default function Hub() {
         </View>
       </GestureDetector></Animated.View>
     </Animated.ScrollView>
+    {hubTabsAt === "top" ? <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 2 }, tabsAt]}
+      onLayout={(event) => { const h = Math.ceil(event.nativeEvent.layout.height); if (h && h !== tabsHeight) setTabsHeight(h); }}>{pills}</Animated.View> : null}
+    </View>
     {hubTabsAt === "bottom" ? pills : null}
   </View>;
 }
@@ -360,8 +373,10 @@ function MoneyHalf({ label, amount, state, onPress }: { label: string; amount: s
 }
 
 /**
- * v7's week: a strip of day buttons (Late, then the next seven days) with dots
- * for what is on, and the chosen day's chores and bills as chips below.
+ * v7's week: a strip of seven day buttons with dots for what is on, and the
+ * chosen day's chores and bills as chips below. Something missed takes the
+ * first place as a red Late card and the seventh day waits until it is
+ * cleared, so the strip is always seven wide (Edem, 21 Dec).
  */
 function WeekPanel({ onAll }: { onAll(): void }) {
   const { c } = useTheme();
@@ -379,7 +394,7 @@ function WeekPanel({ onAll }: { onAll(): void }) {
     {empty ? <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing planned for this week" body="Tasks, events and bills due will show here." /></Panel> : <>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 2 }}>
         {value.late.length ? <WeekDay late on={chosen === "late"} top="Late" big={String(value.late.length)} bottom="to do" dots={Math.min(3, value.late.length)} onPress={() => setPicked("late")} /> : null}
-        {value.days.map((day) => {
+        {(value.late.length ? value.days.slice(0, 6) : value.days).map((day) => {
           const parts = calParts(day.date, today);
           return <WeekDay key={day.date} today={day.date === today} on={chosen === day.date} top={parts.dow} big={parts.day} bottom={parts.mon} dots={Math.min(3, day.items.length)} onPress={() => setPicked(day.date)} />;
         })}
