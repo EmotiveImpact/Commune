@@ -110,7 +110,7 @@ export function firstName(name: string): string {
 /** A request id so a retried command cannot be recorded twice. */
 export function requestId(): string {
   const native = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto?.randomUUID;
-  if (native) return native.call((globalThis as { crypto: object }).crypto);
+  if (native) return native.call((globalThis as unknown as { crypto: object }).crypto);
   const hex = "0123456789abcdef";
   let out = "";
   for (let i = 0; i < 36; i += 1) {
