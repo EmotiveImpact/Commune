@@ -19,13 +19,13 @@
     { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }
   ],
   "kv_namespaces": [
-    { "binding": "EMAIL_FLAGS", "id": "a8b830d4c4d64137ac80b2793b01ee07" }
+    { "binding": "EMAIL_FLAGS", "id": "5656a3ecc1b24ba68c308fbb193e8abc" }
   ],
   // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, UNSUBSCRIBE_SECRET
   // and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
   "vars": {
-    "APP_URL": "https://commune-app.emotiveimpact.workers.dev",
-    "WORKER_PUBLIC_URL": "https://commune-email.emotiveimpact.workers.dev",
+    "APP_URL": "https://commune-app.ourcommune.workers.dev",
+    "WORKER_PUBLIC_URL": "https://commune-email.ourcommune.workers.dev",
     "NEON_AUTH_BASE_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth",
     "NEON_AUTH_JWKS_URL": "https://ep-billowing-lake-bjq1xcxq.neonauth.c-3.eu-west-2.aws.neon.tech/neondb/auth/.well-known/jwks.json"
   }

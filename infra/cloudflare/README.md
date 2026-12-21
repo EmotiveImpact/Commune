@@ -35,20 +35,25 @@ switch. `apps/web/tests/security-headers.test.ts` fails if the app's
 
 ## The preview copies
 
-All three are in the Cloudflare account that owns the `emotiveimpact`
-workers.dev subdomain. Other projects share that account and its free
-allowances (100,000 Worker requests a day, five timers): do not touch a Worker
-whose name does not start with `commune-`.
+All three are in Commune's own Cloudflare account, named "Commune", which
+owns the `ourcommune` workers.dev subdomain. Nothing else lives in that
+account, so its free allowances (100,000 Worker requests a day, five timers)
+are Commune's alone. They were moved there on 21 December 2026 from an account
+shared with other projects, and the copies in the shared account were removed.
 
-- Website: `https://commune-website.emotiveimpact.workers.dev`
-- App: `https://commune-app.emotiveimpact.workers.dev`, built against the test
-  database below
-- Test database: Neon project `commune` in the owner's own Neon organisation
-  (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
-  0043 applied. It holds test accounts only. It is not a copy of the live data.
+- Website: `https://commune-website.ourcommune.workers.dev`
+- App: `https://commune-app.ourcommune.workers.dev`, built against the test
+  database below with `VITE_GOOGLE_OAUTH_ENABLED=true`
+- Test database: Neon project `commune` in the Neon organisation named
+  "Commune" (London, PostgreSQL 16), with Neon Auth and the Data API,
+  migrations 0001 to 0043 applied. It holds test accounts only. It is not a
+  copy of the live data. Google sign-in runs on Neon's shared test
+  credentials, which are for testing only: the Google screen says "Neon Auth"
+  until Commune has its own Google client. Apple sign-in has no shared
+  credentials and needs a Services ID, a key, the key id and the team id.
 - Email sender: not deployed yet (see "What the email sender still needs")
-- KV namespace `commune-email-flags` exists and is named in the email Worker's
-  config.
+- KV namespace `commune-email-flags` exists in that account and is named in
+  the email Worker's config.
 
 Both workers.dev addresses send `X-Robots-Tag: noindex`.
 
