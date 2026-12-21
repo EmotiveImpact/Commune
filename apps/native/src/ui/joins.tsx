@@ -46,13 +46,7 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
     } finally { setBusy(null); }
   }
   const right = one
-    ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <PressScale accessibilityRole="button" accessibilityLabel={`Decline ${first.request.name}`} disabled={!!busy} onPress={() => void decide("decline")} scaleTo={0.92}
-        hitSlop={5} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.outline, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
-        <X size={16} color={c.ink2} />
-      </PressScale>
-      <Button size="sm" label="Approve" busy={busy === "approve"} disabled={!!busy} accessibilityLabel={`Approve ${first.request.name}`} onPress={() => void decide("approve")} />
-    </View>
+    ? <DecideButtons name={first.request.name} busy={busy} onDecide={(decision) => void decide(decision)} />
     : <Button size="sm" label={one ? "Review" : `Review ${list.length}`} onPress={open} />;
   return <View accessibilityLabel="Wants to join" style={{ borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
     <PressScale scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`${title}. ${meta}.`} onPress={open} pressedStyle={{ backgroundColor: c.press }}
@@ -70,6 +64,18 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
       {right}
     </PressScale>
     {error ? <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}><ErrorText>{error}</ErrorText></View> : null}
+  </View>;
+}
+
+/** A small round ✕ to decline and Approve beside it, on the right of a request (Edem, 21 Dec). */
+function DecideButtons({ name, busy, onDecide, quiet }: { name: string; busy: string | null; onDecide(decision: "approve" | "decline"): void; quiet?: boolean }) {
+  const { c } = useTheme();
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <PressScale accessibilityRole="button" accessibilityLabel={`Decline ${name}`} disabled={!!busy} onPress={() => onDecide("decline")} scaleTo={0.92}
+      hitSlop={5} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.outline, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
+      <X size={16} color={c.ink2} />
+    </PressScale>
+    <Button size="sm" variant={quiet ? "secondary" : "primary"} label="Approve" busy={busy === "approve"} disabled={!!busy} accessibilityLabel={`Approve ${name}`} onPress={() => onDecide("approve")} />
   </View>;
 }
 
@@ -93,18 +99,15 @@ export function JoinRequests({ communeId }: { communeId: string }) {
   }
   return <View style={{ gap: 8 }}>
     <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>Wants to join</T>
-    <Panel>{requests.map((request, index) => <Row top key={request.id} first={index === 0} left={<Avatar name={request.name} size={40} />}
-      title={request.name}
-      meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-        <View>
-          {request.email ? <T kind="label" muted>{request.email}</T> : null}
-          <T kind="label" muted>Scanned the {request.codeKind === "sticker" ? "sticker" : "QR code"} {askedWords(request.createdAt)}</T>
-        </View>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button size="sm" label="Approve" busy={busy === request.id + "approve"} disabled={!!busy} onPress={() => void decide(request.id, request.name, "approve")} />
-          <Button size="sm" variant="secondary" label="Decline" busy={busy === request.id + "decline"} disabled={!!busy} onPress={() => void decide(request.id, request.name, "decline")} />
-        </View>
-      </View>} />)}</Panel>
+    <Panel>{requests.map((request, index) => <Row key={request.id} first={index === 0}
+      left={<Avatar name={request.name} size={40} />}
+      title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{request.name}</T>}
+      meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
+        {request.email ? <T kind="label" muted lines={1}>{request.email}</T> : null}
+        <T kind="label" muted lines={1}>Asked {askedWords(request.createdAt).replace(/ minutes?/, " min")}</T>
+      </View>}
+      right={<DecideButtons quiet={index > 0} name={request.name} busy={busy?.startsWith(request.id) ? busy.slice(request.id.length) : null}
+        onDecide={(decision) => void decide(request.id, request.name, decision)} />} />)}</Panel>
     {error ? <ErrorText>{error}</ErrorText> : <T kind="label" muted style={{ paddingHorizontal: 4 }}>Approving adds them as a member. They see the group’s names, bills and balances from then on.</T>}
   </View>;
 }

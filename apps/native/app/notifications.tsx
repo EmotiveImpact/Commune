@@ -4,11 +4,11 @@ import { Stack, useRouter } from "expo-router";
 import { BellOff, Settings } from "lucide-react-native";
 import { memberName } from "../src/lib/derive";
 import { feedTime, firstName, money } from "../src/lib/format";
-import { askedWords } from "../src/lib/joinCodes";
 import type { Notification, Snapshot } from "../src/lib/types";
 import { useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
-import { Avatar, Button, Empty, Kicker, Panel, Row, T } from "../src/ui/kit";
+import { Avatar, Button, Empty, Kicker, Panel, Row, State, T } from "../src/ui/kit";
+import { JoinWaitingCard } from "../src/ui/joins";
 import { PressScale } from "../src/ui/motion";
 import { useTheme } from "../src/ui/theme";
 import { FEATURES } from "../src/lib/features";
@@ -24,6 +24,18 @@ const WORDS: Record<Notification["kind"], (name: string, amount: string, title: 
   "expense-voided": (name, _amount, title) => `${name} voided ${title}.`,
 };
 
+/** What happened, in a few words under the bill's name, so the button fits on the right. */
+const SHORT: Record<Notification["kind"], (name: string, amount: string) => string> = {
+  "nudge": (name) => `${name} nudged you`,
+  "chase": (name) => `${name} reminded you`,
+  "payment-reported": (name, amount) => `Sent by ${name}${amount ? ` · ${amount}` : ""}`,
+  "payment-confirmed": (name, amount) => `${name} confirmed your ${amount}`,
+  "payment-declined": (name) => `${name} hasn’t received it yet`,
+  "receipt-reversed": (name, amount) => `${name} reversed ${amount}`,
+  "expense-corrected": (name) => `${name} corrected it`,
+  "expense-voided": (name) => `${name} voided it`,
+};
+
 type Item = { snapshot: Snapshot; item: Notification };
 
 /**
@@ -33,7 +45,7 @@ type Item = { snapshot: Snapshot; item: Notification };
 export default function Notifications() {
   const { c } = useTheme();
   const router = useRouter();
-  const { snapshots, today, waiting, markAllRead, joinWaiting, setCurrent } = useApp();
+  const { snapshots, today, waiting, markAllRead, joinWaiting } = useApp();
   // What was new when the page opened keeps its dot until you leave.
   const [fresh] = useState(() => new Set(snapshots.flatMap((snapshot) => snapshot.notifications.filter((item) => !item.readAt).map((item) => item.id))));
   // Seeing the list counts as reading it.
@@ -64,7 +76,8 @@ export default function Notifications() {
     if (item.kind === "nudge") {
       const share = snapshot.expenses.flatMap((expense) => expense.shares).find((entry) => entry.id === item.sourceId);
       if (share && share.settledMinor < share.amountMinor) {
-        return <Button size="sm" label={`Pay ${name} ${money(share.amountMinor - share.settledMinor, snapshot.commune.currency)}`} onPress={() => router.push(`/pay/${share.id}`)} />;
+        const amount = money(share.amountMinor - share.settledMinor, snapshot.commune.currency);
+        return <Button size="sm" variant="secondary" label={`Pay ${amount}`} accessibilityLabel={`Pay ${name} ${amount}`} onPress={() => router.push(`/pay/${share.id}`)} />;
       }
     }
     if (item.kind === "chase") return <Button size="sm" variant="secondary" label="Open Funds" onPress={() => router.push("/funds")} />;
@@ -79,15 +92,17 @@ export default function Notifications() {
       const title = item.title ?? snapshot.expenses.find((expense) => expense.id === item.expenseId || expense.shares.some((share) => share.id === item.sourceId))?.title ?? "an expense";
       const next = action(entry);
       return <Row top key={item.id} first={index === 0} onPress={open(entry)}
+        accessibilityLabel={WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
         left={<View>
           <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />
           {!fresh.has(item.id) ? null : <View accessibilityLabel="New" style={{ position: "absolute", top: -1, right: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: c.dot, borderWidth: 2, borderColor: c.surface }} />}
         </View>}
-        title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "400" }}>{WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}</T>}
-        meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-          <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
-          {next ? <View style={{ alignSelf: "flex-start" }}>{next}</View> : null}
-        </View>} />;
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "500" }}>{title}</T>}
+        meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
+          <T kind="label" lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{SHORT[item.kind]?.(name, amount) ?? item.detail ?? "Something changed"}</T>
+          <T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
+        </View>}
+        right={next ? <View style={{ alignSelf: "center" }}>{next}</View> : undefined} />;
     })}</Panel>;
   }
   const nothing = !items.length && !toConfirm.length && !joinWaiting.length;
@@ -97,22 +112,21 @@ export default function Notifications() {
       <Pad gap={18}>
         {toConfirm.length || joinWaiting.length ? <View style={{ gap: 8 }}>
           <Kicker>Needs you</Kicker>
-          <Panel>{joinWaiting.map(({ communeId, communeName, request }, index) => <Row top key={request.id} first={index === 0}
-            onPress={() => { setCurrent(communeId); router.push("/members"); }}
-            left={<Avatar name={request.name} size={40} />}
-            title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{request.name} wants to join {communeName}.</T>}
-            meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-              <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{communeName} · Scanned your QR code {askedWords(request.createdAt)}</T>
-              <View style={{ alignSelf: "flex-start" }}><Button size="sm" label="Review" onPress={() => { setCurrent(communeId); router.push("/members"); }} /></View>
-            </View>} />)}
-          {toConfirm.map(({ entry, debtor }, index) => <Row top key={debtor.pending!.id} first={index === 0 && !joinWaiting.length}
-            left={<Avatar name={debtor.name} size={40} />}
-            title={<T kind="body" style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{firstName(debtor.name)} says they’ve paid you {money(debtor.pending!.amountMinor, entry.currency)} for {entry.title}.</T>}
-            meta={<View style={{ gap: 8, marginTop: 2, maxWidth: "100%", flexShrink: 1 }}>
-              <T kind="label" muted style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name} · Check it arrived, then confirm</T>
-              <View style={{ alignSelf: "flex-start" }}><Button size="sm" label={`Confirm ${money(debtor.pending!.amountMinor, entry.currency)}`}
-                onPress={() => router.push(`/confirm/${debtor.pending!.id}`)} /></View>
-            </View>} />)}</Panel>
+          <JoinWaitingCard />
+          {toConfirm.length ? <Panel>{toConfirm.map(({ entry, debtor }, index) => {
+            const amount = money(debtor.pending!.amountMinor, entry.currency);
+            return <Row key={debtor.pending!.id} first={index === 0} onPress={() => router.push(`/expense/${entry.expenseId}`)}
+              accessibilityLabel={`${firstName(debtor.name)} says they’ve paid you ${amount} for ${entry.title}. Check it arrived, then confirm.`}
+              left={<Avatar name={debtor.name} size={40} />}
+              title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{entry.title}</T>}
+              meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
+                <State lines={1} text={`Sent by ${firstName(debtor.name)}`} tone="attention" />
+                <T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name}</T>
+              </View>}
+              right={<Button size="sm" variant={index > 0 || joinWaiting.length ? "secondary" : "primary"} label={`Confirm ${amount}`}
+                accessibilityLabel={`Confirm ${firstName(debtor.name)} paid ${amount} for ${entry.title}`}
+                onPress={() => router.push(`/confirm/${debtor.pending!.id}`)} />} />;
+          })}</Panel> : null}
         </View> : null}
         {todays.length ? <View style={{ gap: 8 }}><Kicker>Today</Kicker>{list(todays)}</View> : null}
         {earlier.length ? <View style={{ gap: 8 }}><Kicker>Earlier</Kicker>{list(earlier)}</View> : null}
