@@ -285,14 +285,160 @@ function currencyOf(rows: Row[]): ReceiptReading["currency"] {
   return counts[0][1] > 0 && counts[0][1] > counts[1][1] ? counts[0][0] : null;
 }
 
-export function readReceiptText(seen: Seen, options: { today: string; monthFirst?: boolean }): ReceiptReading {
-  const rows = rowsOf(seen);
+type ReadOptions = { today: string; monthFirst?: boolean };
+
+export function readReceiptText(seen: Seen, options: ReadOptions): ReceiptReading {
+  return readRows(rowsOf(seen), options);
+}
+
+function readRows(rows: Row[], options: ReadOptions): ReceiptReading {
   if (!rows.length) return NOTHING_READ;
   const total = totalOf(rows);
   const shop = shopOf(rows);
   const earliest = addDays(options.today, -366);
   const date = rows.flatMap((row) => datesIn(row.text, !!options.monthFirst)).find((value) => value <= options.today && value >= earliest) ?? null;
   return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency: currencyOf(rows), items: itemsOf(rows) };
+}
+
+// ---- A long receipt in parts ----
+
+/**
+ * What a long receipt photographed in parts came to. `unjoined` counts the
+ * places where two photos had no line in common, so nothing proves that
+ * nothing fell between them; the adding-up check is what tells.
+ */
+export type PartsReading = { reading: ReceiptReading; parts: number; unjoined: number };
+
+/**
+ * Reads a receipt photographed in parts, top to bottom, each repeating a
+ * line or two of the one before. Every photo is read on its own, at its own
+ * size: stacked into one tall picture, the print shrinks below what a reader
+ * can see. The parts are then joined where their lines repeat, so a line in
+ * two photos counts once, whatever order the photos were taken in.
+ */
+export function readReceiptParts(parts: Seen[], options: ReadOptions): PartsReading {
+  const joined = joinParts(parts.map(rowsOf));
+  return { reading: readRows(joined.rows, options), parts: parts.length, unjoined: joined.unjoined };
+}
+
+// Enough letters and figures that two rows alike are the same printed line, and not two rules or two blank lines.
+const inkOf = (text: string) => letters(text).replace(/[^a-z0-9£$€]/g, "");
+const MIN_INK = 4;
+// The most rows two photos are expected to share, and how many rows at a photo's edge may be cut in half.
+const MOST_SHARED = 12;
+const CUT_AT_EDGE = 2;
+
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) next.push(Math.min(previous[j] + 1, next[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    previous = next;
+  }
+  return previous[b.length];
+}
+
+/** The same printed line read twice: a reader may see a letter or a gap differently each time. */
+function sameLine(a: string, b: string): boolean {
+  if (a === b) return true;
+  const longest = Math.max(a.length, b.length);
+  return Math.min(a.length, b.length) >= longest * 0.8 && editDistance(a, b) <= Math.floor(longest * 0.15);
+}
+
+/** Where the top of photo b repeats the bottom of photo a: the last shared row in each. */
+type Seam = { shared: number; aLast: number; bLast: number; pairs: Array<[Row, Row]> };
+
+function seamOf(a: Row[], b: Row[]): Seam | null {
+  const inked = (rows: Row[]) => rows.map((row, index) => ({ row, index, ink: inkOf(row.text) })).filter((entry) => entry.ink.length >= MIN_INK);
+  const top = inked(a), bottom = inked(b);
+  let best: (Seam & { skipped: number }) | null = null;
+  for (let cutA = 0; cutA <= CUT_AT_EDGE; cutA += 1) {
+    for (let cutB = 0; cutB <= CUT_AT_EDGE; cutB += 1) {
+      for (let shared = Math.min(MOST_SHARED, top.length - cutA, bottom.length - cutB); shared >= 1; shared -= 1) {
+        const from = top.length - cutA - shared;
+        let alike = true;
+        for (let k = 0; k < shared && alike; k += 1) alike = sameLine(top[from + k].ink, bottom[cutB + k].ink);
+        if (!alike) continue;
+        const skipped = cutA + cutB;
+        if (!best || shared > best.shared || (shared === best.shared && skipped < best.skipped)) {
+          const pairs: Array<[Row, Row]> = Array.from({ length: shared }, (_, k): [Row, Row] => [top[from + k].row, bottom[cutB + k].row]);
+          best = { shared, aLast: top[from + shared - 1].index, bLast: bottom[cutB + shared - 1].index, pairs, skipped };
+        }
+        break;
+      }
+    }
+  }
+  // One shared row proves the join only when it is long enough not to be printed twice by chance.
+  if (!best || (best.shared < 2 && inkOf(best.pairs[0][0].text).length < 12)) return null;
+  return best;
+}
+
+/** Rows moved and scaled so photo after photo reads as one receipt, top to bottom. */
+function placed(row: Row, scale: number, shift: number): Row {
+  return {
+    text: row.text, y: row.y * scale + shift, h: row.h * scale,
+    pieces: row.pieces.map((piece) => ({ ...piece, x0: piece.x0 * scale, x1: piece.x1 * scale, y: piece.y * scale + shift, h: piece.h * scale })),
+  };
+}
+
+/**
+ * A photo of a part already photographed: every line of it is in the other
+ * photo, but for a line cut in half by its top or bottom edge.
+ */
+function repeats(part: Row[], other: Row[]): boolean {
+  const mine = part.map((row) => inkOf(row.text)).filter((ink) => ink.length >= MIN_INK);
+  const theirs = other.map((row) => inkOf(row.text)).filter((ink) => ink.length >= MIN_INK);
+  if (!mine.length) return true;
+  const usual = [...mine].sort((a, b) => a.length - b.length)[Math.floor(mine.length / 2)].length;
+  return mine.every((ink, index) => theirs.some((their) => sameLine(ink, their))
+    || ((index === 0 || index === mine.length - 1) && ink.length < usual * 0.6));
+}
+
+function joinParts(all: Row[][]): { rows: Row[]; unjoined: number } {
+  // The same part photographed twice counts once: the photo that saw more of it is kept.
+  const parts: Row[][] = [];
+  for (const part of all) {
+    const twin = parts.findIndex((kept) => repeats(part, kept) || repeats(kept, part));
+    if (twin < 0) parts.push(part);
+    else if (part.length > parts[twin].length) parts[twin] = part;
+  }
+  if (parts.length <= 1) return { rows: parts[0] ?? [], unjoined: 0 };
+  const seams = parts.map((a, i) => parts.map((b, j) => (i === j ? null : seamOf(a, b))));
+  const left = new Set(parts.map((_, index) => index));
+  // Start at a photo no other runs into: the top of the receipt, whichever photo it is.
+  const start = () => [...left].find((i) => ![...left].some((j) => j !== i && seams[j][i])) ?? [...left][0];
+  const rows: Row[] = [];
+  let unjoined = 0;
+  let current = start();
+  let scale = 1, shift = 0, keptTo = parts[current].length - 1;
+  const median = (values: number[]) => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
+  const heightOf = (part: Row[]) => median(part.map((row) => row.h)) || 1;
+  for (const row of parts[current]) rows.push(placed(row, scale, shift));
+  left.delete(current);
+  while (left.size) {
+    const next = [...left].filter((j) => seams[current][j]).sort((x, y) => seams[current][y]!.shared - seams[current][x]!.shared)[0];
+    if (next !== undefined) {
+      const seam = seams[current][next]!;
+      // The rows below the seam in the photo before were cut by its edge; the next photo has them whole.
+      rows.splice(rows.length - (keptTo - seam.aLast));
+      const nextScale = scale * median(seam.pairs.map(([a, b]) => a.h / (b.h || 1)));
+      const nextShift = median(seam.pairs.map(([a, b]) => a.y * scale + shift - b.y * nextScale));
+      for (const row of parts[next].slice(seam.bLast + 1)) rows.push(placed(row, nextScale, nextShift));
+      scale = nextScale; shift = nextShift; keptTo = parts[next].length - 1; current = next;
+    } else {
+      // Nothing in common: the next photo goes underneath as it is, and the gap is counted.
+      unjoined += 1;
+      const following = start();
+      const last = rows[rows.length - 1];
+      const nextScale = (rows.length ? median(rows.slice(-8).map((row) => row.h)) : 1) / heightOf(parts[following]);
+      const firstY = parts[following][0]?.y ?? 0;
+      const nextShift = (last ? last.y + last.h * 2 : 0) - firstY * nextScale;
+      for (const row of parts[following]) rows.push(placed(row, nextScale, nextShift));
+      scale = nextScale; shift = nextShift; keptTo = parts[following].length - 1; current = following;
+    }
+    left.delete(current);
+  }
+  return { rows, unjoined };
 }
 
 // ---- The things bought ----
@@ -307,14 +453,15 @@ const LEADING_QTY = /^\s*(\d{1,2})\s*[x×*]\s+|^\s*([2-9])\s+(?!(?:pack|pk|pcs|p
 const TRAILING_QTY = /\s+[x×*]\s?(\d{1,2})\s*$/i;
 const AT_QTY = /(?<![\d.,])(\d{1,2})\s?@/;
 // A weight and its price a kilo, printed under the thing weighed.
-const WEIGHED = /\d\s?(kg|g|lb|oz)\s?@/i;
+// The reader sometimes misses the @: "0.440 kg £2.10/kg" is the same note.
+const WEIGHED = /\d\s?(kg|g|lb|oz)\s?(@|[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}\s?\/\s?(kg|g|lb|oz)\b)/i;
 // A price taken off, printed with a minus before it or after it.
 const MINUS = /-\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}(?!\d)|\d[.,]\s?\d{2}\s?-(?!\d)/;
 
 const hasWords = (text: string) => /[a-zà-ÿ]{2}/i.test(bare(text));
 
 // A price for each kilo or each one, printed beside a weight or a count: never what the line cost.
-const UNIT_PRICE = /@\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}\s?\/\s?(kg|g|lb|oz|each|ea)\b|@\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}(?=\s+[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2})/gi;
+const UNIT_PRICE = /@?\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}\s?\/\s?(kg|g|lb|oz|each|ea)\b|@\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}(?=\s+[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2})/gi;
 
 /** What a line cost: its last price, leaving out a price for each kilo or each one. */
 const priceOf = (text: string): number | null => amountsIn(text.replace(UNIT_PRICE, "@ ")).at(-1) ?? null;
@@ -342,7 +489,8 @@ function itemName(words: string, trailing: boolean): string {
   let name = words.replace(AT_QTY, " ").replace(/@\s*$/, " ").replace(LEADING_QTY, "");
   if (trailing) name = name.replace(TRAILING_QTY, "");
   name = name.replace(/\s+/g, " ").replace(/^[\s\-–*.:]+|[\s\-–*.:@]+$/g, "");
-  const capitals = name.replace(/[^a-z]/gi, "");
+  // "SALMON FILLETS x2" is still a name in capitals: the x of a count doesn't say otherwise.
+  const capitals = name.replace(/\b[x×](?=\d)/gi, "").replace(/[^a-z]/gi, "");
   if (capitals.length > 2 && capitals === capitals.toUpperCase()) {
     name = name.split(" ").map((word) => /\d/.test(word) ? word : word.toLowerCase()).join(" ");
   }

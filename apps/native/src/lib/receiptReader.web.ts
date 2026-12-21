@@ -1,4 +1,4 @@
-import { NOTHING_READ, readReceiptText, seenFromCorners, type CorneredText, type ReceiptReading } from "./receiptText";
+import { readReceiptParts, seenFromCorners, type CorneredText, type PartsReading, type Seen } from "./receiptText";
 
 /*
  * The browser's receipt reader, for the web build. The phones read with their
@@ -8,7 +8,7 @@ import { NOTHING_READ, readReceiptText, seenFromCorners, type CorneredText, type
  * The first reading fetches the reader (about 13 MB, then kept by the browser).
  */
 
-type Scan = { status: "scanned"; uri: string } | { status: "cancelled" | "unavailable" | "failed" };
+type Scan = { status: "scanned"; uri: string; pages?: string[] } | { status: "cancelled" | "unavailable" | "failed" };
 type Answer =
   | { id: number; width: number; height: number; boxes: CorneredText[] }
   | { id: number; error: string; started: boolean };
@@ -50,16 +50,12 @@ export async function scanReceipt(): Promise<Scan> {
   return { status: "unavailable" };
 }
 
-/**
- * Reads the total, shop, date and each line from a receipt photo, in the
- * browser. Null when the browser can't run the reader (the bill is typed in);
- * a reading with nothing in it when the photo couldn't be read.
- */
-export async function readReceipt(uri: string, options: { today: string; monthFirst?: boolean }): Promise<ReceiptReading | null> {
-  const reader = readerWorker();
-  if (!reader) return null;
+const NOTHING_SEEN: Seen = { width: 0, height: 0, lines: [] };
+
+/** What the reader saw on one photo; nothing when it couldn't read it; null when this browser can't read at all. */
+async function see(reader: Worker, uri: string): Promise<Seen | null> {
   const photo = await fetch(uri).then((response) => response.blob()).catch(() => null);
-  if (!photo) return NOTHING_READ;
+  if (!photo) return NOTHING_SEEN;
   const id = ++asked;
   const answer = await new Promise<Answer | null>((resolve) => {
     const timer = setTimeout(() => { waiting.delete(id); resolve(null); }, PATIENCE_MS);
@@ -67,6 +63,24 @@ export async function readReceipt(uri: string, options: { today: string; monthFi
     reader.postMessage({ id, photo });
   });
   if (!answer) return null;
-  if ("error" in answer) return answer.started ? NOTHING_READ : null;
-  return readReceiptText(seenFromCorners(answer.width, answer.height, answer.boxes), options);
+  if ("error" in answer) return answer.started ? NOTHING_SEEN : null;
+  return seenFromCorners(answer.width, answer.height, answer.boxes);
+}
+
+/**
+ * Reads the total, shop, date and each line from a receipt, in the browser:
+ * one photo, or a long receipt's parts, each read on its own and joined where
+ * their lines repeat. Null when the browser can't run the reader (the bill is
+ * typed in); a reading with nothing in it when the photos couldn't be read.
+ */
+export async function readReceipt(uris: string[], options: { today: string; monthFirst?: boolean }): Promise<PartsReading | null> {
+  const reader = readerWorker();
+  if (!reader) return null;
+  const parts: Seen[] = [];
+  for (const uri of uris) {
+    const seen = await see(reader, uri);
+    if (!seen) return null;
+    parts.push(seen);
+  }
+  return readReceiptParts(parts, options);
 }

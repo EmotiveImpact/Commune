@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { addsUp, readReceiptText, rowsOf, seenFromCorners, type CorneredText, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
+import { addsUp, readReceiptParts, readReceiptText, rowsOf, seenFromCorners, type CorneredText, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
 import { addReceipt, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
 import sampleReads from "./fixtures/receipt-seen.json";
 import browserReads from "./fixtures/receipt-seen-web.json";
+import longReads from "./fixtures/receipt-seen-long.json";
 
 type Line = string | [label: string, price: string] | { text: string; big: true };
 
@@ -282,5 +283,85 @@ describe("what the browser's reader gave for the same photos", () => {
       const { width, height, boxes } = web[name];
       expect(readReceiptText(seenFromCorners(width, height, boxes), today), name).toEqual(readReceiptText(apple[name], today));
     }
+  });
+});
+
+describe("a long receipt in parts", () => {
+  // A made-up 46-item shop, read by the browser's reader: the whole receipt in
+  // one photo, three squared-up scans that overlap by a few lines (each with a
+  // line cut in half at the join), the middle scanned twice, the three scans
+  // stacked into one picture, and three ordinary photos at an angle.
+  const long = longReads as unknown as Record<string, { width: number; height: number; boxes: CorneredText[] }>;
+  const seen = (name: string) => seenFromCorners(long[name].width, long[name].height, long[name].boxes);
+  const today = { today: "2026-12-21" };
+  const whole = readReceiptText(seen("whole.jpg"), today);
+  const sum = (items: NonNullable<typeof whole.items>) => addsUp(items, 10851);
+  // Each photo is read afresh, so a name can come back a letter different ("500G", "50OG"); every price and count must match.
+  const shape = (reading: typeof whole) => ({ ...reading, items: { extras: reading.items?.extras, lines: reading.items?.lines.map(({ name: _name, ...rest }) => rest) } });
+  const sameAsWhole = (reading: typeof whole) => {
+    expect(shape(reading)).toEqual(shape(whole));
+    const names = (r: typeof whole) => r.items!.lines.map((line) => line.name.toLowerCase());
+    expect(names(reading).filter((name, index) => name === names(whole)[index]).length).toBeGreaterThanOrEqual(50);
+  };
+
+  it("reads the whole receipt from one photo taken further back", () => {
+    expect(whole).toMatchObject({ amountMinor: 10851, amountSure: true, title: "Harrow & Field", date: "2026-12-21" });
+    expect(whole.items!.lines).toHaveLength(55);
+    expect(sum(whole.items!).offByMinor).toBe(0);
+  });
+
+  it("joins three photos where their lines repeat, so each thing counts once", () => {
+    const joined = readReceiptParts(["part1.jpg", "part2.jpg", "part3.jpg"].map(seen), today);
+    expect(joined).toMatchObject({ parts: 3, unjoined: 0 });
+    sameAsWhole(joined.reading);
+  });
+
+  it("joins them in whatever order they were taken", () => {
+    for (const order of [["part3.jpg", "part1.jpg", "part2.jpg"], ["part1.jpg", "part3.jpg", "part2.jpg"], ["part2.jpg", "part3.jpg", "part1.jpg"]]) {
+      sameAsWhole(readReceiptParts(order.map(seen), today).reading);
+    }
+  });
+
+  it("joins ordinary photos at an angle, and a mix of the two", () => {
+    sameAsWhole(readReceiptParts(["shot1.jpg", "shot2.jpg", "shot3.jpg"].map(seen), today).reading);
+    sameAsWhole(readReceiptParts(["part1.jpg", "shot2.jpg", "part3.jpg"].map(seen), today).reading);
+  });
+
+  it("counts a part photographed twice once", () => {
+    const again = readReceiptParts(["part1.jpg", "part2.jpg", "part2-again.jpg", "part3.jpg"].map(seen), today);
+    expect(again.unjoined).toBe(0);
+    sameAsWhole(again.reading);
+  });
+
+  it("says when two photos share no line, and the adding-up shows what is missing", () => {
+    const gap = readReceiptParts(["part1.jpg", "part3.jpg"].map(seen), today);
+    expect(gap.unjoined).toBe(1);
+    expect(gap.reading.amountMinor).toBe(10851);
+    expect(sum(gap.reading.items!).offByMinor).toBe(5370);
+  });
+
+  it("would count the shared lines twice if the photos were stacked into one picture", () => {
+    const stacked = readReceiptText(seen("stacked.jpg"), today);
+    expect(sum(stacked.items!).offByMinor).toBeLessThan(0);
+  });
+
+  it("reads one photo the same either way", () => {
+    expect(readReceiptParts([seen("whole.jpg")], today)).toEqual({ reading: whole, parts: 1, unjoined: 0 });
+  });
+
+  it("joins made-up parts whose shared rows sit at different sizes", () => {
+    const lines: Line[] = [{ text: "CORNER SHOP", big: true }, ...Array.from({ length: 18 }, (_, n): Line => [`THING NUMBER ${n + 1}`, `£${n + 1}.00`]), ["TOTAL", "£171.00"]];
+    const top = photo(lines.slice(0, 12)), bottom = photo(lines.slice(9), 3);
+    // The second photo was taken closer: everything on it is half as big again.
+    const closer = { ...bottom, lines: bottom.lines.map((line) => ({ ...line, left: [line.left[0] * 1.5, line.left[1] * 1.5] as [number, number], right: [line.right[0] * 1.5, line.right[1] * 1.5] as [number, number], height: line.height * 1.5 })) };
+    const joined = readReceiptParts([top, closer], { today: "2026-12-20" });
+    expect(joined.unjoined).toBe(0);
+    expect(joined.reading.items!.lines.map((line) => line.name)).toEqual(Array.from({ length: 18 }, (_, n) => `Thing number ${n + 1}`));
+    expect(joined.reading.amountMinor).toBe(17100);
+  });
+
+  it("knows a weighed line when the reader misses its @", () => {
+    const shop = read([{ text: "MARKET", big: true }, ["BANANAS LOOSE", "£0.92"], "0.440 kg £2.10/kg", ["BREAD", "£1.35"], ["TOTAL", "£2.27"]]);
+    expect(shop.items!.lines.map((line) => [line.name, line.minor])).toEqual([["Bananas loose", 92], ["Bread", 135]]);
   });
 });

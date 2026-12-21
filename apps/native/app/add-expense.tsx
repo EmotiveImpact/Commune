@@ -7,7 +7,7 @@ import { activeMembers, CURRENCY_WORD } from "../src/lib/derive";
 import type { CurrencyCode } from "../src/lib/types";
 import { addDays, amountShares, equalShares, money, parseAmount, shortDate } from "../src/lib/format";
 import { readReceipt, scanReceipt } from "../src/lib/receiptReader";
-import type { ReceiptItems } from "../src/lib/receiptText";
+import { addsUp, type ReceiptItems } from "../src/lib/receiptText";
 import type { Claims, ExtrasBy } from "../src/lib/itemSplit";
 import { billItems, guestName, isGuest, itemShares } from "../src/lib/billItems";
 import { firstName } from "../src/lib/format";
@@ -56,6 +56,9 @@ function AddBody({ close }: { close: () => void }) {
   // A receipt photo, and what came of reading it: everything ("read"), a total nothing called a total ("unsure"),
   // no total ("blank"), or a phone with nothing to read it with ("manual").
   const [photo, setPhoto] = useState<string | null>(null);
+  // Every photo of the receipt, read together: a long one is taken in parts.
+  const [parts, setParts] = useState<string[]>([]);
+  const [unjoined, setUnjoined] = useState(0);
   const [reading, setReading] = useState<"idle" | "busy" | "read" | "unsure" | "foreign" | "blank" | "manual">("idle");
   const [readIn, setReadIn] = useState<CurrencyCode | null>(null);
   const [receiptDay, setReceiptDay] = useState<string | null>(null);
@@ -157,7 +160,8 @@ function AddBody({ close }: { close: () => void }) {
     setTable(null); setCodeOpen(false); setAdded({}); pending.current = null;
   }
 
-  async function snap(from: "camera" | "library") {
+  /** `more`: another part of the same receipt, read with the photos already taken. */
+  async function snap(from: "camera" | "library", more = false) {
     setError("");
     try {
       const allowed = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -165,27 +169,34 @@ function AddBody({ close }: { close: () => void }) {
         setError(from === "camera" ? "Allow the camera for Commune in Settings to scan receipts." : "Allow photos for Commune in Settings to choose a receipt.");
         return;
       }
-      let uri: string | null = null;
+      let taken: string[] = [];
+      let keep: string | null = null;
       if (from === "camera") {
         // The phone's document scanner squares the receipt up and crops the table away. Where there isn't one, the ordinary camera.
         const scanned = await scanReceipt();
         if (scanned.status === "cancelled") return;
-        if (scanned.status === "scanned") uri = scanned.uri;
+        if (scanned.status === "scanned") { taken = scanned.pages?.length ? scanned.pages : [scanned.uri]; keep = scanned.uri; }
       }
-      if (!uri) {
+      if (!taken.length) {
         const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
+        // From the library, a long receipt's parts can be chosen together, in the order they're tapped.
         const picked = from === "camera"
           ? await ImagePicker.launchCameraAsync(options).catch(() => ImagePicker.launchImageLibraryAsync(options))
-          : await ImagePicker.launchImageLibraryAsync(options);
-        if (picked.canceled || !picked.assets?.[0]) return;
-        uri = picked.assets[0].uri;
+          : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true, selectionLimit: 6, orderedSelection: true });
+        if (picked.canceled || !picked.assets?.length) return;
+        taken = picked.assets.map((asset) => asset.uri);
+        keep = taken[0];
       }
-      setPhoto(uri);
+      const all = more ? [...parts, ...taken] : taken;
+      setParts(all);
+      if (!more || !photo) setPhoto(keep);
       setReceiptDay(null);
       tap("light");
       setReading("busy");
-      const found = await readReceipt(uri, { today, monthFirst: currency === "USD" });
-      if (!found) { setReading("manual"); return; }
+      const joined = await readReceipt(all, { today, monthFirst: currency === "USD" });
+      if (!joined) { setReading("manual"); return; }
+      const found = joined.reading;
+      setUnjoined(joined.unjoined);
       if (found.amountMinor) setAmount((found.amountMinor / 100).toFixed(2));
       if (found.title && (!title.trim() || title === readTitle)) { setTitle(found.title); setReadTitle(found.title); }
       if (found.category && category === "Other") setCategory(found.category);
@@ -208,7 +219,7 @@ function AddBody({ close }: { close: () => void }) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
     }
   }
-  const unsnap = () => { dropTable(); setPhoto(null); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
+  const unsnap = () => { dropTable(); setPhoto(null); setParts([]); setUnjoined(0); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
 
   const fullNameOf = (id: string) => isGuest(id) ? guestName(id) : id === user?.id ? user?.name ?? "You" : people.find((member) => member.userId === id)?.name ?? "";
   nameNow.current = fullNameOf;
@@ -294,20 +305,35 @@ function AddBody({ close }: { close: () => void }) {
   }
 
   const readWords: Record<typeof reading, [string, string]> = {
-    idle: ["", ""], busy: ["Reading the receipt…", ""],
-    read: ["Read from your receipt", items ? `${items.lines.length} items found. Check it before adding.` : "Check it before adding."],
+    idle: ["", ""], busy: [parts.length > 1 ? `Reading ${parts.length} photos…` : "Reading the receipt…", ""],
+    read: ["Read from your receipt", `${parts.length > 1 ? `${parts.length} photos joined, ` : ""}${items ? `${items.lines.length} items found. ` : ""}Check it before adding.`.replace(/^./, (first) => first.toUpperCase())],
     unsure: [`Is ${minor ? money(minor, currency) : "this"} the total?`, "No line said total, so check it."],
     foreign: [`This receipt is in ${readIn ? CURRENCY_WORD[readIn] : "other money"}`, `The bill is in ${CURRENCY_WORD[currency]}, so check the amount.`],
     blank: ["Couldn’t find the total", "Type the amount. The photo stays with the bill."],
     manual: ["Receipt attached", "Type the amount. The photo stays with the bill."],
   };
+  // Read lines that don't come to the total: on a long receipt, most likely a part that wasn't photographed.
+  const offAll = reading === "read" && items && minor ? addsUp(items, minor).offByMinor : 0;
+  const [heading, words] = offAll > 0
+    ? [`${money(offAll, currency)} of items missing`, parts.length > 1 && unjoined
+      ? "Two of the photos don’t overlap. Add the part between them."
+      : "Add the part that didn’t fit, with a line or two from the last photo."]
+    : offAll < 0
+      ? [`Items are ${money(-offAll, currency)} over the total`, "A line may be in two photos. Check them in Who had what."]
+      : readWords[reading];
   const receipt = photo ? <Panel style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
-    <Image source={{ uri: photo }} accessibilityLabel="Your receipt photo" style={{ width: 44, height: 58, borderRadius: 6, backgroundColor: c.recessed }} />
-    <View style={{ flex: 1, minWidth: 0 }}>
+    <View>
+      <Image source={{ uri: photo }} accessibilityLabel={parts.length > 1 ? `Your receipt, in ${parts.length} photos` : "Your receipt photo"} style={{ width: 44, height: 58, borderRadius: 6, backgroundColor: c.recessed }} />
+      {parts.length > 1 ? <View style={{ position: "absolute", right: -6, bottom: -6, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.ink, borderWidth: 2, borderColor: c.surface }}>
+        <T kind="note" style={{ color: c.surface, fontWeight: "600" }}>{parts.length}</T>
+      </View> : null}
+    </View>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       {reading === "busy"
         ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><ActivityIndicator size="small" color={c.ink2} /><T kind="strong">{readWords.busy[0]}</T></View>
-        : <T kind="strong">{readWords[reading][0]}</T>}
-      {reading !== "busy" ? <T kind="label" muted>{readWords[reading][1]}</T> : null}
+        : <T kind="strong">{heading}</T>}
+      {reading !== "busy" ? <T kind="label" muted>{words}</T> : null}
+      {offAll > 0 ? <View style={{ alignSelf: "flex-start", marginTop: 6 }}><Button size="sm" variant="secondary" label="Add a photo" onPress={() => void snap("camera", true)} /></View> : null}
     </View>
     {reading === "busy" ? null : <View style={{ gap: 4 }}>
       <Button size="sm" variant="quiet" label="Retake" onPress={() => void snap("camera")} />
