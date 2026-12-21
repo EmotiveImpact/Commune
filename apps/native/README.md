@@ -71,8 +71,9 @@ pick": a QR code everyone at the meal scans to tick what they had on their own
 phone, friends on a web page and housemates in the app (`commune://table/<id>`,
 `app/table/[id].tsx`). The ticks arrive on the payer's list as they are made.
 It is off unless `EXPO_PUBLIC_TABLE_URL` names the table service
-(`apps/table`, a Cloudflare Worker, not deployed yet), for example
-`http://127.0.0.1:8787` with `npx wrangler dev` running there.
+(`apps/table`, a Cloudflare Worker), for example `http://127.0.0.1:8787` with
+`npx wrangler dev` running there. TestFlight builds use the deployed one,
+`https://commune-table.ourcommune.workers.dev`, set in `eas.json`.
 
 ## Faces and photos
 

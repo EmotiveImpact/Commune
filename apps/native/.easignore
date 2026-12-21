@@ -1,5 +1,13 @@
+# EAS packs this folder minus these. A leading slash keeps a rule to this
+# folder: an unanchored "ios/" would also drop modules/receipt-text/ios, the
+# receipt reader's own code, from the build.
 node_modules/
-ios/
-android/
+/ios/
+/android/
 .expo/
 dist/
+
+# The browser's receipt reader (web only) and Gradle output
+/web-reader/
+/public/receipt-reader/
+/modules/receipt-text/android/build/
