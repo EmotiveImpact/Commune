@@ -16,7 +16,7 @@
   // Made with `wrangler hyperdrive create commune-db --caching-disabled`.
   // Query caching must stay off: the sender reads what it has just written.
   "hyperdrive": [
-    { "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }
+    { "binding": "HYPERDRIVE", "id": "5e63d48f75ee40b8bc36b46f401b1f2a" }
   ],
   "kv_namespaces": [
     { "binding": "EMAIL_FLAGS", "id": "5656a3ecc1b24ba68c308fbb193e8abc" }

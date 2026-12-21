@@ -8,8 +8,9 @@ says what runs where, how each piece is deployed, and what is still to do.
 Cloudflare account, and the app uses a Neon project in Commune's own Neon
 organisation. The owner chose to start with a clean database: nothing was
 copied from the old Vercel-made Neon project. Vercel no longer serves either
-address. The email sender is not on Cloudflare yet, so invitation and reminder
-emails do not send (see "What the email sender still needs").
+address. The email sender `commune-email` is deployed (21 December 2026) but
+has no Resend settings yet, so invitation and reminder emails do not send
+(see "The email sender").
 
 ## What goes where
 
@@ -122,40 +123,44 @@ The Neon Function entry (`src/index.ts`) is unchanged in behaviour. It was the
 sender for the old database and is not connected to the new one. Both entries
 run the same code, `src/worker.ts`.
 
-## What the email sender still needs
+## The email sender
 
-`commune-email` cannot be deployed from a session that has only the Cloudflare
-connector: Hyperdrive needs the database password, and that must not be
-passed through anything but wrangler on the machine that holds it. With a
-Cloudflare API token for the Commune account ("Edit Cloudflare Workers" plus
-Hyperdrive edit):
+Deployed on 21 December 2026 with a Cloudflare API token for the Commune
+account ("Edit Cloudflare Workers" plus Hyperdrive edit), at
+`https://commune-email.ourcommune.workers.dev`:
 
-1. `npx wrangler hyperdrive create commune-db --caching-disabled
-   --connection-string=<the database's direct, unpooled URL>` and put the id
-   it prints in `apps/reminder-worker/wrangler.jsonc` (the id there now is a
-   placeholder). Query caching must stay off: the sender reads rows it has
-   just written, and Hyperdrive would otherwise answer from a copy up to a
-   minute old.
-2. `npx wrangler secret put` for `RESEND_API_KEY`, `RESEND_FROM`,
-   `UNSUBSCRIBE_SECRET` and `RESEND_WEBHOOK_SECRET`. Use a new Resend key and
-   a new webhook for this Worker.
-3. `npx wrangler deploy` in `apps/reminder-worker`, then rebuild the app with
-   `VITE_REMINDER_FUNCTION_URL` set to the Worker's address.
+- Hyperdrive `commune-db` (`5e63d48f75ee40b8bc36b46f401b1f2a`), made with
+  `npx wrangler hyperdrive create commune-db --caching-disabled
+  --connection-string=<the database's direct, unpooled URL>`. Query caching
+  must stay off: the sender reads rows it has just written, and Hyperdrive
+  would otherwise answer from a copy up to a minute old. The password passes
+  only through wrangler, never through a chat, a connector or another Worker.
+- Secret `UNSUBSCRIBE_SECRET`, random, set with `wrangler secret put` from a
+  generator so nobody has seen it.
+- The timer, every 15 minutes, gated as `src/timer.ts` describes.
 
-Check these as soon as it is deployed. None has been checked on Cloudflare
-itself yet; the Worker has only run on wrangler's local runtime
-against a local PostgreSQL.
+Until `RESEND_API_KEY` and `RESEND_FROM` are set, every route answers 503
+"Mail provider not configured" and a sweep stops before touching the
+database. To finish:
+
+1. `npx wrangler secret put` for `RESEND_API_KEY`, `RESEND_FROM` and
+   `RESEND_WEBHOOK_SECRET`. Use a new Resend key and a new webhook pointing at
+   `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
+2. Rebuild the app with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
+   address and redeploy `commune-app`.
+
+Checks:
 
 - **The database still sleeps.** With the Worker deployed and idle, the Neon
   compute must show as suspended after five minutes. Hyperdrive keeps its own
-  pool of connections to the database, and it has not been confirmed that the
-  pool leaves a Neon compute free to sleep. If it does not, give the Worker
-  the database URL as a secret and connect without Hyperdrive.
+  pool of connections to the database. If that pool stops the compute
+  sleeping, give the Worker the database URL as a secret and connect without
+  Hyperdrive.
 - **CPU time.** The free plan allows 10 ms of CPU per request. A sweep with
   many emails waiting may exceed it; the rows it had claimed are retried by
   the next sweep, and the flag stays set until they are sent.
 - **A real email arrives**, its unsubscribe link works, and a bounce reaches
-  `/webhooks/resend`.
+  `/webhooks/resend`. Not checked until Resend is set.
 
 ## Differences from Vercel
 
@@ -189,7 +194,8 @@ against a local PostgreSQL.
 
 Still to do:
 
-- Deploy `commune-email` (above) and rebuild the app with its address.
+- Give `commune-email` its Resend settings (above) and rebuild the app with
+  its address.
 - Connect the repository to the Workers, or add a deploy token, so merges go
   live.
 - Give Neon Auth Commune's own Google client, its own email sender and, if
