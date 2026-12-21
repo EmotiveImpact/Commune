@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { addsUp, readReceiptParts, readReceiptText, rowsOf, seenFromCorners, type CorneredText, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
-import { addReceipt, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
+import { addReceipt, ownerOf, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
 import sampleReads from "./fixtures/receipt-seen.json";
 import browserReads from "./fixtures/receipt-seen-web.json";
 import longReads from "./fixtures/receipt-seen-long.json";
@@ -143,24 +143,31 @@ describe("reading a receipt", () => {
 });
 
 describe("receipt photos kept on the phone", () => {
-  it("keeps one photo per bill and forgets it when removed", () => {
-    const one = addReceipt({}, "exp-1", "receipt-a.jpg");
-    const two = addReceipt(one, "exp-2", "receipt-b.jpg");
-    expect(two).toEqual({ "exp-1": "receipt-a.jpg", "exp-2": "receipt-b.jpg" });
-    expect(removeReceipt(two, "exp-1")).toEqual({ "exp-2": "receipt-b.jpg" });
+  it("keeps a bill's photos, every part of a long receipt, and forgets them when removed", () => {
+    const one = addReceipt({}, "exp-1", ["receipt-a.jpg"]);
+    const two = addReceipt(one, "exp-2", ["receipt-b.jpg", "receipt-b-2.jpg", "receipt-b-3.jpg"]);
+    expect(two).toEqual({ "exp-1": ["receipt-a.jpg"], "exp-2": ["receipt-b.jpg", "receipt-b-2.jpg", "receipt-b-3.jpg"] });
+    expect(ownerOf(two, "receipt-b-2.jpg")).toBe("exp-2");
+    expect(ownerOf(two, "receipt-z.jpg")).toBeNull();
+    expect(removeReceipt(two, "exp-1")).toEqual({ "exp-2": ["receipt-b.jpg", "receipt-b-2.jpg", "receipt-b-3.jpg"] });
     expect(removeReceipt(two, "exp-9")).toBe(two);
+    expect(addReceipt(two, "exp-3", [])).toBe(two);
   });
 
-  it("reads back only what looks like a saved photo", () => {
-    expect(parseReceipts(JSON.stringify({ "exp-1": "receipt-a.jpg", "exp-2": 4, "": "x.jpg", "exp-3": "../../etc/passwd" }))).toEqual({ "exp-1": "receipt-a.jpg" });
+  it("reads back only what looks like a saved photo, including lists saved with one photo per bill", () => {
+    expect(parseReceipts(JSON.stringify({ "exp-1": "receipt-a.jpg", "exp-2": 4, "": "x.jpg", "exp-3": "../../etc/passwd" }))).toEqual({ "exp-1": ["receipt-a.jpg"] });
+    expect(parseReceipts(JSON.stringify({ "exp-1": ["receipt-a.jpg", "receipt-a-2.jpg", "../x.jpg", 7], "exp-2": [] }))).toEqual({ "exp-1": ["receipt-a.jpg", "receipt-a-2.jpg"] });
     expect(parseReceipts("not json")).toEqual({});
     expect(parseReceipts(null)).toEqual({});
   });
 
-  it("names a photo's file from the request that made the bill", () => {
+  it("names a photo's file from the request that made the bill, numbering a long receipt's later parts", () => {
     expect(receiptName("3f0c2d1e-aaaa-4bbb-8ccc-1234567890ab", "file:///tmp/ImagePicker/shot.PNG")).toBe("receipt-3f0c2d1e-aaaa-4bbb-8ccc-1234567890ab.png");
     expect(receiptName("abc", "file:///tmp/photo")).toBe("receipt-abc.jpg");
     expect(receiptName("a/b c", "x.heic")).toBe("receipt-abc.heic");
+    expect(receiptName("abc", "file:///tmp/receipt-scan-1.jpg", 0)).toBe("receipt-abc.jpg");
+    expect(receiptName("abc", "file:///tmp/receipt-scan-2.jpg", 1)).toBe("receipt-abc-2.jpg");
+    expect(receiptName("abc", "file:///tmp/IMG_3.HEIC", 2)).toBe("receipt-abc-3.heic");
   });
 });
 

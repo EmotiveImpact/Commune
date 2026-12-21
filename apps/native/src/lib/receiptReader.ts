@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from "expo";
 import { readReceiptParts, type PartsReading, type Seen } from "./receiptText";
-
+/** `pages`: each photo of a receipt taken in parts, top to bottom, read one by one and all kept with the bill; `uri` is the first. */
 /** `pages`: each photo of a long receipt taken in parts, read one by one; `uri` is all of them as one picture, to keep with the bill. */
 type Scan = { status: "scanned"; uri: string; pages?: string[] } | { status: "cancelled" | "unavailable" | "failed" };
 type ReceiptText = { read(uri: string): Promise<Seen>; scan(): Promise<Scan> };

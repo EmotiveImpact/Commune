@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { enqueue, flush, isNetworkError, parseOutbox, type Queued } from "../src/lib/outbox";
+import { enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "../src/lib/outbox";
 
 const report = (id: string): Queued => ({
   id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Theo",
@@ -44,5 +44,17 @@ describe("outbox", () => {
     expect(parseOutbox(null)).toEqual([]);
     expect(parseOutbox("not json")).toEqual([]);
     expect(parseOutbox(JSON.stringify([report("a"), { id: 3 }, { id: "x", kind: "other" }]))).toHaveLength(1);
+  });
+
+  it("carries every photo of a long receipt with a waiting bill, and reads one saved before receipts came in parts", () => {
+    const bill = (receipt?: string | string[]): Queued => ({
+      id: "e", kind: "expense", communeId: "c1", label: "Shop",
+      input: { title: "Shop", amountMinor: 10851, category: "Food", dueOn: null, paidByUserId: "u1", shares: [], requestId: "e" },
+      ...(receipt ? { receipt } : {}),
+    });
+    expect(queuedPhotos(bill(["receipt-e.jpg", "receipt-e-2.jpg"]))).toEqual(["receipt-e.jpg", "receipt-e-2.jpg"]);
+    expect(queuedPhotos(bill("receipt-e.jpg"))).toEqual(["receipt-e.jpg"]);
+    expect(queuedPhotos(bill())).toEqual([]);
+    expect(queuedPhotos(report("a"))).toEqual([]);
   });
 });

@@ -34,11 +34,12 @@ import { useTheme } from "../src/ui/theme";
  *
  * A receipt can fill it in: the phone scans it, reads the total, the shop and
  * the date itself (nothing is sent anywhere), and shows the slip to check.
- * The photo is kept with the bill. When it reads the lines too, the bill can
- * be split by item: "Who had what" lists them, each person's part is what
- * they had plus their share of the service, and who had what is kept with
- * the bill. Someone at the table who isn't in the commune can have lines;
- * their part sits with whoever paid.
+ * The photo is kept with the bill; a long receipt is taken in several photos,
+ * joined where their lines repeat, and all of them are kept. When it reads
+ * the lines too, the bill can be split by item: "Who had what" lists them,
+ * each person's part is what they had plus their share of the service, and
+ * who had what is kept with the bill. Someone at the table who isn't in the
+ * commune can have lines; their part sits with whoever paid.
  */
 function AddBody({ close }: { close: () => void }) {
   const { c } = useTheme();
@@ -53,11 +54,11 @@ function AddBody({ close }: { close: () => void }) {
   const [due, setDue] = useState<string>(addDays(today, 7));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // A receipt photo, and what came of reading it: everything ("read"), a total nothing called a total ("unsure"),
-  // no total ("blank"), or a phone with nothing to read it with ("manual").
-  const [photo, setPhoto] = useState<string | null>(null);
-  // Every photo of the receipt, read together: a long one is taken in parts.
+  // The receipt's photos, read together and kept with the bill (a long one is taken in parts), and what came of
+  // reading them: everything ("read"), a total nothing called a total ("unsure"), no total ("blank"), or a phone
+  // with nothing to read it with ("manual").
   const [parts, setParts] = useState<string[]>([]);
+  const photo = parts[0] ?? null;
   const [unjoined, setUnjoined] = useState(0);
   const [reading, setReading] = useState<"idle" | "busy" | "read" | "unsure" | "foreign" | "blank" | "manual">("idle");
   const [readIn, setReadIn] = useState<CurrencyCode | null>(null);
@@ -170,12 +171,11 @@ function AddBody({ close }: { close: () => void }) {
         return;
       }
       let taken: string[] = [];
-      let keep: string | null = null;
       if (from === "camera") {
         // The phone's document scanner squares the receipt up and crops the table away. Where there isn't one, the ordinary camera.
         const scanned = await scanReceipt();
         if (scanned.status === "cancelled") return;
-        if (scanned.status === "scanned") { taken = scanned.pages?.length ? scanned.pages : [scanned.uri]; keep = scanned.uri; }
+        if (scanned.status === "scanned") taken = scanned.pages?.length ? scanned.pages : [scanned.uri];
       }
       if (!taken.length) {
         const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
@@ -185,11 +185,9 @@ function AddBody({ close }: { close: () => void }) {
           : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true, selectionLimit: 6, orderedSelection: true });
         if (picked.canceled || !picked.assets?.length) return;
         taken = picked.assets.map((asset) => asset.uri);
-        keep = taken[0];
       }
       const all = more ? [...parts, ...taken] : taken;
       setParts(all);
-      if (!more || !photo) setPhoto(keep);
       setReceiptDay(null);
       tap("light");
       setReading("busy");
@@ -219,7 +217,7 @@ function AddBody({ close }: { close: () => void }) {
       setError(failure(cause, "Couldn’t open the camera. Try again."));
     }
   }
-  const unsnap = () => { dropTable(); setPhoto(null); setParts([]); setUnjoined(0); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
+  const unsnap = () => { dropTable(); setParts([]); setUnjoined(0); setReading("idle"); setReceiptDay(null); setReadIn(null); setItems(null); setClaims({}); setGuests([]); setByItem(false); setWhoOpen(false); };
 
   const fullNameOf = (id: string) => isGuest(id) ? guestName(id) : id === user?.id ? user?.name ?? "You" : people.find((member) => member.userId === id)?.name ?? "";
   nameNow.current = fullNameOf;
@@ -291,7 +289,7 @@ function AddBody({ close }: { close: () => void }) {
     markFresh(current!.commune.id, title.trim(), minor);
     try {
       const kept = byItem && items ? billItems(items, claims, extrasBy, fullNameOf) : null;
-      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, photo, kept);
+      const result = await addExpense(current!.commune.id, { title: title.trim(), amountMinor: minor, category, dueOn: due || null, paidByUserId: payer, shares }, parts, kept);
       closeTable();
       tap("success");
       toast(result === "queued"
@@ -309,8 +307,8 @@ function AddBody({ close }: { close: () => void }) {
     read: ["Read from your receipt", `${parts.length > 1 ? `${parts.length} photos joined, ` : ""}${items ? `${items.lines.length} items found. ` : ""}Check it before adding.`.replace(/^./, (first) => first.toUpperCase())],
     unsure: [`Is ${minor ? money(minor, currency) : "this"} the total?`, "No line said total, so check it."],
     foreign: [`This receipt is in ${readIn ? CURRENCY_WORD[readIn] : "other money"}`, `The bill is in ${CURRENCY_WORD[currency]}, so check the amount.`],
-    blank: ["Couldn’t find the total", "Type the amount. The photo stays with the bill."],
-    manual: ["Receipt attached", "Type the amount. The photo stays with the bill."],
+    blank: ["Couldn’t find the total", `Type the amount. The ${parts.length > 1 ? "photos stay" : "photo stays"} with the bill.`],
+    manual: ["Receipt attached", `Type the amount. The ${parts.length > 1 ? "photos stay" : "photo stays"} with the bill.`],
   };
   // Read lines that don't come to the total: on a long receipt, most likely a part that wasn't photographed.
   const offAll = reading === "read" && items && minor ? addsUp(items, minor).offByMinor : 0;

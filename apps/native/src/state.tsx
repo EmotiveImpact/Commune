@@ -12,7 +12,7 @@ import { requestId, todayIso } from "./lib/format";
 import { usePrefs } from "./prefs";
 import { useReceipts } from "./receipts";
 import { parseBillItems, type BillItems } from "./lib/billItems";
-import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, type Queued } from "./lib/outbox";
+import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "./lib/outbox";
 import type { PayLink, PayLinkInput, PayProvider } from "./lib/payLinks";
 import { EMPTY_JOIN, type JoinCode, type JoinCodeKind, type JoinMode, type JoinState } from "./lib/joinCodes";
 import type { Commune, Snapshot, User } from "./lib/types";
@@ -59,8 +59,8 @@ type App = {
   undoCompletion(communeId: string, occurrenceId: string): Promise<void>;
   /** "I'll do it" on a chore nobody has yet. */
   claimTask(communeId: string, operationId: string, expectedDate: string): Promise<void>;
-  /** Adds a bill. A receipt photo, given by its address on this phone, is kept with it, and so is who had what for a bill split by item. */
-  addExpense(communeId: string, input: Parameters<Backend["addExpense"]>[1], receiptUri?: string | null, items?: BillItems | null): Promise<"sent" | "queued">;
+  /** Adds a bill. Receipt photos, given by their addresses on this phone (every part of a long receipt), are kept with it, and so is who had what for a bill split by item. */
+  addExpense(communeId: string, input: Parameters<Backend["addExpense"]>[1], receiptUris?: string[] | null, items?: BillItems | null): Promise<"sent" | "queued">;
   /** False with no signal. */
   online: boolean;
   /** Records made offline, waiting to send. */
@@ -183,9 +183,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     setSending(true);
     void flush(outboxRef.current, (item) => item.kind === "report"
       ? backend.reportPayment(item.shareId, item.input)
-      : backend.addExpense(item.communeId, item.input).then((expenseId) => { if (item.receipt) receiptsRef.current.attach(expenseId, item.receipt); const kept = parseBillItems(item.items); if (kept) receiptsRef.current.attachItems(expenseId, kept); })).then(async (result) => {
+      : backend.addExpense(item.communeId, item.input).then((expenseId) => { const photos = queuedPhotos(item); if (photos.length) receiptsRef.current.attach(expenseId, photos); const kept = parseBillItems(item.items); if (kept) receiptsRef.current.attachItems(expenseId, kept); })).then(async (result) => {
       // A bill the server refused leaves no photo behind.
-      for (const { item } of result.failed) if (item.kind === "expense" && item.receipt) receiptsRef.current.drop(item.receipt);
+      for (const { item } of result.failed) if (queuedPhotos(item).length) receiptsRef.current.drop(queuedPhotos(item));
       const done = new Set([...result.sent, ...result.failed.map((entry) => entry.item)].map((item) => item.id));
       keepOutbox(outboxRef.current.filter((item) => !done.has(item.id)));
       if (result.sent.length || result.failed.length) await refresh();
@@ -264,11 +264,11 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         await backend.undoCompletion(occurrenceId);
         await reload(communeId);
       },
-      async addExpense(communeId, given, receiptUri, items) {
+      async addExpense(communeId, given, receiptUris, items) {
         const input = { ...given, requestId: given.requestId ?? requestId() };
-        // The photo is copied into the app's own folder first, so it is still there if the bill has to wait for a signal.
+        // The photos are copied into the app's own folder first, so they are still there if the bill has to wait for a signal.
         const receipts = receiptsRef.current;
-        const receipt = receiptUri ? receipts.keep(receiptUri, input.requestId) : null;
+        const receipt = receiptUris?.length ? receipts.keep(receiptUris, input.requestId) : null;
         const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
         if (!online) return save();
         let expenseId: string;

@@ -2,11 +2,6 @@ package expo.modules.receipttext
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Rect
 import android.net.Uri
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -87,10 +82,11 @@ class ReceiptTextModule : Module() {
         answer(mapOf("status" to if (pages.isEmpty()) "cancelled" else "failed"))
         return@OnActivityResult
       }
-      // Joining pages is real work, so it's kept off the main thread.
+      // Copying the parts is file work, so it's kept off the main thread.
       thread(name = "receipt-scan") {
-        val file = try { ScanPages.save(context, pages.take(PAGE_LIMIT)) } catch (error: Exception) { null }
-        answer(if (file != null) mapOf("status" to "scanned", "uri" to Uri.fromFile(file).toString()) else mapOf("status" to "failed"))
+        val files = try { ScanPages.save(context, pages.take(PAGE_LIMIT)) } catch (error: Exception) { null }
+        val uris = files?.map { Uri.fromFile(it).toString() }
+        answer(if (uris != null) mapOf("status" to "scanned", "uri" to uris[0], "pages" to uris) else mapOf("status" to "failed"))
       }
     }
   }
@@ -103,39 +99,32 @@ class ReceiptTextModule : Module() {
 
   private companion object {
     const val SCAN_REQUEST = 0x5ca7
-    const val PAGE_LIMIT = 4
+    /** As many parts as Choose a photo takes from the library. */
+    const val PAGE_LIMIT = 6
   }
 }
 
-/** A long receipt can be scanned in parts; they are joined top to bottom into one photo, as on the iPhone. */
+/**
+ * A long receipt can be scanned in parts. Each part is kept as its own photo,
+ * as on the iPhone: the app reads them one by one and joins them where their
+ * lines repeat, so a line caught in two parts is counted once.
+ */
 internal object ScanPages {
-  fun save(context: Context, pages: List<Uri>): File {
-    val photos = pages.map { ReceiptReader.upright(context, it) }
+  fun save(context: Context, pages: List<Uri>): List<File> {
+    val files = mutableListOf<File>()
     try {
-      val joined = if (photos.size == 1) photos[0] else join(photos)
-      // The scan as a JPEG in the app's cache. The app copies it into its own folder when the bill is added.
-      val file = File(context.cacheDir, "receipt-scan-${UUID.randomUUID()}.jpg")
-      file.outputStream().use { joined.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-      if (joined !== photos[0]) joined.recycle()
-      return file
-    } finally {
-      photos.forEach { it.recycle() }
+      for (page in pages) {
+        // The scan's own copy lives in the scanner's folder; the app copies this one into its own folder when the bill is added.
+        val file = File(context.cacheDir, "receipt-scan-${UUID.randomUUID()}.jpg")
+        files.add(file)
+        val input = context.contentResolver.openInputStream(page) ?: throw CannotOpenPhotoException()
+        input.use { from -> file.outputStream().use { to -> from.copyTo(to) } }
+      }
+      return files
+    } catch (error: Exception) {
+      files.forEach { it.delete() }
+      throw error
     }
-  }
-
-  private fun join(photos: List<Bitmap>): Bitmap {
-    val width = photos[0].width
-    val heights = photos.map { if (it.width > 0) it.height * width / it.width else 0 }
-    val joined = Bitmap.createBitmap(width, heights.sum(), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(joined)
-    canvas.drawColor(Color.WHITE)
-    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    var top = 0
-    photos.zip(heights).forEach { (photo, height) ->
-      canvas.drawBitmap(photo, null, Rect(0, top, width, top + height), paint)
-      top += height
-    }
-    return joined
   }
 }
 

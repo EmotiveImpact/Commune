@@ -115,15 +115,21 @@ for all three.
 | Web | none: the camera or a photo | PP-OCRv6 tiny (PaddleOCR.js, Apache 2.0) in a worker, `web-reader/` |
 
 - **Scan a receipt** opens the phone's document scanner, which squares the receipt up and crops the table away; a long
-  receipt can be scanned in up to four parts, joined top to bottom. **Choose a photo** takes one from the library. Where
-  there is no scanner (the simulator, an Android phone without Google Play services, a browser), the ordinary camera opens.
+  receipt can be scanned in up to six parts, each its own photo. **Choose a photo** takes one from the library, or up to
+  six parts of a long one in the order they're tapped. Where there is no scanner (the simulator, an Android phone without
+  Google Play services, a browser), the ordinary camera opens.
+- A long receipt's parts are read one by one and joined where their lines repeat (`readReceiptParts`), so a line caught
+  in two photos counts once and the order they were taken in doesn't matter. When the lines come to less than the total,
+  the slip says how much is missing and offers **Add a photo**. `tests/fixtures/receipt-seen-long.json` holds the browser
+  reader's reads of a made-up 46-item receipt, whole and in parts.
 - `tests/receipt.test.ts` covers the reading with whole receipts, and with what Apple's reader and the browser reader
   really gave for six sample photos (`tests/fixtures/receipt-seen.json`, `receipt-seen-web.json`): both give the same
   total, shop, date and lines. The person checks the slip before adding.
 - A receipt printed in other money (euros in a pounds commune) keeps its figure and says so; nothing is converted.
-- The photo is kept with the bill: copied into the app's own folder when the bill is added (`src/receipts.tsx`), shown on
-  the bill page and opened full screen from there. Like your own photo and commune covers, it stays on this phone until
-  Commune's server stores photos, so the people you share the bill with don't see it yet.
+- The photo is kept with the bill, every part of a long one: copied into the app's own folder when the bill is added
+  (`src/receipts.tsx`), shown on the bill page and opened full screen from there, parts top to bottom. Like your own
+  photo and commune covers, they stay on this phone until Commune's server stores photos, so the people you share the
+  bill with don't see them yet.
 - The phones need a development, TestFlight or Play build (a native module, so not an over-the-air update). Expo Go
   attaches the photo and leaves the details to be typed.
 - The web build reads with `web-reader/`: `pnpm run build:web-reader` (run by `export:web`) builds the worker, ONNX

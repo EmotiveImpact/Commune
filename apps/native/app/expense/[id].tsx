@@ -34,7 +34,8 @@ export default function ExpenseDetail() {
   const router = useRouter();
   const coverOf = useCovers();
   const receipts = useReceipts();
-  const receiptPhoto = receipts.photoOf(id ?? "");
+  const receiptPhotos = receipts.photosOf(id ?? "");
+  const receiptPhoto = receiptPhotos[0] ?? null;
   const keptItems = receipts.itemsOf(id ?? "");
   const snapshot = snapshots.find((item) => item.expenses.some((expense) => expense.id === id));
   const expense = snapshot?.expenses.find((item) => item.id === id);
@@ -83,12 +84,18 @@ export default function ExpenseDetail() {
     <Panel>{history.map((item, index) => <Row key={item.key} first={index === 0} title={<T kind="label">{item.text}</T>} right={<T kind="note" muted>{shortDate(item.day)}</T>} />)}</Panel>
   </View> : null;
 
-  // The receipt it was added from. Photos stay on the phone that took them until Commune's server keeps photos.
+  // The receipt it was added from: every photo of a long one. Photos stay on the phone that took them until Commune's server keeps photos.
+  const parts = receiptPhotos.length;
   const receiptPanel = receiptPhoto ? <View style={{ gap: 8 }}>
     <Kicker>Receipt</Kicker>
-    <Panel><Row first accessibilityLabel={`Receipt photo for ${expense.title}. Open it`} onPress={() => router.push(`/receipt-photo/${expense.id}`)}
-      left={<Image source={{ uri: receiptPhoto }} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.recessed }} />}
-      title="Receipt photo" meta={<T kind="label" muted>Only on this phone for now</T>} right={<ChevronRight size={18} color={c.ink2} />} /></Panel>
+    <Panel><Row first accessibilityLabel={`${parts > 1 ? `Receipt, ${parts} photos,` : "Receipt photo"} for ${expense.title}. Open it`} onPress={() => router.push(`/receipt-photo/${expense.id}`)}
+      left={<View>
+        <Image source={{ uri: receiptPhoto }} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.recessed }} />
+        {parts > 1 ? <View style={{ position: "absolute", right: -6, bottom: -6, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: c.ink, borderWidth: 2, borderColor: c.surface }}>
+          <T kind="note" style={{ color: c.surface, fontWeight: "600" }}>{parts}</T>
+        </View> : null}
+      </View>}
+      title={parts > 1 ? "Receipt photos" : "Receipt photo"} meta={<T kind="label" muted>Only on this phone for now</T>} right={<ChevronRight size={18} color={c.ink2} />} /></Panel>
   </View> : null;
 
   // Who had what, for a bill split by item on this phone.

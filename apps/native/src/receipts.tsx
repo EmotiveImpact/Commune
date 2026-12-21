@@ -2,22 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dropPhotoFile, keepPhotoFile, photoFileUri } from "./lib/receiptFiles";
-import { addReceipt, parseReceipts, receiptName, removeReceipt, RECEIPTS_STORE, type ReceiptPhotos } from "./lib/receiptPhotos";
+import { addReceipt, ownerOf, parseReceipts, receiptName, removeReceipt, RECEIPTS_STORE, type ReceiptPhotos } from "./lib/receiptPhotos";
 import { BILL_ITEMS_STORE, parseBillItemsList, type BillItems, type BillItemsList } from "./lib/billItems";
 
 type Receipts = {
-  /** The photo kept with that bill, or null. */
-  photoOf(expenseId: string): string | null;
+  /** The photos kept with that bill, top to bottom: more than one for a long receipt taken in parts. */
+  photosOf(expenseId: string): string[];
   /**
-   * Puts a new photo somewhere safe before its bill is saved, named after the
-   * request that makes the bill. Gives back what to attach, or null if it
-   * couldn't be kept.
+   * Puts new photos somewhere safe before their bill is saved, named after the
+   * request that makes the bill. Gives back what to attach, or null if none
+   * could be kept.
    */
-  keep(uri: string, requestId: string): string | null;
-  /** Ties a kept photo to the bill it belongs to. */
-  attach(expenseId: string, kept: string): void;
-  /** Throws a kept photo away, with its tie to a bill if it has one. */
-  drop(kept: string): void;
+  keep(uris: string[], requestId: string): string[] | null;
+  /** Ties kept photos to the bill they belong to. */
+  attach(expenseId: string, kept: string[]): void;
+  /** Throws kept photos away, with their tie to a bill if they have one. */
+  drop(kept: string[]): void;
   remove(expenseId: string): void;
   /** Who had what, for a bill split by item on this phone, or null. */
   itemsOf(expenseId: string): BillItems | null;
@@ -26,10 +26,10 @@ type Receipts = {
 };
 
 const none = () => undefined;
-const Context = createContext<Receipts>({ photoOf: () => null, keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none });
+const Context = createContext<Receipts>({ photosOf: () => [], keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none });
 
 /**
- * Receipt photos, kept with their bills on this phone. Like your own photo
+ * Receipt photos, kept with their bills on this phone (every part of a long one). Like your own photo
  * and commune covers, they stay on the phone until Commune's server stores
  * photos; the people you share a bill with don't see them yet.
  * In a browser there are no files, so a photo lasts until the page is closed.
@@ -70,24 +70,27 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
     if (!web) AsyncStorage.setItem(RECEIPTS_STORE, JSON.stringify(next)).catch(() => undefined);
   }, [web]);
   const value = useMemo<Receipts>(() => ({
-    photoOf: (expenseId) => { const kept = list[expenseId]; return kept ? (web ? kept : photoFileUri(kept)) : null; },
-    keep(uri, requestId) {
-      if (web) return uri;
-      const name = receiptName(requestId, uri);
-      return keepPhotoFile(uri, name) ? name : null;
+    photosOf: (expenseId) => (list[expenseId] ?? []).map((kept) => (web ? kept : photoFileUri(kept))),
+    keep(uris, requestId) {
+      if (web) return uris.length ? uris : null;
+      // A part that couldn't be copied is left out; the others are still kept.
+      const kept = uris.map((uri, part) => ({ uri, name: receiptName(requestId, uri, part) })).filter(({ uri, name }) => keepPhotoFile(uri, name)).map(({ name }) => name);
+      return kept.length ? kept : null;
     },
     attach: (expenseId, kept) => change(addReceipt(latest.current, expenseId, kept)),
     drop(kept) {
-      const owner = Object.keys(latest.current).find((expenseId) => latest.current[expenseId] === kept);
-      if (owner) change(removeReceipt(latest.current, owner));
-      if (!web) dropPhotoFile(kept);
+      for (const name of kept) {
+        const owner = ownerOf(latest.current, name);
+        if (owner) change(removeReceipt(latest.current, owner));
+        if (!web) dropPhotoFile(name);
+      }
     },
     remove(expenseId) {
       if (latestItems.current[expenseId]) { const next = { ...latestItems.current }; delete next[expenseId]; changeItems(next); }
       const kept = latest.current[expenseId];
       if (!kept) return;
       change(removeReceipt(latest.current, expenseId));
-      if (!web) dropPhotoFile(kept);
+      if (!web) kept.forEach(dropPhotoFile);
     },
     itemsOf: (expenseId) => items[expenseId] ?? null,
     attachItems: (expenseId, record) => changeItems({ ...latestItems.current, [expenseId]: record }),

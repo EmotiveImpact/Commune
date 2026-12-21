@@ -1,17 +1,18 @@
 /**
- * Which receipt photo belongs to which bill. The photos themselves are files
- * in the app's own folder on this phone; this is the list that ties each to
- * its bill, kept by file name because the folder's full address changes when
- * the app updates.
+ * Which receipt photos belong to which bill. The photos themselves are files
+ * in the app's own folder on this phone; this is the list that ties them to
+ * their bill, kept by file name because the folder's full address changes
+ * when the app updates. A long receipt taken in parts keeps every part, top
+ * to bottom.
  */
-export type ReceiptPhotos = Record<string, string>;
+export type ReceiptPhotos = Record<string, string[]>;
 
 export const RECEIPTS_STORE = "commune.receipts.v1";
 
 const SAFE_NAME = /^receipt-[A-Za-z0-9-]+\.(jpg|jpeg|png|heic|webp)$/;
 
-export function addReceipt(list: ReceiptPhotos, expenseId: string, name: string): ReceiptPhotos {
-  return { ...list, [expenseId]: name };
+export function addReceipt(list: ReceiptPhotos, expenseId: string, names: string[]): ReceiptPhotos {
+  return names.length ? { ...list, [expenseId]: names } : list;
 }
 
 export function removeReceipt(list: ReceiptPhotos, expenseId: string): ReceiptPhotos {
@@ -21,20 +22,34 @@ export function removeReceipt(list: ReceiptPhotos, expenseId: string): ReceiptPh
   return next;
 }
 
-/** Reads a stored list, ignoring anything that isn't a bill id and one of our own file names. */
+/** The bill a kept photo belongs to, if any. */
+export function ownerOf(list: ReceiptPhotos, name: string): string | null {
+  return Object.keys(list).find((expenseId) => list[expenseId].includes(name)) ?? null;
+}
+
+/**
+ * Reads a stored list, ignoring anything that isn't a bill id and our own file
+ * names. Lists saved before receipts came in parts hold one name per bill.
+ */
 export function parseReceipts(raw: string | null): ReceiptPhotos {
   if (!raw) return {};
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") return {};
     const out: ReceiptPhotos = {};
-    for (const [id, name] of Object.entries(value as Record<string, unknown>)) if (id && typeof name === "string" && SAFE_NAME.test(name)) out[id] = name;
+    for (const [id, kept] of Object.entries(value as Record<string, unknown>)) {
+      const names = (Array.isArray(kept) ? kept : [kept]).filter((name): name is string => typeof name === "string" && SAFE_NAME.test(name));
+      if (id && names.length) out[id] = names;
+    }
     return out;
   } catch { return {}; }
 }
 
-/** The file a photo is kept as, named after the request that made its bill so saving twice keeps one copy. */
-export function receiptName(requestId: string, uri: string): string {
+/**
+ * The file a photo is kept as, named after the request that made its bill so
+ * saving twice keeps one copy. A long receipt's later parts are numbered from 2.
+ */
+export function receiptName(requestId: string, uri: string, part = 0): string {
   const ending = /\.(jpe?g|png|heic|webp)(?:$|\?)/i.exec(uri)?.[1].toLowerCase() ?? "jpg";
-  return `receipt-${requestId.replace(/[^A-Za-z0-9-]/g, "")}.${ending}`;
+  return `receipt-${requestId.replace(/[^A-Za-z0-9-]/g, "")}${part > 0 ? `-${part + 1}` : ""}.${ending}`;
 }
