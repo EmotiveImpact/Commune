@@ -33,8 +33,7 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
   const title = one ? `${firstName(first.request.name)} wants to join` : `${list.length} people want to join`;
   const who = joinAnd(names.slice(0, 2).map(firstName).concat(list.length > 2 ? [`${list.length - 2} more`] : []));
   const places = [...new Set(list.map((item) => item.communeName))];
-  const how = first.request.codeKind === "sticker" ? "By sticker" : "By QR code";
-  const meta = one ? (communeId ? `${how} · ${askedWords(first.request.createdAt).replace(/ minutes?/, " min")}` : first.communeName) : communeId || places.length === 1 ? who : `${who}, in your communes`;
+  const meta = one ? (communeId ? howAndWhen(first.request) : first.communeName) : communeId || places.length === 1 ? who : `${who}, in your communes`;
   async function decide(decision: "approve" | "decline") {
     setBusy(decision); setError("");
     try {
@@ -102,12 +101,18 @@ export function JoinRequests({ communeId }: { communeId: string }) {
     <Panel>{requests.map((request, index) => <Row key={request.id} first={index === 0}
       left={<Avatar name={request.name} size={40} />}
       title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{request.name}</T>}
-      meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
-        {request.email ? <T kind="label" muted lines={1}>{request.email}</T> : null}
-        <T kind="label" muted lines={1}>Asked {askedWords(request.createdAt).replace(/ minutes?/, " min")}</T>
-      </View>}
+      // One short line of how and when, like the Hub's card; the email is in
+      // the screen reader label, where its length does no harm.
+      accessibilityLabel={`${request.name}${request.email ? `, ${request.email}` : ""}, asked ${askedWords(request.createdAt)}`}
+      meta={<T kind="label" muted lines={1}>{howAndWhen(request)}</T>}
       right={<DecideButtons quiet={index > 0} name={request.name} busy={busy?.startsWith(request.id) ? busy.slice(request.id.length) : null}
         onDecide={(decision) => void decide(request.id, request.name, decision)} />} />)}</Panel>
     {error ? <ErrorText>{error}</ErrorText> : <T kind="label" muted style={{ paddingHorizontal: 4 }}>Approving adds them as a member. They see the group’s names, bills and balances from then on.</T>}
   </View>;
+}
+
+/** "Sticker · 40 min ago": how they asked and when, short enough for one line beside ✕ and Approve. */
+function howAndWhen(request: { codeKind?: string | null; createdAt: string }): string {
+  const how = request.codeKind === "sticker" ? "Sticker" : "QR code";
+  return `${how} · ${askedWords(request.createdAt).replace(/ minutes?/, " min").replace(/ hours?/, " hr")}`;
 }
