@@ -75,7 +75,10 @@ as `Origin` and used in invite and join links, default
 sender; without it invitation emails say to share the link), and
 `EXPO_PUBLIC_APPLE_SIGN_IN` / `EXPO_PUBLIC_GOOGLE_SIGN_IN` (`true` to show
 those buttons; both need the bounce page that is not built yet). Tested
-against a stand-in (`tests/neon.test.ts`), not yet against the real service.
+against a stand-in (`tests/neon.test.ts`) and, on 21 December 2026, once
+against the live service from the container (sign-in by emailed code, name,
+new commune, invite, sign out; everything it made was then deleted). Not yet
+tried from a real iPhone.
 
 Sign-up on a server is by emailed six-digit code (`/auth/email-code` then
 `/auth/email-code/verify`), then a name, then "Start a commune or join one"
@@ -157,8 +160,10 @@ for all three.
 - `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
   makes of them without building the app.
 
-The hosted app (Neon Auth and the Data API) is not connected yet. That needs
-Neon Auth sign-in to work from a phone, which is the next piece of work.
+TestFlight builds set none of the `EXPO_PUBLIC_NEON_*` values yet, so they run
+on the demo communes: sign-up, the emailed code and joining by code or QR all
+work there against demo data, and nothing reaches the hosted database. Pointing
+a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
 
 ## Running it
 
