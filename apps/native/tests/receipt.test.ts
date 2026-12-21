@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { readReceiptText, rowsOf, type Seen, type SeenText } from "../src/lib/receiptText";
+import { addsUp, readReceiptText, rowsOf, type ItemLine, type Seen, type SeenText } from "../src/lib/receiptText";
 import { addReceipt, parseReceipts, receiptName, removeReceipt } from "../src/lib/receiptPhotos";
 import sampleReads from "./fixtures/receipt-seen.json";
 
@@ -42,7 +42,7 @@ const TESCO: Line[] = [
 
 describe("reading a receipt", () => {
   it("reads a supermarket receipt: the total, not the subtotal or the savings", () => {
-    expect(read(TESCO)).toEqual({ amountMinor: 1942, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
+    expect(read(TESCO)).toMatchObject({ amountMinor: 1942, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
   });
 
   it("reads the same receipt from a photo taken at an angle", () => {
@@ -65,7 +65,7 @@ describe("reading a receipt", () => {
   it("takes the last total when service is added after the first", () => {
     const got = read([{ text: "THE GOLDEN LION", big: true }, "Pub & Kitchen", ["2 x Fish and chips", "31.00"], ["1 x Pie of the day", "14.50"], ["Total", "45.50"],
       ["Service 12.5%", "5.69"], ["Total to pay", "51.19"], "Thank you", "19/12/2026 20:41"]);
-    expect(got).toEqual({ amountMinor: 5119, amountSure: true, title: "The Golden Lion", date: "2026-12-19", category: "Food", currency: null });
+    expect(got).toMatchObject({ amountMinor: 5119, amountSure: true, title: "The Golden Lion", date: "2026-12-19", category: "Food", currency: null });
   });
 
   it("finds a total printed above its price", () => {
@@ -135,7 +135,7 @@ describe("reading a receipt", () => {
   });
 
   it("gives nothing for a photo with no text, or text with no prices", () => {
-    expect(read([])).toEqual({ amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null });
+    expect(read([])).toEqual({ amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null, items: null });
     expect(read(["Gone for lunch", "Back at two"]).amountMinor).toBeNull();
   });
 });
@@ -174,7 +174,7 @@ describe("what Apple's reader gave for the sample photos", () => {
 
   it("reads a supermarket receipt, photographed or scanned", () => {
     for (const name of ["supermarket.jpg", "supermarket-scanned.jpg"]) {
-      expect(reads(name)).toEqual({ amountMinor: 8640, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
+      expect(reads(name)).toMatchObject({ amountMinor: 8640, amountSure: true, title: "Tesco", date: "2026-12-20", category: "Groceries", currency: "GBP" });
     }
   });
   it("takes the total to pay at a pub, after service", () => {
@@ -188,5 +188,73 @@ describe("what Apple's reader gave for the sample photos", () => {
   });
   it("offers the largest figure, unsure, when no line says total", () => {
     expect(reads("cafe-no-total.jpg")).toMatchObject({ amountMinor: 1700, amountSure: false, title: "Sunny Side Cafe", category: "Food" });
+  });
+});
+
+describe("reading what was bought", () => {
+  const seen = sampleReads as unknown as Record<string, Seen>;
+  const reads = (name: string) => readReceiptText(seen[name], { today: "2026-12-20" });
+  const names = (lines: ItemLine[]) => lines.map((line) => line.units > 1 ? `${line.name} ${line.unit + 1}/${line.units}` : line.name);
+
+  it("reads every line of the pub receipt, one line for each thing, and keeps the service apart", () => {
+    const got = reads("pub.jpg");
+    expect(names(got.items!.lines)).toEqual(["Fish and chips 1/2", "Fish and chips 2/2", "Pie of the day", "Halloumi burger", "Pale ale pint 1/3", "Pale ale pint 2/3",
+      "Pale ale pint 3/3", "Lemonade", "Sticky toffee pudding 1/2", "Sticky toffee pudding 2/2"]);
+    expect(got.items!.lines.map((line) => line.minor)).toEqual([1550, 1550, 1450, 1350, 580, 580, 580, 320, 750, 750]);
+    expect(got.items!.extras).toEqual([{ kind: "service", name: "Service 12.5%", minor: 1183 }]);
+    expect(addsUp(got.items!, got.amountMinor!)).toEqual({ itemsMinor: 9460, extrasMinor: 1183, offByMinor: 0 });
+  });
+
+  it("adds up on every sample photo Apple's reader saw", () => {
+    for (const name of Object.keys(seen)) {
+      const got = reads(name);
+      expect(addsUp(got.items!, got.amountMinor!).offByMinor, name).toBe(0);
+    }
+  });
+
+  it("puts a weighed thing's price with it, never the price a kilo, and takes a discount off the line above", () => {
+    const lines = reads("supermarket.jpg").items!.lines;
+    expect(lines.find((line) => line.name === "Bananas loose")?.minor).toBe(87);
+    expect(lines.some((line) => /kg @/.test(line.name))).toBe(false);
+    expect(lines.find((line) => line.name === "Mature cheddar 550G")?.minor).toBe(425);
+  });
+
+  it("counts a few at the end only when they cost the same each, and keeps a pack size as it is", () => {
+    const lines = reads("bakery-euros.jpg").items!.lines;
+    expect(names(lines)).toEqual(["Baguette tradition 1/2", "Baguette tradition 2/2", "Croissant 1/4", "Croissant 2/4", "Croissant 3/4", "Croissant 4/4",
+      "Tarte aux pommes", "Café crème 1/3", "Café crème 2/3", "Café crème 3/3"]);
+    expect(reads("supermarket.jpg").items!.lines.find((line) => line.name.startsWith("Chopped tomatoes"))).toMatchObject({ name: "Chopped tomatoes X6", units: 1, minor: 330 });
+  });
+
+  it("shares the pennies of an uneven count so the lines still come to what was printed", () => {
+    const got = read([["3 x Pint", "14.00"], ["TOTAL", "14.00"]]);
+    expect(got.items!.lines.map((line) => line.minor)).toEqual([467, 467, 466]);
+  });
+
+  it("reads '2 @ 1.50' and a price printed on the row under its name", () => {
+    const got = read([["Cola 2 @ 1.50", "3.00"], "BANANAS LOOSE", ["0.415 kg @ £2.10/kg", "£0.87"], "Garlic bread", "4.50", ["TOTAL", "8.37"]]);
+    expect(names(got.items!.lines)).toEqual(["Cola 1/2", "Cola 2/2", "Bananas loose", "Garlic bread"]);
+    expect(addsUp(got.items!, got.amountMinor!).offByMinor).toBe(0);
+  });
+
+  it("keeps a tip, a fee and a discount at the foot as extras, and the discount below zero", () => {
+    const got = read([["Pizza", "12.00"], ["Salad", "8.00"], ["Subtotal", "20.00"], ["Discount 10%", "-2.00"], ["Delivery fee", "2.99"], ["Tip", "3.00"], ["TOTAL", "23.99"]]);
+    expect(got.items!.extras).toEqual([{ kind: "discount", name: "Discount 10%", minor: -200 }, { kind: "fee", name: "Delivery fee", minor: 299 }, { kind: "service", name: "Tip", minor: 300 }]);
+    expect(addsUp(got.items!, 2399).offByMinor).toBe(0);
+  });
+
+  it("says how far off it is when a line was missed", () => {
+    const got = read([["Pizza", "12.00"], ["TOTAL", "20.00"]]);
+    expect(addsUp(got.items!, got.amountMinor!).offByMinor).toBe(800);
+  });
+
+  it("never takes the card line, the cash, the change or the VAT for something bought", () => {
+    const got = reads("corner-shop-faint.jpg");
+    expect(names(got.items!.lines)).toEqual(["Milk 2L", "Bread white", "Tea bags 80", "Light bulb E27", "Foil 10M"]);
+    expect(got.items!.extras).toEqual([]);
+  });
+
+  it("finds nothing bought on a receipt with only a total", () => {
+    expect(read([["TOTAL", "12.00"], ["VISA", "12.00"]]).items).toBeNull();
   });
 });

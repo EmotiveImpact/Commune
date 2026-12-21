@@ -21,12 +21,23 @@ export type ReceiptReading = {
   category: string | null;
   /** The money the receipt is printed in, when its signs say so. The amount is never converted. */
   currency: CurrencyCode | null;
+  /** Each thing bought, and what was added or taken off at the end, when at least one priced line was found. */
+  items: ReceiptItems | null;
 };
 
-export const NOTHING_READ: ReceiptReading = { amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null };
+/**
+ * One thing bought. "2 x Fish and chips 31.00" is two lines of 15.50 in one
+ * group, so two people can each take one; `unit` counts from 0 within the group.
+ */
+export type ItemLine = { name: string; minor: number; group: number; unit: number; units: number };
+/** Added to the bill or taken off it as a whole: service or a tip, a fee, or a discount (below zero). */
+export type ReceiptExtra = { kind: "service" | "fee" | "discount"; name: string; minor: number };
+export type ReceiptItems = { lines: ItemLine[]; extras: ReceiptExtra[] };
+
+export const NOTHING_READ: ReceiptReading = { amountMinor: null, amountSure: false, title: null, date: null, category: null, currency: null, items: null };
 
 type Piece = { text: string; x0: number; x1: number; y: number; h: number };
-type Row = { pieces: Piece[]; text: string; y: number; h: number };
+export type Row = { pieces: Piece[]; text: string; y: number; h: number };
 
 const median = (values: number[]) => {
   if (!values.length) return 0;
@@ -110,7 +121,7 @@ const withoutDates = (text: string) => DATE_SHAPES.reduce((left, [shape]) => lef
 // 23.40, £23.40, 23,40, 1,234.50, and "23. 40" as a reader sometimes spaces it. Never part of a longer number, a weight or a percentage.
 const AMOUNT = /(?<![\d.,])[£$€]?\s?(\d{1,3}(?:[.,]\d{3})+|\d{1,6})\s?[.,]\s?(\d{2})(?![\d])(?!\s?(?:%|kg|g|l|ml|lb|oz)\b)(?![.,/]\d)/gi;
 
-function amountsIn(text: string): number[] {
+export function amountsIn(text: string): number[] {
   const found: number[] = [];
   for (const match of withoutDates(text).matchAll(AMOUNT)) {
     const minor = Number(match[1].replace(/[.,]/g, "")) * 100 + Number(match[2]);
@@ -264,5 +275,134 @@ export function readReceiptText(seen: Seen, options: { today: string; monthFirst
   const shop = shopOf(rows);
   const earliest = addDays(options.today, -366);
   const date = rows.flatMap((row) => datesIn(row.text, !!options.monthFirst)).find((value) => value <= options.today && value >= earliest) ?? null;
-  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency: currencyOf(rows) };
+  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency: currencyOf(rows), items: itemsOf(rows) };
+}
+
+// ---- The things bought ----
+
+// Where the list of things ends: the first line that sums them up.
+const LIST_ENDS = /sub\s?-?\s?total|\btotal\b|\bbalance\b|amount\s+(due|to\s+pay|payable)|\bto\s+pay\b/;
+const SERVICE = /\bservice\b|gratuity|\btips?\b/;
+const FEE = /\bdelivery\b|\bfee\b|\bsurcharge\b|\bcarrier\s+bag|\bbag\s+charge|\bcorkage\b|\bcover\s+charge\b/;
+const DISCOUNT = /discount|\bsavings?\b|\bsaved\b|\bpromo|\bvoucher|\bcoupon|\boffer\b|reduction|\bdeal\b|clubcard\s+price|nectar\s+price|member\s+price|\boff\b/;
+// "2 x Fish and chips", "2x Fish", "2 Fish and chips" at the start; "Croissant x4" at the end; "2 @ 1.50" anywhere.
+const LEADING_QTY = /^\s*(\d{1,2})\s*[x×*]\s+|^\s*([2-9])\s+(?!(?:pack|pk|pcs|pieces|rolls?|kg|g|l|ml|litres?|for)\b)(?=[a-z])/i;
+const TRAILING_QTY = /\s+[x×*]\s?(\d{1,2})\s*$/i;
+const AT_QTY = /(?<![\d.,])(\d{1,2})\s?@/;
+// A weight and its price a kilo, printed under the thing weighed.
+const WEIGHED = /\d\s?(kg|g|lb|oz)\s?@/i;
+// A price taken off, printed with a minus before it or after it.
+const MINUS = /-\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}(?!\d)|\d[.,]\s?\d{2}\s?-(?!\d)/;
+
+const hasWords = (text: string) => /[a-zà-ÿ]{2}/i.test(bare(text));
+
+// A price for each kilo or each one, printed beside a weight or a count: never what the line cost.
+const UNIT_PRICE = /@\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}\s?\/\s?(kg|g|lb|oz|each|ea)\b|@\s?[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2}(?=\s+[£$€]?\s?\d{1,6}\s?[.,]\s?\d{2})/gi;
+
+/** What a line cost: its last price, leaving out a price for each kilo or each one. */
+const priceOf = (text: string): number | null => amountsIn(text.replace(UNIT_PRICE, "@ ")).at(-1) ?? null;
+
+/** A line's words without its prices, dates or currency signs. */
+const bare = (text: string) => withoutDates(text).replace(UNIT_PRICE, "@ ").replace(AMOUNT, " ").replace(/[£$€]/g, " ").replace(/\s-\s*$/, " ").replace(/\s+/g, " ").trim();
+
+/** How many of the thing a line bought, when it says so plainly; a count at the end only when the price shares out evenly. */
+function quantityOf(words: string, priceMinor: number): { qty: number; trailing: boolean } {
+  const at = words.match(AT_QTY), lead = words.match(LEADING_QTY);
+  const count = Number(at?.[1] ?? lead?.[1] ?? lead?.[2] ?? 0);
+  if (count >= 2 && count <= 20) return { qty: count, trailing: false };
+  // "Croissant x4" is four croissants, but "Tomatoes x6" may be one pack: only a few, and only when each costs the same.
+  const end = Number(words.match(TRAILING_QTY)?.[1] ?? 0);
+  if (end >= 2 && end <= 4 && priceMinor % end === 0) return { qty: end, trailing: true };
+  return { qty: 1, trailing: false };
+}
+
+/** The name of the thing: the words without the quantity, in sentence case when printed in capitals. */
+function itemName(words: string, trailing: boolean): string {
+  let name = words.replace(AT_QTY, " ").replace(/@\s*$/, " ").replace(LEADING_QTY, "");
+  if (trailing) name = name.replace(TRAILING_QTY, "");
+  name = name.replace(/\s+/g, " ").replace(/^[\s\-–*.:]+|[\s\-–*.:@]+$/g, "");
+  const capitals = name.replace(/[^a-z]/gi, "");
+  if (capitals.length > 2 && capitals === capitals.toUpperCase()) {
+    name = name.split(" ").map((word) => /\d/.test(word) ? word : word.toLowerCase()).join(" ");
+    name = name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  return name;
+}
+
+/**
+ * The things bought, read from the rows above the first line that adds them
+ * up, and what the end of the receipt adds or takes off (service, a tip, a
+ * fee, a discount) before the total. A discount printed under a thing comes
+ * off that thing. Whether it all adds up is for `addsUp` to say.
+ */
+export function itemsOf(rows: Row[]): ReceiptItems | null {
+  const end = rows.findIndex((row) => LIST_ENDS.test(letters(row.text)) && !SERVICE.test(letters(row.text)));
+  const listEnd = end < 0 ? rows.length : end;
+  type Found = { name: string; minor: number; qty: number };
+  const found: Found[] = [];
+  const extras: ReceiptExtra[] = [];
+  const extraOf = (row: Row, minor: number): ReceiptExtra | null => {
+    const text = letters(row.text);
+    const name = itemName(bare(row.text), false) || "Extra";
+    if (MINUS.test(row.text) || DISCOUNT.test(text)) return { kind: "discount", name, minor: -minor };
+    if (SERVICE.test(text)) return { kind: "service", name, minor };
+    if (FEE.test(text)) return { kind: "fee", name, minor };
+    return null;
+  };
+  for (let index = 0; index < listEnd; index++) {
+    const row = rows[index];
+    const minor = priceOf(row.text);
+    // A weight or a count with its price each, on the row under the thing: it belongs to that thing.
+    if (WEIGHED.test(row.text) && minor === null) continue;
+    if (minor === null) {
+      // A name with what it cost on the row under it: "BANANAS LOOSE" then "0.415 kg @ £2.10/kg  £0.87", or a price alone.
+      const next = rows[index + 1];
+      const nextMinor = next && index + 1 < listEnd ? priceOf(next.text) : null;
+      if (nextMinor !== null && hasWords(row.text) && rankOf(row) === "other" && (WEIGHED.test(next.text) || !hasWords(next.text) || AT_QTY.test(next.text))) {
+        const counted = WEIGHED.test(next.text) ? { qty: 1, trailing: false } : quantityOf(bare(next.text), nextMinor);
+        found.push({ name: itemName(bare(row.text), false), minor: nextMinor, qty: counted.qty });
+        index++;
+      }
+      continue;
+    }
+    if (!hasWords(row.text) || WEIGHED.test(row.text)) continue;
+    const extra = extraOf(row, minor);
+    if (extra?.kind === "discount" && found.length && !SERVICE.test(letters(row.text))) {
+      // Taken off the thing printed just above it.
+      const last = found[found.length - 1];
+      if (last.minor > minor) { last.minor -= minor; continue; }
+    }
+    if (extra) { extras.push(extra); continue; }
+    if (rankOf(row) !== "other") continue;
+    const words = bare(row.text);
+    const counted = quantityOf(words, minor);
+    const name = itemName(words, counted.trailing);
+    if (!name) continue;
+    found.push({ name, minor, qty: counted.qty });
+  }
+  // What the foot of the receipt adds or takes off before the total: "Service 12.5%  11.83", "Discount  -5.00".
+  for (let index = listEnd + 1; index < rows.length; index++) {
+    const row = rows[index];
+    const text = letters(row.text);
+    const rank = rankOf(row);
+    if (rank === "strong" || rank === "card" || (rank === "total" && !SERVICE.test(text))) break;
+    const minor = priceOf(row.text);
+    if (minor === null) continue;
+    const extra = extraOf(row, minor);
+    if (extra) extras.push(extra);
+  }
+  if (!found.length) return null;
+  const lines: ItemLine[] = [];
+  found.forEach((item, group) => {
+    const base = Math.floor(item.minor / item.qty), over = item.minor - base * item.qty;
+    for (let unit = 0; unit < item.qty; unit++) lines.push({ name: item.name, minor: base + (unit < over ? 1 : 0), group, unit, units: item.qty });
+  });
+  return { lines, extras };
+}
+
+/** Whether the things and the extras come to the total: what each comes to, and how far off it is (0 when it adds up). */
+export function addsUp(items: ReceiptItems, totalMinor: number): { itemsMinor: number; extrasMinor: number; offByMinor: number } {
+  const itemsMinor = items.lines.reduce((sum, line) => sum + line.minor, 0);
+  const extrasMinor = items.extras.reduce((sum, extra) => sum + extra.minor, 0);
+  return { itemsMinor, extrasMinor, offByMinor: totalMinor - itemsMinor - extrasMinor };
 }
