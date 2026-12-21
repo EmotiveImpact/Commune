@@ -5,8 +5,7 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    // /pricing serves pricing.html and /pricing.html redirects to it, as
-    // cleanUrls does on Vercel.
+    // /pricing serves pricing.html and /pricing.html redirects to it.
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   },

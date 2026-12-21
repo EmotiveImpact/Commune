@@ -1,6 +1,5 @@
-# Response headers on Cloudflare (Workers static assets). The same headers as
-# vercel.json, which sets them while Vercel serves the app:
-# tests/security-headers.test.ts fails if the two differ.
+# Response headers on Cloudflare (Workers static assets).
+# tests/security-headers.test.ts checks them.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://images.unsplash.com; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
   X-Frame-Options: DENY

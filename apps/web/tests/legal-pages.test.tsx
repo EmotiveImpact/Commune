@@ -32,7 +32,7 @@ describe("privacy and terms", () => {
     const location = mount("/privacy");
     const page = await screen.findByRole("article");
     expect(within(page).getByRole("heading", { level: 1, name: "Privacy" })).toBeTruthy();
-    for (const service of ["Neon", "Vercel", "Resend", "Google", "Unsplash"]) expect(page.textContent).toContain(service);
+    for (const service of ["Neon", "Cloudflare", "Resend", "Google", "Unsplash"]) expect(page.textContent).toContain(service);
     expect(within(page).getAllByRole("link", { name: "support@ourcommune.io" })[0].getAttribute("href")).toBe("mailto:support@ourcommune.io");
     expect(location.history).toEqual(["/privacy"]);
   });

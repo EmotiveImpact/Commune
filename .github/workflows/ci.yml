@@ -8,7 +8,7 @@
 #             infra/neon/schema.sql is what the migrations produce
 #   secrets   scans the files and every commit behind them for secrets
 #
-# Nothing here deploys, uses a secret or reaches Neon, Vercel or Resend. Each
+# Nothing here deploys, uses a secret or reaches Neon, Cloudflare or Resend. Each
 # step is a command you can also run locally.
 name: CI
 

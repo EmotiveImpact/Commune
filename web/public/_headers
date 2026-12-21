@@ -1,5 +1,4 @@
-# Response headers on Cloudflare (Workers static assets), as vercel.json sets
-# them on Vercel.
+# Response headers on Cloudflare (Workers static assets).
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 

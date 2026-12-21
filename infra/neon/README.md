@@ -115,8 +115,8 @@ speed reports into `commune_private.client_reports`, deleted after 30 days by
 `prune_delivery_records()`, which now also returns `clientReports`). Apply it
 and refresh the Data API schema cache before deploying the web client that
 calls them; with an older database that client only loses the hint and the
-reports. A report names its release from Vercel's commit SHA, so expose
-Vercel's system environment variables to the build; otherwise reports say
+reports. A report names its release from the commit Cloudflare's Workers
+Builds sets (`WORKERS_CI_COMMIT_SHA`); a build made anywhere else reports
 "local".
 
 0039 adds `unreadNotices` to `my_communes()`, `commune_summary()` and the
@@ -319,8 +319,14 @@ rate limits) are recorded in [`docs/AUTH-SETTINGS.md`](../../docs/AUTH-SETTINGS.
 
 ## Production cutover order
 
-1. Use the dedicated Commune Vercel project and Neon database, not the old
-   production accounts. The new accounts are active and the schema is applied;
+Hosting moved from Vercel to Cloudflare on 21 December 2026, with a new Neon
+project that started clean. [`infra/cloudflare/README.md`](../cloudflare/README.md)
+describes the hosting and the email sender; where it differs from the steps
+below, it wins. The new Neon project cannot run Neon Functions, so step 5's
+email sender is the Cloudflare Worker `commune-email`.
+
+1. Use Commune's own Neon project (`fragrant-lake-94169974`, Neon organisation
+   "Commune") and Cloudflare account, not the old production accounts. The new accounts are active and the schema is applied;
    this checklist records the remaining release verification, not a request
    to recreate the services.
 2. Enable Managed Better Auth and the Data API on a development branch. The
@@ -345,11 +351,10 @@ rate limits) are recorded in [`docs/AUTH-SETTINGS.md`](../../docs/AUTH-SETTINGS.
    Nudge/Chase must use `send_reminder` (never local suppression), surface
    cooldown/errors, and show recipient notifications.
 5. `notify.ourcommune.io` is verified in Resend with DKIM, SPF, and feedback
-   MX records in Spaceship. Root-domain forwarding remains separate and must
+   MX records, kept in Cloudflare DNS since 21 December 2026. Root-domain forwarding remains separate and must
    not be changed for outbound app mail. Create a send-only Resend key for the
-   Neon Function; a Resend-to-Vercel project connection is not required for
-   this worker architecture. Deploy
-   `apps/reminder-worker/src/index.ts` as a Neon Function with server-only
+   email sender. Deploy the sender (on Cloudflare, `src/cloudflare.ts`; see
+   `infra/cloudflare/README.md`) with server-only
    `RESEND_API_KEY`, `RESEND_FROM`, and `APP_URL`, then schedule its trigger.
    Set `VITE_REMINDER_FUNCTION_URL` on the corresponding hosted web branch to
    the Function's public base URL, never to another branch's Function. The
@@ -373,8 +378,8 @@ rate limits) are recorded in [`docs/AUTH-SETTINGS.md`](../../docs/AUTH-SETTINGS.
    skips reminder emails to it as if its owner had turned them off. Without
    the secret the route answers 503 and records nothing.
    Never put those secrets in a `VITE_` variable or the repository.
-6. Use Vercel's Neon integration for preview branch isolation, then test the
-   deployed preview with two real accounts. Open/review the current release
+6. Give each preview its own Neon branch, then test the deployed preview with
+   two real accounts. Open/review the current release
    branch's PR; PR 11 is historical, not the destination for this batch. Do not
    merge or deploy production solely because the static Vite build succeeds.
 
@@ -526,7 +531,7 @@ sends takes the sixtieth monthly slot.
   credentials are for development only; Microsoft and LinkedIn are not offered
   by this project's managed Neon Auth provider configuration.
 - Two-user end-to-end tests, accessibility/mobile regression checks, RLS abuse
-  tests, backup/restore rehearsal, and a Vercel preview sign-off.
+  tests, backup/restore rehearsal, and a preview sign-off.
 - The auth and settings screens link to `https://ourcommune.io/privacy`, but
   that hostname currently does not resolve. Publish a reviewed privacy policy
   and repair the link before inviting the public; a working app domain alone

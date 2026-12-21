@@ -30,9 +30,10 @@ Static requests to a Worker's assets are free and do not count towards the
 Workers request allowance (100,000 a day on the free plan). Only requests that
 run Worker code count: the email routes, and the app's fallback script.
 
-The Vercel files (`vercel.json` in `apps/web` and `web`) are kept for now as
-the way back. `apps/web/tests/security-headers.test.ts` fails if the app's
-`_headers` and `vercel.json` send different headers.
+Vercel is no longer used. Its files (`vercel.json` in `apps/web` and `web`)
+were removed on 21 December 2026, and the old Vercel projects no longer build
+from this repository. `apps/web/tests/security-headers.test.ts` checks the
+app's `_headers`.
 
 ## What is live
 
@@ -168,10 +169,8 @@ Checks:
   page, where Vercel answers 404. A script, style or fetch for a missing built
   file gets 404 on both, which is the case that matters after a release.
 - `/pricing.html` redirects to `/pricing` with 307, where Vercel uses 308.
-- Vercel serves `_headers` and `_redirects` as plain files while it is still
-  the host. They hold nothing private.
 - The arcade rewrite in draft pull request #57 (`/arcade/bill-dodgers/` to
-  another host) has no equivalent in `_redirects`, which cannot proxy to
+  Bill Dodgers, which is still hosted on Vercel in its own repository) has no equivalent in `_redirects`, which cannot proxy to
   another site. It would need a few lines of Worker code.
 
 ## The switch, as it happened on 21 December 2026
@@ -203,4 +202,6 @@ Still to do:
 - Remove the test account and test commune from the database.
 - Turn on DNSSEC again, this time from Cloudflare, with its DS record added at
   Spaceship.
-- Remove the Vercel projects and the old Neon project once the owner is ready.
+- Delete the old Vercel projects (they no longer build) and the old Neon
+  project once the owner is ready. Bill Dodgers, in its own repository, is
+  still on Vercel.

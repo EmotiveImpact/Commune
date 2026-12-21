@@ -16,7 +16,7 @@ describe("published files", () => {
     const root = join(process.cwd(), "public");
     expect(files(root).map((file) => relative(root, file)).sort())
       // _headers is Cloudflare's header rules (infra/cloudflare/README.md): Cloudflare reads
-      // it and does not serve it; Vercel serves it as a plain file, and it holds nothing private.
+      // it and does not serve it.
       .toEqual(["_headers", "apple-touch-icon.png", "favicon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
         "logo-mark.svg", "logo.png", "manifest.webmanifest"]);
   });

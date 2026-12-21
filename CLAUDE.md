@@ -16,7 +16,7 @@ Commune is a shared communal expense management and group management platform.
 ## Current architecture
 The application was migrated. The stack below is what runs today.
 
-- **Web (active app):** `apps/web`. React 19 + Vite 7 + TypeScript + wouter, plain CSS with shared tokens, tested with Vitest. pnpm. Since 21 December 2026 a Cloudflare Worker serves the production build at `app.ourcommune.io` (`apps/web/wrangler.jsonc`); `apps/web/vercel.json` is kept as the way back.
+- **Web (active app):** `apps/web`. React 19 + Vite 7 + TypeScript + wouter, plain CSS with shared tokens, tested with Vitest. pnpm. Since 21 December 2026 a Cloudflare Worker serves the production build at `app.ourcommune.io` (`apps/web/wrangler.jsonc`). Vercel is no longer used anywhere in Commune.
 - **Hosted data and auth:** Neon (Managed Auth, Postgres, Data API). Schema and functions live in `infra/neon/migrations`: 43 migrations, 0001 to 0043, applied in numeric order. `infra/neon/schema.sql` is the schema they produce, with every function in full. Production builds use `apps/web/src/live/neon.ts`.
 - **Local development backend:** `apps/local-api`, a loopback-only PostgreSQL API on port 3002 that calls the same database functions. Vite proxies `/api` to it. Its database is set up as `infra/local/README.md` describes. It is never deployed.
 - **Email:** `apps/reminder-worker` sends reminder and invitation emails from the outbox through Resend, with one-click unsubscribe and a bounce webhook. Since 21 December 2026 it runs as the Cloudflare Worker `commune-email` (`src/cloudflare.ts`, reaching the database through Hyperdrive); its Resend settings are not set yet, so it sends nothing. `src/index.ts` is the earlier Neon Function entry; both run the same sender, `src/worker.ts`.
@@ -62,7 +62,7 @@ Earlier versions used Mantine 9, TanStack Router/Query, Zustand, Zod, Turborepo 
 - Do not push, deploy, apply hosted migrations or send real email without an explicit instruction.
 
 ## Tests and CI
-`.github/workflows/ci.yml` runs on every pull request and every push to main. Nothing in it deploys or reaches Neon, Vercel or Resend, and each step is a command you can run locally:
+`.github/workflows/ci.yml` runs on every pull request and every push to main. Nothing in it deploys or reaches Neon, Cloudflare or Resend, and each step is a command you can run locally:
 
 - **Web:** in `apps/web`, `pnpm run typecheck`, `pnpm test` and `pnpm run build`, or the tools directly (`node node_modules/vitest/vitest.mjs run`). Tests run in jsdom by default. A test file that needs no browser (nothing rendered, no `localStorage`) starts with `// @vitest-environment node` and runs in Node, which is faster. `packages/core/tests` run in the same command. `pnpm run typecheck` in `apps/local-api` and `apps/reminder-worker` checks those two.
 - **Database:** `infra/neon/tests/run-local.sh` builds databases from the migrations on a loopback PostgreSQL 16 server (PG* variables; its header explains) and runs each test in `infra/neon/tests` on its own copy. `infra/neon/dump-schema.sh --check` fails while `infra/neon/schema.sql` differs from what the migrations produce; without `--check` it rewrites the file.

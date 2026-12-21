@@ -4,7 +4,7 @@
 //   a missing file under /assets/ (a release replaced it): not found, never
 //     the app page, so the browser does not read HTML as a script or style
 //   anything else that asks for a page without saying it is navigating (a
-//     link preview, curl): the app page, as on Vercel
+//     link preview, curl): the app page
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
