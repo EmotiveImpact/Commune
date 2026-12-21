@@ -20,12 +20,12 @@ import type { SignInWays } from "../lib/backend";
 export type ScreenId =
   | "launch" | "pick" | "invited" | "intro" | "demo-split" | "demo-maths" | "demo-settle"
   | "signup" | "email" | "phone" | "code" | "name" | "signin" | "start" | "join"
-  | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "plans" | "trial" | "welcome" | "loading";
+  | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "time" | "plans" | "trial" | "welcome" | "loading";
 
 const FADES: ScreenId[] = ["launch", "loading", "welcome"];
 const LIGHT_BAR: ScreenId[] = ["launch", "pick", "invited", "intro", "demo-settle", "signup", "signin", "welcome", "loading"];
 /** Invited people skip set-up and the plan: whoever invited them already pays. */
-const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { plans: "loading" } };
+const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { time: "loading" } };
 
 export const MONEY_CHIPS: Array<[string, string, boolean]> = [["Rent", "home", true], ["Energy", "bolt", true], ["Water", "drop", false], ["Internet", "wifi", true], ["Council tax", "bank", true], ["Food shop", "cart", false], ["Takeaways", "bag", false], ["Streaming", "tv", false]];
 export const CHORE_CHIPS: Array<[string, string, boolean]> = [["Bins", "bin", true], ["Cleaning", "spray", true], ["Plants", "leaf", false], ["Laundry", "sock", false]];
@@ -65,6 +65,8 @@ export type FlowData = {
   currency: Currency;
   money: boolean[];
   chores: boolean[];
+  /** How many people share the commune, you included, for the time-back estimate. */
+  household: number;
   plan: (typeof PLANS)[number];
 };
 
@@ -124,7 +126,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
       name: "", phone: "", email: "", codeVia: "number", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
-      money: MONEY_CHIPS.map((m) => m[2]), chores: CHORE_CHIPS.map((m) => m[2]), plan: PLANS[0],
+      money: MONEY_CHIPS.map((m) => m[2]), chores: CHORE_CHIPS.map((m) => m[2]), household: 4, plan: PLANS[0],
     };
   });
   const dataRef = useRef(data);
@@ -159,7 +161,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
     let id = target;
     if (!opt.back && dataRef.current.mode === "invite") id = INVITE_ROUTE[from]?.[target] ?? target;
     // Someone joining an existing commune picks no plan: that commune already has one.
-    if (!opt.back && dataRef.current.joining && from === "reminders" && target === "plans") id = "loading";
+    if (!opt.back && dataRef.current.joining && from === "reminders" && target === "time") id = "loading";
     if (id === from) return;
     if (!opt.back && !opt.noStack) history.current.push(from);
     const fade = opt.fade ?? (FADES.includes(id) || from === "launch" || from === "loading");

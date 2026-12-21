@@ -11,6 +11,7 @@ import { DemoMaths, DemoSettle, DemoSplit } from "../src/opening/screensDemo";
 import { Code, Email, Name, Phone, Signin, Signup } from "../src/opening/screensAccount";
 import { Join, Start } from "../src/opening/screensJoin";
 import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Shares, Trial, Welcome } from "../src/opening/screensSetup";
+import { TimeBackScreen } from "../src/opening/screensTime";
 import type { Kind } from "../src/opening/stories";
 
 const SCREENS: Record<ScreenId, React.ComponentType> = {
@@ -18,7 +19,7 @@ const SCREENS: Record<ScreenId, React.ComponentType> = {
   "demo-split": DemoSplit, "demo-maths": DemoMaths, "demo-settle": DemoSettle,
   signup: Signup, email: Email, phone: Phone, code: Code, name: Name, signin: Signin, start: Start, join: Join,
   kind: KindScreen, "name-commune": NameCommune, shares: Shares, invite: InviteScreen, reminders: Reminders,
-  plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
+  time: TimeBackScreen, plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
 };
 const KINDS: Record<Kind, "household" | "trip" | "workspace"> = { "A home": "household", "A trip": "trip", "A workspace": "workspace", "Something else": "household" };
 
