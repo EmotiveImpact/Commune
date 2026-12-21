@@ -121,7 +121,12 @@ function demoData(today: string): Snapshot[] {
         { id: "tpl-2", name: "Rooms by size", method: "Percentage", participants: everyone.map((p, i) => ({ userId: id(p), value: String([30, 25, 25, 20][i]) })), archivedAt: null },
       ],
       payLinks: pick(everyone),
-      activityEvents: [{ id: "ev-1", actorId: id("jordan"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-4) }],
+      activityEvents: [
+        { id: "ev-1", actorId: id("jordan"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-4) },
+        { id: "ev-0c", actorId: id("maya"), kind: "operations", entityId: "op-bins", title: "Put the bins out", description: "Task completed", createdAt: at(-8) },
+        { id: "ev-0b", actorId: id("maya"), kind: "operations", entityId: "op-hoover", title: "Hoover the stairs", description: "Task completed", createdAt: at(-14) },
+        { id: "ev-0a", actorId: id("maya"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-18) },
+      ],
     },
     {
       commune: commune("demo-studio", "Studio East", "workspace", "GBP", ["maya", "sam"], { address: "Unit 4, Hackney Wick" }),
