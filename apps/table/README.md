@@ -7,7 +7,11 @@ Commune use the web page here (first name, tap what you had, see what you owe,
 pay link). Housemates with Commune open the same table in the app.
 
 A Cloudflare Worker with one Durable Object per table (SQLite-backed, live
-WebSockets with hibernation). **Not deployed.** Deploying needs Edem's yes.
+WebSockets with hibernation). Deployed on 21 December 2026, with Edem's yes, to Commune's own Cloudflare
+account as the Worker `commune-table` at
+https://commune-table.ourcommune.workers.dev (a private test address; a
+`ourcommune.io` address is a separate decision). The phone app finds it
+through `EXPO_PUBLIC_TABLE_URL`.
 
 ## What it keeps, and for how long
 
