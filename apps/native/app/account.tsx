@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Linking, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { Bell, Check, ChevronRight, CircleHelp, Coins, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, MailCheck, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
+import { Bell, Check, ChevronRight, CircleHelp, Coins, CreditCard, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, MailCheck, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
 import { unlock, unlockWith, useUnlockWith } from "../src/lib/faceId";
 import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/lib/prefsStore";
 import { emailToConfirm, ownEmail } from "../src/lib/account";
@@ -18,6 +18,8 @@ import { Segmented } from "../src/ui/segmented";
 import { useToast } from "../src/ui/toast";
 import { useTheme } from "../src/ui/theme";
 import { useSignOut } from "../src/opening/useSignOut";
+import { useBilling } from "../src/billing";
+import { dayMonth, planSummary } from "../src/lib/plans";
 
 const HUB_TABS: Array<{ value: HubTabsAt; label: string }> = [
   { value: "top", label: "Under the photo" },
@@ -38,6 +40,7 @@ export default function Account() {
   const { user, myPayLinks, loadMyPayLinks, backend } = useApp();
   const signOut = useSignOut();
   const lockWith = useUnlockWith();
+  const billing = useBilling();
   const lockName = `Unlock with ${lockWith ?? "Face ID"}`;
   useEffect(() => { loadMyPayLinks().catch(() => undefined); }, [loadMyPayLinks]);
 
@@ -80,6 +83,8 @@ export default function Account() {
             meta={sub("Your photo and name")} right={chevron} />
           {emailToConfirm(user) ? <Row onPress={() => router.push("/confirm-email")} left={icon(<MailCheck size={17} color={c.ink} />)} title="Confirm your email"
             meta={sub("Check your inbox")} right={chevron} /> : null}
+          <Row onPress={() => router.push("/plan")} left={icon(<CreditCard size={17} color={c.ink} />)} title="Your plan"
+            meta={sub(planSummary(billing.state, dayMonth))} right={chevron} />
         </Panel>)}
 
         {group(1, "Notifications", <Panel>

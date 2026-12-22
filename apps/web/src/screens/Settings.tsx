@@ -17,6 +17,7 @@ import { Face, Row, RowList } from "../ui/rows";
 import { ReminderUsageMeter } from "../ui/ReminderUsage";
 import { useEmailReminders } from "../ui/useEmailReminders";
 import { SignInSettings } from "../ui/SignInSettings";
+import { PLANS_OPEN, PlanCard } from "../ui/PlanCard";
 import { communeExportJson, downloadText, expensesCsv } from "../data/export";
 import { todayIso } from "../data/operations";
 import { currencyHint, currencyLockedBy } from "../data/currency";
@@ -100,8 +101,9 @@ export function SettingsScreen() {
         <Group title="Money" note="Commune records what people pay each other. It never moves money.">
           <Row left={mark(HandCoins)} title="How people pay you" meta={<span>{takes}</span>} onOpen={() => go("pay-method")} right={chevron} />
           <Row left={mark(Coins)} title="Currencies" meta={<span>Each commune keeps its own currency. Pounds, euros and dollars are never added together.</span>} />
-          <Row left={mark(CreditCard)} title="Your plan" meta={<span>Early access. There’s nothing to pay.</span>} />
+          {PLANS_OPEN ? null : <Row left={mark(CreditCard)} title="Your plan" meta={<span>Early access. There’s nothing to pay.</span>} />}
         </Group>
+        {PLANS_OPEN ? <PlanCard userId={session?.userId} email={you.email || null} communeId={hub.id || undefined} people={hub.members.length} places={places.length} /> : null}
         {/* On a phone these are in the menu. */}
         <Group title="Your communes" className="is-wide">
           {hub.id ? <Row left={mark(SettingsIcon)} title={`${hub.name} settings`} meta={<span>Photo, name, place and currency</span>} onOpen={() => go("commune-settings")} right={chevron} /> : null}

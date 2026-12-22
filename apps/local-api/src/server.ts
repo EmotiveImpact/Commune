@@ -627,6 +627,19 @@ route("POST", /^\/api\/announcements\/([0-9a-f-]{36})\/archive$/, async (req, re
   send(res, result.rows[0].result);
 });
 
+// Plans (0049): the caller's own plan and whether their free week is used,
+// and, for any member, whose plan covers a commune. Store events reach the
+// database through the email worker's RevenueCat webhook, never through here.
+route("GET", /^\/api\/plan$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT public.my_plan() AS plan"));
+  send(res, result.rows[0].plan);
+});
+
+route("GET", /^\/api\/communes\/([^/]+)\/plan$/, async (req, res, match) => {
+  const result = await userAction(req, async (client) => client.query("SELECT public.commune_plan($1) AS plan", [uuid(match[1])]));
+  send(res, result.rows[0].plan);
+});
+
 // Pay links: how this person likes to be paid. People who share a commune
 // with them read these from the snapshot; the database validates every field.
 route("GET", /^\/api\/pay-links$/, async (req, res) => {

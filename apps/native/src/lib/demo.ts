@@ -2,6 +2,7 @@ import { addDays, requestId as newId, todayIso } from "./format";
 import type { Backend, WaitingInvite } from "./backend";
 import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
+import { demoPlan } from "./demoPlan";
 import { FEATURES } from "./features";
 import { CODE_MINUTES, whatsAppLink, whatsAppMessage } from "./whatsapp";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
@@ -458,6 +459,19 @@ export function demoBackend(now: () => string = todayIso): Backend {
       for (const snapshot of data) for (const item of snapshot.notifications) if (item.id === notificationId) item.readAt ??= new Date().toISOString();
     },
     async myPayLinks() { return myLinks(); },
+    async myPlan() {
+      const p = demoPlan.get();
+      return { plan: p.plan, status: p.status, endsOn: p.endsOn, trialUsed: demoPlan.weekUsed() };
+    },
+    async communePlan(communeId) {
+      const snapshot = data.find((item) => item.commune.id === communeId);
+      const people = snapshot?.members.length ?? 1;
+      // The sample communes are Maya's, on Pro. A commune made in this build is yours, on the plan you picked here.
+      if (communeId.startsWith("demo-")) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, people, peopleLimit: 15 };
+      const p = demoPlan.get();
+      const covered = p.status === "trial" || p.status === "active" || p.status === "ending" || p.status === "billing_issue";
+      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, people, peopleLimit: p.plan === "standard" ? 8 : p.plan === "pro" ? 15 : p.plan ? 20 : null };
+    },
     async savePayLink(provider: PayProvider, input: PayLinkInput) {
       const handle = (input.handle ?? "").trim().replace(/^(https?:\/\/)?(www\.)?(monzo\.me|paypal\.me|revolut\.me)\//i, "").replace(/^@/, "").replace(/\/.*$/, "");
       const sortCode = (input.sortCode ?? "").replace(/[\s-]/g, "");

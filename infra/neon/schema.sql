@@ -326,6 +326,19 @@ $_$;
 
 
 --
+-- Name: email_hash(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.email_hash(p_email text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT encode(sha256(convert_to('commune-trial:' || commune_private.normalised_email(p_email), 'UTF8')), 'hex')
+  WHERE commune_private.normalised_email(p_email) IS NOT NULL;
+$$;
+
+
+--
 -- Name: expense_history(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -658,6 +671,33 @@ $$;
 
 
 --
+-- Name: normalised_email(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.normalised_email(p_email text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $_$
+DECLARE
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_name text;
+  v_domain text;
+BEGIN
+  IF v_email !~ '^[^@\s]+@[^@\s]+$' THEN RETURN NULL; END IF;
+  v_name := split_part(v_email, '@', 1);
+  v_domain := split_part(v_email, '@', 2);
+  v_name := split_part(v_name, '+', 1);
+  IF v_domain IN ('gmail.com', 'googlemail.com') THEN
+    v_name := replace(v_name, '.', '');
+    v_domain := 'gmail.com';
+  END IF;
+  IF v_name = '' THEN RETURN NULL; END IF;
+  RETURN v_name || '@' || v_domain;
+END;
+$_$;
+
+
+--
 -- Name: note_commune_change(); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -891,6 +931,32 @@ $$;
 
 
 --
+-- Name: plan_covers(text, timestamp with time zone); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.plan_covers(p_status text, p_ends timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT p_status = 'billing_issue'
+    OR (p_status IN ('trial', 'active', 'ending') AND (p_ends IS NULL OR p_ends > now() - interval '1 day'));
+$$;
+
+
+--
+-- Name: plan_limits(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.plan_limits(p_plan text) RETURNS TABLE(communes integer, people integer)
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT CASE p_plan WHEN 'standard' THEN 1 WHEN 'pro' THEN 3 WHEN 'collective' THEN 10 END,
+         CASE p_plan WHEN 'standard' THEN 8 WHEN 'pro' THEN 15 WHEN 'collective' THEN 20 END;
+$$;
+
+
+--
 -- Name: project_share_settlement(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1086,6 +1152,84 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+
+--
+-- Name: record_store_event(jsonb); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.record_store_event(p_event jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v_id text := p_event ->> 'id';
+  v_type text := p_event ->> 'type';
+  v_user text := p_event ->> 'app_user_id';
+  v_sandbox boolean := coalesce(p_event ->> 'environment', '') = 'SANDBOX';
+  v_product text := coalesce(nullif(p_event ->> 'new_product_id', ''), p_event ->> 'product_id');
+  v_at timestamptz;
+  v_ends timestamptz;
+  v_plan text;
+  v_status text;
+  v_email text;
+  v_outcome text;
+BEGIN
+  IF v_id IS NULL OR v_type IS NULL OR v_user IS NULL OR length(v_id) > 200 OR length(v_type) > 64 OR length(v_user) > 200 THEN
+    RAISE EXCEPTION 'Not a store event' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM commune_private.store_events WHERE event_id = v_id) THEN
+    RETURN 'duplicate';
+  END IF;
+
+  v_at := to_timestamp(coalesce((p_event ->> 'event_timestamp_ms')::numeric, extract(epoch FROM now()) * 1000) / 1000);
+  v_ends := CASE WHEN p_event ->> 'expiration_at_ms' ~ '^[0-9]{1,15}$'
+    THEN to_timestamp((p_event ->> 'expiration_at_ms')::numeric / 1000) END;
+  -- The best of Commune's entitlements the event names, else its product.
+  SELECT x.p INTO v_plan FROM (VALUES ('collective', 1), ('pro', 2), ('standard', 3)) x(p, rank)
+    WHERE (p_event -> 'entitlement_ids') ? x.p
+       OR coalesce(v_product, '') LIKE 'commune_' || x.p || '_%'
+    ORDER BY x.rank LIMIT 1;
+
+  v_status := CASE
+    WHEN v_type IN ('INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'SUBSCRIPTION_EXTENDED', 'REFUND_REVERSED', 'TEMPORARY_ENTITLEMENT_GRANT')
+      THEN CASE WHEN p_event ->> 'period_type' = 'TRIAL' THEN 'trial' ELSE 'active' END
+    WHEN v_type = 'CANCELLATION' THEN CASE WHEN v_ends IS NOT NULL AND v_ends <= now() THEN 'lapsed' ELSE 'ending' END
+    WHEN v_type = 'BILLING_ISSUE' THEN 'billing_issue'
+    WHEN v_type = 'EXPIRATION' THEN 'lapsed'
+  END;
+  -- Only Commune's plans, for an account id (not an anonymous store id).
+  IF v_status IS NULL OR v_plan IS NULL OR v_user !~ '^[A-Za-z0-9_-]{8,64}$' THEN
+    v_outcome := 'ignored';
+  ELSIF EXISTS (SELECT 1 FROM commune_private.host_plans WHERE user_id = v_user AND event_at > v_at) THEN
+    v_outcome := 'stale';
+  ELSE
+    v_outcome := 'applied';
+  END IF;
+
+  INSERT INTO commune_private.store_events (event_id, type, app_user_id, sandbox, outcome, event)
+    VALUES (v_id, v_type, v_user, v_sandbox, v_outcome, p_event)
+    ON CONFLICT (event_id) DO NOTHING;
+  IF NOT FOUND THEN RETURN 'duplicate'; END IF;
+  IF v_outcome <> 'applied' THEN RETURN v_outcome; END IF;
+
+  INSERT INTO commune_private.host_plans AS h (user_id, plan, status, store, product_id, period_ends_at, sandbox, event_at, last_event_id)
+    VALUES (v_user, v_plan, v_status, coalesce(nullif(p_event ->> 'store', ''), 'UNKNOWN'), coalesce(v_product, v_plan), v_ends, v_sandbox, v_at, v_id)
+    ON CONFLICT (user_id) DO UPDATE SET plan = excluded.plan, status = excluded.status, store = excluded.store,
+      product_id = excluded.product_id, period_ends_at = excluded.period_ends_at, sandbox = excluded.sandbox,
+      event_at = excluded.event_at, last_event_id = excluded.last_event_id, updated_at = now();
+
+  -- A free week, once started, is used for good.
+  IF v_status = 'trial' THEN
+    SELECT a.email INTO v_email FROM commune_private.accounts(ARRAY[v_user]) a;
+    IF commune_private.email_hash(v_email) IS NOT NULL THEN
+      INSERT INTO commune_private.trial_claims (email_hash) VALUES (commune_private.email_hash(v_email))
+        ON CONFLICT (email_hash) DO NOTHING;
+    END IF;
+  END IF;
+  RETURN 'applied';
+END;
+$_$;
 
 
 --
@@ -1771,6 +1915,49 @@ BEGIN
       LEFT JOIN commune_private.accounts(ARRAY(SELECT x.user_id FROM public.commune_join_requests x
         WHERE x.commune_id = p_commune_id AND x.status = 'pending')) a ON a.id = r.user_id
       WHERE r.commune_id = p_commune_id AND r.status = 'pending'), '[]'::jsonb));
+END;
+$$;
+
+
+--
+-- Name: commune_plan(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.commune_plan(p_commune_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_host text;
+  v_plan commune_private.host_plans;
+  v_rank integer;
+  v_limits record;
+  v_people integer;
+  v_covers boolean;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) THEN
+    RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
+  END IF;
+  SELECT created_by INTO v_host FROM public.communes WHERE id = p_commune_id;
+  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
+  SELECT n INTO v_rank FROM (SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id) n
+    FROM public.communes c WHERE c.created_by = v_host) x WHERE x.id = p_commune_id;
+  SELECT * INTO v_limits FROM commune_private.plan_limits(v_plan.plan);
+  SELECT count(*) INTO v_people FROM public.commune_members WHERE commune_id = p_commune_id AND active;
+  v_covers := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
+    AND v_rank <= v_limits.communes;
+  RETURN jsonb_build_object(
+    'hostUserId', v_host,
+    'hostName', commune_private.member_name(v_host),
+    'youAreHost', v_host = commune_private.data_api_user_id(),
+    'plan', v_plan.plan,
+    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
+      THEN 'lapsed' ELSE v_plan.status END, 'none'),
+    'endsAt', v_plan.period_ends_at,
+    'covered', coalesce(v_covers, false),
+    'people', v_people,
+    'peopleLimit', v_limits.people,
+    'communeLimit', v_limits.communes);
 END;
 $$;
 
@@ -2971,6 +3158,33 @@ BEGIN
     RAISE EXCEPTION 'Sign in to see how people pay you' USING ERRCODE = '42501';
   END IF;
   RETURN commune_private.pay_links_for(v_actor);
+END;
+$$;
+
+
+--
+-- Name: my_plan(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_plan() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_plan commune_private.host_plans;
+  v_email text;
+BEGIN
+  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_actor;
+  SELECT a.email INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) a;
+  RETURN jsonb_build_object(
+    'plan', v_plan.plan,
+    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
+      THEN 'lapsed' ELSE v_plan.status END, 'none'),
+    'endsAt', v_plan.period_ends_at,
+    'store', v_plan.store,
+    'trialUsed', v_plan.user_id IS NOT NULL
+      OR EXISTS (SELECT 1 FROM commune_private.trial_claims c WHERE c.email_hash = commune_private.email_hash(v_email)));
 END;
 $$;
 
@@ -5531,6 +5745,28 @@ CREATE TABLE commune_private.confirmed_phones (
 
 
 --
+-- Name: host_plans; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.host_plans (
+    user_id text NOT NULL,
+    plan text NOT NULL,
+    status text NOT NULL,
+    store text NOT NULL,
+    product_id text NOT NULL,
+    period_ends_at timestamp with time zone,
+    sandbox boolean NOT NULL,
+    event_at timestamp with time zone NOT NULL,
+    last_event_id text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT host_plans_plan_check CHECK ((plan = ANY (ARRAY['standard'::text, 'pro'::text, 'collective'::text]))),
+    CONSTRAINT host_plans_product_id_check CHECK (((length(product_id) >= 1) AND (length(product_id) <= 200))),
+    CONSTRAINT host_plans_status_check CHECK ((status = ANY (ARRAY['trial'::text, 'active'::text, 'ending'::text, 'billing_issue'::text, 'lapsed'::text]))),
+    CONSTRAINT host_plans_store_check CHECK (((length(store) >= 1) AND (length(store) <= 40)))
+);
+
+
+--
 -- Name: invite_addressees; Type: TABLE; Schema: commune_private; Owner: -
 --
 
@@ -5538,6 +5774,36 @@ CREATE TABLE commune_private.invite_addressees (
     invite_id uuid NOT NULL,
     user_id text NOT NULL,
     declined_at timestamp with time zone
+);
+
+
+--
+-- Name: store_events; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.store_events (
+    event_id text NOT NULL,
+    type text NOT NULL,
+    app_user_id text NOT NULL,
+    sandbox boolean NOT NULL,
+    outcome text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    event jsonb NOT NULL,
+    CONSTRAINT store_events_app_user_id_check CHECK (((length(app_user_id) >= 1) AND (length(app_user_id) <= 200))),
+    CONSTRAINT store_events_event_id_check CHECK (((length(event_id) >= 1) AND (length(event_id) <= 200))),
+    CONSTRAINT store_events_outcome_check CHECK ((outcome = ANY (ARRAY['applied'::text, 'stale'::text, 'ignored'::text]))),
+    CONSTRAINT store_events_type_check CHECK (((length(type) >= 1) AND (length(type) <= 64)))
+);
+
+
+--
+-- Name: trial_claims; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.trial_claims (
+    email_hash text NOT NULL,
+    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT trial_claims_email_hash_check CHECK ((email_hash ~ '^[0-9a-f]{64}$'::text))
 );
 
 
@@ -6278,11 +6544,35 @@ ALTER TABLE ONLY commune_private.confirmed_phones
 
 
 --
+-- Name: host_plans host_plans_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.host_plans
+    ADD CONSTRAINT host_plans_pkey PRIMARY KEY (user_id);
+
+
+--
 -- Name: invite_addressees invite_addressees_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
 --
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
+-- Name: store_events store_events_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.store_events
+    ADD CONSTRAINT store_events_pkey PRIMARY KEY (event_id);
+
+
+--
+-- Name: trial_claims trial_claims_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.trial_claims
+    ADD CONSTRAINT trial_claims_pkey PRIMARY KEY (email_hash);
 
 
 --
@@ -7408,6 +7698,14 @@ CREATE CONSTRAINT TRIGGER share_settlement_matches_receipts AFTER INSERT OR UPDA
 
 
 --
+-- Name: host_plans host_plans_last_event_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.host_plans
+    ADD CONSTRAINT host_plans_last_event_id_fkey FOREIGN KEY (last_event_id) REFERENCES commune_private.store_events(event_id);
+
+
+--
 -- Name: invite_addressees invite_addressees_invite_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
 --
 
@@ -8274,6 +8572,13 @@ REVOKE ALL ON FUNCTION commune_private.e164_phone(p_phone text) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION email_hash(p_email text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.email_hash(p_email text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION expense_history(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8401,6 +8706,13 @@ REVOKE ALL ON FUNCTION commune_private.next_operation_version() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION normalised_email(p_email text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.normalised_email(p_email text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION note_commune_change(); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8472,6 +8784,20 @@ REVOKE ALL ON FUNCTION commune_private.payment_report_result(p_id uuid, p_duplic
 
 
 --
+-- Name: FUNCTION plan_covers(p_status text, p_ends timestamp with time zone); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.plan_covers(p_status text, p_ends timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION plan_limits(p_plan text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.plan_limits(p_plan text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION project_share_settlement(p_share_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8511,6 +8837,13 @@ REVOKE ALL ON FUNCTION commune_private.record_note_revision() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.record_receipt_event() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION record_store_event(p_event jsonb); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.record_store_event(p_event jsonb) FROM PUBLIC;
 
 
 --
@@ -8736,6 +9069,14 @@ GRANT ALL ON FUNCTION public.commune_expense_records(p_commune_id uuid, p_ids uu
 
 REVOKE ALL ON FUNCTION public.commune_join_state(p_commune_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.commune_join_state(p_commune_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION commune_plan(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.commune_plan(p_commune_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.commune_plan(p_commune_id uuid) TO authenticated;
 
 
 --
@@ -9197,6 +9538,14 @@ GRANT ALL ON FUNCTION public.my_join_requests() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.my_pay_links() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_pay_links() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_plan(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_plan() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_plan() TO authenticated;
 
 
 --

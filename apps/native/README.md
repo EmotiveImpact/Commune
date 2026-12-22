@@ -248,3 +248,27 @@ pnpm export:web       # a static web build in dist/
 
 The local API only listens on 127.0.0.1, so a real phone cannot reach it; the
 iOS simulator can, and the Android emulator reaches it as `10.0.2.2`.
+
+## Paid plans (RevenueCat)
+
+Standard, Pro and Collective are monthly subscriptions sold through the App
+Store and Google Play, with a one-week free introductory offer, managed by
+RevenueCat (`react-native-purchases` 11.1.1, the line that supports React
+Native 0.81). `src/billing.tsx` uses the store when the build has a key, and
+a pretend store (nothing charged) when it has none:
+
+| Variable | What it is |
+| --- | --- |
+| `EXPO_PUBLIC_REVENUECAT_IOS_KEY` | RevenueCat's public Apple key (`appl_…`) |
+| `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | RevenueCat's public Google key (`goog_…`) |
+| `EXPO_PUBLIC_REVENUECAT_TEST_KEY` | RevenueCat Test Store key (`test_…`), for trying purchases without a store |
+
+Names the store set-up must match: entitlements `standard`, `pro`,
+`collective`; products `commune_standard_monthly`, `commune_pro_monthly`,
+`commune_collective_monthly` in one subscription group; offering `default`
+(and optionally `returning`, the same plans with no free week, shown to a host
+whose week is used). Signed in to a real account, the store customer id is the
+Neon Auth user id. RevenueCat's webhook goes to the email worker at
+`/webhooks/revenuecat` with `REVENUECAT_WEBHOOK_AUTH` as its Authorization
+header, and migration 0049 records the plan. Adding the package needs a new
+native build.

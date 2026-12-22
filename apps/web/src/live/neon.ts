@@ -719,6 +719,11 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
       p_commune_id: pathId(path, /^\/communes\/([^/]+)\/announcements$/), p_title: body.title, p_body: body.body ?? "",
       p_needs_acknowledgement: body.needsAcknowledgement === true, p_request_id: body.requestId,
     })));
+  } else if (method === "GET" && path === "/plan") {
+    // The caller's own plan and whether their free week is used (0049).
+    response = asObject(unwrap(await db().rpc("my_plan", {})));
+  } else if (method === "GET" && pathId(path, /^\/communes\/([^/]+)\/plan$/)) {
+    response = asObject(unwrap(await db().rpc("commune_plan", { p_commune_id: pathId(path, /^\/communes\/([^/]+)\/plan$/) })));
   } else if (method === "GET" && path === "/pay-links") {
     response = { links: unwrap(await db().rpc("my_pay_links", {})) ?? [] };
   } else if (method === "PUT" && pathId(path, /^\/pay-links\/(monzo|paypal|revolut|bank)$/)) {
