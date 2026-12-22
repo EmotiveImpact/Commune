@@ -43,7 +43,8 @@ export function Start() {
             <Image source={img(way.img)} resizeMode="cover" style={FILL} />
             <Shade stops={[[0.25, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.72)"]]} />
             <View style={{ position: "absolute", top: 12, right: 12, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.9)", transform: [{ rotate: "180deg" }] }}>
-              <Chevron size={15} />
+              {/* The circle is white in dark mode too, so the arrow stays dark. */}
+              <Chevron size={15} color="#1a1e2b" />
             </View>
             <View style={{ position: "absolute", left: 16, right: 16, bottom: 14 }}>
               <Text style={{ fontSize: 21, lineHeight: 24, letterSpacing: -0.42, color: "#fff", fontFamily: "DMSans_400Regular" }}>{way.title}</Text>
