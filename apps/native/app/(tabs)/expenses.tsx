@@ -63,9 +63,10 @@ export default function Expenses() {
             <T kind="body" lines={2} style={{ flex: 1, fontSize: 15, lineHeight: 20, fontWeight: "500" }}>{expense.title}</T>
             <T kind="amount" style={{ flexShrink: 0 }}>{money(expense.amountMinor, currency)}</T>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <T kind="label" muted lines={1} style={{ flex: 1 }}>{payer} paid{expense.dueOn ? ` · ${shortDate(expense.dueOn)}` : ""}</T>
-            <View style={{ flexShrink: 0 }}>{stand.kind === "settled"
+          {/* A payment waiting to be confirmed takes its own line, since both don't fit on one. */}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 1 }}>
+            <T kind="label" muted lines={1} style={{ flexShrink: 1 }}>{payer} paid{expense.dueOn ? ` · ${shortDate(expense.dueOn)}` : ""}</T>
+            <View style={stand.kind === "sent" ? { width: "100%" } : { marginLeft: "auto" }}>{stand.kind === "settled"
               ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Check size={13} color={c.action} strokeWidth={2.4} /><T kind="note" color={c.action} style={{ fontWeight: "500" }}>Settled</T></View>
               : <State text={stand.text} tone={stand.tone} lines={1} />}</View>
           </View>
