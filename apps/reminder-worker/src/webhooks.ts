@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
+import { readBody } from "./body.ts";
 
 // Resend reports bounces and spam complaints by webhook. Svix signs each one:
 // an HMAC-SHA256 of "{svix-id}.{svix-timestamp}.{raw body}", keyed with the
@@ -57,11 +58,8 @@ export async function resendWebhook(pool: Pool, request: Request, secret: string
     console.error("Resend webhook needs RESEND_WEBHOOK_SECRET, the endpoint's whsec_ signing secret");
     return new Response("Webhook not configured", { status: 503 });
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
-    return new Response("Payload too large", { status: 413 });
-  }
-  const body = Buffer.from(await request.arrayBuffer());
-  if (body.length > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (!body) return new Response("Payload too large", { status: 413 });
   if (!verifyWebhookSignature(key, request.headers, body)) return new Response("Invalid signature", { status: 401 });
   let event: { type?: unknown; data?: { to?: unknown } } | null;
   try {
