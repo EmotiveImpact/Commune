@@ -18,6 +18,7 @@ import { animate } from "../ui/motion";
 import "./Home.css";
 import { seenStory } from "../stories/choose";
 import { FirstBillCard } from "../stories/StoryParts";
+import { FirstDayCard } from "../ui/FirstDayCard";
 
 // Home is the phone app's Home (apps/native/app/(tabs)/index.tsx): where you
 // stand on the band, the next step raised over it, one list of everything
@@ -369,6 +370,7 @@ function HomeWithCommunes() {
       <div className="c-home is-square">
         <SquareBand hub={current} places={places} name={name} now={now} clearing={clearing} />
         <div className="c-home-col is-main">
+          <FirstDayCard />
           {/* A commune with no bills yet: the bill from the opening story they saw. */}
           {emptyHub ? <FirstBillCard story={seenStory()} onAdd={() => go("add-expense")} /> : null}
           <ComingUp now={now} />
@@ -385,6 +387,7 @@ function HomeWithCommunes() {
           <Standing now={now} places={places} />
           {now.needs.length ? <NextStep now={now} act={act} /> : ready ? <Calm now={now} act={act} /> : null}
         </div>
+        <FirstDayCard />
         {/* What was recorded is said in the toast; only what could not be done stays here. */}
         {act.error ? <p className="r-error c-home-message" role="alert">{act.error}</p> : null}
         {list.items.length ? <section className="r-section c-home-needs" aria-labelledby="home-needs" data-flip="">

@@ -19,6 +19,7 @@ import { formatTimestampDay } from "../data/reminders";
 import type { Hub, NoteCard } from "../data/household";
 import { money, type Snapshot } from "../live/model";
 import { cx } from "../ui/cx";
+import { WhatsAppMark } from "../ui/WhatsAppMark";
 import "./Hub.css";
 
 // The Hub is the phone app's Hub (apps/native/app/(tabs)/hub.tsx): the
@@ -371,10 +372,15 @@ export function HubScreen() {
         <p className="c-hub-type">{hub.type}{place.line ? ` · ${place.line}` : ""}</p>
         <h2>{hub.name}</h2>
         {place.stay ? <p className="c-hub-location">Staying at {place.stay}</p> : null}
-        <button type="button" className="c-hub-people-link" onClick={() => go("members")}>
-          <span className="r-faces" aria-hidden="true">{hub.members.slice(0, 5).map((member) => <Avatar key={member.userId ?? member.name} className="r-face" tone={member.cls} initials={member.ini} decorative />)}</span>
-          <span>{hub.members.length} {hub.members.length === 1 ? "person" : "people"}</span>{" "}<span className="c-visually-hidden">in this commune, view members</span>
-        </button>
+        <div className="c-hub-people-row">
+          <button type="button" className="c-hub-people-link" onClick={() => go("members")}>
+            <span className="r-faces" aria-hidden="true">{hub.members.slice(0, 5).map((member) => <Avatar key={member.userId ?? member.name} className="r-face" tone={member.cls} initials={member.ini} decorative />)}</span>
+            <span>{hub.members.length} {hub.members.length === 1 ? "person" : "people"}</span>{" "}<span className="c-visually-hidden">in this commune, view members</span>
+          </button>
+          {/* The house's WhatsApp group, where the chatting happens. An admin links it in commune settings. */}
+          {hub.chatLink ? <a className="c-hub-settings is-round c-hub-chat" href={hub.chatLink} target="_blank" rel="noopener noreferrer"
+            aria-label="Open the group chat on WhatsApp (opens WhatsApp)" title="Group chat on WhatsApp"><WhatsAppMark size={16} /></a> : null}
+        </div>
       </div>
       {/* On a phone, Change opens the menu with your communes, as in the phone app. */}
       <button className="c-hub-settings c-hub-change" type="button" onClick={() => setMoreOpen(true)}><ChevronDown size={15} strokeWidth={2} aria-hidden="true" />Change{" "}<span className="c-visually-hidden">commune</span></button>

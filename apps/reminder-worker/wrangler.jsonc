@@ -21,8 +21,8 @@
   "kv_namespaces": [
     { "binding": "EMAIL_FLAGS", "id": "5656a3ecc1b24ba68c308fbb193e8abc" }
   ],
-  // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, UNSUBSCRIBE_SECRET
-  // and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
+  // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, RESEND_INVITES_FROM,
+  // UNSUBSCRIBE_SECRET and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
   "vars": {
     "APP_URL": "https://app.ourcommune.io",
     "WORKER_PUBLIC_URL": "https://commune-email.ourcommune.workers.dev",

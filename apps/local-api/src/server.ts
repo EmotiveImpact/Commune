@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
-import { changePassword, createAccount, getUser, login, logout, logoutOthers, setSessionCookie, type User } from "./auth.js";
+import { changePassword, codeSignIn, createAccount, getUser, login, logout, logoutOthers, rename, setSessionCookie, type User } from "./auth.js";
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
 import { invitationEmailSetting } from "./invitation-email.js";
@@ -291,6 +291,47 @@ route("POST", /^\/api\/auth\/login$/, async (req, res) => {
   failures.delete(key);
   setSessionCookie(res, result.token);
   send(res, { user: result.user });
+});
+
+// Signing in with an emailed six-digit code, as the phone app does on hosted
+// Neon. This API is loopback-only, is never deployed and sends no email, so
+// the reply carries the code for whoever is developing (devCode). A code
+// works once, for ten minutes, and five wrong tries end it.
+const emailCodes = new Map<string, { code: string; until: number; tries: number }>();
+route("POST", /^\/api\/auth\/email-code$/, async (req, res) => {
+  const input = await body(req);
+  const address = email(input.email);
+  checkThrottle(req, address);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  for (const [key, item] of emailCodes) if (item.until <= Date.now()) emailCodes.delete(key);
+  emailCodes.set(address, { code, until: Date.now() + 10 * 60 * 1000, tries: 0 });
+  send(res, { ok: true, devCode: code });
+});
+
+route("POST", /^\/api\/auth\/email-code\/verify$/, async (req, res) => {
+  const input = await body(req);
+  const address = email(input.email);
+  if (typeof input.code !== "string" || !/^\d{6}$/.test(input.code)) throw new ApiError(400, "Enter the six-digit code");
+  const key = checkThrottle(req, address);
+  const item = emailCodes.get(address);
+  const right = !!item && item.until > Date.now() && item.tries < 5 &&
+    timingSafeEqual(Buffer.from(item.code), Buffer.from(input.code));
+  if (!right) {
+    if (item) item.tries += 1;
+    failed(key);
+    throw new ApiError(401, "That code isn’t right, or it has run out. Check it, or send a new one.");
+  }
+  emailCodes.delete(address);
+  failures.delete(key);
+  const result = await codeSignIn(address);
+  setSessionCookie(res, result.token);
+  send(res, { user: result.user, fresh: result.fresh });
+});
+
+route("POST", /^\/api\/auth\/name$/, async (req, res) => {
+  const user = await actor(req);
+  const input = await body(req);
+  send(res, { user: await rename(user.id, text(input.name, "name", 80)) });
 });
 
 route("POST", /^\/api\/auth\/logout$/, async (req, res) => {
@@ -586,6 +627,19 @@ route("POST", /^\/api\/announcements\/([0-9a-f-]{36})\/archive$/, async (req, re
   send(res, result.rows[0].result);
 });
 
+// Plans (0049): the caller's own plan and whether their free week is used,
+// and, for any member, whose plan covers a commune. Store events reach the
+// database through the email worker's RevenueCat webhook, never through here.
+route("GET", /^\/api\/plan$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT public.my_plan() AS plan"));
+  send(res, result.rows[0].plan);
+});
+
+route("GET", /^\/api\/communes\/([^/]+)\/plan$/, async (req, res, match) => {
+  const result = await userAction(req, async (client) => client.query("SELECT public.commune_plan($1) AS plan", [uuid(match[1])]));
+  send(res, result.rows[0].plan);
+});
+
 // Pay links: how this person likes to be paid. People who share a commune
 // with them read these from the snapshot; the database validates every field.
 route("GET", /^\/api\/pay-links$/, async (req, res) => {
@@ -614,6 +668,16 @@ route("DELETE", /^\/api\/pay-links\/(monzo|paypal|revolut|bank)$/, async (req, r
   const result = await userAction(req, async (client) => client.query(
     "SELECT public.remove_pay_link($1) AS links", [match[1]]));
   send(res, { links: result.rows[0].links });
+});
+
+// The commune's WhatsApp group invite link, or "" to remove it. Admins only;
+// the database accepts nothing but a chat.whatsapp.com invite link.
+route("PUT", /^\/api\/communes\/([0-9a-f-]{36})\/chat-link$/, async (req, res, match) => {
+  const input = await body(req);
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.set_commune_chat_link($1, $2) AS link",
+    [uuid(match[1]), optionalText(input.link, "link", 300)]));
+  send(res, { link: result.rows[0].link });
 });
 
 route("POST", /^\/api\/communes\/([0-9a-f-]{36})\/funds$/, async (req, res, match) => {
@@ -873,11 +937,23 @@ route("GET", /^\/api\/communes\/([0-9a-f-]{36})\/invites$/, async (req, res, mat
     createdAt: row.created_at, expiresAt: row.expires_at,
     acceptedAt: row.accepted_at, revokedAt: row.revoked_at,
     invitedBy: row.invited_by, invitedByName: row.invited_by_name, acceptedBy: row.accepted_by,
+    inviteeName: row.invitee_name, sentVia: row.sent_via,
   })) });
 });
 
 route("POST", /^\/api\/communes\/([0-9a-f-]{36})\/invites$/, async (req, res, match) => {
   const input = await body(req);
+  // A personal invitation: a name and how it will be sent, no email (0046).
+  if (input.email === undefined && input.name !== undefined) {
+    const sentVia = input.sentVia ?? "link";
+    if (sentVia !== "whatsapp" && sentVia !== "text" && sentVia !== "link") throw new ApiError(400, "Invalid sentVia");
+    const result = await userAction(req, async (client) => client.query(
+      "SELECT public.create_personal_invite($1, $2, $3, $4) AS token",
+      [uuid(match[1]), text(input.name, "name", 80), sentVia, input.phone == null ? null : text(input.phone, "phone", 40)]));
+    const token: string = result.rows[0].token;
+    send(res, { token, url: `${appOrigin}/invite?token=${token}` }, 201);
+    return;
+  }
   const address = email(input.email);
   const role = input.role ?? "member";
   if (role !== "member" && role !== "admin") throw new ApiError(400, "Invalid role");
@@ -892,8 +968,12 @@ route("GET", /^\/api\/invites\/([0-9a-f]{64})$/, async (req, res, match) => {
   const result = await userAction(req, async (client) => client.query(
     "SELECT * FROM public.preview_commune_invite($1)", [match[1]]));
   const row = result.rows[0];
+  // Who lives there (0047), for the joining page. Only for the invited account.
+  const people = row ? (await userAction(req, async (client) => client.query(
+    "SELECT public.invite_people($1) AS people", [match[1]]))).rows[0]?.people ?? null : null;
   send(res, { invite: row ? {
     communeName: row.commune_name, role: row.role, expiresAt: row.expires_at,
+    inviterName: people?.inviter ?? null, members: Array.isArray(people?.members) ? people.members : [],
   } : null });
 });
 
@@ -932,6 +1012,121 @@ route("POST", /^\/api\/invites\/([0-9a-f-]{36})\/revoke$/, async (req, res, matc
   await body(req);
   await userAction(req, async (client) => client.query(
     "SELECT public.revoke_commune_invite($1)", [uuid(match[1])]));
+  send(res, { ok: true });
+});
+
+// Join codes (0044): a QR code that needs no email. How a scan joins is the
+// commune's join setting: approve (default), instant or off.
+const joinMode = (value: unknown) => {
+  if (value !== "approve" && value !== "instant" && value !== "off") throw new ApiError(400, "Choose approve, instant or off");
+  return value;
+};
+route("GET", /^\/api\/communes\/([0-9a-f-]{36})\/join$/, async (req, res, match) => {
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.commune_join_state($1) AS state", [uuid(match[1])]));
+  send(res, result.rows[0].state);
+});
+
+route("POST", /^\/api\/communes\/([0-9a-f-]{36})\/join-mode$/, async (req, res, match) => {
+  const input = await body(req);
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.set_commune_join_mode($1, $2, $3) AS state", [uuid(match[1]), joinMode(input.mode), requestIdOf(input)]));
+  send(res, result.rows[0].state);
+});
+
+route("POST", /^\/api\/communes\/([0-9a-f-]{36})\/join-codes$/, async (req, res, match) => {
+  const input = await body(req);
+  if (input.kind !== "sticker" && input.kind !== "now") throw new ApiError(400, "Choose a sticker or a code to show now");
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.create_join_code($1, $2, $3) AS code", [uuid(match[1]), input.kind, requestIdOf(input)]));
+  const code = result.rows[0].code;
+  send(res, { ...code, url: `${appOrigin}/j/${code.token}` }, 201);
+});
+
+route("POST", /^\/api\/join-codes\/([0-9a-f-]{36})\/revoke$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.revoke_join_code($1)", [uuid(match[1])]));
+  send(res, { ok: true });
+});
+
+// A typed short code (0048), such as PARK-7Q4M2, gives the long code its link
+// carries, or null. The database counts misses and stops an account guessing.
+route("POST", /^\/api\/join-code-lookups$/, async (req, res) => {
+  const input = await body(req);
+  if (typeof input.code !== "string" || input.code.length > 40) throw new ApiError(400, "Enter the code you were given");
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.find_join_code($1) AS token", [input.code]));
+  send(res, { token: result.rows[0].token ?? null });
+});
+
+route("GET", /^\/api\/join\/([0-9a-f]{32})$/, async (req, res, match) => {
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT * FROM public.preview_join_code($1)", [match[1]]));
+  const row = result.rows[0];
+  send(res, { preview: row ? {
+    communeName: row.commune_name, communeKind: row.commune_kind, memberCount: row.member_count,
+    joinMode: row.join_mode, alreadyMember: row.already_member, waiting: row.waiting,
+  } : null });
+});
+
+route("POST", /^\/api\/join\/([0-9a-f]{32})$/, async (req, res, match) => {
+  const input = await body(req);
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.request_to_join($1, $2) AS result", [match[1], requestIdOf(input)]));
+  send(res, result.rows[0].result);
+});
+
+route("POST", /^\/api\/join-requests\/([0-9a-f-]{36})\/(approve|decline)$/, async (req, res, match) => {
+  await body(req);
+  const result = await userAction(req, async (client) => client.query(
+    "SELECT public.decide_join_request($1, $2) AS state", [uuid(match[1]), match[2]]));
+  send(res, result.rows[0].state);
+});
+
+// Invitations that reached this person by their confirmed number (0051).
+route("GET", /^\/api\/my-invites$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT * FROM public.my_invites()"));
+  send(res, { invites: result.rows.map((row) => ({
+    id: row.id, communeId: row.commune_id, communeName: row.commune_name, invitedByName: row.invited_by_name,
+    createdAt: row.created_at, expiresAt: row.expires_at,
+  })) });
+});
+
+// The ones they said no to in the last 30 days, which they can still join.
+route("GET", /^\/api\/my-invites\/declined$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT * FROM public.my_declined_invites()"));
+  send(res, { invites: result.rows.map((row) => ({
+    id: row.id, communeId: row.commune_id, communeName: row.commune_name, invitedByName: row.invited_by_name,
+    declinedAt: row.declined_at, keepUntil: row.keep_until,
+  })) });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/restore$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.restore_my_invite($1)", [uuid(match[1])]));
+  send(res, { ok: true });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/accept$/, async (req, res, match) => {
+  await body(req);
+  const result = await userAction(req, async (client) => client.query("SELECT public.accept_my_invite($1) AS commune_id", [uuid(match[1])]));
+  send(res, { communeId: result.rows[0].commune_id });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/decline$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.decline_my_invite($1)", [uuid(match[1])]));
+  send(res, { ok: true });
+});
+
+route("GET", /^\/api\/join-requests$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT public.my_join_requests() AS requests"));
+  send(res, { requests: result.rows[0].requests });
+});
+
+route("POST", /^\/api\/join-requests\/([0-9a-f-]{36})\/cancel$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.cancel_join_request($1)", [uuid(match[1])]));
   send(res, { ok: true });
 });
 
@@ -983,6 +1178,7 @@ function normalizedError(error: unknown): ApiError {
   if (postgres.code === "23505" || postgres.code === "P0001") {
     return new ApiError(409, postgres.message ?? "Conflict");
   }
+  if (postgres.code === "P0002") return new ApiError(410, postgres.message ?? "Gone");
   if (postgres.code === "23503") return new ApiError(400, "Referenced item not found");
   console.error("API error", error);
   return new ApiError(500, "Internal server error");

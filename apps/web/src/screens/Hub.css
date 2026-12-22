@@ -29,7 +29,8 @@
 .c-hub-type { font-size: 12.5px; line-height: 17px; font-weight: 500; overflow-wrap: anywhere; }
 .c-hub .c-hub-identity-copy h2 { margin: 4px 0 0; font: 600 34px/40px var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .c-hub-location { margin-top: 2px; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.c-hub-people-link { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; margin-top: 8px; padding: 0; border: 0; background: none; color: inherit; font: 400 12.5px/24px var(--font); cursor: pointer; }
+.c-hub-people-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.c-hub-people-link { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; padding: 0; border: 0; background: none; color: inherit; font: 400 12.5px/24px var(--font); cursor: pointer; }
 .c-hub-people-link::after { content: ""; position: absolute; inset: -10px -8px; }
 .a-body .c-hub-people-link .avatar.r-face { width: 24px; height: 24px; font-size: 9px; text-shadow: none; }
 .has-photo .c-hub-people-link .r-faces { --r-faces-ring: rgba(255, 255, 255, 0.9); }
@@ -53,6 +54,8 @@
 }
 .c-hub-settings::after { content: ""; position: absolute; inset: -5px -3px; }
 .c-hub-settings.is-round { width: 36px; padding: 0; }
+/* The house's WhatsApp group, beside its people. */
+.c-hub-settings.c-hub-chat { width: 30px; height: 30px; text-decoration: none; text-shadow: none; }
 /* Change sits at the top left of the photo on a phone only; larger screens switch in the sidebar. */
 .c-hub-change { display: none; position: absolute; left: 14px; top: 14px; z-index: 1; }
 
@@ -140,7 +143,7 @@
 .is-postcard .c-hub-identity-copy { flex: 1 1 0; padding-bottom: 8px; }
 .c-hub .is-postcard .c-hub-identity-copy h2 { font: 400 56px/60px var(--font-display); letter-spacing: -0.035em; }
 .is-postcard .c-hub-type { font-size: 14px; line-height: 20px; }
-.is-postcard .c-hub-people-link { margin-top: 14px; }
+.is-postcard .c-hub-people-row { margin-top: 14px; }
 .c-hub-postcard { flex: 0 0 392px; gap: 0; border-radius: var(--r-card); background: var(--r-surface); color: var(--r-ink); box-shadow: 0 12px 32px rgba(8, 10, 16, 0.24); }
 .c-hub-postcard .r-head { padding: 14px 16px 0; }
 .c-hub-postcard .r-panel { background: none; box-shadow: none; }
@@ -166,7 +169,7 @@
   /* The photo runs edge to edge under the bar, as in the phone app. */
   .c-hub-identity { min-height: 262px; margin: -16px -16px 0; padding: 60px 18px 18px; border-radius: 0; }
   .c-hub .c-hub-identity-copy h2 { font-size: 28px; line-height: 34px; }
-  .c-hub-people-link { margin-top: 6px; }
+  .c-hub-people-row { margin-top: 6px; }
   .c-hub-change { display: flex; }
   .c-hub-gear { display: none; }
   .c-hub-hero-actions { top: 14px; right: 14px; }

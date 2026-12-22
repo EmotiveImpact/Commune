@@ -170,7 +170,7 @@ function communal(row: Row): Commune {
     id: str(row.id), name: str(row.name), kind: row.kind as Commune["kind"],
     currency: row.currency as CurrencyCode, role: row.role as Commune["role"], memberCount: minor(row.memberCount),
     address: str(row.address), destination: str(row.destination),
-    stayName: str(row.stayName), stayAddress: str(row.stayAddress), changeMark: str(row.changeMark),
+    stayName: str(row.stayName), stayAddress: str(row.stayAddress), chatLink: str(row.chatLink), changeMark: str(row.changeMark),
     ...(row.unreadNotices == null ? {} : { unreadNotices: minor(row.unreadNotices) }),
   };
 }
@@ -470,6 +470,10 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
       p_address: body.address, p_destination: body.destination,
       p_stay_name: body.stayName, p_stay_address: body.stayAddress,
     });
+  } else if (method === "PUT" && pathId(path, /^\/communes\/([^/]+)\/chat-link$/)) {
+    response = { link: unwrap(await db().rpc("set_commune_chat_link", {
+      p_commune_id: pathId(path, /^\/communes\/([^/]+)\/chat-link$/), p_link: typeof body.link === "string" ? body.link : "",
+    })) };
   } else if (path === "/reminders/usage" && method === "GET") {
     response = await reminderUsage();
   } else if (path === "/notices/unread" && method === "GET") {
@@ -618,10 +622,16 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
   } else if (method === "POST" && path === "/invitation-email") {
     response = await dispatchInvitationEmail(body.token);
   } else if (method === "POST" && pathId(path, /^\/communes\/([^/]+)\/invites$/)) {
-    const token = unwrap(await db().rpc("create_commune_invite", {
-      p_commune_id: pathId(path, /^\/communes\/([^/]+)\/invites$/),
-      p_email: body.email, p_role: body.role ?? "member",
-    }));
+    // A personal invitation carries a name and how it was sent, never an email (0046).
+    const token = body.email === undefined && body.name !== undefined
+      ? unwrap(await db().rpc("create_personal_invite", {
+        p_commune_id: pathId(path, /^\/communes\/([^/]+)\/invites$/),
+        p_name: body.name, p_sent_via: body.sentVia ?? "link",
+      }))
+      : unwrap(await db().rpc("create_commune_invite", {
+        p_commune_id: pathId(path, /^\/communes\/([^/]+)\/invites$/),
+        p_email: body.email, p_role: body.role ?? "member",
+      }));
     response = { token, url: new URL(`/invite?token=${encodeURIComponent(str(token))}`, window.location.origin).href };
   } else if (method === "GET" && pathId(path, /^\/communes\/([^/]+)\/invites$/)) {
     const invites = rows(unwrap(await db().rpc("list_commune_invites", {
@@ -635,6 +645,8 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
       invitedBy: invite.invited_by == null ? null : str(invite.invited_by),
       invitedByName: invite.invited_by_name == null ? null : str(invite.invited_by_name),
       acceptedBy: invite.accepted_by == null ? null : str(invite.accepted_by),
+      inviteeName: invite.invitee_name == null ? null : str(invite.invitee_name),
+      sentVia: invite.sent_via == null ? null : str(invite.sent_via),
     })) };
   } else if (method === "POST" && pathId(path, /^\/invites\/([^/]+)\/revoke$/)) {
     response = await rpcVoid("revoke_commune_invite", {
@@ -642,13 +654,36 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
     });
   } else if (method === "GET" && pathId(path, /^\/invites\/([0-9a-f]{64})$/)) {
     const result = rows(unwrap(await db().rpc("preview_commune_invite", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})$/) })))[0];
-    response = { invite: result ? { communeName: str(result.commune_name), role: str(result.role), expiresAt: str(result.expires_at) } : null };
+    // Who lives there (0047), only for the account the invitation was sent to.
+    // The page works without them, so a failure here is not the page's failure.
+    const people = result
+      ? (await db().rpc("invite_people", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})$/) })).data as { inviter?: unknown; members?: unknown } | null
+      : null;
+    response = { invite: result ? {
+      communeName: str(result.commune_name), role: str(result.role), expiresAt: str(result.expires_at),
+      inviterName: typeof people?.inviter === "string" ? people.inviter : null,
+      members: Array.isArray(people?.members) ? people.members.map(str) : [],
+    } : null };
   } else if (method === "GET" && pathId(path, /^\/invites\/([0-9a-f]{64})\/hint$/)) {
     const hint = unwrap(await db().rpc("invite_address_hint", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})\/hint$/) }));
     response = { hint: typeof hint === "string" && hint ? hint : null };
   } else if (method === "POST" && pathId(path, /^\/invites\/([0-9a-f]{64})\/accept$/)) {
     const communeId = unwrap(await db().rpc("accept_commune_invite", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})\/accept$/) }));
     response = { communeId };
+  } else if (method === "GET" && pathId(path, /^\/join\/([0-9a-f]{32})$/)) {
+    // Join codes (0044): what the commune shows before joining, then asking.
+    const result = rows(unwrap(await db().rpc("preview_join_code", { p_token: pathId(path, /^\/join\/([0-9a-f]{32})$/) })))[0];
+    response = { preview: result ? { communeName: str(result.commune_name), communeKind: str(result.commune_kind),
+      memberCount: Number(result.member_count), joinMode: str(result.join_mode),
+      alreadyMember: result.already_member === true, waiting: result.waiting === true } : null };
+  } else if (method === "POST" && path === "/join-code-lookups") {
+    // A short code someone typed (0048). The database allows ten misses an hour.
+    const token = unwrap(await db().rpc("find_join_code", { p_code: typeof body.code === "string" ? body.code : "" }));
+    response = { token: typeof token === "string" && token ? token : null };
+  } else if (method === "POST" && pathId(path, /^\/join\/([0-9a-f]{32})$/)) {
+    response = unwrap(await db().rpc("request_to_join", {
+      p_token: pathId(path, /^\/join\/([0-9a-f]{32})$/), p_request_id: body.requestId ?? null,
+    }));
   } else if (method === "POST" && pathId(path, /^\/communes\/([^/]+)\/notes$/)) {
     // Notes and tasks change only through commands (migration 0027). An add
     // carries a request id; an edit carries the version it was based on.
@@ -697,6 +732,11 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
       p_commune_id: pathId(path, /^\/communes\/([^/]+)\/announcements$/), p_title: body.title, p_body: body.body ?? "",
       p_needs_acknowledgement: body.needsAcknowledgement === true, p_request_id: body.requestId,
     })));
+  } else if (method === "GET" && path === "/plan") {
+    // The caller's own plan and whether their free week is used (0049).
+    response = asObject(unwrap(await db().rpc("my_plan", {})));
+  } else if (method === "GET" && pathId(path, /^\/communes\/([^/]+)\/plan$/)) {
+    response = asObject(unwrap(await db().rpc("commune_plan", { p_commune_id: pathId(path, /^\/communes\/([^/]+)\/plan$/) })));
   } else if (method === "GET" && path === "/pay-links") {
     response = { links: unwrap(await db().rpc("my_pay_links", {})) ?? [] };
   } else if (method === "PUT" && pathId(path, /^\/pay-links\/(monzo|paypal|revolut|bank)$/)) {

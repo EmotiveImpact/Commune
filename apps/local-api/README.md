@@ -31,6 +31,7 @@ browser code sends same-origin `/api` requests. Non-2xx errors are
 | GET | `/api/pay-links` | | `{links:[...]}`, your own Monzo, PayPal, Revolut or bank details |
 | PUT | `/api/pay-links/:provider` | provider `monzo`, `paypal`, `revolut` or `bank`; `{handle}` or `{accountName,sortCode,accountNumber}`; a pasted link keeps only the username | `{links:[...]}` |
 | DELETE | `/api/pay-links/:provider` | removing one that is not there is harmless | `{links:[...]}` |
+| PUT | `/api/communes/:id/chat-link` | `{link}`, a WhatsApp group invite link or `""` to remove it; admins only | `{link}`, as stored |
 | PUT | `/api/expenses/:id` | `{expectedVersion,title,amountMinor,category,dueOn?,paidByUserId,shares:[{userId,amountMinor}],reason,requestId}` payer or admin; only an admin changes the payer; money fields are locked while repayments exist | `{version,duplicate}`; a stale `expectedVersion` is 409 |
 | POST | `/api/expenses/:id/void` | `{expectedVersion,reason,requestId}` payer or admin; refused while repayments exist; nothing is deleted | `{version,duplicate}` |
 | POST | `/api/communes/:id/funds` | `{name,targetMinor?,requestId?}` admin; a repeated `requestId` returns the same fund | `{id,duplicate}` (201, or 200 for a repeat) |
@@ -49,10 +50,14 @@ browser code sends same-origin `/api` requests. Non-2xx errors are
 | POST | `/api/reminders` | `{kind:"nudge"\|"chase",sourceId,requestId?}`; a repeated `requestId` returns the reminder it already created | `{id,duplicate,delivery:"in-app",emailStatus:"none",email:"not-configured"}` (201, or 200 for a repeat) |
 | POST | `/api/notifications/:id/read` | `{}` | `{ok:true}` |
 | GET | `/api/notices/unread` | | `{notices}`: the unread notices of every commune the reader belongs to, newest first, each as in `snapshot.notifications` with `senderName` and, for a pledge notice whose fund is open, `fundId` (0039) |
-| GET | `/api/communes/:id/invites` | admin | `{invites:[...]}` with `invitedBy` and `invitedByName`; an invitation works only while its sender is an admin |
-| POST | `/api/communes/:id/invites` | `{email,role}` admin | `{token,url}` to copy; no email sent |
-| GET | `/api/invites/:token` | matching signed-in email | `{invite}` or `{invite:null}` |
-| POST | `/api/invites/:token/accept` | `{}` matching signed-in email | `{communeId}` |
+| GET | `/api/communes/:id/invites` | admin | `{invites:[...]}` with `invitedBy` and `invitedByName`, and `inviteeName` and `sentVia` for a personal invitation (0046); an invitation works only while its sender is an admin |
+| POST | `/api/communes/:id/invites` | `{email,role}` admin, or for a personal invitation `{name,sentVia,phone?}` with `sentVia` one of `whatsapp`, `text`, `link` (0046: no email, member only, works once, at most 20 waiting per admin) | `{token,url}` to copy; no email sent |
+| GET | `/api/invites/:token` | matching signed-in email, or any signed-in account for a personal invitation | `{invite}` or `{invite:null}` |
+| POST | `/api/invites/:token/accept` | `{}` matching signed-in email, or any signed-in account for a personal invitation, which is then used up | `{communeId}` |
+| GET | `/api/my-invites` | signed in | `{invites:[...]}` that reached you by your confirmed number (0051) |
+| GET | `/api/my-invites/declined` | signed in | `{invites:[...]}` you said no to in the last 30 days, each with `keepUntil` |
+| POST | `/api/my-invites/:id/restore` | `{}` the person it reached | `{ok:true}`; takes a no back |
+| POST | `/api/my-invites/:id/accept`, `/decline` | `{}` the person it reached | `{communeId}`, or `{ok:true}`; the sender is not told of a decline |
 | POST | `/api/invites/:id/revoke` | `{}` admin | `{ok:true}` |
 | GET/PUT | `/api/preferences` | PUT `{emailReminders:boolean}` | `{emailReminders}` |
 | POST | `/api/communes/:id/notes` | `{title,pill,kicker,lede,body,facts,requestId}`; any member; at most 500 notes per commune; a repeated `requestId` returns the same note, or 409 once it has been removed | `{id,version,duplicate}` (201, or 200 for a repeat) |

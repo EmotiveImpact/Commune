@@ -4,6 +4,7 @@ import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
 import { formatMoney } from "./money.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
+import { revenueCatWebhook } from "./storeWebhook.ts";
 import { resendWebhook } from "./webhooks.ts";
 
 // The email sender itself, apart from where it runs. src/index.ts runs it as a
@@ -431,6 +432,9 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     // Provider events need only their own signing secret, not the mail settings.
     if (pathname === "/webhooks/resend") {
       return resendWebhook(pool, request, env.RESEND_WEBHOOK_SECRET);
+    }
+    if (pathname === "/webhooks/revenuecat") {
+      return revenueCatWebhook(pool, request, env.REVENUECAT_WEBHOOK_AUTH);
     }
     const config = mailConfig();
     if (!config) {
