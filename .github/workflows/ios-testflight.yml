@@ -21,8 +21,11 @@ on:
 permissions:
   contents: read
 
+# One build at a time. Pushes that build nothing get a group of their own: GitHub
+# keeps only the newest waiting run of a group, so an ordinary push to any branch
+# would otherwise throw away a build that is waiting for a runner.
 concurrency:
-  group: ios-testflight
+  group: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')) && 'ios-testflight' || format('ios-testflight-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

@@ -9,8 +9,9 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 
 ## Build 55, 22 December
 
-The first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65 and the phone part of
-#53, joined with the web app in pull request #69. Sample data only. Everything in build 54, and:
+From main at `efe59f3`, the first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65
+and the phone part of #53, joined with the web app in pull request #69. A first try at 16:15 never started, because
+GitHub had no free Mac. Sample data only. Everything in build 54, and:
 
 - **Your time back**, a new step when setting up a commune. It estimates the hours you spend keeping shared money and
   chores straight, over one, three or five years, and says how it worked that out.
@@ -18,6 +19,7 @@ The first build with every finished phone pull request in it: #44, #61, #62, #63
   week is running or a plan has ended. This build has no store keys, so a pretend store stands in and nothing is charged.
 - **WhatsApp.** An admin can save the commune's WhatsApp group link, and a small round WhatsApp button on the Hub opens
   it. The same button shares a bill, a chore or what someone owes.
+- **The app has its own icon**, the wordmark's "c." in white on sage (pull request #71). Before this it had none.
 - The first build with `react-native-purchases`.
 - Tests 268.
 

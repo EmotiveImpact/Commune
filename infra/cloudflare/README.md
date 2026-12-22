@@ -21,8 +21,8 @@ through Commune's own Resend account (see "The email sender").
 | Database, sign-in, Data API | Neon (Postgres, Neon Auth, Data API) | Stays on Neon, reached from the email Worker through Hyperdrive | none in this repository |
 | Email delivery | Resend | Stays on Resend | none |
 
-The database stays Postgres. The money rules live in 139 database functions,
-25 row-level policies and 43 migrations; Cloudflare's own database (D1) is
+The database stays Postgres. The money rules live in 171 database functions,
+25 row-level policies and 51 migrations; Cloudflare's own database (D1) is
 SQLite and would mean rewriting and re-proving all of it.
 
 Static requests to a Worker's assets are free and do not count towards the
@@ -51,8 +51,9 @@ requests a day, five timers) are Commune's alone.
   `X-Robots-Tag: noindex`.
 - Database: Neon project `commune` in the Neon organisation named "Commune"
   (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
-  0043 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
-  workers.dev address. Sign-up codes go out through Neon's shared sender.
+  0051 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
+  workers.dev address. Sign-in codes and
+  new password links go out through `commune-email`.
   Google sign-in runs on Neon's shared test credentials, which are meant for
   testing: the Google screen says "Neon Auth" until Commune has its own Google
   client. Apple sign-in has no shared credentials and needs a Services ID, a
@@ -111,11 +112,17 @@ sends nothing.
   every file.
 - With Workers Builds, use `pnpm run release` as the deploy command.
 
+First used live on 22 December 2026 (17:23 to 17:33 UTC), with `/login` and
+every file it names loaded about every two seconds: 367 loads, no missing
+file, although old and new pages alternated for about 20 seconds during step
+2. Cloudflare rate-limited the second upload and wrangler waited 3 minutes and
+carried on by itself; the step 1 version was live meanwhile. `releases.json`
+is there now, so `--previous` is no longer needed.
+
 Simulated on 22 December 2026 with two real builds on local Workers, each
 request going to either version at random: a plain deploy missed files on 23 of
 24 page loads and 5 never opened; both steps of this one missed none in 24
-each. It has not been used on the live site yet. `commune-website` still
-deploys the plain way.
+each. `commune-website` still deploys the plain way.
 
 ## The email timer, and why it is built this way
 
