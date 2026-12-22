@@ -27,7 +27,7 @@
 .c-hub-identity-copy { min-width: 0; width: 100%; }
 .c-hub-identity.has-photo .c-hub-identity-copy { text-shadow: 0 1px 8px rgba(8, 10, 16, 0.5); }
 .c-hub-type { font-size: 12.5px; line-height: 17px; font-weight: 500; overflow-wrap: anywhere; }
-.c-hub .c-hub-identity h2 { margin: 4px 0 0; font: 600 34px/40px var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.c-hub .c-hub-identity-copy h2 { margin: 4px 0 0; font: 600 34px/40px var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .c-hub-location { margin-top: 2px; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .c-hub-people-link { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; margin-top: 8px; padding: 0; border: 0; background: none; color: inherit; font: 400 12.5px/24px var(--font); cursor: pointer; }
 .c-hub-people-link::after { content: ""; position: absolute; inset: -10px -8px; }
@@ -133,6 +133,30 @@
 .c-hub-announcement-done { color: var(--text-green); font-weight: 500; }
 .c-hub-announcement-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; color: var(--r-ink-2); font-size: 12.5px; }
 
+/* ---------- On a computer: a tall photo with the money card on it ---------- */
+.c-hub-identity.is-postcard { gap: 32px; min-height: 452px; padding: 72px 24px 24px 32px; }
+/* The shade holds up behind a name that takes two lines. */
+.c-hub-identity.is-postcard.has-photo::after { background: linear-gradient(0deg, rgba(14, 16, 24, 0.86) 0, rgba(14, 16, 24, 0.62) 110px, rgba(14, 16, 24, 0.58) 216px, rgba(14, 16, 24, 0) 88%); }
+.is-postcard .c-hub-identity-copy { flex: 1 1 0; padding-bottom: 8px; }
+.c-hub .is-postcard .c-hub-identity-copy h2 { font: 400 56px/60px var(--font-display); letter-spacing: -0.035em; }
+.is-postcard .c-hub-type { font-size: 14px; line-height: 20px; }
+.is-postcard .c-hub-people-link { margin-top: 14px; }
+.c-hub-postcard { flex: 0 0 392px; gap: 0; border-radius: var(--r-card); background: var(--r-surface); color: var(--r-ink); box-shadow: 0 12px 32px rgba(8, 10, 16, 0.24); }
+.c-hub-postcard .r-head { padding: 14px 16px 0; }
+.c-hub-postcard .r-panel { background: none; box-shadow: none; }
+.c-hub-postcard .r-error { padding: 0 16px 14px; }
+.c-hub-three { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.2fr) minmax(0, 0.95fr); gap: 22px; align-items: start; }
+.c-hub-three > .c-hub-notices { grid-column: 1 / -1; }
+.c-hub-three .c-hub-essentials { grid-template-columns: minmax(0, 1fr); }
+
+/* A small laptop: the week beside the people, and the details in a row below. */
+@media (max-width: 1239px) {
+  .c-hub .is-postcard .c-hub-identity-copy h2 { font-size: 46px; line-height: 50px; }
+  .c-hub-three { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+  .c-hub-three > .r-section:last-child { grid-column: 1 / -1; }
+  .c-hub-three .c-hub-essentials { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .c-hub-three .c-facts > div { grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; }
+}
 @media (max-width: 960px) {
   .c-hub-two { grid-template-columns: minmax(0, 1fr); }
 }
@@ -141,7 +165,7 @@
   .c-hub { gap: 12px; }
   /* The photo runs edge to edge under the bar, as in the phone app. */
   .c-hub-identity { min-height: 262px; margin: -16px -16px 0; padding: 60px 18px 18px; border-radius: 0; }
-  .c-hub .c-hub-identity h2 { font-size: 28px; line-height: 34px; }
+  .c-hub .c-hub-identity-copy h2 { font-size: 28px; line-height: 34px; }
   .c-hub-people-link { margin-top: 6px; }
   .c-hub-change { display: flex; }
   .c-hub-gear { display: none; }

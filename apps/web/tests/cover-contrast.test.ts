@@ -184,6 +184,22 @@ describe("text over the Hub's commune photo", () => {
     expect(failures(result), JSON.stringify(result)).toEqual([]);
   });
 
+  it.each([
+    ["with a short name", 1],
+    ["with a name on two lines", 2],
+  ] as const)("keeps the tall photo's kind, name and people readable %s", (_case, titleLines) => {
+    // .is-postcard: 32px of padding, the 24px people link, then the 56px name on 60px lines.
+    const lines = [
+      { name: "people", from: 36, to: 52, text: hubWhite, target: 4.5 },
+      ...stack(56, [
+        { name: "name", line: 60, gap: 14, text: hubWhite, target: 3, lines: titleLines },
+        { name: "kind and place", line: 20, gap: 4, text: hubWhite, target: 4.5 },
+      ]),
+    ];
+    const result = weakest(lines, 452, shade(property("hub", ".c-hub-identity.is-postcard.has-photo::after", "background")));
+    expect(failures(result), JSON.stringify(result)).toEqual([]);
+  });
+
   it("gives the buttons their own backdrop, which also stands out from the photo", () => {
     const button = over(colour(property("hub", ".c-hub-settings", "background")), white);
     // The 13px label in the button, and the button against the photo around it.

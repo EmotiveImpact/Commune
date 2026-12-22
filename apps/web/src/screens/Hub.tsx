@@ -8,6 +8,7 @@ import { CoverImage, coverToneClass } from "../ui/CoverImage";
 import { ConfirmRow, NeedsYouList, PayRow, WaitingRow, useMoneyActions } from "../ui/MoneyRows";
 import { TaskRow } from "../ui/TaskRow";
 import { FaceStack, Face, Row, RowButton, RowList, SectionHead } from "../ui/rows";
+import { useMedia } from "../ui/useMedia";
 import { useStanding, type StandingNow } from "../ui/useStanding";
 import { hasReport, midSentence, needsYou, people, statusFor, week, type ShareNeed, type WeekItem } from "../data/standing";
 import { count, dayHeading, firstName, monthShort, weekdayShort } from "../data/words";
@@ -22,7 +23,9 @@ import "./Hub.css";
 
 // The Hub is the phone app's Hub (apps/native/app/(tabs)/hub.tsx): the
 // commune's photo, four tabs, and in each the same cards in the same order.
-// On a computer the Overview sits in two columns.
+// On a computer the photo is taller and carries the money card, and the week,
+// the people and the shared details sit in three columns below it.
+const POSTCARD = "(min-width: 1080px)";
 
 const NOTICE_DAYS = 14;
 
@@ -92,15 +95,16 @@ function Announcements() {
 /**
  * Money here: what you owe on the left, what is owed to you on the right, a
  * bar weighing one against the other, then up to three payments that need
- * you, most urgent first. The first has the card's one filled button.
+ * you, most urgent first. The first has the card's one filled button. On a
+ * computer it is a card on the photo, with its heading inside.
  */
-function MoneyHere({ now, onOpen }: { now: StandingNow; onOpen: () => void }) {
+function MoneyHere({ now, onPhoto = false, onOpen }: { now: StandingNow; onPhoto?: boolean; onOpen: () => void }) {
   const { hub } = useApp();
   const act = useMoneyActions();
   const owe = now.owe[hub.currency] ?? 0;
   const owed = now.owed[hub.currency] ?? 0;
   const all = needsYou(now.needs.filter((need): need is ShareNeed => need.kind === "share"), now.waiting).items;
-  return <section className="r-section" aria-labelledby="hub-money">
+  return <section className={cx("r-section", onPhoto && "c-hub-postcard")} aria-labelledby="hub-money">
     <SectionHead id="hub-money" title="Money here" link={all.length > SHOWN_HERE ? `See all ${all.length}` : "Open Money"} onLink={onOpen} />
     <div className="r-panel">
       <dl className="c-hub-sides">
@@ -191,6 +195,24 @@ function People({ snapshot, now }: { snapshot: Snapshot; now: StandingNow }) {
       {lines.length < 2 && hub.role === "admin" ? <li className="c-hub-empty"><span>Bring your people in to share costs, jobs and the useful details.</span>
         <button className="r-link" type="button" onClick={() => go("member-invite")}>Invite someone</button></li> : null}
     </RowList>
+  </section>;
+}
+
+/** Pinned notes lead, then the details people look up most. */
+function essentials(notes: Record<string, NoteCard>): Array<[string, NoteCard]> {
+  const rank = (note: NoteCard) => (isNotePinned(note) ? -100 : 0) + (PRIORITY.indexOf(noteCategory(note)) + 1 || PRIORITY.length + 1);
+  return Object.entries(notes).sort((a, b) => rank(a[1]) - rank(b[1]));
+}
+
+/** The first few shared details, beside the week on a computer. */
+function EssentialsHere({ onAll }: { onAll: () => void }) {
+  const { go, notes } = useApp();
+  const shown = essentials(notes).slice(0, SHOWN_HERE);
+  return <section className="r-section" aria-labelledby="hub-essentials">
+    <SectionHead id="hub-essentials" title="Essentials" link="All notes" onLink={onAll} />
+    <ul className="c-hub-essentials">{shown.length ? shown.map(([id, note]) => <Essential key={id} id={id} note={note} />)
+      : <li className="r-panel c-hub-empty"><span>Wi-Fi, contacts and bin days go here.</span>
+        <button className="r-link" type="button" onClick={() => go("note-new")}>Add a note</button></li>}</ul>
   </section>;
 }
 
@@ -317,9 +339,7 @@ const ESSENTIALS_SHOWN = 8;
 /** The details people look up, with the facts in place. */
 function NotesTab() {
   const { go, notes, hub } = useApp();
-  // Pinned notes lead, then the details people look up most.
-  const rank = (note: NoteCard) => (isNotePinned(note) ? -100 : 0) + (PRIORITY.indexOf(noteCategory(note)) + 1 || PRIORITY.length + 1);
-  const all = Object.entries(notes).sort((a, b) => rank(a[1]) - rank(b[1]));
+  const all = essentials(notes);
   const shown = all.slice(0, ESSENTIALS_SHOWN);
   return <section className="r-section c-hub-notes" aria-labelledby="hub-notes">
     <SectionHead id="hub-notes" title="Shared essentials" count={shown.length} />
@@ -343,8 +363,9 @@ export function HubScreen() {
   const setTab = (next: HubTab) => setChosen({ hub: hub.id, tab: next });
   const canInvite = hub.role === "admin";
   const place = placeOf(hub);
+  const postcard = useMedia(POSTCARD);
   return <div className="c-hub">
-    <section className={cx("c-hub-identity", hub.photo && "has-photo", hub.photo && coverToneClass(hub))} aria-label="Commune identity">
+    <section className={cx("c-hub-identity", postcard && "is-postcard", hub.photo && "has-photo", hub.photo && coverToneClass(hub))} aria-label="Commune identity">
       {hub.photo && <CoverImage className="c-hub-cover" hub={hub} placement="hero" />}
       <div className="c-hub-identity-copy">
         <p className="c-hub-type">{hub.type}{place.line ? ` · ${place.line}` : ""}</p>
@@ -362,10 +383,17 @@ export function HubScreen() {
         {canInvite && <button className="c-hub-settings" type="button" onClick={() => go("member-invite")}><UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />Invite</button>}
         <button className="c-hub-settings is-round c-hub-gear" type="button" aria-label="Commune settings" onClick={() => go("commune-settings")}><Icon name="settings" size={15} /></button>
       </div>
+      {/* The Money tab says all of this in full, so the photo is left clear there. */}
+      {postcard && snapshot && tab !== "money" ? <MoneyHere now={now} onPhoto onOpen={() => setTab("money")} /> : null}
     </section>
     <HubTabs tab={tab} onPick={setTab} />
     <div className="c-hub-tab-panel" id="hub-tab-panel" role="tabpanel" aria-labelledby={`hub-tab-${tab}`} key={hub.id}>
-      {!snapshot ? null : tab === "overview" ? <div className="c-hub-two">
+      {!snapshot ? null : tab === "overview" ? postcard ? <div className="c-hub-three">
+        <Announcements />
+        <WeekStrip snapshot={snapshot} now={now} onAll={() => setTab("chores")} />
+        <People snapshot={snapshot} now={now} />
+        <EssentialsHere onAll={() => setTab("notes")} />
+      </div> : <div className="c-hub-two">
         <Announcements />
         <div><MoneyHere now={now} onOpen={() => setTab("money")} /></div>
         <div><WeekStrip snapshot={snapshot} now={now} onAll={() => setTab("chores")} /><People snapshot={snapshot} now={now} /></div>
