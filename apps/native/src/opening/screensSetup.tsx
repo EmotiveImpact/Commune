@@ -17,6 +17,7 @@ import { requestId } from "../lib/format";
 import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
 import { useApp } from "../state";
 import { offerFor, useBilling } from "../billing";
+import { useEmailBeforePaying } from "../ui/confirmEmail";
 import { covers, planById, type PlanState } from "../lib/plans";
 import { addDays, longDate, shortDate, shuffled } from "./engine";
 import { CHIP_ICONS, SHARES, startingPicks, type ChipIconName } from "./shares";
@@ -288,6 +289,7 @@ export function Reminders() {
 export function Plans() {
   const flow = useFlow();
   const billing = useBilling();
+  const emailBeforePaying = useEmailBeforePaying();
   const active = useActive();
   const [restore, setRestore] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -298,8 +300,9 @@ export function Plans() {
     if (found && covers(found)) { setRestore(`Found your ${planById(found.plan!).name} plan.`); setTimeout(() => { if (active) flow.go("welcome"); }, 900); }
     else setRestore(`Nothing to restore yet. Plans you buy through ${STORE} come back here.`);
   }
-  // A host who has had their free week starts the plan straight away.
+  // A host who has had their free week starts the plan straight away, once their email is confirmed.
   async function startNow() {
+    if (!emailBeforePaying()) return;
     setBusy(true);
     const result = await billing.buy(flow.plan.id);
     setBusy(false);

@@ -6,6 +6,7 @@ import { covers, dayMonth, planById, PLAN_LIST, planSummary, trialDayOf, TRIAL_D
 import { useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
 import { useConfirm } from "../src/ui/confirm";
+import { useEmailBeforePaying } from "../src/ui/confirmEmail";
 import { Badge, Button, Kicker, Panel, Row, T, tap } from "../src/ui/kit";
 import { Rise } from "../src/ui/motion";
 import { useToast } from "../src/ui/toast";
@@ -23,6 +24,7 @@ export default function PlanScreen() {
   const toast = useToast();
   const confirm = useConfirm();
   const billing = useBilling();
+  const emailBeforePaying = useEmailBeforePaying();
   const { backend, current, today } = useApp();
   const currentId = current?.commune.id;
   const [covering, setCovering] = useState<CommunePlan | null>(null);
@@ -43,6 +45,8 @@ export default function PlanScreen() {
 
   async function buy(plan: PlanId) {
     const o = offerFor(billing.offers, plan);
+    // Starting the free week doesn't ask for a confirmed email; paying or changing plan does.
+    if ((has || !o.trialDays) && !emailBeforePaying()) return;
     if (has && plan !== state.plan) {
       const up = PLAN_LIST.findIndex((p) => p.id === plan) > PLAN_LIST.findIndex((p) => p.id === state.plan);
       if (!(await confirm({ title: `Move to ${planById(plan).name}?`, message: up
@@ -88,7 +92,7 @@ export default function PlanScreen() {
             <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <T kind="section">{`Commune ${state.plan ? planById(state.plan).name : ""}`}</T>
-                <T kind="label" muted style={{ marginTop: 2 }}>{planSummary(state, dayMonth).replace(/^\S+ · /, "")}</T>
+                <T kind="label" muted style={{ marginTop: 2 }}>{planSummary(state, dayMonth).replace(/^\S+ · (.)/, (_, first: string) => first.toUpperCase())}</T>
               </View>
               {badge}
             </View>
@@ -114,7 +118,7 @@ export default function PlanScreen() {
                 accessibilityLabel={`${p.name}, ${o.price} a month. ${p.lead}${current ? " Your plan." : ""}`}
                 onPress={() => { tap("select"); if (has) { if (!current) void buy(p.id); } else setPicked(p.id); }}
                 title={p.name}
-                meta={<T kind="label" muted>{p.lead}</T>}
+                meta={<T kind="label" muted>{`${p.communes} commune${p.communes === 1 ? "" : "s"} · ${p.people} people`}</T>}
                 right={<View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <T kind="amount">{o.price}<T kind="note" muted>{" /month"}</T></T>
                   <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 6 : 1.5, borderColor: on ? c.action : c.outline }} />

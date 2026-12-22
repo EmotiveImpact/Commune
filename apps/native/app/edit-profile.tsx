@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
+import { ownEmail } from "../src/lib/account";
 import { usePrefs } from "../src/prefs";
 import { useApp } from "../src/state";
 import { Avatar, Button, ErrorText, FITTED, T, TextLink, tap } from "../src/ui/kit";
@@ -41,7 +42,7 @@ function Body({ close }: { close(): void }) {
     close();
   }
   return <ScrollView style={FITTED} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 16 }}>
-    <SheetHead title="Edit profile" sub={user?.email ?? ""} onClose={close} />
+    <SheetHead title="Edit profile" sub={ownEmail(user)} onClose={close} />
     <View style={{ alignItems: "center", gap: 6, paddingVertical: 4 }}>
       <Avatar name={user?.name || "You"} size={88} />
       <View style={{ flexDirection: "row", gap: 18 }}>

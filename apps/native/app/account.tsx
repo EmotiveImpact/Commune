@@ -2,9 +2,10 @@ import { useEffect, type ReactNode } from "react";
 import { Linking, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { Bell, Check, ChevronRight, CircleHelp, Coins, CreditCard, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
+import { Bell, Check, ChevronRight, CircleHelp, Coins, CreditCard, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, MailCheck, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
 import { unlock, unlockWith, useUnlockWith } from "../src/lib/faceId";
 import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/lib/prefsStore";
+import { emailToConfirm, ownEmail } from "../src/lib/account";
 import { joinAnd } from "../src/lib/format";
 import { PAY_PROVIDER_NAME } from "../src/lib/payLinks";
 import { usePrefs, type HubTabsAt } from "../src/prefs";
@@ -76,10 +77,12 @@ export default function Account() {
       <Pad gap={20}>
         {group(0, "You", <Panel>
           <Row first onPress={() => router.push("/profile")} left={<Avatar name={user?.name ?? "You"} size={40} />}
-            title={user?.name ?? "You"} meta={sub(user?.email ?? "")}
+            title={user?.name ?? "You"} meta={sub(ownEmail(user))}
             right={backend.mode === "demo" ? chevron : <Badge text="Synced" tone="settled" icon={<Check size={12} color={c.onSettled} />} />} />
           <Row onPress={() => router.push("/edit-profile")} left={icon(<UserRound size={17} color={c.ink} />)} title="Profile details"
             meta={sub("Your photo and name")} right={chevron} />
+          {emailToConfirm(user) ? <Row onPress={() => router.push("/confirm-email")} left={icon(<MailCheck size={17} color={c.ink} />)} title="Confirm your email"
+            meta={sub("Check your inbox")} right={chevron} /> : null}
           <Row onPress={() => router.push("/plan")} left={icon(<CreditCard size={17} color={c.ink} />)} title="Your plan"
             meta={sub(planSummary(billing.state, dayMonth))} right={chevron} />
         </Panel>)}

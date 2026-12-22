@@ -17,6 +17,7 @@ import { KIND_NAME } from "../ui/theme";
 import { requestId } from "../lib/format";
 import { joinCodeUrl, readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
+import { addsEmail } from "./engine";
 import { useFlow } from "./flow";
 import type { ImageKey } from "./images";
 import { Chevron, CloseX, Foot, O, Pill, Shade, St, TopBar, FILL, img, type } from "./ui";
@@ -96,17 +97,24 @@ function Scanner({ open, onClose, onFound }: { open: boolean; onClose(): void; o
   </Modal>;
 }
 
-export function Join() {
-  const flow = useFlow();
+/**
+ * Type the code, paste the link, or scan it. Shared by the opening and by
+ * someone already signed in (app/join-code/index.tsx).
+ */
+export function JoinEntry({ entry, setEntry, linked = null, onLooked, onBack, onFound }: {
+  entry: string; setEntry(text: string): void;
+  /** A code to look up as soon as this opens, from the link they came by. */
+  linked?: string | null;
+  /** The code has been looked up, whether or not it still works. */
+  onLooked?(): void;
+  onBack(): void;
+  onFound(token: string, preview: JoinCodePreview): void;
+}) {
   const { backend } = useApp();
-  const [entry, setEntry] = useState("");
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [scanning, setScanning] = useState(false);
-  const [found, setFound] = useState<{ token: string; preview: JoinCodePreview } | null>(null);
-  // One id for this screen's ask, so a retry after a dropped connection cannot ask twice.
-  const [ask] = useState(requestId);
   const read = readJoinEntry(entry);
 
   const look = async (given?: { token: string }) => {
@@ -116,19 +124,18 @@ export function Join() {
     try {
       const token = "token" in what ? what.token : await backend.findJoinCode(what.code);
       const preview = token ? await backend.previewJoinCode(token) : null;
-      // The link they opened has been followed now, whether or not it still works.
-      if (flow.link) flow.set({ link: null });
+      onLooked?.();
       if (!token || !preview) { setEntry(""); setProblem(NOT_FOUND); return; }
       haptic.success();
-      setFound({ token, preview });
+      onFound(token, preview);
     } catch (cause) { setProblem(failure(cause, "Commune couldn’t look that up. Try again.")); } finally { setBusy(false); }
   };
   // Opened from a scanned code while signed out: look it up for them. If that
   // fails for want of a signal, the link stays in the box to try again.
-  const linked = useRef(flow.link?.kind === "code" ? flow.link.token : null);
+  const first = useRef(linked);
   useEffect(() => {
-    const token = linked.current;
-    linked.current = null;
+    const token = first.current;
+    first.current = null;
     if (!token) return;
     setEntry(joinCodeUrl(token));
     void look({ token });
@@ -146,6 +153,46 @@ export function Join() {
     if (Platform.OS === "web") { setProblem("Scanning works in the phone app. Here, paste the link or type the code."); return; }
     setProblem(""); setScanning(true);
   };
+
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
+    <TopBar onBack={onBack} />
+    <View style={{ paddingHorizontal: 24 }}>
+      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Join your people.</Text></St>
+      <St i={1}><Text style={type.lede}>Type the code you were given, paste their link, or scan the QR code on their phone.</Text></St>
+      <St i={2}><View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 62, paddingLeft: 18, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, marginTop: 26, borderWidth: focused ? 2 : 1, borderColor: focused ? O.action : O.outline2 }}>
+        <TextInput value={entry} onChangeText={(v) => { setEntry((/[/:]/.test(v) ? v : v.toUpperCase()).slice(0, 200)); setProblem(""); }} autoCapitalize="characters" autoCorrect={false} autoComplete="off" spellCheck={false}
+          placeholder="PARK-7Q4M2" placeholderTextColor={O.hint} accessibilityLabel="Join code" returnKeyType="go" onSubmitEditing={() => void look()}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          style={[type.num, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "600", color: O.ink, letterSpacing: 1.6, paddingVertical: 0 }, NO_RING]} />
+        {entry ? null : <SmallOutline label="Paste" accessibilityLabel="Paste a link or code" onPress={() => void paste()} />}
+      </View></St>
+      <St i={3}><View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline2 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: O.recessed, alignItems: "center", justifyContent: "center" }}><ScanIcon color={O.ink} /></View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: O.ink }}>Their QR code</Text>
+          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: O.ink2 }}>On their Invite screen</Text>
+        </View>
+        <SmallOutline label="Scan" accessibilityLabel="Scan a QR code" onPress={scan} />
+      </View></St>
+      <Problem text={problem} />
+    </View>
+    <View style={{ flex: 1 }} />
+    <Foot>
+      <Pill label={busy ? "Looking…" : "Find commune"} disabled={!read || busy} onPress={() => void look()} />
+    </Foot>
+    <Scanner open={scanning} onClose={() => setScanning(false)} onFound={(token) => { setScanning(false); void look({ token }); }} />
+  </KeyboardAvoidingView>;
+}
+
+export function Join() {
+  const flow = useFlow();
+  const { backend } = useApp();
+  const [entry, setEntry] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [found, setFound] = useState<{ token: string; preview: JoinCodePreview } | null>(null);
+  // One id for this screen's ask, so a retry after a dropped connection cannot ask twice.
+  const [ask] = useState(requestId);
   const join = async () => {
     if (!found || busy) return;
     setBusy(true); setProblem("");
@@ -177,7 +224,7 @@ export function Join() {
         <St i={2}><Text style={type.lede}>{preview.alreadyMember ? "You're already in. Its bills, chores and notes are waiting."
           : preview.waiting ? "You've already asked. An admin still needs to approve you."
           : instant ? "You join as soon as you tap, and see what you share from today."
-          : "An admin approves you. Until then you see nothing of the group, and they see only your name and email."}</Text></St>
+          : `An admin approves you. Until then you see nothing of the group, and they see only your name${addsEmail(flow) ? "" : " and email"}.`}</Text></St>
         <Problem text={problem} />
       </View>
       <View style={{ flex: 1 }} />
@@ -188,34 +235,8 @@ export function Join() {
     </View>;
   }
 
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
-    <TopBar onBack={flow.back} />
-    <View style={{ paddingHorizontal: 24 }}>
-      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Join your people.</Text></St>
-      <St i={1}><Text style={type.lede}>Type the code you were given, paste their link, or scan the QR code on their phone.</Text></St>
-      <St i={2}><View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 62, paddingLeft: 18, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, marginTop: 26, borderWidth: focused ? 2 : 1, borderColor: focused ? O.action : O.outline2 }}>
-        <TextInput value={entry} onChangeText={(v) => { setEntry((/[/:]/.test(v) ? v : v.toUpperCase()).slice(0, 200)); setProblem(""); }} autoCapitalize="characters" autoCorrect={false} autoComplete="off" spellCheck={false}
-          placeholder="PARK-7Q4M2" placeholderTextColor={O.hint} accessibilityLabel="Join code" returnKeyType="go" onSubmitEditing={() => void look()}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          style={[type.num, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "600", color: O.ink, letterSpacing: 1.6, paddingVertical: 0 }, NO_RING]} />
-        {entry ? null : <SmallOutline label="Paste" accessibilityLabel="Paste a link or code" onPress={() => void paste()} />}
-      </View></St>
-      <St i={3}><View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline2 }}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: O.recessed, alignItems: "center", justifyContent: "center" }}><ScanIcon color={O.ink} /></View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: O.ink }}>Their QR code</Text>
-          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: O.ink2 }}>On their Invite screen</Text>
-        </View>
-        <SmallOutline label="Scan" accessibilityLabel="Scan a QR code" onPress={scan} />
-      </View></St>
-      <Problem text={problem} />
-    </View>
-    <View style={{ flex: 1 }} />
-    <Foot>
-      <Pill label={busy ? "Looking…" : "Find commune"} disabled={!read || busy} onPress={() => void look()} />
-    </Foot>
-    <Scanner open={scanning} onClose={() => setScanning(false)} onFound={(token) => { setScanning(false); void look({ token }); }} />
-  </KeyboardAvoidingView>;
+  return <JoinEntry entry={entry} setEntry={setEntry} linked={flow.link?.kind === "code" ? flow.link.token : null}
+    onLooked={() => { if (flow.link) flow.set({ link: null }); }} onBack={flow.back} onFound={(token, preview) => setFound({ token, preview })} />;
 }
 
 function Problem({ text }: { text: string }) {

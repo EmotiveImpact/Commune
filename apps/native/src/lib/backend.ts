@@ -33,11 +33,20 @@ export interface Backend {
   startWhatsApp?(purpose: WhatsAppPurpose): Promise<WhatsAppStart>;
   /** Whether that message has arrived. Signing up or in, a confirmed message also signs you in. */
   checkWhatsApp?(code: string): Promise<WhatsAppCheck>;
-  /** Adds the email of someone who signed up by WhatsApp, so they can get back in without it. */
+  /**
+   * Keeps the email of someone who signed up by WhatsApp or text as their
+   * `pendingEmail`, and sends it a "Confirm your email" button. Called again
+   * to send another or to change the address; only the newest button works.
+   * Until it is confirmed the server must not sign anyone in with it, send
+   * anything else to it, show it to other people, or refuse it to whoever
+   * confirms it first.
+   */
   addEmail?(email: string): Promise<void>;
+  /** The button in that email. It needs no sign-in, and pressing it twice is fine. */
+  confirmEmail?(token: string): Promise<EmailConfirmed>;
   signOut(): Promise<void>;
   /** Demo only: the next sign-in starts an empty account, as a new person would have, not the sample one. */
-  startFresh?(name?: string): void;
+  startFresh?(name?: string, pendingEmail?: string): void;
   communes(): Promise<Commune[]>;
   snapshot(commune: Commune): Promise<Snapshot>;
   /** "I've sent it": a claim the bill payer confirms. It changes no balance by itself. */
@@ -137,6 +146,12 @@ export interface Backend {
  * keys and a return page first, and a texted code needs a paid text service.
  */
 export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean; whatsapp: boolean };
+
+export type EmailConfirmed =
+  | { status: "confirmed"; email: string }
+  /** Somebody else confirmed this address first. */
+  | { status: "taken"; email: string }
+  | { status: "expired" };
 
 /** Signing up, signing in, or confirming the number of an account made another way. */
 export type WhatsAppPurpose = "signup" | "signin" | "confirm";

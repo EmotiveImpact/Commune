@@ -179,8 +179,18 @@ a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
 
 Every new account confirms a number at sign-up, by sending Commune one
 WhatsApp message (`src/opening/screensNumber.tsx`) or, without WhatsApp, a
-texted code. People who start with WhatsApp add an email afterwards; people
-who start with email, Apple or Google confirm a number after their code.
+texted code. People who start with email, Apple or Google confirm a number
+after their code. People who start with WhatsApp or a texted code type an
+email, carry on, and confirm it later from a button in the email
+(`src/lib/account.ts`): Home reminds them until they do, and
+`useEmailBeforePaying` (`src/ui/confirmEmail.tsx`) asks before a plan is paid
+for. The free week does not ask, as one number already gets one week. Until
+then the address is `pendingEmail`, never `email`, so it cannot sign them in,
+get reminders, be shown to others or be refused to its real owner. A live
+server has to keep those same rules (`addEmail` in `src/lib/backend.ts`), and
+`https://app.ourcommune.io/confirm-email/<token>` needs a web page for people
+who open the email on a computer. Neither is built. Mail scanners follow
+links, so that web page should confirm on a tap, not on load.
 `nextAccountStep` in `src/opening/engine.ts` holds that order. The demo sends
 nothing and treats the message as arrived after two seconds. A live server
 offers WhatsApp only once `ways.whatsapp` is on (`FEATURES.whatsappSignIn`

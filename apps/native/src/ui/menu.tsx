@@ -9,6 +9,7 @@ import { useRouter, type Href } from "expo-router";
 import {
   Check, CircleHelp, FileText, Files, LogOut, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
 } from "lucide-react-native";
+import { ownEmail } from "../lib/account";
 import { standing } from "../lib/derive";
 import { useApp } from "../state";
 import { haptic, springs, useCalm, PressScale } from "./motion";
@@ -173,7 +174,7 @@ function MenuPanel() {
       {row("settings", Settings, "Settings", () => go("/account"), "Layout, pay links and sign out")}
       {row("help", CircleHelp, "Help and feedback", () => go("/help"))}
       <View style={{ height: 18 }} />
-      {row("signout", LogOut, "Sign out", () => void askSignOut(), user?.email)}
+      {row("signout", LogOut, "Sign out", () => void askSignOut(), ownEmail(user))}
     </ScrollView>
   </View>;
 }
