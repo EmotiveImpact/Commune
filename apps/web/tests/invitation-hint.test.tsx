@@ -8,6 +8,7 @@ import { AppProvider } from "../src/state";
 import { api, loadCommunes, loadSnapshot, post } from "../src/live/api";
 import type { Commune, Snapshot } from "../src/live/model";
 import { setViewer } from "../src/live/session";
+import { readFirstDay } from "../src/data/firstDay";
 
 vi.mock("../src/live/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/live/api")>(),
@@ -23,7 +24,7 @@ const token = "ab".repeat(32);
 const invitation = `/invite?token=${token}`;
 
 let signedIn: typeof user | null = user;
-let preview: { communeName: string; role: string; expiresAt: string } | null = null;
+let preview: { communeName: string; role: string; expiresAt: string; members?: string[] } | null = null;
 let hint: () => Promise<{ hint: string | null }> = async () => ({ hint: "e•••@g•••.com" });
 function mount(path = invitation) {
   const location = memoryLocation({ path, record: true });
@@ -37,6 +38,7 @@ beforeAll(preloadAll);
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   setViewer(null);
   signedIn = user;
   preview = null;
@@ -129,5 +131,24 @@ describe("an invitation sent to another address", () => {
     mount("/invite");
     await screen.findByRole("heading", { name: "Ask for a fresh invite" });
     expect(screen.getByRole("button", { name: "Go to Commune" })).toBeTruthy();
+  });
+
+  it("shows the invited account who is already in, and nobody when there are no names", async () => {
+    preview = { communeName: "Flat 4", role: "member", expiresAt: "2026-10-16T10:00:00Z", members: ["Maya", "Ama", "Theo", "Leo"] };
+    mount();
+    expect(await screen.findByText("Maya, Ama, Theo and 1 other are already in")).toBeTruthy();
+    cleanup();
+    preview = { communeName: "Flat 4", role: "member", expiresAt: "2026-10-16T10:00:00Z", members: [] };
+    mount();
+    await screen.findByRole("heading", { name: "Join Flat 4" });
+    expect(screen.queryByText(/already in/)).toBeNull();
+  });
+
+  it("remembers the first day once they have joined, for the card on Home", async () => {
+    preview = { communeName: "Flat 4", role: "member", expiresAt: "2026-10-16T10:00:00Z" };
+    vi.mocked(post).mockImplementation(async (path) => path.endsWith("/accept") ? { communeId: home.id } : { ok: true });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Join now" }));
+    await waitFor(() => expect(readFirstDay(user.id)?.communeId).toBe(home.id));
   });
 });

@@ -197,6 +197,9 @@ export type InvitePreview = {
   communeName: string;
   role: "admin" | "member";
   expiresAt: string;
+  /** First names, for the account an emailed invitation was sent to: who asked, then everyone there. */
+  inviterName?: string | null;
+  members?: string[];
 };
 export type GoTarget =
   | ScreenId

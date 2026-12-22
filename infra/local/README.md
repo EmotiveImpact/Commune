@@ -48,8 +48,15 @@ files in order using a database owner connection:
 42. `infra/neon/migrations/0041_task_done_by.sql`
 43. `infra/neon/migrations/0042_pay_links.sql`
 44. `infra/neon/migrations/0043_preferred_pay_link.sql`
-45. `infra/neon/migrations/0045_group_chat_link.sql`
-46. `infra/local/after-core.sql`
+45. `infra/neon/migrations/0044_join_codes.sql`
+46. `infra/neon/migrations/0045_group_chat_link.sql`
+47. `infra/neon/migrations/0046_personal_invites.sql`
+48. `infra/neon/migrations/0047_invite_people.sql`
+49. `infra/neon/migrations/0048_join_short_codes.sql`
+50. `infra/neon/migrations/0049_store_plans.sql`
+51. `infra/neon/migrations/0050_confirmed_phones.sql`
+52. `infra/neon/migrations/0051_invite_addressees.sql`
+53. `infra/local/after-core.sql`
 
 `after-core.sql` is idempotent. Re-run it after applying a newer migration to
 an existing local database so the local-only reminder helpers stay current.

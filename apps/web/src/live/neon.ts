@@ -654,7 +654,16 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
     });
   } else if (method === "GET" && pathId(path, /^\/invites\/([0-9a-f]{64})$/)) {
     const result = rows(unwrap(await db().rpc("preview_commune_invite", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})$/) })))[0];
-    response = { invite: result ? { communeName: str(result.commune_name), role: str(result.role), expiresAt: str(result.expires_at) } : null };
+    // Who lives there (0047), only for the account the invitation was sent to.
+    // The page works without them, so a failure here is not the page's failure.
+    const people = result
+      ? (await db().rpc("invite_people", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})$/) })).data as { inviter?: unknown; members?: unknown } | null
+      : null;
+    response = { invite: result ? {
+      communeName: str(result.commune_name), role: str(result.role), expiresAt: str(result.expires_at),
+      inviterName: typeof people?.inviter === "string" ? people.inviter : null,
+      members: Array.isArray(people?.members) ? people.members.map(str) : [],
+    } : null };
   } else if (method === "GET" && pathId(path, /^\/invites\/([0-9a-f]{64})\/hint$/)) {
     const hint = unwrap(await db().rpc("invite_address_hint", { p_token: pathId(path, /^\/invites\/([0-9a-f]{64})\/hint$/) }));
     response = { hint: typeof hint === "string" && hint ? hint : null };

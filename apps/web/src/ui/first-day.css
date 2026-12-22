@@ -1,0 +1,12 @@
+/* Home's card for someone who has just joined a commune: a tick list on the
+   same white card as every other list. */
+@layer screens {
+  .c-first-day li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .c-first-day li + li { border-top: 1px solid var(--r-line); }
+  .c-first-day-tick { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border: 1.5px solid var(--r-line-strong); border-radius: 50%; }
+  .c-first-day li.is-done .c-first-day-tick { border-color: var(--action); background: var(--action); color: var(--on-action); }
+  .c-first-day-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+  .c-first-day-text strong { font: 500 15px/20px var(--font); color: var(--r-ink); }
+  .c-first-day li.is-done .c-first-day-text strong { color: var(--r-ink-2); }
+  .c-first-day-text span { font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+}

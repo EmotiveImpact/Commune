@@ -1,19 +1,22 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useSearch } from "wouter";
 import { AuthLayout } from "./AuthLayout";
-import { useApp, type JoinCodePreview, type JoinCodeResult } from "../state";
+import { useApp, type InvitePreview, type JoinCodePreview, type JoinCodeResult } from "../state";
 import type { Hub } from "../data/household";
+import { rememberFirstDay } from "../data/firstDay";
 import { LIMITS } from "../data/limits";
+import { joinAnd } from "../data/words";
 import { CommuneLocationFields, EMPTY_COMMUNE_LOCATION } from "../ui/CommuneLocationFields";
 import { rememberReturn } from "../nav";
 import { formatDay } from "@commune/core";
 import { timestampDay } from "../data/operations";
+import { Avatar } from "../ui/widgets";
 
 export function InvitePage() {
   const { go, session, authStatus, previewInvite, inviteAddressHint, acceptInvite, signOut } = useApp();
   const signedInUserId = session?.userId;
   const token = new URLSearchParams(useSearch()).get("token") ?? "";
-  const [invite, setInvite] = useState<{ communeName: string; role: string; expiresAt: string } | null>(null);
+  const [invite, setInvite] = useState<InvitePreview | null>(null);
   // The invited address, masked, when this account has another one.
   const [hint, setHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,7 +69,8 @@ export function InvitePage() {
     setBusy(true);
     setError("");
     try {
-      await acceptInvite(token);
+      const communeId = await acceptInvite(token);
+      if (invite) rememberFirstDay(session.userId, communeId, invite.communeName);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not accept invitation.");
     } finally {
@@ -91,6 +95,7 @@ export function InvitePage() {
             <InviteTop icon="home" title="You’re invited" note={`Link works until ${formatDay(timestampDay(invite.expiresAt))}`} />
             <h2>Join {invite.communeName}</h2>
             <p className="c-invite-lede">Join and you’ll see your share of the bills straight away.</p>
+            {invite.members?.length ? <InvitePeople names={invite.members} /> : null}
           </>
         ) : signedOut ? (
           <>
@@ -157,6 +162,21 @@ function InviteTop({ icon, title, note }: { icon: keyof typeof INVITE_ICONS; tit
   );
 }
 
+const FACE_TONES = ["maya", "leo", "nia", "house"] as const;
+
+/** Who is already there, whoever asked first: a few faces and their first names. */
+function InvitePeople({ names }: { names: string[] }) {
+  const shown = names.slice(0, 3);
+  const others = names.length - shown.length;
+  const said = others ? [...shown, `${others} ${others === 1 ? "other" : "others"}`] : shown;
+  return (
+    <div className="c-invite-people">
+      <span aria-hidden="true">{names.slice(0, 4).map((name, index) => <Avatar key={index} tone={FACE_TONES[index]} initials={name.slice(0, 1).toUpperCase()} className="c-invite-face" decorative />)}</span>
+      <p>{joinAnd(said)} {names.length === 1 ? "is" : "are"} already in</p>
+    </div>
+  );
+}
+
 /** A join code's short link, /j/<code>, opens the join page with the code kept out of the path. */
 export function JoinShortLink({ code }: { code: string }) {
   const [, setLocation] = useLocation();
@@ -205,7 +225,9 @@ export function JoinCodePage() {
     setBusy(true);
     setError("");
     try {
-      setResult(await requestToJoin(code, requestId));
+      const answer = await requestToJoin(code, requestId);
+      if (session && preview && answer.status === "joined" && answer.communeId) rememberFirstDay(session.userId, answer.communeId, preview.communeName);
+      setResult(answer);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not ask to join.");
     } finally {
