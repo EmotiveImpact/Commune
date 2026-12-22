@@ -19,6 +19,9 @@ export function joinAnd(parts: string[]): string {
 }
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+/** The heading over your communes: one is "Your commune". */
+export function yourCommunes(count: number): string { return count === 1 ? "Your commune" : "Your communes"; }
+
 export function word(n: number): string {
   return WORDS[n] ?? String(n);
 }
