@@ -1,25 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 import { ImageBackground, ScrollView, StyleSheet, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Clock, ShieldCheck } from "lucide-react-native";
 import type { JoinCodePreview } from "../../src/lib/joinCodes";
 import { requestId } from "../../src/lib/format";
+import { useOpening } from "../../src/opening/store";
 import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, T, TextLink } from "../../src/ui/kit";
 import { Rise } from "../../src/ui/motion";
 import { Text } from "../../src/ui/text";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
 import { KIND_COVER } from "../../src/ui/faces";
-import { Head, SignInStep } from "../join/[token]";
+import { Head } from "../join/[token]";
 
-type Step = "preview" | "signin" | "waiting";
+type Step = "preview" | "waiting";
 
 /**
  * Joining from a QR code, which needs no email. The preview shows only the
  * commune's name, kind and size; then "Ask to join"; then a calm wait until
  * an admin approves. A commune set to "Join straight away" opens at once.
+ * Someone signed out makes an account or signs in first, and comes back here.
  * Opened by commune://join-code/<code> or https://app.ourcommune.io/j/<code>.
  */
 export default function JoinCode() {
@@ -28,8 +30,9 @@ export default function JoinCode() {
   const insets = useSafeAreaInsets();
   const { token } = useLocalSearchParams<{ token: string }>();
   const app = useApp();
+  const opening = useOpening();
   const [preview, setPreview] = useState<JoinCodePreview | null | undefined>(undefined);
-  const [step, setStep] = useState<Step>(app.status === "signed-out" ? "signin" : "preview");
+  const [step, setStep] = useState<Step>("preview");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One id for this screen's ask, so a retry after a dropped connection cannot ask twice.
@@ -45,11 +48,16 @@ export default function JoinCode() {
   }, [app.backend, token]);
 
   useEffect(() => {
-    if (app.status === "signed-out") { setStep("signin"); return; }
     if (app.status === "ready") void look();
   }, [app.status, look]);
+  // A scanned code can be the first thing this phone opens. Once they have
+  // joined or asked, Home follows, never the start of the opening.
+  const { loaded, done, save } = opening;
+  const settled = step === "waiting" || !!preview?.alreadyMember;
+  useEffect(() => { if (settled && loaded && !done) save({ done: true, signedOut: false }); }, [settled, loaded, done, save]);
 
   async function open(communeId?: string | null) {
+    if (!done) save({ done: true, signedOut: false });
     await app.refresh();
     if (communeId) app.setCurrent(communeId);
     router.replace("/hub");
@@ -71,18 +79,10 @@ export default function JoinCode() {
     setBusy(false);
     if (found?.alreadyMember) await open(null);
   }
-  const leave = () => router.replace(app.status === "signed-out" ? "/sign-in" : "/");
+  const leave = () => router.replace("/");
   const name = preview?.communeName ?? "a commune";
 
-  if (step === "signin") {
-    return <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 24, paddingBottom: insets.bottom + 24, gap: 18 }}>
-        <SignInStep name="the group" error={error} busy={busy} onSignedIn={() => setStep("preview")} />
-        <T kind="label" muted style={{ paddingHorizontal: 4 }}>Someone shared a Commune QR code with you. Sign in to see which group it’s for and ask to join.</T>
-        <TextLink label="Not now" centred onPress={leave} />
-      </ScrollView>
-    </View>;
-  }
+  if (app.status === "signed-out") return <Redirect href={{ pathname: "/opening", params: { code: token } }} />;
 
   if (step === "waiting") {
     return <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 24 }}>
