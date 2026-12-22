@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Image, Linking, Platform, ScrollView, Share, View, type TextInput as RNTextInput } from "react-native";
-import * as Contacts from "expo-contacts";
+import { Image, Platform, ScrollView, Share, View, type TextInput as RNTextInput } from "react-native";
 import { Text, TextInput } from "../src/ui/text";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn } from "react-native-reanimated";
 import * as Clipboard from "expo-clipboard";
-import { ChevronLeft, ChevronRight, Link2, Mail, MessageSquare, QrCode, Share2, StickyNote, UserRound } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Link2, Mail, QrCode, Share2, StickyNote, UserRound } from "lucide-react-native";
 import type { WaitingInvite } from "../src/lib/backend";
-import {
-  defaultCallingCode, inviteFirstName, inviteMessage, sentViaWords, textLink, whatsAppLink, whatsAppNumber, withInviteLink,
-  type InviteChannel,
-} from "../src/lib/contactInvite";
+import { inviteFirstName, sentViaWords } from "../src/lib/contactInvite";
 import { feedTime, todayIso } from "../src/lib/format";
 import { inviteToken, shareLink } from "../src/lib/inviteLink";
 import {
@@ -20,7 +16,7 @@ import {
 import { failure, useApp } from "../src/state";
 import { SheetHead } from "../src/ui/form";
 import { Avatar, Badge, Button, ErrorText, FITTED, Panel, Row, T, TextLink } from "../src/ui/kit";
-import { WhatsAppMark } from "../src/ui/whatsappMark";
+import { PersonStep, pickPerson, type Person } from "../src/ui/personInvite";
 import { haptic, PressScale, useCalm } from "../src/ui/motion";
 import { useCovers } from "../src/ui/faces";
 import { QrCode as QrImage } from "../src/ui/qr";
@@ -31,7 +27,7 @@ import { radius, useTheme } from "../src/ui/theme";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Invite someone to the current commune: by email, a QR to show now, or a sticker for the fridge. */
+/** Invite someone to the current commune: one person from your contacts, by email, a QR to show now, or a sticker for the fridge. */
 export default function Invite() {
   const router = useRouter();
   const [closing, setClosing] = useState(false);
@@ -47,12 +43,11 @@ function whenSent(iso: string): string {
   return when === "Today" ? "today" : `on ${when}`;
 }
 type Step = "start" | "now" | "sticker" | "person";
-/** The one person picked from contacts (or typed). Their numbers stay on the phone. */
-type Person = { name: string; phones: string[]; picked: boolean };
 
 /**
- * Three ways in. An email invitation is for one person and lasts seven days.
- * A QR code needs no email: shown now, it stops working after an hour; as a
+ * Four ways in. Someone picked from the phone's contacts gets a link that
+ * works once, sent on WhatsApp or by text. An email invitation is for one
+ * person and lasts seven days. A QR code needs no email: shown now, it stops working after an hour; as a
  * sticker, it works until an admin turns it off. What a scan does is the
  * commune's join setting, which admins choose at the bottom.
  */
@@ -91,42 +86,15 @@ function InviteBody({ close }: { close: () => void }) {
   }, [admin, backend, communeId]);
   useEffect(() => { void loadWaiting(); }, [loadWaiting]);
 
-  /**
-   * Opens the phone's own contact list for one person. On an iPhone this
-   * needs no permission; Android asks once. If there is no picker or they
-   * say no, they type the name instead. Nothing is uploaded.
-   */
+  /** Opens the phone's own contact list for one person; without one, they type the name. */
   async function pickContact() {
     if (busy) return;
     setCodeError("");
-    const typed = () => { setPerson({ name: "", phones: [], picked: false }); setStep("person"); };
-    try {
-      if (Platform.OS === "web") {
-        const picker = (globalThis.navigator as { contacts?: { select: (props: string[], options: object) => Promise<Array<{ name?: string[]; tel?: string[] }>> } } | undefined)?.contacts;
-        if (!picker) { typed(); return; }
-        const [chosen] = await picker.select(["name", "tel"], { multiple: false });
-        if (!chosen) return;
-        setPerson({ name: (chosen.name?.[0] ?? "").trim(), phones: chosen.tel ?? [], picked: true });
-        setStep("person");
-        return;
-      }
-      if (Platform.OS === "android") {
-        const { granted } = await Contacts.requestPermissionsAsync();
-        if (!granted) { typed(); toast("No problem. Type their name instead."); return; }
-      }
-      const contact = await Contacts.presentContactPickerAsync();
-      if (!contact) return;
-      const name = (contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(" ")).trim();
-      // Mobiles first: that is where WhatsApp and texts go.
-      const numbers = (contact.phoneNumbers ?? [])
-        .slice().sort((a, b) => Number(/mobile|cell|iphone/i.test(b.label ?? "")) - Number(/mobile|cell|iphone/i.test(a.label ?? "")))
-        .map((entry) => entry.number ?? "").filter(Boolean);
-      haptic.light();
-      setPerson({ name, phones: numbers, picked: true });
-      setStep("person");
-    } catch {
-      typed();
-    }
+    const chosen = await pickPerson();
+    if (!chosen) return;
+    if (chosen.refused) toast("No problem. Type their name instead.");
+    setPerson(chosen.person);
+    setStep("person");
   }
 
   /** The link for the email typed in, made once and kept while the email stays the same. */
@@ -361,7 +329,7 @@ function InviteBody({ close }: { close: () => void }) {
         <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>No email needed</T>
         <Panel>
           <Row first onPress={busy ? undefined : () => void pickContact()} left={icon(<UserRound size={17} color={c.ink} />)} title="From your contacts"
-            meta={<T kind="label" muted>Pick one person. Send it on WhatsApp or by text.</T>} right={chevron} />
+            meta={<T kind="label" muted>One person, by WhatsApp or text</T>} right={chevron} />
           <Row onPress={busy ? undefined : () => void openCode("now")} left={icon(<QrCode size={17} color={c.ink} />)} title="Show a QR now"
             meta={<T kind="label" muted>For someone next to you. Stops working after an hour.</T>} right={chevron} />
           <Row onPress={busy ? undefined : () => void shareJoin()} left={icon(<Share2 size={17} color={c.ink} />)} title="Share a join link"
@@ -373,6 +341,17 @@ function InviteBody({ close }: { close: () => void }) {
         </Panel>
         {codeError ? <ErrorText>{codeError}</ErrorText>
           : codesOff ? <T kind="label" muted style={{ paddingHorizontal: 4 }}>QR codes are off for {name}. Tap any of these to turn them back on.</T> : null}
+      </View> : null}
+
+      {waiting.length ? <View style={{ gap: 8 }}>
+        <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>Invited</T>
+        <Panel>
+          {waiting.map((invite, index) => <Row key={invite.id} first={index === 0}
+            left={invite.email ? <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: c.outline, alignItems: "center", justifyContent: "center" }}><Mail size={14} color={c.ink2} /></View> : <Avatar name={invite.name} size={32} />}
+            title={invite.name}
+            meta={<T kind="label" muted>{invite.email ? "Emailed" : sentViaWords(invite.sentVia)} {whenSent(invite.createdAt)}</T>}
+            right={<Badge text="Waiting" tone="attention" />} />)}
+        </Panel>
       </View> : null}
 
       <View style={{ gap: 8 }}>
@@ -413,17 +392,6 @@ function InviteBody({ close }: { close: () => void }) {
         <T kind="label" muted style={{ paddingHorizontal: 4 }}>This is for QR codes only. Email and contact invitations work the same whichever you choose. People who join by code are members, never admins.</T>
       </View> : <T kind="label" muted style={{ paddingHorizontal: 4 }}>Only an admin can make a QR code for {name}.</T>}
 
-      {waiting.length ? <View style={{ gap: 8 }}>
-        <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>Invited</T>
-        <Panel>
-          {waiting.map((invite, index) => <Row key={invite.id} first={index === 0}
-            left={invite.email ? <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: c.outline, alignItems: "center", justifyContent: "center" }}><Mail size={14} color={c.ink2} /></View> : <Avatar name={invite.name} size={32} />}
-            title={invite.name}
-            meta={<T kind="label" muted>{invite.email ? "Emailed" : sentViaWords(invite.sentVia)} {whenSent(invite.createdAt)}</T>}
-            right={<Badge text="Waiting" tone="attention" />} />)}
-        </Panel>
-      </View> : null}
-
       <View style={{ gap: 8 }}>
         <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>Already in</T>
         <Panel>
@@ -449,103 +417,4 @@ function StickerCard({ name, line, url }: { name: string; line: string; url: str
     <View style={{ alignSelf: "stretch", height: 1, backgroundColor: "#ece9e2" }} />
     <Text accessibilityLabel="Commune" style={{ color: "#111", fontSize: 22, fontFamily: "CommuneWordmark25", letterSpacing: -1.2 }}>commune.</Text>
   </View>;
-}
-
-/**
- * The one person picked from contacts, as in the mock: who they are, the
- * message in a bubble they can change, and two small buttons side by side.
- * The link is made on the first send and reused for the other buttons, so
- * one person gets one link. Their number is used here to open the right chat
- * and is never sent to Commune.
- */
-function PersonStep({ person, communeName, kind, currency, back, send, done }: {
-  person: Person; communeName: string; kind: "household" | "workspace" | "trip"; currency: string | null; back: ReactNode;
-  send: (name: string, channel: InviteChannel) => Promise<string>;
-  done: (name: string, channel: InviteChannel) => void;
-}) {
-  const { c } = useTheme();
-  const [name, setName] = useState(person.name);
-  const [phoneAt, setPhoneAt] = useState(0);
-  const [message, setMessage] = useState(() => inviteMessage({ name: person.name, communeName, kind }));
-  const [edited, setEdited] = useState(false);
-  const [url, setUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState<InviteChannel | null>(null);
-  const [error, setError] = useState("");
-  const nameInput = useRef<RNTextInput>(null);
-  const phone = person.phones[phoneAt] ?? null;
-  const number = whatsAppNumber(phone, defaultCallingCode(currency));
-  const first = inviteFirstName(name);
-  const ready = name.trim().length > 0;
-  const canText = Platform.OS !== "web";
-
-  function rename(next: string) {
-    setName(next); setError("");
-    // Until they change the message themselves, it greets whoever is named.
-    if (!edited) setMessage(inviteMessage({ name: next, communeName, kind }));
-  }
-  async function go(channel: InviteChannel) {
-    if (busy) return;
-    if (!ready) { setError("Type their name first."); nameInput.current?.focus(); return; }
-    setBusy(channel); setError("");
-    try {
-      const link = url ?? await send(name.trim(), channel);
-      setUrl(link);
-      const text = withInviteLink(message, link);
-      if (channel === "link") await Clipboard.setStringAsync(link);
-      else if (channel === "whatsapp") await Linking.openURL(whatsAppLink(number, text));
-      else await Linking.openURL(textLink(phone, text, Platform.OS === "ios"));
-      haptic.success();
-      done(name.trim(), channel);
-    } catch (cause) {
-      setError(failure(cause, url ? "Couldn’t open that app. Try the other button or copy the link." : "Couldn’t make the invite. Try again."));
-    } finally { setBusy(null); }
-  }
-
-  return <ScrollView keyboardShouldPersistTaps="handled" style={FITTED} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 14 }}>
-    {back}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Avatar name={name.trim() || "?"} size={46} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        {person.picked && person.name ? <T kind="title" accessibilityRole="header" lines={1}>{name}</T>
-          : <TextInput ref={nameInput} autoFocus accessibilityLabel="Their name" value={name} onChangeText={rename}
-            placeholder="Their name" placeholderTextColor={c.ink2} maxLength={80} autoCapitalize="words" autoComplete="name" textContentType="name"
-            returnKeyType="done" selectionColor={c.action}
-            style={[{ height: 44, borderRadius: radius.control, borderWidth: 1, borderColor: error && !ready ? c.late : c.outline, backgroundColor: c.surface, paddingHorizontal: 12, fontSize: 16.5, color: c.ink },
-              Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]} />}
-        {phone ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <T kind="label" muted>{phone}</T>
-          {person.phones.length > 1 ? <TextLink label="Other number" onPress={() => setPhoneAt((at) => (at + 1) % person.phones.length)} /> : null}
-        </View> : person.picked ? <T kind="label" muted>No number saved. WhatsApp will ask who to send it to.</T> : null}
-      </View>
-    </View>
-
-    <View style={{ gap: 6 }}>
-      <View style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2, borderRadius: 16, borderBottomLeftRadius: 6, paddingHorizontal: 13, paddingTop: 10, paddingBottom: 11, gap: 6 }}>
-        <TextInput multiline accessibilityLabel="Message" value={message} maxLength={400}
-          onChangeText={(text) => { setMessage(text); setEdited(true); }} selectionColor={c.action}
-          style={[{ fontSize: 15, lineHeight: 21, color: c.ink, padding: 0, minHeight: 42, textAlignVertical: "top" },
-            Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Link2 size={13} color={c.action} />
-          <T kind="label" style={{ color: c.action, fontWeight: "500" }}>{url ? url.replace(/^https:\/\//, "") : `${first ? `${first}’s` : "Their"} invite link goes here`}</T>
-        </View>
-      </View>
-      <T kind="label" muted style={{ paddingHorizontal: 4 }}>Tap the message to change it.</T>
-    </View>
-
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Button size="sm" label="WhatsApp" busy={busy === "whatsapp"} disabled={busy !== null && busy !== "whatsapp"}
-        accessibilityLabel={`Send ${first || "their"} invite on WhatsApp`}
-        icon={<WhatsAppMark size={15} color={c.onAction} />} onPress={() => void go("whatsapp")} />
-      {canText ? <Button size="sm" variant="secondary" label="Text" busy={busy === "text"} disabled={busy !== null && busy !== "text"}
-        accessibilityLabel={`Send ${first || "their"} invite by text`}
-        icon={<MessageSquare size={15} color={c.ink} />} onPress={() => void go("text")} /> : null}
-      <View style={{ flex: 1 }} />
-      <TextLink label="Copy link" onPress={() => void go("link")} />
-    </View>
-    <ErrorText>{error}</ErrorText>
-    <T kind="label" muted style={{ paddingHorizontal: 4 }}>
-      The link works once, for {first || "them"} only, for 7 days. Commune doesn’t keep their number.
-    </T>
-  </ScrollView>;
 }
