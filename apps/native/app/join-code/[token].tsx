@@ -4,11 +4,13 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Clock, ShieldCheck } from "lucide-react-native";
+import { accountKey } from "../../src/lib/account";
 import type { JoinCodePreview } from "../../src/lib/joinCodes";
 import { requestId } from "../../src/lib/format";
 import { useOpening } from "../../src/opening/store";
 import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, T, TextLink } from "../../src/ui/kit";
+import { PhotoPage } from "../../src/ui/chrome";
 import { Rise } from "../../src/ui/motion";
 import { Text } from "../../src/ui/text";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
@@ -58,7 +60,7 @@ export default function JoinCode() {
 
   // Kept on this phone, so Home can say who they are waiting for.
   const askedIn = step === "waiting" && !preview?.alreadyMember ? preview?.communeName : undefined;
-  const account = app.user?.email;
+  const account = accountKey(app.user);
   useEffect(() => {
     if (!askedIn || !account || (asked?.token === token && asked.account === account && !asked.refused)) return;
     save({ asked: { token, communeName: askedIn, at: new Date().toISOString(), account } });
@@ -100,7 +102,7 @@ export default function JoinCode() {
         <Head over={name} title="Waiting for an admin to approve" body="You’ll see the group in your communes as soon as they do." />
         <Rise index={1} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.surface, backgroundColor: c.settled }}>
           <ShieldCheck size={16} color={c.onSettled} style={{ marginTop: 2 }} />
-          <T kind="body" style={{ flex: 1 }}>Until then you see nothing of the group, and they see only your name and email.</T>
+          <T kind="body" style={{ flex: 1 }}>Until then you see nothing of the group, and they see only your name{app.user?.email ? " and email" : ""}.</T>
         </Rise>
         <Rise index={2} style={{ gap: 8, alignItems: "center" }}>
           <Button size="lg" block label="Done" onPress={() => router.replace("/")} />
@@ -114,7 +116,7 @@ export default function JoinCode() {
   const dead = preview === null;
   const instant = preview?.joinMode === "instant";
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
-    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
+    <PhotoPage contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
       <ImageBackground source={dead ? undefined : KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
           <Defs><LinearGradient id="codeScrim" x1="0" y1="0" x2="0" y2="1">
@@ -126,7 +128,7 @@ export default function JoinCode() {
         <Rise index={0} style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 4 }}>
           <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{dead ? "QR code" : `${KIND_NAME[kind]} · ${preview ? `${preview.memberCount} ${preview.memberCount === 1 ? "person" : "people"}` : " "}`}</Text>
           <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{preview === undefined ? " " : dead ? "This code no longer works" : name}</Text>
-          <Text style={{ color: "#fff", fontSize: 14, marginTop: 4 }}>{dead ? "It may have expired or been turned off." : preview?.alreadyMember ? "You’re already in this group." : "You scanned a code to join"}</Text>
+          <Text style={{ color: "#fff", fontSize: 14, marginTop: 4 }}>{dead ? "It may have expired or been turned off." : preview?.alreadyMember ? "You’re already in this group." : "You have a code to join"}</Text>
         </Rise>
       </ImageBackground>
       <View style={{ padding: 16, paddingTop: 18, gap: 18 }}>
@@ -143,6 +145,6 @@ export default function JoinCode() {
           {dead ? null : <TextLink label="Not now" centred onPress={leave} />}
         </Rise>
       </View>
-    </ScrollView>
+    </PhotoPage>
   </View>;
 }

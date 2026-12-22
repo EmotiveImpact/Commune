@@ -6,7 +6,14 @@
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 export type MemberRole = "admin" | "member";
 
-export type User = { id: string; name: string; email: string; emailVerified?: boolean };
+export type User = {
+  id: string; name: string;
+  /** Always an address they have proved. Empty for someone who signed up by WhatsApp or text and hasn't confirmed one yet. */
+  email: string;
+  emailVerified?: boolean;
+  /** Typed at sign-up and not confirmed yet (src/lib/account.ts). */
+  pendingEmail?: string | null;
+};
 
 export type Commune = {
   id: string;

@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePrefs } from "../src/prefs";
 import { useApp } from "../src/state";
 import { todayIso } from "../src/lib/format";
-import { arrivalFrom } from "../src/opening/engine";
+import { addsEmail, arrivalFrom } from "../src/opening/engine";
 import { OpeningFlow, type FlowData, type ScreenId } from "../src/opening/flow";
 import { joinLinkFrom, joinLinkParams, joinLinkRoute } from "../src/opening/joinLink";
 import { useOpening } from "../src/opening/store";
@@ -59,7 +59,7 @@ export default function Opening() {
     // empty account of their own; "I already have an account" opens the
     // sample one. Replayed from Help, it leaves the account in use alone.
     if (backend.mode === "demo" && (status === "signed-out" || opening.signedOut || !opening.done)) {
-      if (d.mode === "new" && !d.returning) backend.startFresh?.(d.name);
+      if (d.mode === "new" && !d.returning) backend.startFresh?.(d.name, addsEmail(d) ? d.email : undefined);
       try { await signIn("", ""); } catch { /* the tabs show sign-in */ }
     }
     if (d.name.trim() && !d.returning) setDisplayName(d.name.trim());

@@ -174,6 +174,9 @@ export function demoBackend(now: () => string = todayIso): Backend {
   let fresh = false;
   // A new person's empty account carries the name they typed.
   let name: string | null = null;
+  // The email a new person typed after signing up by WhatsApp or text, and the one they have confirmed.
+  let pending: string | null = null;
+  let confirmed: string | null = null;
   // What a completion changed, so Undo can put it back.
   const undone = new Map<string, { snapshot: Snapshot; before: Operation; events: NonNullable<Snapshot["activityEvents"]> }>();
   const find = (shareId: string) => {
@@ -220,13 +223,14 @@ export function demoBackend(now: () => string = todayIso): Backend {
     for (const snapshot of data) snapshot.payLinks = { ...snapshot.payLinks, [MAYA.id]: links };
     return links;
   };
-  const viewer = (): User => (name ? { ...MAYA, name, email: `${name.split(" ")[0].toLowerCase()}@example.com` } : MAYA);
+  const viewer = (): User => (!name ? MAYA : pending ? { ...MAYA, name, email: "", emailVerified: false, pendingEmail: pending }
+    : { ...MAYA, name, email: confirmed ?? `${name.split(" ")[0].toLowerCase()}@example.com` });
   return {
     mode: "demo",
     // The sample build shows every way in; none of them sends anything.
     ways: { code: true, password: false, apple: true, google: true, number: true, whatsapp: FEATURES.whatsappSignIn },
     async me() { return signedIn ? viewer() : null; },
-    async signIn() { signedIn = true; if (!fresh) name = null; data = fresh ? [] : demoData(now()); fresh = false; return viewer(); },
+    async signIn() { signedIn = true; if (!fresh) { name = null; pending = null; confirmed = null; } data = fresh ? [] : demoData(now()); fresh = false; return viewer(); },
     async sendCode() { return { devCode: "482913" }; },
     async signInWithCode() { const wasFresh = fresh; return { user: await this.signIn("", ""), fresh: wasFresh }; },
     async setName(as) { name = as.trim() || null; return viewer(); },
@@ -243,9 +247,17 @@ export function demoBackend(now: () => string = todayIso): Backend {
       if (at - whatsApp.firstLook < 1800) return { status: "waiting" };
       return { status: "confirmed", phone: DEMO_PHONE, fresh: whatsApp.purpose === "signup" };
     },
-    async addEmail() { /* kept on the phone only, like the rest of the demo */ },
+    async addEmail(email) { pending = email; confirmed = null; },
+    // Nothing was sent, so the button always works. The sample account's own email shows one that is already in use.
+    async confirmEmail() {
+      const email = pending ?? confirmed;
+      if (!email) return { status: "expired" };
+      if (email === MAYA.email) return { status: "taken", email };
+      confirmed = email; pending = null;
+      return { status: "confirmed", email };
+    },
     async signOut() { signedIn = false; },
-    startFresh(as) { fresh = true; name = as?.trim() || null; },
+    startFresh(as, typed) { fresh = true; name = as?.trim() || null; pending = typed ?? null; confirmed = null; },
     async communes() { return data.map((snapshot) => clone(snapshot.commune)); },
     async snapshot(commune) {
       const found = data.find((snapshot) => snapshot.commune.id === commune.id);

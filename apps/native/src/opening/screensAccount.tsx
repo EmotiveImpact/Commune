@@ -13,6 +13,8 @@ import { Text, TextInput } from "../ui/text";
 import { haptic, useCalm } from "../ui/motion";
 import { unlock } from "../lib/faceId";
 import { failure, useApp } from "../state";
+import { looksLikeEmail } from "../lib/account";
+import { addsEmail } from "./engine";
 import { nextAccountStep, useActive, useFlow } from "./flow";
 import { Bubble } from "./screensNumber";
 import { YourPhoto } from "./yourPhoto";
@@ -67,8 +69,6 @@ export function Signup() {
   </View>;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
 function Problem({ text }: { text: string }) {
   return text ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: O.attention, marginTop: 12 }}>{text}</Text> : null;
 }
@@ -80,8 +80,7 @@ export function Email() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const address = flow.email.trim().toLowerCase();
-  // Someone who signed up by WhatsApp or text adds an email, in case they lose that number.
-  const adding = !flow.returning && !!flow.phoneConfirmed && (flow.startedWith === "whatsapp" || flow.startedWith === "number");
+  const adding = addsEmail(flow);
   const add = async () => {
     if (busy) return;
     setBusy(true); setProblem("");
@@ -105,19 +104,19 @@ export function Email() {
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{adding ? "Add your email" : "What's your email?"}</Text></St>
-      <St i={1}><Text style={type.lede}>{adding ? "In case you lose WhatsApp. We'll email you a link to confirm it."
+      <St i={1}><Text style={type.lede}>{adding ? "It gets you back in if you lose your number. Confirm it later, from the email we send."
         : flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
       <St i={2}><Field focused={focused}>
         <TextInput value={flow.email} onChangeText={(v) => { flow.set({ email: v.replace(/\s/g, "").slice(0, 254) }); setProblem(""); }} keyboardType="email-address" textContentType="emailAddress"
           autoComplete="email" autoCapitalize="none" autoCorrect={false} placeholder="you@example.com" placeholderTextColor={O.hint} accessibilityLabel="Email address"
-          returnKeyType="send" onSubmitEditing={() => { if (EMAIL.test(address)) void send(); }}
+          returnKeyType="send" onSubmitEditing={() => { if (looksLikeEmail(address)) void send(); }}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
       </Field></St>
       <Problem text={problem} />
     </View>
     <View style={{ flex: 1 }} />
     <Foot>
-      <Pill label={adding ? (busy ? "Saving…" : "Continue") : busy ? "Sending…" : "Send code"} disabled={!EMAIL.test(address) || busy} onPress={() => void send()} />
+      <Pill label={adding ? (busy ? "Saving…" : "Continue") : busy ? "Sending…" : "Send code"} disabled={!looksLikeEmail(address) || busy} onPress={() => void send()} />
       {(flow.returning || flow.link) && !adding && flow.ways.password && flow.backendMode === "server"
         ? <LinkBtn text="Use a password instead" onPress={() => { flow.set({ usePassword: true }); void flow.finish(); }} /> : null}
     </Foot>
