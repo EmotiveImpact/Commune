@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { INVITATION_LIMITS_QUERY, inviterName, looksLikeContact, renderInvitationEmail, sendInvitationEmail } from "../src/invitations.ts";
+import { INVITATION_LIMITS_QUERY, invitationFrom, inviteDay, inviterName, looksLikeContact, renderInvitationEmail, sendInvitationEmail } from "../src/invitations.ts";
 
 if (!process.env.DATABASE_URL?.includes("127.0.0.1") || !process.env.DATABASE_URL.includes("invite_email_test")) throw new Error("Use the isolated invite_email_test database");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -53,7 +53,28 @@ try {
   assert.equal(sample.subject, "Alice Example invited you to join “Park House” on Commune");
   assert.ok(sample.text.startsWith("Alice Example has invited you to join “Park House” as a member."));
   assert.ok(sample.html.includes("Alice Example has invited you to join “Park House” as a member."));
-  assert.ok(sample.html.includes(">Join “Park House”</h1>"));
+  assert.ok(sample.html.includes(">Join Park House</h1>"));
+  assert.ok(sample.html.includes(">Alice invited you</div>"), "the inviter's first name leads, beside their face");
+  assert.ok(sample.text.includes("The link works until 4 Oct."));
+  assert.ok(sample.html.includes("Link works until 4 Oct</td>"));
+  // The one green button sits on the right of the row it shares with the date.
+  assert.match(sample.html, /<td align="right"[^>]*><a href="https:\/\/example\.test\/invite\?token=[^"]+"[^>]*>Join now<\/a>/);
+  // Faces of the people already in: inviter first, at most three, contact-like names left out.
+  const housed = renderInvitationEmail({ commune: "Flat 3", inviter: "Priya Shah", role: "member", expires: "2026-12-28", appUrl: "https://example.test", inviteId,
+    kind: "household", members: ["Dan Jones", "help@bank", "Kemi", "Leo"] });
+  assert.ok(housed.html.includes("Priya, Dan, Kemi and 2 more are already in"));
+  assert.ok(housed.text.includes("Priya, Dan, Kemi and 2 more are already in."));
+  assert.equal(housed.html.includes("help@bank"), false);
+  assert.ok(housed.html.includes("to a home on Commune"));
+  const alone = renderInvitationEmail({ commune: "Flat 3", inviter: "Priya", role: "member", expires: "2026-12-28", appUrl: "https://example.test", inviteId, members: [] });
+  assert.ok(alone.html.includes("Priya is already in"));
+  assert.equal(inviteDay("2026-12-28"), "28 Dec");
+  assert.equal(inviteDay("2027-01-05"), "5 Jan");
+  // Invitations come from "<inviter> via Commune" at the configured address.
+  assert.equal(invitationFrom("Commune <invites@ourcommune.io>", "Priya Shah"), '"Priya Shah via Commune" <invites@ourcommune.io>');
+  assert.equal(invitationFrom("invites@ourcommune.io", 'Eve "Bank" \\ Ltd'), '"Eve Bank  Ltd via Commune" <invites@ourcommune.io>');
+  assert.equal(invitationFrom("Commune <invites@ourcommune.io>", ""), "Commune <invites@ourcommune.io>");
+  assert.throws(() => invitationFrom("Commune", "Priya"), /not valid/);
   assert.ok(sample.text.includes(`If you weren't expecting this, you can ignore this email or report it: ${report}`));
   assert.ok(sample.html.includes(`<a href="${report}"`) && sample.html.includes(">report it</a>."));
   assert.ok(renderInvitationEmail({ commune: "Park House", inviter: "Alice", role: "admin", expires: "2026-10-04", appUrl: "https://example.test", inviteId })
@@ -99,6 +120,9 @@ try {
   const sent = JSON.parse(calls[0].body);
   const sentId = (await pool.query("SELECT id FROM public.commune_invites WHERE token_hash=$1", [tokenHash(token)])).rows[0].id;
   assert.equal(sent.subject, "Admin invited you to join “Invitation test” on Commune");
+  assert.equal(sent.from, '"Admin via Commune" <test@example.test>');
+  assert.equal(sent.reply_to, "hello@ourcommune.io");
+  assert.ok(sent.html.includes("Admin is already in"), "the commune's only member is the inviter");
   assert.ok(sent.text.startsWith("Admin has invited you to join “Invitation test” as a member."));
   assert.ok(sent.text.includes(`mailto:support@ourcommune.io?subject=Report%20invitation%20${sentId}`));
   assert.equal(sent.text.split(token).length, 2, "the token appears only in the join link");

@@ -50,7 +50,7 @@ const SCHEDULED_BUDGET_MS = 30_000;
 // address is kept for the life of the process.
 const jwksByUrl = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
-type MailConfig = { apiKey: string; from: string; appUrl: string; unsubscribe: UnsubscribeConfig | null };
+type MailConfig = { apiKey: string; from: string; appUrl: string; unsubscribe: UnsubscribeConfig | null; invitesFrom?: string };
 
 /** Settings, read when a request arrives (a test changes them between calls). */
 export type WorkerEnv = Record<string, string | undefined>;
@@ -69,12 +69,14 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
   let retryDue = false;
 
   function mailConfig(): MailConfig | null {
-    const { RESEND_API_KEY, RESEND_FROM, APP_URL } = env;
+    const { RESEND_API_KEY, RESEND_FROM, RESEND_INVITES_FROM, APP_URL } = env;
     if (!RESEND_API_KEY || !RESEND_FROM || !APP_URL) return null;
     const url = new URL(APP_URL);
     if (url.protocol !== "https:") throw new Error("APP_URL must use HTTPS");
     // Without UNSUBSCRIBE_SECRET and WORKER_PUBLIC_URL, emails point to Settings only.
-    return { apiKey: RESEND_API_KEY, from: RESEND_FROM, appUrl: url.origin, unsubscribe: unsubscribeConfig(env) };
+    // Invitations may come from their own address (RESEND_INVITES_FROM).
+    return { apiKey: RESEND_API_KEY, from: RESEND_FROM, appUrl: url.origin, unsubscribe: unsubscribeConfig(env),
+      ...(RESEND_INVITES_FROM ? { invitesFrom: RESEND_INVITES_FROM } : {}) };
   }
 
   async function claimNext(reminderId: string | null = null): Promise<Outbox | null> {
