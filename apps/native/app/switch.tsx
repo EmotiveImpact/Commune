@@ -3,6 +3,7 @@ import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
 import { standing } from "../src/lib/derive";
+import { yourCommunes } from "../src/lib/format";
 import { useApp } from "../src/state";
 import { useCovers } from "../src/ui/faces";
 import { SheetHead } from "../src/ui/form";
@@ -28,7 +29,7 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
   const { snapshots, current, setCurrent, needs, waiting, recorded } = useApp();
   const coverOf = useCovers();
   return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 14 }]}>
-    <SheetHead title="Your communes" onClose={() => close()} />
+    <SheetHead title={yourCommunes(snapshots.length)} onClose={() => close()} />
     <Panel>{snapshots.map((snapshot, index) => {
       const on = snapshot.commune.id === current?.commune.id;
       return <Row key={snapshot.commune.id} first={index === 0} accessibilityLabel={`${snapshot.commune.name}${on ? ", selected" : ""}`}

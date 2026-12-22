@@ -10,6 +10,7 @@ import {
   Check, CircleHelp, FileText, Files, LogOut, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
 } from "lucide-react-native";
 import { standing } from "../lib/derive";
+import { yourCommunes } from "../lib/format";
 import { useApp } from "../state";
 import { haptic, springs, useCalm, PressScale } from "./motion";
 import { useConfirm } from "./confirm";
@@ -127,7 +128,7 @@ function MenuPanel() {
 
   return <View style={{ flex: 1, paddingTop: insets.top }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 24, paddingRight: 8, height: BAR_HEIGHT }}>
-      <Text accessibilityRole="header" style={{ flex: 1, color: c.onFrame2, fontSize: 12.5, fontWeight: "600" }}>Your communes</Text>
+      <Text accessibilityRole="header" style={{ flex: 1, color: c.onFrame2, fontSize: 12.5, fontWeight: "600" }}>{yourCommunes(snapshots.length)}</Text>
       <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} hitSlop={6} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center" }}>
         <X size={22} color={c.onFrame} strokeWidth={1.8} />
       </PressScale>

@@ -5,7 +5,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
 import { aheadBy, comingUp, hasAny, hasReport, needsYou, standingClause } from "../../src/lib/derive";
-import { cap, feedTime, firstName, joinAnd, longDate, money, moneyList, plural, word } from "../../src/lib/format";
+import { cap, feedTime, firstName, joinAnd, longDate, money, moneyList, plural, word, yourCommunes } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
 import { useApp } from "../../src/state";
 import { Body, TopBar } from "../../src/ui/chrome";
@@ -81,7 +81,7 @@ export default function Home() {
           <JoinWaitingCard />
           {none ? <NoCommune /> : <>
             <AskedCard />
-            <Still index={0} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
+            <Still index={0} style={{ gap: 12 }}><SectionHead title={yourCommunes(snapshots.length)} /><CommuneTiles /></Still>
           </>}
           {soon.length ? <Still index={1} style={{ gap: 12 }}>
             <SectionHead title="Coming up" count={soon.length} />
@@ -130,7 +130,7 @@ export default function Home() {
           <SectionHead title={listTitle} count={list.items.length} />
           <NeedsYouList items={list.items} undated={list.undated} />
         </Still> : null}
-        <Still index={2} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
+        <Still index={2} style={{ gap: 12 }}><SectionHead title={yourCommunes(snapshots.length)} /><CommuneTiles /></Still>
         {stillWaiting.length ? <Still index={3} style={{ gap: 12 }}>
           <SectionHead title="Waiting on others" count={stillWaiting.length} />
           <Panel><WaitingList items={stillWaiting} /></Panel>
