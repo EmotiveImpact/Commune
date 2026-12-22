@@ -119,6 +119,7 @@ function MenuPanel() {
     </PressScale>;
 
   const ops = (current?.operations ?? []).filter((item) => item.status === "open").length;
+  const people = (current?.members ?? []).filter((member) => member.active !== false).length;
   const notes = current?.notes?.length ?? 0;
   const bills = current?.recurringBills?.length ?? 0;
   const funds = current?.funds.filter((fund) => !fund.archivedAt).length ?? 0;
@@ -159,7 +160,7 @@ function MenuPanel() {
       <Text style={{ color: c.onFrame2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingBottom: 4 }} numberOfLines={1}>In {name}</Text>
       {row("tasks", SquareCheck, "Chores and tasks", () => go("/tasks"), ops ? `${ops} on the list` : "Nothing on the list")}
       {row("notes", FileText, "Notes", () => go("/notes"), notes ? `${notes} written down` : "Nothing written down yet")}
-      {row("members", UsersRound, "Members", () => go("/members"), current ? `${current.members.filter((member) => member.active !== false).length} people` : undefined)}
+      {row("members", UsersRound, "Members", () => go("/members"), current ? `${people} ${people === 1 ? "person" : "people"}` : undefined)}
       {row("recurring", Repeat2, "Recurring", () => go("/recurring"), bills ? `${bills} repeating ${bills === 1 ? "bill" : "bills"}` : "Nothing repeats here")}
       {FEATURES.funds ? row("funds", ShoppingBag, "Funds", () => go("/funds"), funds ? `${funds} shared ${funds === 1 ? "pot" : "pots"}` : "No shared pots yet") : null}
       {FEATURES.templates ? row("templates", Files, "Templates", () => go("/templates"), templates ? `${templates} saved ${templates === 1 ? "split" : "splits"}` : "None saved yet") : null}
