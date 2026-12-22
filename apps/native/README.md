@@ -177,6 +177,16 @@ demo data, no email is sent (the code to type, 482913, shows on the code
 screen), and nothing reaches the hosted database. Pointing
 a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
 
+Every new account confirms a number at sign-up, by sending Commune one
+WhatsApp message (`src/opening/screensNumber.tsx`) or, without WhatsApp, a
+texted code. People who start with WhatsApp add an email afterwards; people
+who start with email, Apple or Google confirm a number after their code.
+`nextAccountStep` in `src/opening/engine.ts` holds that order. The demo sends
+nothing and treats the message as arrived after two seconds. A live server
+offers WhatsApp only once `ways.whatsapp` is on (`FEATURES.whatsappSignIn`
+and a server that reads Commune's WhatsApp business number, not built), and
+keeps confirmed numbers as migration 0050 describes.
+
 A TestFlight build starts from a push whose commit message contains
 `[testflight]` and that changes something under `apps/native`. GitHub's Mac
 runners are sometimes all busy: the run is then cancelled before it starts
@@ -194,6 +204,12 @@ the name and how it was sent (migration 0046), never the number. The
 number-reading rules are in `src/lib/contactInvite.ts`, a copy of
 `packages/core/src/contactInvite.ts` kept identical by a web test. Adding
 `expo-contacts` needs a new build: an over-the-air update is not enough.
+
+Sending passes the one chosen number with the invitation (migration 0051). If
+an account has confirmed that number, the invitation also shows on that
+person's Home (`MyInviteCards`), with Join and ✕. The number is not kept, and
+the sender gets the same answer either way. The App Store privacy answers must
+list phone numbers for this.
 
 ## Running it
 

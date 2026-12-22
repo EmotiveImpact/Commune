@@ -15,17 +15,19 @@ import {
 } from "./engine";
 import { STORIES, type GroupKey, type Invite, type Kind, type Story } from "./stories";
 import { useOpening } from "./store";
-import type { SignInWays } from "../lib/backend";
+import type { SignInWays, WhatsAppPurpose } from "../lib/backend";
 
 export type ScreenId =
   | "launch" | "pick" | "invited" | "intro" | "demo-split" | "demo-maths" | "demo-settle"
-  | "signup" | "email" | "phone" | "code" | "name" | "signin" | "start" | "join"
+  | "signup" | "email" | "phone" | "code" | "whatsapp" | "confirm-number" | "name" | "signin" | "start" | "join"
   | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "plans" | "trial" | "welcome" | "loading";
 
 const FADES: ScreenId[] = ["launch", "loading", "welcome"];
 const LIGHT_BAR: ScreenId[] = ["launch", "pick", "invited", "intro", "demo-settle", "signup", "signin", "welcome", "loading"];
 /** Invited people skip set-up and the plan: whoever invited them already pays. */
 const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { plans: "loading" } };
+
+export { nextAccountStep } from "./engine";
 
 export const MONEY_CHIPS: Array<[string, string, boolean]> = [["Rent", "home", true], ["Energy", "bolt", true], ["Water", "drop", false], ["Internet", "wifi", true], ["Council tax", "bank", true], ["Food shop", "cart", false], ["Takeaways", "bag", false], ["Streaming", "tv", false]];
 export const CHORE_CHIPS: Array<[string, string, boolean]> = [["Bins", "bin", true], ["Cleaning", "spray", true], ["Plants", "leaf", false], ["Laundry", "sock", false]];
@@ -49,6 +51,12 @@ export type FlowData = {
   email: string;
   /** Where the six-digit code went. */
   codeVia: "email" | "number";
+  /** The first way in this person chose. WhatsApp and text sign-ups add an email after. */
+  startedWith: "whatsapp" | "email" | "number" | "apple" | "google" | null;
+  /** The number proved by WhatsApp or a texted code. Every new account has one. */
+  phoneConfirmed: string | null;
+  /** What the WhatsApp screen is doing: signing up, signing in, or confirming the number of an account made by email. */
+  waFor: WhatsAppPurpose;
   /** A code the build can fill in itself: the sample build's, or the local development API's. Real codes only ever arrive by email. */
   devCode: string | null;
   /** "Use a password instead": the end opens the email and password sign-in. */
@@ -123,7 +131,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
       mode: arrived.startsWith("invite-") ? "invite" : "new", returning: false,
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
-      name: "", phone: "", email: "", codeVia: "number", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
+      name: "", phone: "", email: "", codeVia: "number", startedWith: null, phoneConfirmed: null, waFor: "signup", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
       money: MONEY_CHIPS.map((m) => m[2]), chores: CHORE_CHIPS.map((m) => m[2]), plan: PLANS[0],
     };
   });

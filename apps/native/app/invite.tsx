@@ -256,9 +256,9 @@ function InviteBody({ close }: { close: () => void }) {
     return <Animated.View entering={fade} style={FITTED}>
       <PersonStep person={person} communeName={name} kind={current?.commune.kind ?? "household"} currency={current?.commune.currency ?? null}
         back={back}
-        send={async (personName, channel) => {
+        send={async (personName, channel, phone) => {
           if (!communeId) throw new Error("Choose a commune first.");
-          const { url } = await backend.invitePerson(communeId, personName, channel);
+          const { url } = await backend.invitePerson(communeId, personName, channel, phone);
           return shareLink(url);
         }}
         done={(personName, channel) => {

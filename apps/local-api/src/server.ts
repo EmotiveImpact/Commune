@@ -925,8 +925,8 @@ route("POST", /^\/api\/communes\/([0-9a-f-]{36})\/invites$/, async (req, res, ma
     const sentVia = input.sentVia ?? "link";
     if (sentVia !== "whatsapp" && sentVia !== "text" && sentVia !== "link") throw new ApiError(400, "Invalid sentVia");
     const result = await userAction(req, async (client) => client.query(
-      "SELECT public.create_personal_invite($1, $2, $3) AS token",
-      [uuid(match[1]), text(input.name, "name", 80), sentVia]));
+      "SELECT public.create_personal_invite($1, $2, $3, $4) AS token",
+      [uuid(match[1]), text(input.name, "name", 80), sentVia, input.phone == null ? null : text(input.phone, "phone", 40)]));
     const token: string = result.rows[0].token;
     send(res, { token, url: `${appOrigin}/invite?token=${token}` }, 201);
     return;
@@ -1054,6 +1054,27 @@ route("POST", /^\/api\/join-requests\/([0-9a-f-]{36})\/(approve|decline)$/, asyn
   const result = await userAction(req, async (client) => client.query(
     "SELECT public.decide_join_request($1, $2) AS state", [uuid(match[1]), match[2]]));
   send(res, result.rows[0].state);
+});
+
+// Invitations that reached this person by their confirmed number (0051).
+route("GET", /^\/api\/my-invites$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT * FROM public.my_invites()"));
+  send(res, { invites: result.rows.map((row) => ({
+    id: row.id, communeId: row.commune_id, communeName: row.commune_name, invitedByName: row.invited_by_name,
+    createdAt: row.created_at, expiresAt: row.expires_at,
+  })) });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/accept$/, async (req, res, match) => {
+  await body(req);
+  const result = await userAction(req, async (client) => client.query("SELECT public.accept_my_invite($1) AS commune_id", [uuid(match[1])]));
+  send(res, { communeId: result.rows[0].commune_id });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/decline$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.decline_my_invite($1)", [uuid(match[1])]));
+  send(res, { ok: true });
 });
 
 route("GET", /^\/api\/join-requests$/, async (req, res) => {

@@ -49,6 +49,14 @@ assert.equal(listed[0].inviteeName, "Maya Okafor");
 assert.equal(listed[0].sentVia, "whatsapp");
 assert.equal(listed[0].email, null);
 
+// The one picked number may go with it. With no confirmed number to match, the
+// answer is the same shape and nobody's app shows it (0051).
+const withNumber = ok(await admin("POST", `/communes/${commune.id}/invites`, { name: "Theo", sentVia: "text", phone: "07700 900999" }), 201);
+assert.deepEqual(Object.keys(withNumber).sort(), Object.keys(made).sort());
+assert.deepEqual(ok(await theo("GET", "/my-invites")).invites, []);
+assert.equal((await theo("POST", `/my-invites/${randomUUID()}/accept`, {})).status, 403);
+assert.equal((await admin("POST", `/communes/${commune.id}/invites`, { name: "Theo", sentVia: "text", phone: 7 })).status, 400);
+
 // It never goes by email.
 assert.equal((await admin("POST", "/invitation-email", { token: made.token })).status === 200, false);
 

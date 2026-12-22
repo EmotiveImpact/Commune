@@ -2,6 +2,7 @@
  * How the opening flow chooses a story and works out its maths. Pure
  * functions over the content in stories.ts, so they are tested on their own.
  */
+import type { SignInWays } from "../lib/backend";
 import { CAST, EXTRA, GROUPS, INVITES, LEAVE_OUT, STORIES, type CastId, type GroupKey, type Invite, type InviteKind, type Story } from "./stories";
 
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -184,3 +185,18 @@ export const shortDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()].sli
 export const longDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 export const dayLine = (d: Date) => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+/**
+ * What a new account still needs after each way of proving who you are: a
+ * confirmed number (to keep out fake accounts, and so housemates who have it
+ * can find you), then an email for anyone who started by WhatsApp or text,
+ * then a name. Kept in one place so the order is easy to change.
+ */
+export function nextAccountStep(
+  d: { phoneConfirmed: string | null; email: string; startedWith: "whatsapp" | "email" | "number" | "apple" | "google" | null },
+  ways: Pick<SignInWays, "whatsapp" | "number">,
+): "confirm-number" | "email" | "name" {
+  if ((ways.whatsapp || ways.number) && !d.phoneConfirmed) return "confirm-number";
+  if ((d.startedWith === "whatsapp" || d.startedWith === "number") && !d.email.trim()) return "email";
+  return "name";
+}

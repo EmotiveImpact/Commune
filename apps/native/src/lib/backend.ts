@@ -5,6 +5,9 @@ import { requestId } from "./format";
 import type { JoinCode, JoinCodeKind, JoinCodePreview, JoinMode, JoinResult, JoinState } from "./joinCodes";
 import type { InviteChannel } from "./contactInvite";
 
+/** An invitation that reached you because the sender had your number. */
+export type MyInvite = { id: string; communeId: string; communeName: string; invitedByName: string | null; createdAt: string; expiresAt: string };
+
 /**
  * Everything the phone app asks of Commune. The database stays the authority:
  * every command goes to the same validated server functions the web app uses,
@@ -25,6 +28,16 @@ export interface Backend {
   signInWithCode(email: string, code: string): Promise<{ user: User; fresh: boolean }>;
   /** Sets the name you show up as on bills, chores and nudges. */
   setName(name: string): Promise<User>;
+  /**
+   * Starts a WhatsApp check: a one-time code the person sends Commune in a
+   * message written for them. WhatsApp tells Commune which number it came
+   * from, so nothing is typed. Only where `ways.whatsapp` is on.
+   */
+  startWhatsApp?(purpose: WhatsAppPurpose): Promise<WhatsAppStart>;
+  /** Whether that message has arrived. Signing up or in, a confirmed message also signs you in. */
+  checkWhatsApp?(code: string): Promise<WhatsAppCheck>;
+  /** Adds the email of someone who signed up by WhatsApp, so they can get back in without it. */
+  addEmail?(email: string): Promise<void>;
   signOut(): Promise<void>;
   /** Demo only: the next sign-in starts an empty account, as a new person would have, not the sample one. */
   startFresh?(name?: string): void;
@@ -61,9 +74,17 @@ export interface Backend {
   /**
    * A personal invitation: a link for one person you name (picked from your
    * contacts or typed), to send on WhatsApp or by text. It works once, for
-   * seven days. Their phone number never leaves the phone.
+   * seven days. The one picked number goes with it, so that if they are
+   * already on Commune the invitation also shows inside their app. It is
+   * checked once and not kept, and the answer is the same either way.
    */
-  invitePerson(communeId: string, name: string, sentVia: InviteChannel): Promise<{ url: string }>;
+  invitePerson(communeId: string, name: string, sentVia: InviteChannel, phone?: string | null): Promise<{ url: string }>;
+  /** Invitations from people who already had your number, waiting for your yes or no. */
+  myInvites(): Promise<MyInvite[]>;
+  /** Joins from one of them and returns the commune's id. */
+  acceptMyInvite(inviteId: string): Promise<string>;
+  /** Says no. The person who invited you is not told. */
+  declineMyInvite(inviteId: string): Promise<void>;
   /** Admins only: invitations nobody has used yet, newest first. */
   waitingInvites(communeId: string): Promise<WaitingInvite[]>;
   /** Adds a note: a title, an optional short line, and labelled details such as a Wi-Fi password. */
@@ -130,7 +151,22 @@ export interface Backend {
  * Email codes work wherever there is a server. Apple and Google need their
  * keys and a return page first, and a texted code needs a paid text service.
  */
-export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean };
+export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean; whatsapp: boolean };
+
+/** Signing up, signing in, or confirming the number of an account made another way. */
+export type WhatsAppPurpose = "signup" | "signin" | "confirm";
+export type WhatsAppStart = { code: string; link: string; message: string; expiresAt: string };
+export type WhatsAppCheck =
+  | { status: "waiting" }
+  /** `fresh`: a new account, with no name yet. */
+  | { status: "confirmed"; phone: string; fresh: boolean }
+  /** Confirming a number that already belongs to another account. */
+  | { status: "taken"; phone: string }
+  /** Signing in from a number no account uses. */
+  | { status: "unknown"; phone: string }
+  | { status: "expired" }
+  /** Too many tries from this number: five an hour. */
+  | { status: "limited"; until: string };
 
 export type CommuneEdit = {
   name: string; kind: "household" | "workspace" | "trip"; currency: CurrencyCode;
@@ -200,7 +236,7 @@ export function serverBackend(base: string): Backend {
     }
     return body as T;
   }
-  return routedBackend(call, { code: true, password: true, apple: false, google: false, number: false });
+  return routedBackend(call, { code: true, password: true, apple: false, google: false, number: false, whatsapp: false });
 }
 
 /** Every command as one of the local API's routes, sent through `call`. */
@@ -260,10 +296,13 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
       return { url: result.url };
     },
     async emailInvitation(token) { await post("/invitation-email", { token }); },
-    async invitePerson(communeId, name, sentVia) {
-      const result = await post<{ url: string }>(`/communes/${communeId}/invites`, { name, sentVia });
+    async invitePerson(communeId, name, sentVia, phone) {
+      const result = await post<{ url: string }>(`/communes/${communeId}/invites`, { name, sentVia, ...(phone ? { phone } : {}) });
       return { url: result.url };
     },
+    async myInvites() { return (await call<{ invites: MyInvite[] }>("/my-invites")).invites; },
+    async acceptMyInvite(inviteId) { return (await post<{ communeId: string }>(`/my-invites/${inviteId}/accept`)).communeId; },
+    async declineMyInvite(inviteId) { await post(`/my-invites/${inviteId}/decline`); },
     async waitingInvites(communeId) {
       const result = await call<{ invites: Array<{ id: string; email: string | null; inviteeName?: string | null; sentVia?: string | null;
         createdAt: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null }> }>(`/communes/${communeId}/invites`);

@@ -1,8 +1,9 @@
 /**
  * Inviting one person you picked from your contacts: the message, and the
  * WhatsApp and text links that open with it filled in. The phone number is
- * used only to build these links on the sender's own device. Commune never
- * receives it.
+ * used here only to build these links on the sender's own device. The phone app
+ * also passes the one picked number with the invitation, to be checked once
+ * and not kept (migration 0051).
  *
  * apps/native/src/lib/contactInvite.ts is a copy of this file (the phone app
  * keeps its own dependencies); apps/web/tests/contactInvite.test.ts fails when

@@ -55,6 +55,18 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
+-- Name: account_for_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.account_for_phone(p_phone text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT p.user_id FROM commune_private.confirmed_phones p WHERE p.phone = commune_private.e164_phone(p_phone);
+$$;
+
+
+--
 -- Name: accounts(text[]); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -218,6 +230,41 @@ $$;
 
 
 --
+-- Name: confirm_phone(text, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_phone text := commune_private.e164_phone(p_phone);
+  v_owner text;
+BEGIN
+  IF p_user_id IS NULL OR p_user_id = '' THEN
+    RAISE EXCEPTION 'confirm_phone needs an account' USING ERRCODE = '22023';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'invalid_phone' USING ERRCODE = '22023';
+  END IF;
+  IF p_by NOT IN ('whatsapp', 'text') THEN
+    RAISE EXCEPTION 'invalid_confirmation' USING ERRCODE = '22023';
+  END IF;
+  -- Two sign-ups proving one number at once: the second waits, then sees the first.
+  PERFORM pg_advisory_xact_lock(hashtext('confirmed_phone:' || v_phone));
+  SELECT user_id INTO v_owner FROM commune_private.confirmed_phones WHERE phone = v_phone;
+  IF v_owner IS NOT NULL AND v_owner <> p_user_id THEN
+    RAISE EXCEPTION 'phone_taken' USING ERRCODE = '23505';
+  END IF;
+  INSERT INTO commune_private.confirmed_phones (user_id, phone, confirmed_by)
+    VALUES (p_user_id, v_phone, p_by)
+    ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now();
+  RETURN v_phone;
+END;
+$$;
+
+
+--
 -- Name: currency_locked_by(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -255,6 +302,27 @@ EXCEPTION WHEN invalid_text_representation THEN
   RAISE EXCEPTION 'Request identity could not be verified' USING ERRCODE = '28000';
 END;
 $$;
+
+
+--
+-- Name: e164_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.e164_phone(p_phone text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v text := regexp_replace(coalesce(p_phone, ''), '[\s().-]', '', 'g');
+BEGIN
+  v := replace(v, '+44(0)', '+44');
+  v := regexp_replace(v, '^\+440', '+44');
+  IF v LIKE '00%' THEN v := '+' || substr(v, 3);
+  ELSIF v ~ '^0[1-9][0-9]{8,9}$' THEN v := '+44' || substr(v, 2);
+  END IF;
+  RETURN CASE WHEN v ~ '^\+[1-9][0-9]{7,14}$' THEN v END;
+END;
+$_$;
 
 
 --
@@ -1505,6 +1573,37 @@ $_$;
 
 
 --
+-- Name: accept_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.accept_my_invite(p_invite_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_invite public.commune_invites%ROWTYPE; v_actor text := commune_private.data_api_user_id();
+BEGIN
+  -- The same commune -> invitation order as creation and the link.
+  PERFORM 1 FROM public.communes co JOIN public.commune_invites i ON i.commune_id = co.id WHERE i.id = p_invite_id FOR UPDATE OF co;
+  SELECT * INTO v_invite FROM public.commune_invites WHERE id = p_invite_id FOR UPDATE;
+  IF v_actor IS NULL OR NOT FOUND
+    OR NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor]))
+    OR NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees a WHERE a.invite_id = p_invite_id AND a.user_id = v_actor AND a.declined_at IS NULL)
+    OR v_invite.expires_at <= now() OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL
+    OR NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = v_invite.commune_id AND m.user_id = v_invite.invited_by AND m.active AND m.role = 'admin') THEN
+    RAISE EXCEPTION 'This invitation is no longer open' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_invite.commune_id AND user_id = v_actor AND active) THEN
+    RAISE EXCEPTION 'Already a member of this commune' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (v_invite.commune_id, v_actor, v_invite.role)
+    ON CONFLICT (commune_id, user_id) DO UPDATE SET role = excluded.role, active = true, left_at = NULL, joined_at = now();
+  UPDATE public.commune_invites SET accepted_at = now(), accepted_by = v_actor WHERE commune_invites.id = v_invite.id;
+  RETURN v_invite.commune_id;
+END;
+$$;
+
+
+--
 -- Name: acknowledge_announcement(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2309,10 +2408,10 @@ $$;
 
 
 --
--- Name: create_personal_invite(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: create_personal_invite(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text DEFAULT 'link'::text) RETURNS text
+CREATE FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text DEFAULT 'link'::text, p_phone text DEFAULT NULL::text) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
@@ -2320,6 +2419,8 @@ DECLARE
   v_actor text := commune_private.data_api_user_id();
   v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
   v_token text;
+  v_invite uuid;
+  v_for text;
 BEGIN
   -- The same commune -> invitation lock order as email invitations.
   PERFORM 1 FROM public.communes WHERE id = p_commune_id FOR UPDATE;
@@ -2339,7 +2440,14 @@ BEGIN
   END IF;
   v_token := encode(gen_random_bytes(32), 'hex');
   INSERT INTO public.commune_invites (commune_id, email, invitee_name, sent_via, role, token_hash, invited_by)
-    VALUES (p_commune_id, NULL, v_name, p_sent_via, 'member', digest(v_token, 'sha256'), v_actor);
+    VALUES (p_commune_id, NULL, v_name, p_sent_via, 'member', digest(v_token, 'sha256'), v_actor)
+    RETURNING id INTO v_invite;
+  -- The number is looked up and thrown away. Nothing about a match goes back
+  -- to the sender.
+  v_for := commune_private.account_for_phone(p_phone);
+  IF v_for IS NOT NULL THEN
+    INSERT INTO commune_private.invite_addressees (invite_id, user_id) VALUES (v_invite, v_for);
+  END IF;
   RETURN v_token;
 END;
 $$;
@@ -2381,6 +2489,21 @@ BEGIN
     RAISE EXCEPTION 'This request was already answered' USING ERRCODE = 'P0001';
   END IF;
   RETURN public.commune_join_state(v_request.commune_id);
+END;
+$$;
+
+
+--
+-- Name: decline_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.decline_my_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE commune_private.invite_addressees SET declined_at = now()
+    WHERE invite_id = p_invite_id AND user_id = commune_private.data_api_user_id() AND declined_at IS NULL;
 END;
 $$;
 
@@ -2752,6 +2875,36 @@ CREATE FUNCTION public.my_communes() RETURNS jsonb
       'unreadNotices', commune_private.unread_notice_count(c.id, m.user_id)) ORDER BY c.created_at DESC, c.id), '[]'::jsonb)
     FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
     WHERE m.user_id = commune_private.data_api_user_id() AND m.active;
+$$;
+
+
+--
+-- Name: my_invites(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_invites() RETURNS TABLE(id uuid, commune_id uuid, commune_name text, invited_by_name text, created_at timestamp with time zone, expires_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT DISTINCT ON (i.commune_id) i.id, i.commune_id, c.name, u.name, i.created_at, i.expires_at
+  FROM commune_private.invite_addressees a
+  JOIN public.commune_invites i ON i.id = a.invite_id
+  JOIN public.communes c ON c.id = i.commune_id
+  LEFT JOIN LATERAL commune_private.accounts(ARRAY[i.invited_by]) u ON true
+  WHERE a.user_id = v_actor AND a.declined_at IS NULL
+    AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+    AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = i.invited_by AND m.active AND m.role = 'admin')
+    AND NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = v_actor AND m.active)
+    AND NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees d
+      JOIN public.commune_invites x ON x.id = d.invite_id
+      WHERE d.user_id = v_actor AND d.declined_at > now() - interval '30 days'
+        AND x.commune_id = i.commune_id AND x.invited_by = i.invited_by)
+  ORDER BY i.commune_id, i.created_at DESC;
+END;
 $$;
 
 
@@ -5312,6 +5465,31 @@ ALTER TABLE commune_private.commune_changes ALTER COLUMN id ADD GENERATED ALWAYS
 
 
 --
+-- Name: confirmed_phones; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.confirmed_phones (
+    user_id text NOT NULL,
+    phone text NOT NULL,
+    confirmed_by text NOT NULL,
+    confirmed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT confirmed_phones_by_check CHECK ((confirmed_by = ANY (ARRAY['whatsapp'::text, 'text'::text]))),
+    CONSTRAINT confirmed_phones_phone_check CHECK ((phone ~ '^\+[1-9][0-9]{7,14}$'::text))
+);
+
+
+--
+-- Name: invite_addressees; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.invite_addressees (
+    invite_id uuid NOT NULL,
+    user_id text NOT NULL,
+    declined_at timestamp with time zone
+);
+
+
+--
 -- Name: announcement_acknowledgements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6040,6 +6218,22 @@ ALTER TABLE ONLY commune_private.commune_changes
 
 
 --
+-- Name: confirmed_phones confirmed_phones_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.confirmed_phones
+    ADD CONSTRAINT confirmed_phones_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: invite_addressees invite_addressees_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.invite_addressees
+    ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
 -- Name: announcement_acknowledgements announcement_acknowledgements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6441,6 +6635,20 @@ CREATE INDEX commune_changes_age_idx ON commune_private.commune_changes USING bt
 --
 
 CREATE INDEX commune_changes_recent_idx ON commune_private.commune_changes USING btree (commune_id, changed_at) INCLUDE (id);
+
+
+--
+-- Name: confirmed_phones_phone_key; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX confirmed_phones_phone_key ON commune_private.confirmed_phones USING btree (phone);
+
+
+--
+-- Name: invite_addressees_user; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX invite_addressees_user ON commune_private.invite_addressees USING btree (user_id);
 
 
 --
@@ -7145,6 +7353,14 @@ CREATE TRIGGER share_settled_closes_reports AFTER UPDATE OF settled_minor ON pub
 --
 
 CREATE CONSTRAINT TRIGGER share_settlement_matches_receipts AFTER INSERT OR UPDATE ON public.expense_shares DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commune_private.check_share_settlement();
+
+
+--
+-- Name: invite_addressees invite_addressees_invite_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.invite_addressees
+    ADD CONSTRAINT invite_addressees_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES public.commune_invites(id) ON DELETE CASCADE;
 
 
 --
@@ -7914,6 +8130,13 @@ REVOKE ALL ON FUNCTION public.gtrgm_out(public.gtrgm) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION account_for_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.account_for_phone(p_phone text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION accounts(p_ids text[]); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7970,6 +8193,13 @@ REVOKE ALL ON FUNCTION commune_private.close_payment_reports() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION confirm_phone(p_user_id text, p_phone text, p_by text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION currency_locked_by(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7982,6 +8212,13 @@ REVOKE ALL ON FUNCTION commune_private.currency_locked_by(p_commune_id uuid) FRO
 
 REVOKE ALL ON FUNCTION commune_private.data_api_user_id() FROM PUBLIC;
 GRANT ALL ON FUNCTION commune_private.data_api_user_id() TO authenticated;
+
+
+--
+-- Name: FUNCTION e164_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.e164_phone(p_phone text) FROM PUBLIC;
 
 
 --
@@ -8380,6 +8617,14 @@ GRANT ALL ON FUNCTION public.accept_commune_invite(p_token text) TO authenticate
 
 
 --
+-- Name: FUNCTION accept_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.accept_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.accept_my_invite(p_invite_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION acknowledge_announcement(p_announcement_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -8562,11 +8807,11 @@ GRANT ALL ON FUNCTION public.create_operation(p_commune_id uuid, p_kind text, p_
 
 
 --
--- Name: FUNCTION create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text) TO authenticated;
 
 
 --
@@ -8589,6 +8834,14 @@ REVOKE ALL ON FUNCTION public.dearmor(text) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.decide_join_request(p_join_request_id uuid, p_decision text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.decide_join_request(p_join_request_id uuid, p_decision text) TO authenticated;
+
+
+--
+-- Name: FUNCTION decline_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.decline_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.decline_my_invite(p_invite_id uuid) TO authenticated;
 
 
 --
@@ -8860,6 +9113,14 @@ GRANT ALL ON FUNCTION public.member_profiles_with_status(p_commune_id uuid) TO a
 
 REVOKE ALL ON FUNCTION public.my_communes() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_communes() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_invites(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_invites() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_invites() TO authenticated;
 
 
 --

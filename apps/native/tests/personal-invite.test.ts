@@ -15,6 +15,16 @@ describe("inviting one person from contacts (demo)", () => {
     expect(waiting[0]).toMatchObject({ name: "Theo Lambert", email: false, sentVia: "whatsapp" });
   });
 
+  it("joins from an invitation that reached you, once", async () => {
+    const backend = demoBackend();
+    await backend.signIn("maya@example.com", "x");
+    const [invite] = await backend.myInvites();
+    expect(invite).toMatchObject({ communeName: "22 Elm Road", invitedByName: "Sam" });
+    const id = await backend.acceptMyInvite(invite.id);
+    expect((await backend.communes()).some((commune) => commune.id === id)).toBe(true);
+    expect(await backend.myInvites()).toEqual([]);
+  });
+
   it("needs a name", async () => {
     const backend = demoBackend();
     await backend.signIn("maya@example.com", "x");

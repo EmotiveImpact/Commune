@@ -36,6 +36,14 @@ unaffected by the join setting. A code that no longer works raises SQLSTATE
 the clients that offer it; the previous clients do not call it. Test:
 `tests/join_codes.sql`.
 
+Invitations inside the app, **0051** (local only): `create_personal_invite`
+takes the one picked number (the old three-argument form is dropped), and when
+an account has confirmed it (0050) the invitation is listed for that person by
+`my_invites`, with `accept_my_invite` and `decline_my_invite`. The sender sees
+the same result either way. Who it reached is kept in
+`commune_private.invite_addressees`; the number is not stored. Apply after 0046
+and 0050. Test: `tests/invite_addressees.sql`.
+
 Personal invitations, **0046** (local only), let an admin invite one named
 person (picked from their phone's contacts or typed) with a link sent on
 WhatsApp or by text. `commune_invites.email` may now be empty, with
@@ -61,6 +69,18 @@ may miss ten times an hour (`commune_join_code_tries`); the eleventh try raises
 numbered 0048 because 0045 and 0047 are taken on other open branches and 0046 is personal invitations; apply it
 after 0044 and before any client that offers typing a code. Test:
 `tests/join_short_codes.sql`.
+
+Confirmed phone numbers, **0050** (local only), hold the one number each
+account proves at sign-up, by WhatsApp or a texted code
+(`commune_private.confirmed_phones`, E.164, unique so a number has one
+account). `commune_private.e164_phone` writes a number the one way,
+`account_for_phone` finds its account and `confirm_phone` records a proved
+number, raising `phone_taken` (SQLSTATE `23505`) when another account has it.
+None of them is granted to clients: the sign-up, sign-in and invitation
+functions call them, so nobody can ask whether a number has an account. What
+proves a number (the WhatsApp webhook, the texted code) is not built yet. It
+is numbered 0050 because 0045 to 0049 are taken on other open branches.
+Test: `tests/confirmed_phones.sql`.
 
 Migrations **0015 to 0041 are local only**. They have not been applied to any
 Neon branch. Release order when they are: apply 0013 to 0041 in numeric order

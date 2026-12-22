@@ -94,7 +94,7 @@ function service(start = 1_800_000_000_000) {
 function phone(svc: ReturnType<typeof service>, kept: { value: string | null } = { value: null }) {
   const store = { read: async () => kept.value, write: async (value: string | null) => { kept.value = value; } };
   const call = neonCall({ authUrl: AUTH, dataUrl: DATA, site: SITE, store, ownCookies: true, fetch: svc.fetchLike, now: () => svc.state.now });
-  return { backend: routedBackend(call, { code: true, password: true, apple: false, google: false, number: false }), kept, call };
+  return { backend: routedBackend(call, { code: true, password: true, apple: false, google: false, number: false, whatsapp: false }), kept, call };
 }
 
 describe("reading what Neon Auth sends", () => {
@@ -273,9 +273,20 @@ describe("reading and changing records", () => {
       { id: "i1", email: null, invitee_name: "Maya Okafor", sent_via: "whatsapp", created_at: "2026-12-22T09:00:00Z", expires_at: "2999-01-01T00:00:00Z", accepted_at: null, revoked_at: null },
       { id: "i2", email: "theo@example.test", invitee_name: null, sent_via: null, created_at: "2026-12-21T09:00:00Z", expires_at: "2999-01-01T00:00:00Z", accepted_at: "2026-12-21T10:00:00Z", revoked_at: null },
     ]);
-    expect((await backend.invitePerson("c1", "Maya Okafor", "whatsapp")).url).toBe(`${SITE}/invite?token=${"c".repeat(64)}`);
-    expect(seen).toEqual([{ p_commune_id: "c1", p_name: "Maya Okafor", p_sent_via: "whatsapp" }]);
+    expect((await backend.invitePerson("c1", "Maya Okafor", "whatsapp", "+447700900412")).url).toBe(`${SITE}/invite?token=${"c".repeat(64)}`);
+    expect(seen).toEqual([{ p_commune_id: "c1", p_name: "Maya Okafor", p_sent_via: "whatsapp", p_phone: "+447700900412" }]);
     expect(await backend.waitingInvites("c1")).toEqual([{ id: "i1", name: "Maya Okafor", email: false, sentVia: "whatsapp", createdAt: "2026-12-22T09:00:00Z" }]);
+  });
+  it("shows invitations that reached you by your number, and answers them", async () => {
+    const { svc, backend } = await signedIn();
+    const said: string[] = [];
+    svc.state.rpc.set("my_invites", () => [{ id: "i1", commune_id: "c9", commune_name: "Elm Road", invited_by_name: "Sam", created_at: "2026-12-22T09:00:00Z", expires_at: "2026-12-29T09:00:00Z" }]);
+    svc.state.rpc.set("accept_my_invite", (args) => { said.push(`yes ${args.p_invite_id}`); return "c9"; });
+    svc.state.rpc.set("decline_my_invite", (args) => { said.push(`no ${args.p_invite_id}`); return null; });
+    expect(await backend.myInvites()).toEqual([{ id: "i1", communeId: "c9", communeName: "Elm Road", invitedByName: "Sam", createdAt: "2026-12-22T09:00:00Z", expiresAt: "2026-12-29T09:00:00Z" }]);
+    expect(await backend.acceptMyInvite("i1")).toBe("c9");
+    await backend.declineMyInvite("i2");
+    expect(said).toEqual(["yes i1", "no i2"]);
   });
   it("is honest that the phone cannot email an invitation yet", async () => {
     const { backend } = await signedIn();

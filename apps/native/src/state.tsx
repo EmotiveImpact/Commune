@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
-import { type Backend, routedBackend, serverBackend } from "./lib/backend";
+import { type Backend, type MyInvite, routedBackend, serverBackend } from "./lib/backend";
 import { dataUrlFromAuth, neonCall } from "./lib/neon";
 import { sessionStore } from "./lib/sessionStore";
 import { demoBackend } from "./lib/demo";
@@ -38,7 +38,8 @@ export function chooseBackend(): Backend {
       authUrl, dataUrl, site: process.env.EXPO_PUBLIC_COMMUNE_SITE?.trim() || "https://app.ourcommune.io",
       store: sessionStore, ownCookies: Platform.OS !== "web", emailUrl: process.env.EXPO_PUBLIC_COMMUNE_EMAIL_URL?.trim() || undefined,
     }), {
-      code: true, password: true, number: false,
+      // WhatsApp needs Commune's business number and the webhook that reads its messages first.
+      code: true, password: true, number: false, whatsapp: false,
       // Each needs its keys in Neon Auth and a return page on the website first.
       apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "true", google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === "true",
     });
@@ -108,6 +109,10 @@ type App = {
   joinOf(communeId: string): JoinState;
   /** Everyone waiting for an admin, across your communes. */
   joinWaiting: Array<{ communeId: string; communeName: string; request: JoinState["requests"][number] }>;
+  /** Invitations that reached you because the sender had your number. */
+  myInvites: MyInvite[];
+  acceptMyInvite(invite: MyInvite): Promise<void>;
+  declineMyInvite(invite: MyInvite): Promise<void>;
   setJoinMode(communeId: string, mode: JoinMode): Promise<void>;
   makeJoinCode(communeId: string, kind: JoinCodeKind): Promise<JoinCode>;
   revokeJoinCode(communeId: string, codeId: string): Promise<void>;
@@ -132,6 +137,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   const [payingAway, setPayingAway] = useState<{ shareId: string; provider: string } | null>(null);
   const [myPayLinks, setMyPayLinks] = useState<PayLink[] | null>(null);
   const [joins, setJoins] = useState<Record<string, JoinState>>({});
+  const [myInvites, setMyInvites] = useState<MyInvite[]>([]);
   const [today, setToday] = useState(todayIso());
   const userRef = useRef<User | null>(null);
   const [online, setOnline] = useState(true);
@@ -152,6 +158,8 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     const joinList = await Promise.all(list.filter((commune) => commune.role === "admin")
       .map(async (commune) => [commune.id, await backend.joinState(commune.id).catch(() => EMPTY_JOIN)] as const));
     setJoins(Object.fromEntries(joinList));
+    // A server without these yet leaves the list empty.
+    setMyInvites(await backend.myInvites().catch(() => []));
     setCommunes(list);
     setSnapshots(loaded);
     setToday(todayIso());
@@ -252,7 +260,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
       },
       async signOut() {
         await backend.signOut();
-        setUser(null); setCommunes([]); setSnapshots([]); setMyPayLinks(null); setCurrentId(null); setJoins({});
+        setUser(null); setCommunes([]); setSnapshots([]); setMyPayLinks(null); setCurrentId(null); setJoins({}); setMyInvites([]);
         setStatus("signed-out");
       },
       async reportPayment(communeId, shareId, amountMinor, sentOn, reference, label = "") {
@@ -339,6 +347,16 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
       joinOf: (communeId) => joins[communeId] ?? EMPTY_JOIN,
       joinWaiting: snapshots.flatMap((item) => (joins[item.commune.id]?.requests ?? [])
         .map((request) => ({ communeId: item.commune.id, communeName: item.commune.name, request }))),
+      myInvites,
+      async acceptMyInvite(invite) {
+        const communeId = await backend.acceptMyInvite(invite.id);
+        await refresh();
+        setCurrentId(communeId);
+      },
+      async declineMyInvite(invite) {
+        await backend.declineMyInvite(invite.id);
+        setMyInvites((list) => list.filter((item) => item.id !== invite.id));
+      },
       async setJoinMode(communeId, mode) { keepJoin(communeId, await backend.setJoinMode(communeId, mode)); },
       async makeJoinCode(communeId, kind) {
         const code = await backend.createJoinCode(communeId, kind, requestId());
@@ -355,7 +373,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         if (decision === "approve") await reload(communeId);
       },
     };
-  }, [backend, status, error, user, displayName, today, communes, snapshots, currentId, myPayLinks, payingAway, refresh, loadAll, reload, loadMyPayLinks, online, outbox, sending, keepOutbox, joins, keepJoin]);
+  }, [backend, status, error, user, displayName, today, communes, snapshots, currentId, myPayLinks, payingAway, refresh, loadAll, reload, loadMyPayLinks, online, outbox, sending, keepOutbox, joins, keepJoin, myInvites]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

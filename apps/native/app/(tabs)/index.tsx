@@ -16,7 +16,7 @@ import { Still } from "../../src/ui/motion";
 import { useRemind } from "../../src/ui/remind";
 import { Swap } from "../../src/ui/rolling";
 import { FirstDayCard } from "../../src/ui/firstday";
-import { JoinWaitingCard } from "../../src/ui/joins";
+import { JoinWaitingCard, MyInviteCards } from "../../src/ui/joins";
 import { useCovers } from "../../src/ui/faces";
 import { OpeningCards } from "../../src/opening/homeCards";
 import { useLockOffer } from "../../src/ui/lock";
@@ -70,6 +70,7 @@ export default function Home() {
         <View style={{ padding: 16, paddingTop: 28, gap: 28 }}>
           <OpeningCards />
           <FirstDayCard />
+          <MyInviteCards />
           <JoinWaitingCard />
           <Still index={0} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
           {soon.length ? <Still index={1} style={{ gap: 12 }}>
@@ -113,6 +114,7 @@ export default function Home() {
       <View style={{ padding: 16, paddingTop: 28, gap: 28 }}>
         <OpeningCards />
         <FirstDayCard />
+        <MyInviteCards />
         <JoinWaitingCard />
         {list.items.length ? <Still index={1} style={{ gap: 12 }}>
           <SectionHead title={listTitle} count={list.items.length} />

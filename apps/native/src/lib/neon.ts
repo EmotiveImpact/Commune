@@ -397,7 +397,7 @@ export function neonCall(config: NeonConfig): Call {
       })) };
     }
     if (method === "POST" && (m = at(/^\/communes\/([^/]+)\/invites$/)) && body.email === undefined && body.name !== undefined) {
-      const token = str(await rpc("create_personal_invite", { p_commune_id: m[1], p_name: body.name, p_sent_via: body.sentVia ?? "link" }));
+      const token = str(await rpc("create_personal_invite", { p_commune_id: m[1], p_name: body.name, p_sent_via: body.sentVia ?? "link", p_phone: body.phone ?? null }));
       return { token, url: `${site}/invite?token=${encodeURIComponent(token)}` };
     }
     if (method === "POST" && (m = at(/^\/communes\/([^/]+)\/invites$/))) {
@@ -413,6 +413,20 @@ export function neonCall(config: NeonConfig): Call {
       return { invite: found ? { communeName: str(found.commune_name), role: str(found.role), expiresAt: str(found.expires_at) } : null };
     }
     if (method === "POST" && (m = at(/^\/invites\/([0-9a-f]{64})\/accept$/))) return { communeId: await rpc("accept_commune_invite", { p_token: m[1] }) };
+
+    // ---- Invitations that reached you by your number (migration 0051) ----
+    if (path === "/my-invites" && method === "GET") {
+      const list = await rpc("my_invites");
+      return { invites: (Array.isArray(list) ? list : []).map(asObject).map((row) => ({
+        id: str(row.id), communeId: str(row.commune_id), communeName: str(row.commune_name),
+        invitedByName: row.invited_by_name == null ? null : str(row.invited_by_name), createdAt: str(row.created_at), expiresAt: str(row.expires_at),
+      })) };
+    }
+    if (method === "POST" && (m = at(/^\/my-invites\/([^/]+)\/accept$/))) return { communeId: await rpc("accept_my_invite", { p_invite_id: m[1] }) };
+    if (method === "POST" && (m = at(/^\/my-invites\/([^/]+)\/decline$/))) {
+      await rpc("decline_my_invite", { p_invite_id: m[1] });
+      return { ok: true };
+    }
 
     // ---- Joining by code (migrations 0044 and 0048) ----
     if (method === "GET" && (m = at(/^\/communes\/([^/]+)\/join$/))) return asObject(await rpc("commune_join_state", { p_commune_id: m[1] }));

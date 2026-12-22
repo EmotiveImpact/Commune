@@ -14,14 +14,14 @@ import { TextInput } from "./text";
 import { radius, useTheme } from "./theme";
 import { WhatsAppMark } from "./whatsappMark";
 
-/** The one person picked from contacts (or typed). Their numbers stay on the phone. */
+/** The one person picked from contacts (or typed). Only the number they send to is checked with Commune, once, and not kept. */
 export type Person = { name: string; phones: string[]; picked: boolean };
 
 /**
  * Opens the phone's own contact list for one person. On an iPhone this needs
  * no permission; Android asks once. Where there is no picker, or they say no
  * (`refused`), the answer is an empty person whose name they type. Null when
- * they closed the list without choosing. Nothing is uploaded.
+ * they closed the list without choosing. The address book is never uploaded.
  */
 export async function pickPerson(): Promise<{ person: Person; refused: boolean } | null> {
   const typed = (refused = false) => ({ person: { name: "", phones: [], picked: false }, refused });
@@ -55,12 +55,13 @@ export async function pickPerson(): Promise<{ person: Person; refused: boolean }
  * The one person picked from contacts, as in the mock: who they are, the
  * message in a bubble they can change, and two small buttons side by side.
  * The link is made on the first send and reused for the other buttons, so
- * one person gets one link. Their number is used here to open the right chat
- * and is never sent to Commune.
+ * one person gets one link. Their number opens the right chat, and goes
+ * with the invitation once so it can show inside their app (migration 0051).
  */
 export function PersonStep({ person, communeName, kind, currency, back, send, done }: {
   person: Person; communeName: string; kind: "household" | "workspace" | "trip"; currency: string | null; back: ReactNode;
-  send: (name: string, channel: InviteChannel) => Promise<string>;
+  /** Makes the link. The number goes with it once, to reach them if they are already on Commune. */
+  send: (name: string, channel: InviteChannel, phone: string | null) => Promise<string>;
   done: (name: string, channel: InviteChannel) => void;
 }) {
   const { c } = useTheme();
@@ -88,7 +89,7 @@ export function PersonStep({ person, communeName, kind, currency, back, send, do
     if (!ready) { setError("Type their name first."); nameInput.current?.focus(); return; }
     setBusy(channel); setError("");
     try {
-      const link = url ?? await send(name.trim(), channel);
+      const link = url ?? await send(name.trim(), channel, number ? `+${number}` : null);
       setUrl(link);
       const text = withInviteLink(message, link);
       if (channel === "link") await Clipboard.setStringAsync(link);
@@ -145,7 +146,7 @@ export function PersonStep({ person, communeName, kind, currency, back, send, do
     </View>
     <ErrorText>{error}</ErrorText>
     <T kind="label" muted style={{ paddingHorizontal: 4 }}>
-      The link works once, for {first || "them"} only, for 7 days. Commune doesn’t keep their number.
+      The link works once, for 7 days.{phone ? ` If ${first || "they"}’${first ? "s" : "re"} already on Commune, the invite shows in their app too. We don’t keep the number.` : ""}
     </T>
   </ScrollView>;
 }

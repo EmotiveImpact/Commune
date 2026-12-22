@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { Plus, X } from "lucide-react-native";
 import { firstName, joinAnd } from "../lib/format";
+import type { MyInvite } from "../lib/backend";
 import { askedWords } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
 import { Avatar, Button, ErrorText, Faces, Panel, Row, T } from "./kit";
@@ -66,15 +67,52 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
   </View>;
 }
 
+/**
+ * Someone who has your number invited you to their commune. Shown on Home,
+ * one card for each, with Join and a small ✕ to say no.
+ */
+export function MyInviteCards() {
+  const { c } = useTheme();
+  const toast = useToast();
+  const { myInvites, acceptMyInvite, declineMyInvite } = useApp();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; words: string } | null>(null);
+  if (!myInvites.length) return null;
+  async function decide(invite: MyInvite, decision: "approve" | "decline") {
+    setBusy(invite.id + decision); setError(null);
+    try {
+      if (decision === "approve") { await acceptMyInvite(invite); haptic.success(); } else await declineMyInvite(invite);
+      toast(decision === "approve" ? `You’re in ${invite.communeName}.` : "Invitation removed.");
+    } catch (cause) {
+      setError({ id: invite.id, words: failure(cause, "Couldn’t save that. Try again.") });
+    } finally { setBusy(null); }
+  }
+  return <View style={{ gap: 10 }}>{myInvites.map((invite) => {
+    const from = invite.invitedByName ? firstName(invite.invitedByName) : "Someone";
+    return <View key={invite.id} accessibilityLabel={`${from} invited you to ${invite.communeName}`} style={{ borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: 14, paddingRight: 12 }}>
+        <Avatar name={invite.invitedByName ?? "?"} size={42} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T kind="body" lines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{from} invited you</T>
+          <T kind="label" muted lines={1}>{invite.communeName}</T>
+        </View>
+        <DecideButtons name={`${from}’s invitation to ${invite.communeName}`} yes="Join" busy={busy?.startsWith(invite.id) ? busy.slice(invite.id.length) : busy ? "other" : null}
+          onDecide={(decision) => void decide(invite, decision)} />
+      </View>
+      {error && error.id === invite.id ? <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}><ErrorText>{error.words}</ErrorText></View> : null}
+    </View>;
+  })}</View>;
+}
+
 /** A small round ✕ to decline and Approve beside it, on the right of a request (Edem, 21 Dec). */
-function DecideButtons({ name, busy, onDecide, quiet }: { name: string; busy: string | null; onDecide(decision: "approve" | "decline"): void; quiet?: boolean }) {
+function DecideButtons({ name, busy, onDecide, quiet, yes = "Approve" }: { yes?: string; name: string; busy: string | null; onDecide(decision: "approve" | "decline"): void; quiet?: boolean }) {
   const { c } = useTheme();
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
     <PressScale accessibilityRole="button" accessibilityLabel={`Decline ${name}`} disabled={!!busy} onPress={() => onDecide("decline")} scaleTo={0.92}
       hitSlop={5} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.outline, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
       <X size={16} color={c.ink2} />
     </PressScale>
-    <Button size="sm" variant={quiet ? "secondary" : "primary"} label="Approve" busy={busy === "approve"} disabled={!!busy} accessibilityLabel={`Approve ${name}`} onPress={() => onDecide("approve")} />
+    <Button size="sm" variant={quiet ? "secondary" : "primary"} label={yes} busy={busy === "approve"} disabled={!!busy} accessibilityLabel={`${yes} ${name}`} onPress={() => onDecide("approve")} />
   </View>;
 }
 
