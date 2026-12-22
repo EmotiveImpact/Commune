@@ -5,7 +5,7 @@
  * charged and no App Store sheet opens.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,9 @@ import type { ImageKey } from "./images";
 import { CAST_NAMES, GENERAL_LINES, type Kind } from "./stories";
 import { Av, CloseX, Drawer, EASE, Foot, Glass, Handle, Ini, LinkBtn, O, Pill, Rise, RowC, Shade, St, Tick, TopBar, Wordmark, YouAv, FILL, img, type } from "./ui";
 
+/** An iPhone SE or mini-sized window: these screens tighten so nothing hides under the button. */
+const useShort = () => useWindowDimensions().height < 740;
+
 /* ---------- kind ---------- */
 
 const KINDS: Array<{ k: Kind; img: ImageKey; sub: string }> = [
@@ -34,6 +37,7 @@ const KINDS: Array<{ k: Kind; img: ImageKey; sub: string }> = [
 
 export function KindScreen() {
   const flow = useFlow();
+  const short = useShort();
   // Filled from the story the first time, so going back keeps any change.
   useEffect(() => {
     if (flow.kindSetFor !== flow.story.id) flow.set({ kindSetFor: flow.story.id, kind: flow.story.kind, ...startingPicks(flow.story.kind), communeName: flow.story.commune, cover: null });
@@ -50,7 +54,7 @@ export function KindScreen() {
           return <St key={x.k} i={2 + i} style={{ width: "48.4%" }}>
             <PressScale accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${x.k}. ${x.sub}`} scaleTo={0.98}
               onPress={() => { haptic.select(); if (flow.kind !== x.k) flow.set({ kind: x.k, ...startingPicks(x.k) }); }}
-              style={{ aspectRatio: 1 / 1.08, borderRadius: 22, overflow: "hidden", backgroundColor: "#ccc" }}>
+              style={{ aspectRatio: short ? 1 / 0.88 : 1 / 1.08, borderRadius: 22, overflow: "hidden", backgroundColor: "#ccc" }}>
               <Image source={img(x.img)} resizeMode="cover" style={FILL} />
               <Shade stops={[[0.45, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.6)"]]} />
               <View style={{ position: "absolute", top: 10, right: 10, width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center",
@@ -148,16 +152,21 @@ export function sharesLine(bills: number, chores: number): string {
 
 export function Shares() {
   const flow = useFlow();
+  const short = useShort();
   const chips = SHARES[flow.kind];
   const m = flow.money.filter(Boolean).length;
   const c = flow.chores.filter(Boolean).length;
   // A name of its own line-breaks as one, so "14 Park Street" never splits after 14.
   const place = flow.communeOrDefault.length <= 18 ? flow.communeOrDefault.replace(/ /g, "\u00a0") : flow.communeOrDefault;
+  const note = <St i={6}><View style={{ marginHorizontal: short ? 0 : 24, marginTop: short ? 22 : 0, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: O.pale, flexDirection: "row", gap: 10, alignItems: "center" }}>
+    <Tick size={20} color={O.onSettled} width={2.2} />
+    <Text style={{ flex: 1, fontSize: 14, lineHeight: 19.6, color: O.onSettled }}>{sharesLine(m, c)}</Text>
+  </View></St>;
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={[4, 6]} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{flow.kind === "A trip" ? `What are you sharing on ${place}?` : `What do you share at ${place}?`}</Text></St>
-      <St i={1}><Text style={type.lede}>Pick a few to start. Anything can be added later.</Text></St>
+      <St i={1}><Text style={type.lede}>Pick a few to start. Add the rest later.</Text></St>
       <St i={2}><Label>Money</Label></St>
       <St i={3} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {chips.money.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.money[i]} onPress={() => flow.set({ money: flow.money.map((v, k) => (k === i ? !v : v)) })} />)}
@@ -166,11 +175,10 @@ export function Shares() {
       <St i={5} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {chips.chores.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.chores[i]} onPress={() => flow.set({ chores: flow.chores.map((v, k) => (k === i ? !v : v)) })} />)}
       </St>
+      {/* On a short phone the note scrolls with the chores instead of covering them. */}
+      {short ? note : null}
     </ScrollView>
-    <St i={6}><View style={{ marginHorizontal: 24, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: O.pale, flexDirection: "row", gap: 10, alignItems: "center" }}>
-      <Tick size={20} color={O.onSettled} width={2.2} />
-      <Text style={{ flex: 1, fontSize: 14, lineHeight: 19.6, color: O.onSettled }}>{sharesLine(m, c)}</Text>
-    </View></St>
+    {short ? null : note}
     <Foot><Pill label="Continue" onPress={() => flow.go("invite")} /></Foot>
   </View>;
 }
@@ -185,6 +193,7 @@ export function joinCodeFor(name: string): string {
 
 export function InviteScreen() {
   const flow = useFlow();
+  const short = useShort();
   const { backend } = useApp();
   const real = flow.backendMode === "server";
   // On a real server the commune is made here, so the code on screen is one that works.
@@ -212,7 +221,7 @@ export function InviteScreen() {
     </View>
     {failed ? null : <St i={2}><View style={{ marginTop: 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
       shadowColor: O.shadow, shadowOpacity: 0.18, shadowRadius: 25, shadowOffset: { width: 0, height: 24 } }}>
-      {link ? <QrCode value={link} size={180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: O.recessed }} />}
+      {link ? <QrCode value={link} size={short ? 156 : 180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: short ? 156 : 180, height: short ? 156 : 180, borderRadius: 12, backgroundColor: O.recessed }} />}
       <Text numberOfLines={1} style={{ fontSize: 21, lineHeight: 23, letterSpacing: -0.42, marginTop: 14, color: O.ink, fontFamily: "DMSans_400Regular" }}>{flow.communeOrDefault}</Text>
       <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 6, textAlign: "center" }}>Lasts an hour · you approve</Text>
       <View style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: O.recessed, minWidth: 130, alignItems: "center" }}>
@@ -232,7 +241,7 @@ export function InviteScreen() {
 const REMINDERS_NEW: Array<[string, string, string]> = [
   ["Bins go out tonight", "Your turn this week, {name}.", "18:00"],
   ["Jean Phil paid you £9.72", "Picnic in the park. Tap to confirm.", "now"],
-  ["Rent goes out on Friday", "Everyone's share is in. Nothing to do.", "Wed"],
+  ["Rent goes out on Friday", "Everyone's share is in.", "Wed"],
 ];
 
 export function Reminders() {

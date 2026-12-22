@@ -40,6 +40,8 @@ export function Signup() {
     <View style={{ flex: 1, minHeight: 120, overflow: "hidden" }}>
       <Image source={img("bench")} resizeMode="cover" style={FILL} />
       <Shade stops={[[0, "rgba(10,30,70,0.25)"], [0.35, "rgba(10,30,70,0)"], [0.62, O.canvasClear], [0.98, O.canvas]]} />
+      {/* Covers the part-pixel the fade can leave at the photo's lower edge. */}
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: O.canvas }} />
       <View style={{ position: "absolute", top: 64, left: 24 }}><Wordmark size={30} /></View>
     </View>
     <View style={{ paddingHorizontal: 24, paddingBottom: 30, marginTop: -6 }}>
