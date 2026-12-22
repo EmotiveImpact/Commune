@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, MailX } from "lucide-react-native";
 import { emailToConfirm } from "../../src/lib/account";
@@ -18,6 +18,7 @@ import { useTheme } from "../../src/ui/theme";
 export default function EmailButton() {
   const { c } = useTheme();
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { token } = useLocalSearchParams<{ token: string }>();
   const { backend, user, refresh } = useApp();
@@ -35,8 +36,19 @@ export default function EmailButton() {
   }, [backend, token, refresh]);
   useEffect(() => { void confirm(); }, [confirm]);
 
-  const home = () => router.replace("/");
   const ok = result?.status === "confirmed";
+  // Back to where they were, such as choosing a plan. Home if the link opened the app.
+  const back = router.canGoBack();
+  const leave = () => {
+    const under = navigation.getState()?.routes.slice(0, -1) ?? [];
+    // Once confirmed, the sheet that sent them to their inbox has nothing left to say.
+    const past = ok && under[under.length - 1]?.name === "confirm-email/index" ? 2 : 1;
+    if (router.canGoBack() && under.length >= past) router.dismiss(past); else router.replace("/");
+  };
+  const again = () => {
+    if (router.canGoBack()) { router.dismissTo("/confirm-email"); return; }
+    router.replace("/"); setTimeout(() => router.push("/confirm-email"), 30);
+  };
   const waiting = !!emailToConfirm(user);
   const title = ok ? "Email confirmed" : result?.status === "taken" ? "This email has another account" : result ? "This button has run out" : "That didn’t work";
   const body = ok ? "Use it to sign in, and for reminders."
@@ -58,9 +70,9 @@ export default function EmailButton() {
     </View>
     {!result && !problem ? null : <Rise index={2} style={{ gap: 8 }}>
       {problem ? <Button size="lg" block label="Try again" onPress={() => void confirm()} />
-        : !ok && waiting ? <Button size="lg" block label={result?.status === "taken" ? "Use a different email" : "Send a new one"} onPress={() => { router.replace("/"); setTimeout(() => router.push("/confirm-email"), 30); }} />
+        : !ok && waiting ? <Button size="lg" block label={result?.status === "taken" ? "Use a different email" : "Send a new one"} onPress={again} />
         : null}
-      <Button size="lg" block variant={ok || (!problem && !waiting) ? "primary" : "secondary"} label={ok ? "Done" : "Go to Home"} onPress={home} />
+      <Button size="lg" block variant={ok || (!problem && !waiting) ? "primary" : "secondary"} label={ok ? "Done" : back ? "Go back" : "Go to Home"} onPress={leave} />
     </Rise>}
   </View>;
 }
