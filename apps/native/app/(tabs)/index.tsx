@@ -3,6 +3,7 @@ import { ImageBackground, RefreshControl, StyleSheet, View } from "react-native"
 import { Text } from "../../src/ui/text";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useState } from "react";
+import { useSharedValue } from "react-native-reanimated";
 import { aheadBy, comingUp, hasAny, hasReport, needsYou, standingClause } from "../../src/lib/derive";
 import { cap, feedTime, firstName, joinAnd, longDate, money, moneyList, plural, word } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
@@ -35,6 +36,7 @@ export default function Home() {
   const waitingIn = !!asked && !asked.refused;
   const { user, today, needs, waiting, owe, owed, snapshots, refresh } = app;
   const [pulling, setPulling] = useState(false);
+  const scrollY = useSharedValue(0);
   const pull = <RefreshControl refreshing={pulling} tintColor={c.onFrame} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />;
   const late = needs.filter((need) => need.band === "Overdue").length;
   const lateText = late ? `${cap(plural(late, "thing is", "things are"))} overdue.` : "Nothing is overdue.";
@@ -48,7 +50,8 @@ export default function Home() {
     const soon = comingUp(snapshots, user?.id ?? "", today);
     const people = [...new Set(snapshots.flatMap((snapshot) => snapshot.members.filter((member) => member.active !== false).map((member) => member.name)))];
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Body refreshControl={pull} ground={c.frame}>
+      <TopBar over={scrollY} />
+      <Body refreshControl={pull} ground={c.frame} scrollY={scrollY}>
         {/* v7's all-square Home: the photo runs under a clear top bar and the status bar. */}
         <ImageBackground source={photo} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: (none ? 390 : 470) + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
@@ -63,7 +66,6 @@ export default function Home() {
             </Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#allSquareScrim)" />
           </Svg>
-          <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}><TopBar clear /></View>
           <View style={{ padding: 20, paddingBottom: 28, gap: 10 }}>
             {none ? null : <TickRing size={48} delay={350} />}
             <Text style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18, fontWeight: "500" }}>{longDate(today)}</Text>

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ImageBackground, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../src/ui/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T, TextLink } from "../src/ui/kit";
 import { Rise } from "../src/ui/motion";
+import { PhotoPage } from "../src/ui/chrome";
 import { IMAGES } from "../src/opening/images";
 import { joinLinkFrom, joinLinkParams, joinLinkRoute } from "../src/opening/joinLink";
 import { radius, useTheme } from "../src/ui/theme";
@@ -30,7 +31,7 @@ export default function SignIn() {
   }
   const input = { height: 48, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline, paddingHorizontal: 14, fontSize: 16, color: c.ink };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.canvas }}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+    <PhotoPage keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
       <ImageBackground source={IMAGES.picnic} imageStyle={{ width: "100%", height: "100%" }} style={{ height: 300, backgroundColor: c.frame, justifyContent: "flex-end" }}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(14,16,24,0.45)" }]} />
         <Rise index={0} style={{ padding: 24, paddingTop: insets.top + 24, gap: 6 }}>
@@ -52,6 +53,6 @@ export default function SignIn() {
         </Rise>}
         <T kind="note" muted style={{ textAlign: "center", marginTop: 8 }}>Commune never moves money and never sees your bank login.</T>
       </View>
-    </ScrollView>
+    </PhotoPage>
   </KeyboardAvoidingView>;
 }

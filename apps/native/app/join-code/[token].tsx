@@ -10,6 +10,7 @@ import { requestId } from "../../src/lib/format";
 import { useOpening } from "../../src/opening/store";
 import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, T, TextLink } from "../../src/ui/kit";
+import { PhotoPage } from "../../src/ui/chrome";
 import { Rise } from "../../src/ui/motion";
 import { Text } from "../../src/ui/text";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
@@ -115,7 +116,7 @@ export default function JoinCode() {
   const dead = preview === null;
   const instant = preview?.joinMode === "instant";
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
-    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
+    <PhotoPage contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
       <ImageBackground source={dead ? undefined : KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
           <Defs><LinearGradient id="codeScrim" x1="0" y1="0" x2="0" y2="1">
@@ -144,6 +145,6 @@ export default function JoinCode() {
           {dead ? null : <TextLink label="Not now" centred onPress={leave} />}
         </Rise>
       </View>
-    </ScrollView>
+    </PhotoPage>
   </View>;
 }
