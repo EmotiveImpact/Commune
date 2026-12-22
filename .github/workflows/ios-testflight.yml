@@ -8,7 +8,7 @@
 # is on main), on a push whose commit message contains [testflight], or by
 # re-running an earlier run from the Actions tab. Ordinary pushes skip it.
 # The repository is public, so its macOS runner minutes are free. A build
-# takes about half an hour; TestFlight then needs a few minutes to process it.
+# takes a quarter of an hour on Apple silicon and longer on Intel; TestFlight then needs a few minutes to process it.
 name: iPhone build to TestFlight
 
 on:
@@ -33,8 +33,11 @@ jobs:
     name: Build and send to TestFlight
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     # Xcode 26: App Store Connect takes uploads built with the iOS 26 SDK.
-    runs-on: macos-26
-    timeout-minutes: 75
+    # The Intel image has the same Xcode as macos-26 and is slower. GitHub gives
+    # a job up after 15 minutes without a machine, and on 22 December 2026 the
+    # Apple silicon queue (macos-26) did that three times running.
+    runs-on: macos-26-intel
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: apps/native

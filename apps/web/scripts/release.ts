@@ -82,6 +82,8 @@ export async function prepare(options: {
   return { first, second, releases };
 }
 
+// Read the body of every answer: one left unread keeps its connection open and
+// the script running after it has finished.
 async function get(url: string): Promise<Response> {
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
@@ -137,7 +139,7 @@ async function main(args: string[]) {
 
   console.log("Step 1 of 2: the new files, with today's page.");
   deploy(first);
-  await settle(async () => { for (const file of releases[0].files) await get(`${site}/assets/${file}`); });
+  await settle(async () => { for (const file of releases[0].files) await (await get(`${site}/assets/${file}`)).arrayBuffer(); });
   console.log("Step 2 of 2: the new page.");
   deploy(second);
   await settle(async () => {
