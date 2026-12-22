@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { diagnosticsEnabled } from "../live/diagnostics";
 import { useApp } from "../state";
-import { Header, MoreSheet, PhoneTabs, Sidebar } from "./Shell";
+import { Header, isInnerScreen, MoreSheet, PhoneTabs, Sidebar } from "./Shell";
 import { HomeEmptyScreen, HomeScreen, HomeSkeleton, PlacesScreen } from "../screens/Home";
 import { HubEmptyScreen, HubScreen } from "../screens/Hub";
-import { ExpensesEmptyScreen, ExpensesScreen, SettleEvenScreen, SettleScreen } from "../screens/Money";
+import { ExpensesEmptyScreen, ExpensesScreen } from "../screens/Money";
+import { SettleScreen } from "../screens/Settle";
 import { Windows } from "../windows/Windows";
 import { cx } from "../ui/cx";
 import { PAGE_TITLES, type ScreenId } from "../data/household";
@@ -15,6 +16,7 @@ import { lazyComponent, preloadWhenIdle } from "./lazyComponent";
 import { usePageTitle } from "./pageTitle";
 import { ToastHost } from "../ui/Toast";
 import { useLayoutMotion } from "../ui/motion";
+import { screenOn } from "../features";
 
 // The signed-in app. App draws it only for someone signed in, and starts
 // fetching it while the session is checked on one of its addresses (never on
@@ -30,6 +32,8 @@ const OperationsScreen = lazyComponent(() => import("../screens/Operations").the
 const ActivityScreen = lazyComponent(() => import("../screens/House").then((m) => m.ActivityScreen));
 const AllActivityScreen = lazyComponent(() => import("../screens/Search").then((m) => m.AllActivityScreen));
 const SearchScreen = lazyComponent(() => import("../screens/Search").then((m) => m.SearchScreen));
+const ProfileScreen = lazyComponent(() => import("../screens/Profile").then((m) => m.ProfileScreen));
+const HelpScreen = lazyComponent(() => import("../screens/Profile").then((m) => m.HelpScreen));
 const SettingsScreen = lazyComponent(() => import("../screens/Settings").then((m) => m.SettingsScreen));
 const CommuneSettingsScreen = lazyComponent(() => import("../screens/Settings").then((m) => m.CommuneSettingsScreen));
 
@@ -56,6 +60,7 @@ export function ProductShell() {
         native && "is-native",
         dark && "is-dark",
         modalOpen && "has-window",
+        isInnerScreen(screen) && "is-inner",
         noteReader && "has-note-reader",
       )}
     >
@@ -75,7 +80,7 @@ export function ProductShell() {
         </div>
       </div>
       <div inert={modalOpen} style={{ display: "contents" }}>
-        <PhoneTabs screen={screen} />
+        {isInnerScreen(screen) ? null : <PhoneTabs screen={screen} />}
         <MoreSheet />
       </div>
       <Windows key={hub.id} />
@@ -164,14 +169,13 @@ function ContentSkeleton({ label, children, grid = true }: { label: string; chil
 function ScreenBody({ screen }: { screen: ScreenId }) {
   const { session, emptyHub, hub, contentLoading, contentError, refresh, unknownCommune, go } = useApp();
   const hasHubs = Boolean(session?.hasHubs);
-  const hasSettlement = hub.moves.some((move) => !move.even);
 
   // Never another commune's records in its place.
   if (unknownCommune) {
     return <div className="a-empty"><h2>This commune isn’t available to you.</h2><p>You may have left it, or the link is for a different account.</p><button className="a-btn" type="button" onClick={() => go("home")}>Go to Home</button></div>;
   }
 
-  if (contentLoading && screen !== "settings" && screen !== "search") {
+  if (contentLoading && screen !== "settings" && screen !== "you" && screen !== "help" && screen !== "search") {
     if (contentError) return <div className="a-content-loading" role="alert"><h2>Could not load {hub.name}</h2><p>{contentError}</p><button className="a-btn" type="button" onClick={() => void refresh()}>Try again</button></div>;
     if (hasHubs && (screen === "home" || screen === "home-empty" || screen === "home-inbox")) return <ContentSkeleton label="Loading shared records" grid={false}><HomeSkeleton /></ContentSkeleton>;
     return <ContentSkeleton label="Loading shared records">{screen === "hub" && <div className="c-skeleton-identity" style={hub.photo ? { backgroundImage: `linear-gradient(0deg, rgba(26,30,43,.8), rgba(26,30,43,.1)), url("${hub.photo}")` } : undefined}><h2>{hub.name}</h2><p>{hub.switchMeta}</p></div>}</ContentSkeleton>;
@@ -201,23 +205,15 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
         <ExpensesScreen key={hub.id} />
       );
     case "settle":
-      return !hasSettlement || !hasHubs ? (
-        <SettleEvenScreen key={hub.id} />
-      ) : (
-        <SettleScreen key={hub.id} />
-      );
     case "settle-even":
-      return !hasSettlement || !hasHubs ? (
-        <SettleEvenScreen key={hub.id} />
-      ) : (
-        <SettleScreen key={hub.id} />
-      );
+      return <SettleScreen />;
     case "recurring":
       return <RecurringScreen key={hub.id} />;
     case "funds":
-      return <FundsScreen key={hub.id} />;
+      // Switched off for now: an old link lands on the Hub.
+      return !screenOn("funds") ? <HubScreen /> : <FundsScreen key={hub.id} />;
     case "templates":
-      return <TemplatesScreen key={hub.id} />;
+      return !screenOn("templates") ? <HubScreen /> : <TemplatesScreen key={hub.id} />;
     case "members":
       return <MembersScreen key={hub.id} />;
     case "operations":
@@ -230,6 +226,10 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
       return <AllActivityScreen />;
     case "search":
       return <SearchScreen />;
+    case "you":
+      return <ProfileScreen />;
+    case "help":
+      return <HelpScreen />;
     case "settings":
       return <SettingsScreen />;
     default:

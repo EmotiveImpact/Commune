@@ -62,6 +62,9 @@ function Toast({ beat }: { beat: Beat }) {
   return null;
 }
 
+/** Jean Phil's name stays on one line when a story's line wraps. */
+const keepName = (line: string) => line.replaceAll("Jean Phil", "Jean\u00a0Phil");
+
 /**
  * The opening story on the sign-in and sign-up pages. On a wide screen it
  * fills the whole brand panel and plays every slide, as the website does:
@@ -85,7 +88,7 @@ export function AuthStory({ story, compact = false }: { story: Story; compact?: 
     return (
       <figure className="c-story-strip">
         <Photo image={opening.img} className="c-story-strip-photo" />
-        <figcaption><span>{opening.e}</span>{opening.h}</figcaption>
+        <figcaption><span>{opening.e}</span>{keepName(opening.h)}</figcaption>
       </figure>
     );
   }
@@ -111,7 +114,7 @@ export function AuthStory({ story, compact = false }: { story: Story; compact?: 
       <figcaption className="c-story-panel-copy">
         <span className="c-story-panel-text" key={index}>
           <span className="c-story-eyebrow">{beat.e}</span>
-          <span className="c-story-panel-line">{beat.h}</span>
+          <span className="c-story-panel-line">{keepName(beat.h)}</span>
         </span>
         <span className="c-story-panel-foot" key={`foot-${index}`}>
           {beat.cast
@@ -142,7 +145,7 @@ export function AuthStory({ story, compact = false }: { story: Story; compact?: 
  */
 export function InviteScene({ communeName, role, compact = false }: { communeName?: string; role?: string; compact?: boolean }) {
   const line = communeName ? `There's a place for you in ${communeName}.` : "Someone has kept a place for you.";
-  const fact = role ? `You'll join as a ${role.toLowerCase()}.` : "Sign in to see who asked you.";
+  const fact = role ? `You'll join as ${role.toLowerCase() === "admin" ? "an" : "a"} ${role.toLowerCase()}.` : "Sign in to see who asked you.";
   if (compact) {
     return (
       <figure className="c-story-strip">
@@ -169,9 +172,9 @@ export function InviteScene({ communeName, role, compact = false }: { communeNam
 
 /**
  * On an empty screen: the bill from the story they saw, and the way to add
- * their own. `quiet` where the page already has its filled Add button.
+ * their own.
  */
-export function FirstBillCard({ story, onAdd, quiet = false }: { story: Story; onAdd: () => void; quiet?: boolean }) {
+export function FirstBillCard({ story, onAdd }: { story: Story; onAdd: () => void }) {
   const card = firstBillCard(story);
   return (
     <article className="c-story-card" aria-labelledby="story-first-bill">
@@ -180,7 +183,7 @@ export function FirstBillCard({ story, onAdd, quiet = false }: { story: Story; o
         <p className="c-story-card-label">{card.label}</p>
         <h3 id="story-first-bill">{card.title}</h3>
         <p>{card.line}</p>
-        <button className={quiet ? "a-btn ghost" : "a-btn"} type="button" onClick={onAdd}>Add a bill</button>
+        <button className="a-btn" type="button" onClick={onAdd}>Add a bill</button>
       </div>
     </article>
   );

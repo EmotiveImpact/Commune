@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Plus, Repeat2 } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useApp, type RecurringBillInput } from "../state";
 import { useSearchRecord } from "../ui/useSearchRecord";
 import {
@@ -13,11 +13,11 @@ import {
   EmptyState,
   Feedback,
   Field,
-  Panel,
-  SectionHeading,
 } from "../ui/components";
-import { Pill } from "../ui/widgets";
-import { CalendarDate } from "../ui/CalendarDate";
+import { DayPage, Row, RowButton, RowList, State } from "../ui/rows";
+import { cx } from "../ui/cx";
+import { firstName } from "../data/words";
+import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { LIMITS } from "../data/limits";
@@ -41,6 +41,7 @@ import { formatReminderDay } from "../data/reminders";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
 import { newRequestId } from "../data/requestId";
 import "./Money.css";
+import "./Recurring.css";
 
 /** A name for anyone a bill mentions, including people who have left. */
 function useMemberName() {
@@ -81,8 +82,8 @@ function RecordPeriodDialog({ bill, pending, error, onRecord, onClose }: {
         <p className="c-form-help">Commune does not charge a card or move money.</p>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>{pending ? "Recording…" : `Record ${minor ? money(minor, hub.currency) : "bill"} paid`}</Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Recording…" : `Record ${minor ? money(minor, hub.currency) : "bill"} paid`}</Button>
         </div>
       </form>
     </Dialog>
@@ -111,8 +112,8 @@ function SkipPeriodDialog({ bill, pending, error, onSkip, onClose }: {
         </Field>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>{pending ? "Skipping…" : "Skip this period"}</Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Skipping…" : "Skip this period"}</Button>
         </div>
       </form>
     </Dialog>
@@ -256,7 +257,7 @@ function RecurringEditor({
       setValidation(cause instanceof Error ? cause.message : "Check the bill.");
     }
   }
-  const heading = bill ? "Edit recurring bill" : "Add recurring bill";
+  const heading = bill ? "Edit repeating bill" : "Add a repeating bill";
   if (bill?.archivedAt) {
     return (
       <Dialog title={heading} onClose={onClose}>
@@ -276,6 +277,7 @@ function RecurringEditor({
   const changes = conflict && base ? recurringChanges(base.bill, bill!, name, hub.currency) : [];
   return (
     <Dialog
+      className="c-expense-change"
       title={heading}
       pending={pending}
       onClose={onClose}
@@ -288,95 +290,28 @@ function RecurringEditor({
             : "Nothing of yours was saved. Check the bill again before saving."}</p>
           {changes.length > 0 && <ul>{changes.map((line) => <li key={line}>{line}</li>)}</ul>}
           <div className="a-field-row">
-            <Button onClick={() => adoptLatest(false)}>Keep my edits and check again</Button>
             <Button variant="secondary" onClick={() => adoptLatest(true)}>Use the latest version</Button>
+            <Button onClick={() => adoptLatest(false)}>Keep my edits and check again</Button>
           </div>
         </div>
       )}
       {notices.map((notice) => (
         <p className="c-receipt-context" role="status" key={notice}>{notice}</p>
       ))}
-      <form onSubmit={submit}>
-        <fieldset className="c-form-fields" disabled={pending}>
-          <Field label="Bill name">
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={80}
-              required
-            />
-          </Field>
-          <div className="c-form-grid">
-            <Field label={`Amount (${hub.currency})`}>
-              <input
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                inputMode="decimal"
-                maxLength={LIMITS.money}
-                required
-              />
-            </Field>
-            <Field label="Paid by">
-              <select
-                value={payer}
-                onChange={(event) => setPayer(event.target.value)}
-                disabled={hub.role !== "admin"}
-              >
-                {!payer && <option value="" disabled>Choose who pays</option>}
-                {hub.members.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="c-form-grid">
-            <Field label="Repeat">
-              <select
-                value={frequency}
-                onChange={(event) =>
-                  setFrequency(event.target.value as "weekly" | "monthly")
-                }
-              >
-                <option value="monthly">Monthly</option>
-                <option value="weekly">Weekly</option>
-              </select>
-            </Field>
-            <Field label="Next due date">
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                required
-              />
-            </Field>
-          </div>
-        </fieldset>
-        <SplitEditor
-          members={hub.members}
-          includedIds={included}
-          onIncludedIds={setIncluded}
-          method={method}
-          onMethod={setMethod}
-          values={values}
-          onValues={setValues}
-          amountMinor={parseMoneyInput(amount, hub.currency)}
-          currency={hub.currency}
-          disabled={pending}
-        />
-        <p className="c-form-help">
-          Nothing is charged or added to the ledger until the payer or an admin
-          confirms the bill was paid.
+      <form className="c-bill-form" onSubmit={submit}>
+        <AmountField label="Amount each time" value={amount} onChange={setAmount} currency={hub.currency} disabled={pending} hint={hub.name} />
+        <BillSlip title={title} onTitle={setTitle} payer={payer} onPayer={setPayer} payerFixed={hub.role !== "admin"} people={hub.members} youId={session?.userId}
+          repeat={frequency} onRepeat={setFrequency} due={date} onDue={setDate} disabled={pending}>
+          <SplitEditor members={hub.members} includedIds={included} onIncludedIds={setIncluded} method={method} onMethod={setMethod} values={values} onValues={setValues}
+            amountMinor={parseMoneyInput(amount, hub.currency)} currency={hub.currency} disabled={pending} paidByUserId={payer} />
+        </BillSlip>
+        <p className="r-note">
+          Nothing is added to what people owe until the payer or an admin says the bill was paid.
         </p>
         <Feedback error={conflict ? "" : validation || error} />
-        <div className="a-field-row">
-          <Button type="submit" disabled={pending || conflict}>
-            {pending ? "Saving…" : resuming ? "Save and resume" : "Save recurring bill"}
-          </Button>
-          <Button variant="secondary" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
+        <div className="c-bill-form-foot">
+          <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+          <button className="r-btn is-md is-primary" type="submit" disabled={pending || conflict}>{pending ? "Saving…" : resuming ? "Save and resume" : bill ? "Save changes" : "Add repeating bill"}</button>
         </div>
       </form>
     </Dialog>
@@ -452,7 +387,7 @@ export function RecurringScreen() {
     setPending(true);
     try {
       if (resumeId) await pauseRecurringBill(resumeId, false);
-      setMessage(resumeId ? "Bill saved and resumed." : "Recurring bill saved.");
+      setMessage(resumeId ? "Bill saved and resumed." : "Repeating bill saved.");
     } catch (cause) {
       const failure = commandFailure(cause, "Could not resume the bill.");
       setError(`Your changes were saved, but the bill is still paused. ${failure.rejected ? failure.message : "Check your connection and resume it again."}`);
@@ -475,192 +410,81 @@ export function RecurringScreen() {
   // The Archived filter appears once a bill has been archived.
   const archivedView = showArchived && archivedCount > 0;
   const shown = recurringBills.filter((bill) => Boolean(bill.archivedAt) === archivedView);
-  const activeCount = recurringBills.filter((bill) => !bill.paused && !bill.archivedAt).length;
+  const today = todayIso();
   const editing = editor?.id ? recurringBills.find((bill) => bill.id === editor.id) : undefined;
+  const add = () => {
+    setError("");
+    setShowArchived(false);
+    setEditor({ id: null, resuming: false });
+  };
   return (
-    <>
-      <div className="a-toolbar">
-        {archivedCount > 0 ? (
-          <div className="a-filters">
-            <button
-              className={`a-chip${!archivedView ? " is-on" : ""}`}
-              type="button"
-              aria-pressed={!archivedView}
-              onClick={() => setShowArchived(false)}
-            >
-              Active
-            </button>
-            <button
-              className={`a-chip${archivedView ? " is-on" : ""}`}
-              type="button"
-              aria-pressed={archivedView}
-              onClick={() => setShowArchived(true)}
-            >
-              Archived
-            </button>
-          </div>
-        ) : (
-          <p className="c-toolbar-context">
-            {hub.name} · {activeCount} active{" "}
-            {activeCount === 1 ? "schedule" : "schedules"}
-          </p>
-        )}
-        <Button
-          onClick={() => {
-            setError("");
-            setShowArchived(false);
-            setEditor({ id: null, resuming: false });
-          }}
-        >
-          <Plus size={16} />
-          Add recurring bill
-        </Button>
+    <div className="c-repeats">
+      <div className="c-repeats-head">
+        <p>These add a bill to {hub.name} on the same day each time. Pausing stops the next one; nothing already added changes.</p>
+        <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a repeating bill</RowButton>
       </div>
+      {archivedCount > 0 ? (
+        <div className="c-pills" role="group" aria-label="Which bills">
+          <button className={cx("c-pill", !archivedView && "is-on")} type="button" aria-pressed={!archivedView} onClick={() => setShowArchived(false)}>Active</button>
+          <button className={cx("c-pill", archivedView && "is-on")} type="button" aria-pressed={archivedView} onClick={() => setShowArchived(true)}>Archived</button>
+        </div>
+      ) : null}
       <Feedback error={!editor && !confirm && !skipping ? error || searchRecord.error : ""} message={message} />
-      {!recurringBills.length && (
-        <EmptyState
-          title="Make repeat bills easier."
-          description="Save the amount and split once. When a bill is due, confirm what was paid to record that occurrence without duplicate entries."
-        />
-      )}
-      {recurringBills.length > 0 && !shown.length && (
-        <EmptyState
-          title="No active recurring bills."
-          description="Archived bills keep their history in Archived, where they can be restored."
-        />
-      )}
-      <div className="c-workflow-grid">
+      {!shown.length ? <div className="r-panel c-repeats-none">
+        <p>{recurringBills.length ? "Nothing repeats at the moment. Bills you put away are in Archived." : `Nothing repeats in ${hub.name}.`}</p>
+      </div> : null}
+      {shown.length ? <RowList label={archivedView ? "Archived bills" : "Recurring bills"}>
         {shown.map((bill) => {
           const actions = recurringActions(bill, session?.userId, hub.role === "admin");
           const departures = recurringDepartures(bill, activeIds);
           const someoneLeft = departures.payer !== null || departures.split.length > 0;
-          const due = bill.nextDueOn <= todayIso();
+          const due = bill.nextDueOn <= today;
           // A bill with someone gone resumes through the editor, or not at all.
           const canResume = bill.paused && actions.pause && (!someoneLeft || actions.edit);
+          const mine = bill.allocations.find((share) => share.userId === session?.userId);
+          const payer = bill.paidByUserId === session?.userId ? "you pay" : `${firstName(personName(bill.paidByUserId, "Former member"))} pays`;
+          const hidden = <span className="c-visually-hidden">{bill.title}</span>;
           return (
-            <Panel className={`c-workflow-card${searchRecord.highlightedId === bill.id ? " c-search-record-highlight" : ""}`}
-              id={`search-record-recurring-${bill.id}`} tabIndex={-1} key={bill.id} label={bill.title}>
-              <SectionHeading
-                title={bill.title}
-                action={
-                  <Pill tone={bill.paused ? "open" : due ? "warn" : "sage"}>
-                    {bill.archivedAt ? "Archived" : bill.paused ? "Paused" : due ? "Due" : "Scheduled"}
-                  </Pill>
-                }
-              />
-              <strong className="c-workflow-amount">
-                {money(bill.amountMinor, hub.currency)}
-              </strong>
-              <div className="c-dated-detail">
-                <CalendarDate date={bill.nextDueOn} label={bill.paused ? "Paused schedule date" : "Next due"} />
-                <p className="c-form-help">
-                <Repeat2 size={14} aria-hidden="true" />{" "}
-                {bill.frequency === "monthly" ? "Monthly" : "Weekly"} · next{" "}
-                {dateLabel(bill.nextDueOn)} · paid by{" "}
-                {personName(bill.paidByUserId, "Former member", { left: true })}
-                </p>
+            <Row key={bill.id} id={`search-record-recurring-${bill.id}`} marked={searchRecord.highlightedId === bill.id}
+              className={cx("c-repeat", bill.paused && "is-paused")} left={<DayPage iso={bill.nextDueOn} today={today} />} title={bill.title}
+              meta={<>
+                <span>{[`${money(bill.amountMinor, hub.currency)} ${bill.frequency}`, payer, mine ? `${money(mine.amountMinor, hub.currency)} yours` : ""].filter(Boolean).join(" · ")}</span>
+                {bill.archivedAt ? <State text="Archived" /> : bill.paused ? <State text="Paused" />
+                  : due ? <State text={bill.nextDueOn === today ? "Due today" : `Due ${dateLabel(bill.nextDueOn)}`} tone="attention" /> : <span>Next bill {dateLabel(bill.nextDueOn)}</span>}
+                {!actions.record && !bill.paused && due ? <span>Waiting for the payer or an admin to record it.</span> : null}
+                {bill.paused && !bill.archivedAt && someoneLeft && actions.pause && !actions.edit ? <span>{resumeBlockedNotice(departures, name)}</span> : null}
+              </>}>
+              <div className="c-repeat-acts">
+                {!bill.paused && due && actions.record ? <RowButton variant="primary" disabled={pending} onClick={() => { setError(""); setConfirm(bill); }}>
+                  Record paid bill{" "}<span className="c-visually-hidden">for {bill.title}</span></RowButton> : null}
+                {actions.pause && (!bill.paused || canResume) ? <RowButton disabled={pending} onClick={() => {
+                  if (bill.paused && someoneLeft) {
+                    setError("");
+                    setEditor({ id: bill.id, resuming: true });
+                    return;
+                  }
+                  void run(() => pauseRecurringBill(bill.id, !bill.paused), bill.paused
+                    ? `${bill.title} is back on. The next bill is due ${dateLabel(bill.nextDueOn)}.` : `${bill.title} is paused. No new bill until you resume it.`);
+                }}>{bill.paused ? "Resume" : "Pause"}{" "}{hidden}</RowButton> : null}
+                {actions.edit ? <RowButton disabled={pending} onClick={() => { setError(""); setEditor({ id: bill.id, resuming: false }); }}>
+                  <Pencil size={13} aria-hidden="true" />Edit{" "}{hidden}</RowButton> : null}
+                {actions.archive && bill.paused ? <RowButton disabled={pending} onClick={() => void run(
+                  () => archiveRecurringBill(bill.id, true), "Bill archived and paused. Find it in Archived to restore it.")}>Archive{" "}{hidden}</RowButton> : null}
+                {actions.restore ? <RowButton disabled={pending} onClick={() => void run(async () => {
+                  const result = await archiveRecurringBill(bill.id, false);
+                  if (archivedCount === 1) setShowArchived(false);
+                  return result;
+                }, "Bill restored. It stays paused until someone resumes it.")}>Restore{" "}{hidden}</RowButton> : null}
+                {!bill.paused && actions.record && canSkipNextPeriod(bill) ? <button className="r-link is-quiet" type="button" disabled={pending}
+                  onClick={() => { setError(""); setSkipping(bill); }}>Skip{" "}<span className="c-visually-hidden">this period for {bill.title}</span></button> : null}
               </div>
-              <div className="a-field-row">
-                {!bill.paused && due && actions.record && (
-                  <Button
-                    disabled={pending}
-                    onClick={() => {
-                      setError("");
-                      setConfirm(bill);
-                    }}
-                  >
-                    Record paid bill{" "}<span className="c-visually-hidden">for {bill.title}</span>
-                  </Button>
-                )}
-                {!bill.paused && actions.record && canSkipNextPeriod(bill) && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      setError("");
-                      setSkipping(bill);
-                    }}
-                  >
-                    Skip this period{" "}<span className="c-visually-hidden">for {bill.title}</span>
-                  </Button>
-                )}
-                {actions.edit && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      setError("");
-                      setEditor({ id: bill.id, resuming: false });
-                    }}
-                  >
-                    Edit{" "}<span className="c-visually-hidden">{bill.title}</span>
-                  </Button>
-                )}
-                {actions.pause && (!bill.paused || canResume) && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      if (bill.paused && someoneLeft) {
-                        setError("");
-                        setEditor({ id: bill.id, resuming: true });
-                        return;
-                      }
-                      void run(
-                        () => pauseRecurringBill(bill.id, !bill.paused),
-                        bill.paused ? "Schedule resumed." : "Schedule paused.",
-                      );
-                    }}
-                  >
-                    {bill.paused ? "Resume" : "Pause"}{" "}<span className="c-visually-hidden">{bill.title}</span>
-                  </Button>
-                )}
-                {actions.archive && bill.paused && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() =>
-                      void run(
-                        () => archiveRecurringBill(bill.id, true),
-                        "Bill archived and paused. Find it in Archived to restore it.",
-                      )
-                    }
-                  >
-                    Archive{" "}<span className="c-visually-hidden">{bill.title}</span>
-                  </Button>
-                )}
-                {actions.restore && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() =>
-                      void run(
-                        async () => {
-                          const result = await archiveRecurringBill(bill.id, false);
-                          if (archivedCount === 1) setShowArchived(false);
-                          return result;
-                        },
-                        "Bill restored. It stays paused until someone resumes it.",
-                      )
-                    }
-                  >
-                    Restore{" "}<span className="c-visually-hidden">{bill.title}</span>
-                  </Button>
-                )}
-              </div>
-              {!actions.record && !bill.paused && due && (
-                <p className="c-form-help">
-                  Waiting for the payer or an admin to record this bill.
-                </p>
-              )}
-              {bill.paused && !bill.archivedAt && someoneLeft && actions.pause && !actions.edit && (
-                <p className="c-form-help">{resumeBlockedNotice(departures, name)}</p>
-              )}
               <PeriodHistory bill={bill} />
-            </Panel>
+            </Row>
           );
         })}
-      </div>
+      </RowList> : null}
+      {shown.length ? <p className="r-note">Everyone in {hub.name} sees when something is paused or changed.</p> : null}
+      <RowButton size="md" block className="c-repeats-add" onClick={add}><Plus size={16} aria-hidden="true" />Add a repeating bill</RowButton>
       {editor && (!editor.id || editing) && (
         <RecurringEditor
           bill={editing}
@@ -708,6 +532,6 @@ export function RecurringScreen() {
           }
         />
       )}
-    </>
+    </div>
   );
 }

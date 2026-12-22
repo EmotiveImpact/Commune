@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp } from "../state";
 import { LIMITS } from "../data/limits";
 import { newRequestId } from "../data/requestId";
+import { SheetField, SheetFoot } from "../ui/SheetForm";
 import { useFormError } from "../ui/components";
 
 /** An admin posts a short notice to everyone in the commune. */
@@ -48,47 +49,22 @@ export function AnnouncementNew() {
   }
 
   return (
-    <section className="a-window">
-      <div className="a-field">
-        <label htmlFor="announcement-title">Title</label>
-        <input
-          id="announcement-title"
-          value={title}
-          maxLength={LIMITS.announcementTitle}
-          aria-invalid={titleMissing}
-          aria-describedby={titleMissing ? "announcement-title-error" : undefined}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Boiler service on Thursday"
-        />
-        {titleMissing ? <p className="a-form-error" role="alert" id="announcement-title-error">Add a title before posting.</p> : null}
-      </div>
-      <div className="a-field">
-        <label htmlFor="announcement-body">Details</label>
-        <textarea
-          id="announcement-body"
-          rows={4}
-          value={body}
-          maxLength={LIMITS.announcementBody}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder="Please be in from 8. The engineer needs the airing cupboard clear."
-        />
-        <span className="a-field-limit">{body.length}/{LIMITS.announcementBody}</span>
-      </div>
+    <form className="c-sheet-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) void save(); }}>
+      <SheetField id="announcement-title" label="Title" problem={titleMissing ? <p className="a-form-error" role="alert" id="announcement-title-error">Add a title before posting.</p> : null}>
+        <input id="announcement-title" value={title} maxLength={LIMITS.announcementTitle} aria-invalid={titleMissing}
+          aria-describedby={titleMissing ? "announcement-title-error" : undefined} onChange={(event) => setTitle(event.target.value)} placeholder="Boiler service on Thursday" />
+      </SheetField>
+      <SheetField id="announcement-body" label="Details" optional>
+        <textarea id="announcement-body" rows={4} value={body} maxLength={LIMITS.announcementBody} onChange={(event) => setBody(event.target.value)}
+          placeholder="Please be in from 8. The engineer needs the airing cupboard clear." />
+      </SheetField>
       <label className="note-editor-pin">
         <input type="checkbox" checked={needsAcknowledgement} onChange={(event) => setNeedsAcknowledgement(event.target.checked)} />
-        <span>
-          Ask everyone to confirm they have seen it
-          <span className="note-editor-hint">You will see who has and who has not.</span>
-        </span>
+        <span>Ask everyone to confirm they’ve seen it</span>
       </label>
-      <p className="a-window-note">Everyone in {hub.name} sees this on This Hub. It cannot be edited once posted; take it down instead.</p>
+      <p className="r-note">Everyone sees it on This Hub. It can’t be changed once it’s posted, only taken down.</p>
       {message()}
-      <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => void save()} disabled={busy}>
-          {busy ? "Posting…" : "Post announcement"}
-        </button>
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>Cancel</button>
-      </div>
-    </section>
+      <SheetFoot label="Post announcement" busyLabel="Posting…" busy={busy} onCancel={closeWindow} />
+    </form>
   );
 }

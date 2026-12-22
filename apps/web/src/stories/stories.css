@@ -407,4 +407,100 @@
     .c-story-panel-foot { animation: none; }
     .c-story-panel-bars i.is-now { animation: none; transform: scaleX(1); }
   }
+
+  /* Phones: the photo is the background of the top of the screen, edge to edge
+     with the wordmark on it, and the page rises over it as a rounded sheet. */
+  @media (max-width: 900px) {
+    .has-scene .commune-auth-form-side {
+      min-height: 100svh;
+    }
+    .has-scene .commune-auth-mobile-header {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 2;
+      justify-content: flex-start;
+      padding: 20px 24px;
+      background: none;
+      pointer-events: none;
+    }
+    .has-scene .commune-auth-mobile-header em {
+      color: rgba(255, 255, 255, 0.86);
+    }
+    .has-scene .commune-auth-form-wrap {
+      align-items: stretch;
+      padding: 0;
+    }
+    .has-scene .c-story-stack {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+    }
+    .has-scene .c-story-strip {
+      flex: none;
+      height: clamp(190px, 30svh, 300px);
+      margin: 0;
+      border-radius: 0;
+    }
+    /* The invitation has no form to fill in, so its photo can take half. */
+    .has-scene.is-invite .c-story-strip {
+      height: clamp(220px, 46svh, 460px);
+    }
+    .has-scene .c-story-strip::after {
+      background: linear-gradient(180deg, rgba(10, 18, 30, 0.6) 0%, rgba(10, 18, 30, 0.2) 28%, rgba(10, 18, 30, 0.4) 46%, rgba(10, 18, 30, 0.82) 100%);
+    }
+    .has-scene.is-invite .c-story-strip::after {
+      background: linear-gradient(180deg, rgba(10, 18, 30, 0.62) 0%, rgba(10, 18, 30, 0.12) 38%, rgba(10, 18, 30, 0.2) 52%, rgba(10, 18, 30, 0.78) 100%);
+    }
+    .has-scene .c-story-strip figcaption {
+      padding: 0 24px 48px;
+      font-family: var(--font-display);
+      font-size: 24px;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .has-scene .c-story-strip figcaption span {
+      font-family: var(--font);
+    }
+    /* The sheet says it too, beside its icon. */
+    .has-scene.is-invite .c-story-strip figcaption span {
+      display: none;
+    }
+    .has-scene .c-story-strip + * {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      max-width: none;
+      margin-top: -28px;
+      padding: 28px max(24px, calc((100% - 440px) / 2)) 16px;
+      border: 0;
+      border-radius: 28px 28px 0 0;
+      background: #f5f1ea;
+    }
+  }
+
+  /* A wide screen: the words use the middle of the photo rather than its top.
+     The invitation's hallway has nobody in it, so there they sit dead centre,
+     over an even shade. The stories are full of faces, so there they sit just
+     below them, with the cast or the notification underneath. */
+  .has-scene .c-story-panel-text { max-width: none; }
+  .has-scene .c-story-panel-line {
+    font-size: clamp(36px, 3.7vw, 56px);
+    text-wrap: balance;
+  }
+  .has-scene .c-story-panel-copy {
+    justify-content: flex-end;
+    gap: 24px;
+  }
+  .has-scene .c-story-panel::after {
+    background: linear-gradient(180deg, rgba(10, 18, 30, 0.6) 0%, rgba(10, 18, 30, 0.06) 26%, rgba(10, 18, 30, 0.1) 44%, rgba(10, 18, 30, 0.6) 66%, rgba(10, 18, 30, 0.84) 100%);
+  }
+  .has-scene.is-invite .c-story-panel-copy {
+    justify-content: center;
+    gap: 18px;
+    padding-block: 110px 64px;
+  }
+  .has-scene.is-invite .c-story-panel::after {
+    background: linear-gradient(180deg, rgba(10, 18, 30, 0.6) 0%, rgba(10, 18, 30, 0.42) 30%, rgba(10, 18, 30, 0.46) 65%, rgba(10, 18, 30, 0.66) 100%);
+  }
 }

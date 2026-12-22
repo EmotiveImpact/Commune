@@ -202,6 +202,10 @@
   margin-top: 15px;
 }
 
+.commune-auth-solo + .commune-auth-btn {
+  margin-top: 14px;
+}
+
 .commune-auth-solo .commune-auth-link {
   min-height: 24px;
   padding-top: 9px;
@@ -213,12 +217,12 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  height: 42px;
+  height: 44px;
   padding: 0 18px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   border: 0;
-  background: var(--navy);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
@@ -226,7 +230,7 @@
 }
 
 .commune-auth-btn:hover {
-  background: #12151e;
+  background: var(--action-hover);
 }
 
 .commune-auth-btn:disabled {
@@ -240,14 +244,13 @@ a.commune-auth-btn {
 }
 
 .commune-auth-btn-google {
-  background: #f8f5f0;
-  color: #3c4043;
-  border: 1px solid #dadce0;
-  font-weight: 500;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
 }
 
 .commune-auth-btn-google:hover {
-  background: #fff;
+  background: var(--paper-2);
 }
 
 .commune-auth-or {
@@ -373,4 +376,96 @@ a.commune-auth-btn {
     color: inherit;
     text-decoration: none;
   }
+}
+
+/* Naming a first commune uses the app's fields; its labels and button match
+   the sign-in and sign-up forms around it. */
+.commune-auth-panel .a-field label {
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #171b24;
+}
+.commune-auth-panel .a-field-row .a-btn {
+  width: 100%;
+  height: 44px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* The invitation page: one white card, like the phone app's cards. The
+   buttons sit on the right of the bottom row, the green one last. */
+.commune-auth-panel.c-invite-card {
+  background: #fff;
+  border: 1px solid #e8e1d8;
+  border-radius: 18px;
+  padding: 24px;
+  text-align: left;
+}
+.c-invite-card h2 {
+  text-align: left;
+  margin: 18px 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.c-invite-card .c-invite-lede {
+  margin: 0 0 18px;
+  color: #2b3445;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.c-invite-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.c-invite-top b {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.c-invite-top small {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.c-invite-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sage-soft);
+  color: var(--sage-strong);
+}
+.c-invite-icon.is-mail { background: #f3e3cf; color: #7a4a14; }
+.c-invite-icon.is-key { background: #f3ede4; color: var(--ink-soft); }
+.c-invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  border-top: 1px solid #e8e1d8;
+  padding-top: 16px;
+}
+.c-invite-row small {
+  color: var(--ink-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.c-invite-row small:empty { display: none; }
+.c-invite-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.c-invite-buttons .a-btn {
+  padding: 0 18px;
+  height: 40px;
+  font-size: 14px;
 }

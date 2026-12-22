@@ -14,16 +14,13 @@
   font-weight: 400;
   letter-spacing: -0.035em;
 }
-.a-content :is(.a-btn, .c-hub-button),
+.a-content .a-btn,
 .a-windows .a-btn,
 .c-reminder-dialog .a-btn {
   min-height: 40px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   font-weight: 500;
   gap: 7px;
-}
-.a-content :is(.a-panel, .a-card):not(.c-settle-column) {
-  box-shadow: none;
 }
 .a-content :is(.a-panel, .a-card) h2 {
   font-size: 18px;
@@ -35,7 +32,7 @@
   letter-spacing: normal;
   font-weight: 500;
 }
-.a-body :is(button, a, input, select, textarea, summary):focus-visible {
+.a-body :is(button, a, input:not(.is-large), select, textarea, summary):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -102,18 +99,18 @@
   /* Phone top bar, as drawn for Home (design panel, direction B): one slim
      row of the menu, the page's name, then search, notifications and you,
      as plain icons on navy. The page description stays on larger screens. */
-  .a-header { min-height: 56px; gap: 0; padding: 6px 6px 6px 4px; }
+  .a-header { min-height: 52px; gap: 0; padding: 3px 8px 3px 6px; }
   .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) {
-    display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+    display: grid; place-items: center; width: 46px; height: 46px; min-height: 46px; padding: 0;
     border: 0; background: transparent; color: #f5f1ea;
   }
   .a-body.is-dark .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) { background: transparent; color: #f5f1ea; }
   @media (hover: hover) {
     .a-body .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger):hover { background: rgba(255, 255, 255, 0.08); }
   }
-  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { stroke-width: 1.8; }
-  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { width: 20px; height: 20px; }
-  .a-header .a-icon-btn.has-unread::after { top: 11px; right: 11px; background: #f08a7c; }
+  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { stroke-width: 1.7; }
+  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { width: 22px; height: 22px; }
+  .a-header .a-icon-btn.has-unread::after { top: 10px; right: 11px; background: #f08a7c; }
   .a-header .a-icon-btn.a-you-btn { margin-left: 2px; }
   .a-header .a-you-btn .avatar { width: 32px; height: 32px; }
   .a-header-actions { gap: 0; margin-left: 0; }
@@ -132,19 +129,18 @@
   /* All square: the bar sits over the photo until the page scrolls. */
   .a-main:has(.c-home-square) > .a-header.is-home { transition: background-color var(--motion-long) var(--ease-standard); }
   .a-main:has(.c-home-square) > .a-header.is-home:not(.is-scrolled) { background: transparent; backdrop-filter: none; }
-  .a-header.is-home + .a-content .c-home-square { margin-top: -72px; }
-  .notes-mobile-search.c-record-filter { width: 100%; }
+  .a-header.is-home + .a-content .c-home-square { margin-top: -68px; }
   /* iOS Safari zooms the whole page into any field under 16px when it gets
      focus, and stays zoomed. Every text field on a phone is 16px. */
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { font-size: 16px !important; }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .is-large), select, textarea) { font-size: 16px !important; }
   .a-header-home { flex-wrap: wrap; row-gap: 10px; padding-bottom: 14px; }
   .a-body.is-native .a-header-home .a-header-actions { margin-left: auto; }
   .a-header-home .a-header-title { order: 1; flex-basis: 100%; }
   .a-header-home .a-header-title h1 { white-space: normal; overflow-wrap: anywhere; }
   .a-header-home .c-search-trigger { margin-left: auto; }
-  .a-content :is(.a-btn, .c-hub-button),
-  .a-windows .a-btn,
-  .c-reminder-dialog .a-btn {
+  .a-content .a-btn,
+.a-windows .a-btn,
+.c-reminder-dialog .a-btn {
     min-height: 44px;
   }
 }
@@ -207,12 +203,12 @@
   top: 16px;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-soft);
+  border-radius: var(--radius-pill);
+  background: var(--r-recessed);
+  color: var(--r-ink);
 }
 .c-result-row {
   display: flex;
@@ -289,11 +285,10 @@
 /* Activity, a day at a time; Notices, a commune at a time; Home's Waiting on
    others after what needs you. Each headed like search results. */
 .c-log-day + .c-log-day,
-.c-notice-group + .c-notice-group,
 .c-needs-waiting {
   margin-top: 22px;
 }
-:is(.c-log-day, .c-notice-group, .c-needs-waiting) > h3 {
+:is(.c-log-day, .c-needs-waiting) > h3 {
   margin: 0 0 8px;
   color: var(--ink-soft);
   font-size: 11px;
@@ -334,7 +329,7 @@
   min-width: 0;
   background: var(--white);
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   padding: 12px;
   color: var(--ink);
   font: inherit;
@@ -399,11 +394,6 @@
   margin: 0;
   min-width: 0;
 }
-.c-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
 .c-form-help {
   color: var(--ink-soft);
   font-size: 12px;
@@ -412,13 +402,6 @@
 }
 .c-form-help svg {
   vertical-align: middle;
-}
-.c-dated-detail { display: flex; align-items: center; gap: 12px; margin: 12px 0 18px; }
-.c-dated-detail .c-form-help { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.c-toolbar-context {
-  color: var(--ink-soft);
-  font-size: 12px;
-  margin: 0;
 }
 .c-workflow-grid {
   display: grid;
@@ -446,45 +429,6 @@
   color: var(--ink-soft);
   font-size: 12px;
   margin: 0 0 7px;
-}
-.c-split-editor {
-  border: 0;
-  padding: 0;
-  margin: 18px 0;
-  min-width: 0;
-}
-.c-split-editor legend {
-  font-size: 13px;
-  font-weight: 500;
-  margin-bottom: 12px;
-}
-.c-split-editor .a-settle-row {
-  padding: 12px 0;
-  min-height: 0;
-}
-.c-split-editor .a-settle-row .amt {
-  font-size: 13px;
-  font-weight: 500;
-  margin-left: auto;
-}
-.c-split-editor .c-split-methods {
-  flex-wrap: wrap;
-}
-.c-split-editor .c-split-methods button {
-  min-height: 36px;
-}
-.c-split-editor input[type="checkbox"] {
-  accent-color: var(--sage);
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.c-split-hint {
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.6;
-  /* Two guidance lines prevent method changes from moving the form footer. */
-  min-height: 3.2em;
 }
 .c-pledge-row {
   border-top: 1px solid var(--border);
@@ -525,46 +469,18 @@
 .c-contribution-history > div > span {
   overflow-wrap: anywhere;
 }
-.c-member-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.c-member-row {
-  flex-wrap: wrap;
-}
-.c-member-row .bal {
-  font-weight: 500;
-}
-.c-member-row .c-member-actions {
-  margin-left: auto;
-}
-.c-member-actions .c-action-hint {
-  text-align: right;
-}
-.ops-card h2 {
-  font-weight: 550;
-}
 .ops-kicker {
   font-weight: 550;
 }
+/* The buttons sit on the right, the main one last. */
 .c-product-dialog .a-field-row {
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 @media (max-width: 760px) {
   .c-workflow-grid {
     grid-template-columns: 1fr;
   }
-}
-@media (max-width: 460px) {
-  .c-form-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-}
-
-@media (max-width: 560px) {
-  .c-split-hint { min-height: 4.8em; }
 }
 
 /* The phone menu is the desktop sidebar, opened as a drawer from the left. */
@@ -572,7 +488,7 @@
 .a-side-head .a-brand { flex: 1; min-width: 0; }
 .a-drawer-x {
   display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; margin: -6px -2px 0 0;
-  border: 0; border-radius: var(--radius-control);
+  border: 0; border-radius: var(--radius-pill);
   background: transparent; color: #f5f1ea; cursor: pointer;
 }
 @media (hover: hover) { .a-drawer-x:hover { background: rgba(255, 255, 255, 0.08); } }
@@ -601,7 +517,6 @@
   .a-toolbar:has(> .c-record-filter) > .a-filters { flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
   .a-toolbar > .c-record-filter { flex: 1 1 0; min-width: 0; }
 }
-.c-expense-amount strong { white-space: nowrap; }
 
 /* The wordmark beside the menu is a phone's; wider screens have it in the sidebar. */
 .a-header-wordmark { display: none; }

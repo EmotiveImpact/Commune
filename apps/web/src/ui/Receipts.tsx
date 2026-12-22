@@ -2,24 +2,36 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../state";
 import { money, type CurrencyCode, type PaymentReport, type Receipt, type Share } from "../live/model";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
-import { todayIso } from "../data/operations";
+import { addDays, todayIso } from "../data/operations";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
-import { formatReminderDay, formatTimestampDay } from "../data/reminders";
+import { formatReminderDay } from "../data/reminders";
 import { LIMITS } from "../data/limits";
 import { Button, Dialog, Feedback, Field, useFormError } from "./components";
 import { firstWord, showToast, type Toast } from "./Toast";
-import { PayeeLinks, PaySheet } from "./PayLinks";
+import { PaySheet } from "./PayLinks";
+import { AmountField, PillSelect } from "./BillSlip";
+import { Face } from "./rows";
+import { Slip } from "./Slip";
+import { HOW_LABEL, joinReference, noteRoom, type How } from "../data/paymentReference";
 import { PAY_PROVIDER_NAME, type PayLink } from "../data/payLinks";
 
 export const RECEIPT_REFERENCE_MAX = 80;
 // communeId names the commune the share is in, when that may not be the open
 // one (Home acts on every commune's payments); it is read again afterwards.
+/** One bill of several owed to the same person, when they are settled together. */
+export type SharePart = {
+  shareId: string; expenseName: string; outstandingMinor: number;
+  /** The commune this bill is in, when the bills are from more than one. */
+  communeId?: string;
+};
 export type ReceiptTarget = {
   shareId: string; debtorName: string; expenseName: string;
   shareMinor: number; outstandingMinor: number; currency: CurrencyCode; communeId?: string;
   /** The expense, so the line that confirms it can offer View. */
   expenseId?: string;
+  /** Every bill this covers, when it is more than one. The amounts above are then their total. */
+  parts?: SharePart[];
 };
 export type ReversalTarget = {
   receipt: Receipt; debtorName: string; expenseName: string; currency: CurrencyCode;
@@ -29,6 +41,8 @@ export type PaymentReportTarget = {
   outstandingMinor: number; currency: CurrencyCode; communeId?: string;
   /** The bill payer, so their pay links can be shown. */
   payerId?: string;
+  /** Every bill this covers, when it is more than one. The amount above is then their total. */
+  parts?: SharePart[];
 };
 export type ReportAnswerTarget = {
   report: PaymentReport; debtorName: string; expenseName: string; currency: CurrencyCode;
@@ -142,8 +156,8 @@ export function RecordReceiptDialog({ target, onClose, onRecorded }: {
       </p>
       {message()}
       <div className="a-field-row">
-        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Record ${minor !== null && minor <= target.outstandingMinor ? money(minor, target.currency) : "repayment"} received`}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Record ${minor !== null && minor <= target.outstandingMinor ? money(minor, target.currency) : "repayment"} received`}</Button>
       </div>
       <p className="c-receipt-note">This records money you received outside Commune. It does not move money or send an email.</p>
     </form>
@@ -161,6 +175,9 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
   const [amount, setAmount] = useState((target.outstandingMinor / 100).toFixed(2));
   const [sentOn, setSentOn] = useState(todayIso());
   const [reference, setReference] = useState("");
+  const [how, setHow] = useState<How>("bank");
+  const [picking, setPicking] = useState(false);
+  const [noting, setNoting] = useState(false);
   const [pending, setPending] = useState(false);
   const { setError, invalid, message } = useFormError();
   const ids = useFieldIds();
@@ -177,7 +194,7 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
     if (unsafeReference(reference)) { setError("Leave out card or account numbers. A short note such as “bank transfer” is enough.", ids.reference); return; }
     setPending(true); setError("");
     try {
-      const result = await reportSharePayment(target.shareId, { amountMinor: minor, sentOn, reference, requestId: requestId.current }, target.communeId);
+      const result = await reportSharePayment(target.shareId, { amountMinor: minor, sentOn, reference: joinReference(how, reference), requestId: requestId.current }, target.communeId);
       // Recorded, and they know: the line names who confirms it next.
       onReported({ text: result.duplicate
         ? `Already recorded. ${firstWord(target.payerName)} will confirm your ${money(minor, target.currency)}.`
@@ -188,46 +205,61 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
       // Once an attempt may have saved, a later refusal does not mean nothing was.
       setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
         : uncertain || /already used for a different/i.test(failure.message)
-          ? "An earlier attempt may already have been reported. Close this and check the expense before trying again."
+          ? "An earlier attempt may already have been reported. Close this and check the bill before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was reported.`);
     } finally {
       setPending(false);
     }
   }
 
-  return <Dialog title={`Tell ${target.payerName} you’ve paid`} pending={pending} onClose={onClose} className="c-receipt-dialog">
-    <form onSubmit={event => void save(event)}>
-      <p className="c-receipt-context">{target.expenseName} · {money(target.outstandingMinor, target.currency)} outstanding</p>
-      {target.payerId ? <PayeeLinks userId={target.payerId} communeId={target.communeId} name={target.payerName}
-        amountMinor={target.outstandingMinor} currency={target.currency} note={target.expenseName} /> : null}
-      <Field label={`Amount sent (${target.currency})`} hint="Change this if you paid part of it.">
-        <input id={ids.amount} type="text" inputMode="decimal" maxLength={LIMITS.money} value={amount} disabled={pending || uncertain} required
-          onChange={event => setAmount(event.target.value)} {...invalid(ids.amount)} />
-      </Field>
-      {message(ids.amount)}
-      <Field label="Date sent">
-        <input id={ids.date} type="date" value={sentOn} max={todayIso()} disabled={pending || uncertain} required
-          onChange={event => setSentOn(event.target.value)} {...invalid(ids.date)} />
-      </Field>
-      {message(ids.date)}
-      <Field label="Reference (optional)" hint="Everyone in this commune can see it. Leave out card or account numbers.">
-        <input id={ids.reference} type="text" maxLength={RECEIPT_REFERENCE_MAX} value={reference} disabled={pending || uncertain} placeholder="e.g. Bank transfer"
-          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} />
-      </Field>
-      {message(ids.reference)}
+  const today = todayIso();
+  const yesterday = addDays(today, -1);
+  const name = firstWord(target.payerName);
+  const over = minor !== null && minor > target.outstandingMinor;
+  const left = minor === null ? 0 : target.outstandingMinor - minor;
+  const locked = pending || uncertain;
+  return <Dialog title={`Tell ${name} you’ve paid`} pending={pending} onClose={onClose} className="c-receipt-dialog c-tell">
+    <form className="c-bill-form" noValidate onSubmit={event => void save(event)}>
+      <p className="c-tell-about">{target.expenseName}</p>
+      <Slip className="c-bill-slip">
+        <p className="c-tell-to"><Face userId={target.payerId} name={target.payerName} size={32} communeId={target.communeId} /><strong>To {target.payerName}</strong></p>
+        <AmountField id={ids.amount} label="Amount you sent" value={amount} onChange={setAmount} currency={target.currency} disabled={locked} {...invalid(ids.amount)}
+          hint={<span className={over ? "is-late" : undefined}>{minor === null ? "Type what you sent" : over ? `More than the ${money(target.outstandingMinor, target.currency)} left on your share`
+            : left ? `${money(left, target.currency)} still left after this` : "Your whole share"}</span>} />
+        {message(ids.amount)}
+        <hr />
+        <div className="c-slip-pills">
+          <PillSelect label="How you paid" text={how === "other" ? "Another way" : HOW_LABEL[how]} value={how} onChange={(next) => setHow(next as How)} disabled={locked}>
+            <option value="bank">{HOW_LABEL.bank}</option><option value="cash">{HOW_LABEL.cash}</option><option value="other">Another way</option>
+          </PillSelect>
+          <PillSelect label="When you sent it" text={sentOn === today ? "Today" : sentOn === yesterday ? "Yesterday" : sentOn ? formatReminderDay(sentOn) : "Choose a date"} disabled={locked}
+            value={picking ? "pick" : sentOn} onChange={(next) => { setPicking(next === "pick"); if (next !== "pick") setSentOn(next); }}>
+            <option value={today}>Today</option><option value={yesterday}>Yesterday, {formatReminderDay(yesterday)}</option><option value="pick">Another day</option>
+          </PillSelect>
+          {noting ? null : <button className="c-pill-select" type="button" disabled={locked} onClick={() => setNoting(true)}>Add a note</button>}
+        </div>
+        {picking ? <label className="c-slip-date">Date you sent it<input id={ids.date} type="date" value={sentOn} max={today} disabled={locked} onChange={event => setSentOn(event.target.value)} {...invalid(ids.date)} /></label> : null}
+        {message(ids.date)}
+        {noting ? <label className="c-slip-date">Note<input id={ids.reference} type="text" autoFocus maxLength={noteRoom(how)} value={reference} disabled={locked} placeholder="What you put on the payment"
+          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} /><small>Everyone in the commune can see it.</small></label> : null}
+        {message(ids.reference)}
+        <hr />
+        <p className="c-slip-label">{name} confirms it before anything changes.</p>
+      </Slip>
       {message()}
-      <div className="a-field-row">
-        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Tell ${target.payerName}`}</Button>
-        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+      <div className="c-bill-form-foot">
+        <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+        <button className="r-btn is-md is-primary" type="submit" disabled={pending} aria-busy={pending || undefined}>{pending ? "Telling…" : `Tell ${name}`}</button>
       </div>
-      <p className="c-receipt-note">This tells {target.payerName} in Commune. It does not move money, and your share stays open until they confirm they received it.</p>
     </form>
   </Dialog>;
 }
 
 /** The bill payer answers a report: confirm it as received, or say why not. */
-export function AnswerReportDialog({ target, onClose, onAnswered }: {
+export function AnswerReportDialog({ target, onClose, onAnswered, onDecline }: {
   target: ReportAnswerTarget; onClose: () => void; onAnswered: (toast: Toast) => void;
+  /** From the question itself: it has not arrived. */
+  onDecline?: () => void;
 }) {
   const { resolvePaymentReport } = useApp();
   const [note, setNote] = useState("");
@@ -267,8 +299,10 @@ export function AnswerReportDialog({ target, onClose, onAnswered }: {
         </Field>}
       <Feedback error={error} />
       <div className="a-field-row">
+        {confirming && onDecline
+          ? <Button variant="secondary" disabled={pending} onClick={onDecline}>Not received</Button>
+          : <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>}
         <Button type="submit" busy={pending}>{pending ? confirming ? "Confirming…" : "Recording…" : confirming ? `Confirm ${possessive(target.debtorName)} ${amount}` : "Send"}</Button>
-        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
       </div>
       <p className="c-receipt-note">{target.debtorName} is told in Commune. No money moves.</p>
     </form>
@@ -312,60 +346,11 @@ export function ReverseReceiptDialog({ target, onClose, onReversed }: {
       </Field>
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" className="danger" busy={pending}>{pending ? "Reversing…" : "Reverse repayment"}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Keep it</Button>
+        <Button type="submit" className="danger" busy={pending}>{pending ? "Reversing…" : "Reverse repayment"}</Button>
       </div>
     </form>
   </Dialog>;
-}
-
-/** Every entry for one share, newest first. Reversed entries stay listed. */
-export function ReceiptHistory({ share, currency, names, onReverse, disabled, open }: {
-  share: Share; currency: CurrencyCode; names: (userId: string) => string;
-  onReverse?: (receipt: Receipt) => void; disabled?: boolean; open?: boolean;
-}) {
-  const receipts = share.receipts ?? [];
-  if (!receipts.length) return null;
-  const active = receipts.filter(item => !item.reversedAt);
-  return <details className="c-contribution-history c-receipt-history" open={open}>
-    <summary>{money(share.settledMinor, currency)} received · {active.length} {active.length === 1 ? "repayment" : "repayments"}{receipts.length > active.length ? ` · ${receipts.length - active.length} reversed` : ""}</summary>
-    {receipts.map(entry => <div key={entry.id} className={entry.reversedAt ? "is-reversed" : undefined}>
-      <span>
-        <strong>{money(entry.amountMinor, currency)}</strong> · received {formatReminderDay(entry.receivedOn)}
-        {entry.reference ? ` · ${entry.reference}` : ""}
-        {entry.origin === "migrated" ? " · confirmed before repayment history" : ` · recorded by ${names(entry.recordedBy)}`}
-        {entry.reversedAt ? <em> · Reversed by {names(entry.reversedBy ?? "")} on {formatTimestampDay(entry.reversedAt)}: {entry.reversalReason}</em> : null}
-      </span>
-      {onReverse && !entry.reversedAt && <Button variant="secondary" disabled={disabled} onClick={() => onReverse(entry)}>Reverse</Button>}
-    </div>)}
-  </details>;
-}
-
-/**
- * A pending report, shown on the share for both sides: the reporter can take
- * it back; the bill payer confirms it or says it has not arrived.
- */
-export function PendingReport({ share, currency, viewerId, payerId, names, onAnswer, onWithdraw, disabled }: {
-  share: Share; currency: CurrencyCode; viewerId: string | undefined; payerId: string;
-  names: (userId: string) => string; disabled?: boolean;
-  onAnswer: (report: PaymentReport, decision: "confirm" | "decline") => void;
-  onWithdraw: (report: PaymentReport) => void;
-}) {
-  const report = pendingReport(share);
-  if (!report) return null;
-  const mine = report.reportedBy === viewerId;
-  return <div className="c-pending-report" role="note">
-    <p>{mine
-      ? `You said you sent ${money(report.amountMinor, currency)} on ${formatReminderDay(report.sentOn)}${report.reference ? ` · ${report.reference}` : ""}. Waiting for ${names(payerId)} to confirm.`
-      : `${reportSummary(report, currency, names(report.reportedBy))}. Not yet confirmed.`}</p>
-    <div className="a-row-actions">
-      {viewerId === payerId && <>
-        <Button disabled={disabled} onClick={() => onAnswer(report, "confirm")}>Confirm {money(report.amountMinor, currency)} received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
-        <Button variant="secondary" disabled={disabled} onClick={() => onAnswer(report, "decline")}>Not received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
-      </>}
-      {mine && <Button variant="secondary" disabled={disabled} onClick={() => onWithdraw(report)}>Withdraw</Button>}
-    </div>
-  </div>;
 }
 
 /** The last answer to the viewer's own report, while their share is open. */
@@ -375,6 +360,100 @@ export function LatestReportAnswer({ share, currency, viewerId, names }: {
   const latest = share.paymentReports?.[0];
   if (!latest || latest.reportedBy !== viewerId || latest.status !== "declined") return null;
   return <p className="c-report-answer">{names(latest.resolvedBy ?? "")} has not received the {money(latest.amountMinor, currency)} you reported: {latest.note}</p>;
+}
+
+/** The bills a target covers: its parts, or the one share it names. */
+function partsOf(target: { shareId: string; expenseName: string; outstandingMinor: number; parts?: SharePart[] }): SharePart[] {
+  return target.parts?.length ? target.parts
+    : [{ shareId: target.shareId, expenseName: target.expenseName, outstandingMinor: target.outstandingMinor }];
+}
+
+/**
+ * Several bills with the same person, settled in one go: tick the bills the
+ * payment covered and each is reported (by the person who owes) or recorded
+ * as received (by the bill payer) in full. Part of a bill is recorded from
+ * that bill.
+ */
+export function SeveralSharesDialog({ mode, name, parts, currency, communeId, onClose, onDone }: {
+  mode: "report" | "record"; name: string; parts: SharePart[]; currency: CurrencyCode; communeId?: string;
+  onClose: () => void; onDone: (toast: Toast) => void;
+}) {
+  const { reportSharePayment, recordShareReceipt } = useApp();
+  const [picked, setPicked] = useState(() => new Set(parts.map((part) => part.shareId)));
+  const [on, setOn] = useState(todayIso());
+  const [reference, setReference] = useState("");
+  const [pending, setPending] = useState(false);
+  // After an attempt that may have saved something, the choice locks so a retry is the same payment.
+  const [locked, setLocked] = useState(false);
+  const { setError, invalid, message } = useFormError();
+  const ids = useFieldIds();
+  const requestIds = useRef(new Map(parts.map((part) => [part.shareId, newRequestId()])));
+  const chosen = parts.filter((part) => picked.has(part.shareId));
+  const total = chosen.reduce((sum, part) => sum + part.outstandingMinor, 0);
+  const first = firstWord(name);
+  const reporting = mode === "report";
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    if (!chosen.length) { setError("Tick at least one bill."); return; }
+    if (!on || on > todayIso()) { setError(reporting ? "Enter the date you sent the money, not a future date." : "Enter the date the money was received, not a future date.", ids.date); return; }
+    if (unsafeReference(reference)) { setError("Leave out card or account numbers. A short note such as “bank transfer” is enough.", ids.reference); return; }
+    setPending(true); setError("");
+    let done = 0;
+    try {
+      for (const part of chosen) {
+        const requestId = requestIds.current.get(part.shareId)!;
+        if (reporting) await reportSharePayment(part.shareId, { amountMinor: part.outstandingMinor, sentOn: on, reference, requestId }, part.communeId ?? communeId);
+        else await recordShareReceipt(part.shareId, { amountMinor: part.outstandingMinor, receivedOn: on, reference, requestId }, part.communeId ?? communeId);
+        done += 1;
+      }
+      onDone({ text: reporting ? `Recorded. ${first} will confirm your ${money(total, currency)}.` : confirmedCopy(name, money(total, currency), null) });
+    } catch (cause) {
+      const failure = commandFailure(cause, reporting ? "Could not report the payment." : "Could not record the repayment.");
+      if (done > 0 || !failure.rejected) setLocked(true);
+      setError(done > 0 ? `${done} of ${chosen.length} bills were recorded before this stopped. Try again to record the rest.`
+        : !failure.rejected ? UNCERTAIN_RETRY_SAFE : `${failure.message.replace(/\.$/, "")}. Nothing was recorded.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <Dialog title={reporting ? `Tell ${name} you’ve paid` : `Record a repayment from ${name}`} pending={pending} onClose={onClose} className="c-receipt-dialog">
+    <form onSubmit={event => void save(event)}>
+      <fieldset className="c-several" disabled={pending || locked}>
+        <legend>{reporting ? `Which bills did you pay ${first} for?` : `Which bills did ${first} pay you for?`}</legend>
+        {parts.map((part) => <label className="c-several-row" key={part.shareId}>
+          <input type="checkbox" checked={picked.has(part.shareId)} onChange={(event) => {
+            const next = new Set(picked);
+            if (event.target.checked) next.add(part.shareId); else next.delete(part.shareId);
+            setPicked(next);
+          }} />
+          <span>{part.expenseName}</span>
+          <strong>{money(part.outstandingMinor, currency)}</strong>
+        </label>)}
+        <p className="c-several-total" role="status"><span>{chosen.length === parts.length ? "All of them" : `${chosen.length} of ${parts.length}`}</span><strong>{money(total, currency)}</strong></p>
+      </fieldset>
+      <Field label={reporting ? "Date sent" : "Date received"}>
+        <input id={ids.date} type="date" value={on} max={todayIso()} disabled={pending || locked} required
+          onChange={event => setOn(event.target.value)} {...invalid(ids.date)} />
+      </Field>
+      {message(ids.date)}
+      <Field label="Reference (optional)" hint="Everyone in this commune can see it. Leave out card or account numbers.">
+        <input id={ids.reference} type="text" maxLength={RECEIPT_REFERENCE_MAX} value={reference} disabled={pending || locked} placeholder="e.g. Bank transfer"
+          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} />
+      </Field>
+      {message(ids.reference)}
+      {message()}
+      <div className="a-field-row">
+        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending} disabled={!chosen.length}>{pending ? "Recording…" : reporting ? `Tell ${first} about ${money(total, currency)}` : `Record ${money(total, currency)} received`}</Button>
+      </div>
+      <p className="c-receipt-note">{reporting
+        ? `Each bill stays open until ${first} confirms it. Paid only part of a bill? Open that bill to say how much.`
+        : `Each bill is recorded as received in full. For part of a bill, open that bill. No money moves.`}</p>
+    </form>
+  </Dialog>;
 }
 
 /**
@@ -389,21 +468,31 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
-  const requestId = useRef(newRequestId());
+  // One payment can cover several bills owed to the same person: each bill
+  // gets its own report, with its own id, so a retry repeats none of them.
+  const parts = partsOf(target);
+  const requestIds = useRef(parts.map(() => newRequestId()));
   const amount = money(target.outstandingMinor, target.currency);
   const first = firstWord(target.payerName);
   async function yes() {
     if (pending) return;
     setPending(true); setError("");
+    let done = 0;
     try {
-      const result = await reportSharePayment(target.shareId,
-        { amountMinor: target.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestId.current }, target.communeId);
-      onReported({ text: result.duplicate ? `Already recorded. ${first} will confirm your ${amount}.` : `Recorded. ${first} will confirm your ${amount}.` });
+      let duplicate = true;
+      for (const [index, part] of parts.entries()) {
+        const result = await reportSharePayment(part.shareId,
+          { amountMinor: part.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestIds.current[index] }, part.communeId ?? target.communeId);
+        duplicate = duplicate && result.duplicate;
+        done += 1;
+      }
+      onReported({ text: duplicate ? `Already recorded. ${first} will confirm your ${amount}.` : `Recorded. ${first} will confirm your ${amount}.` });
     } catch (cause) {
       const failure = commandFailure(cause, "Could not report the payment.");
       if (!failure.rejected) setUncertain(true);
-      setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
-        : uncertain ? "An earlier attempt may already have been reported. Close this and check the expense before trying again."
+      setError(done > 0 ? `${done} of ${parts.length} bills were recorded before this stopped. Try again to record the rest.`
+        : !failure.rejected ? UNCERTAIN_RETRY_SAFE
+        : uncertain ? "An earlier attempt may already have been reported. Close this and check the bill before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was reported.`);
     } finally {
       setPending(false);
@@ -414,9 +503,9 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
     <p className="c-pay-intro">You opened {provider} a moment ago. If it went through, tell {first} so they can confirm it.</p>
     <Feedback error={error} />
     <div className="a-field-row">
-      <Button busy={pending} onClick={() => void yes()}>{pending ? "Recording…" : `Yes, tell ${first}`}</Button>
-      <Button variant="secondary" disabled={pending} onClick={onDifferent}>Paid a different amount</Button>
       <Button variant="secondary" disabled={pending} onClick={onClose}>Not yet</Button>
+      <Button variant="secondary" disabled={pending} onClick={onDifferent}>Paid a different amount</Button>
+      <Button busy={pending} onClick={() => void yes()}>{pending ? "Recording…" : `Yes, tell ${first}`}</Button>
     </div>
     <p className="c-receipt-note">Your share stays open until {first} confirms they received it.</p>
   </Dialog>;
@@ -490,12 +579,19 @@ export function useReceiptActions(onError: (message: string) => void, options: {
     {asking && <DidItGoDialog key={`${asking.target.shareId}-back`} target={asking.target} provider={asking.provider} onClose={() => setAsking(null)}
       onDifferent={() => { const target = asking.target; setAsking(null); setReporting(target); }}
       onReported={toast => { setAsking(null); done(toast); }} />}
-    {reporting && <ReportPaymentDialog key={reporting.shareId} target={reporting} onClose={() => setReporting(null)}
-      onReported={toast => { setReporting(null); done(toast); }} />}
+    {reporting && (reporting.parts && reporting.parts.length > 1
+      ? <SeveralSharesDialog key={`${reporting.shareId}-several`} mode="report" name={reporting.payerName} parts={reporting.parts} currency={reporting.currency}
+        communeId={reporting.communeId} onClose={() => setReporting(null)} onDone={toast => { setReporting(null); done(toast); }} />
+      : <ReportPaymentDialog key={reporting.shareId} target={reporting} onClose={() => setReporting(null)}
+        onReported={toast => { setReporting(null); done(toast); }} />)}
     {answering && <AnswerReportDialog key={`${answering.report.id}-${answering.decision}`} target={answering} onClose={() => setAnswering(null)}
+      onDecline={() => setAnswering({ ...answering, decision: "decline" })}
       onAnswered={toast => { setAnswering(null); done(toast, answering.decision === "confirm" ? answering.expenseId : undefined, answering.communeId); }} />}
-    {recording && <RecordReceiptDialog key={recording.shareId} target={recording} onClose={() => setRecording(null)}
-      onRecorded={toast => { setRecording(null); done(toast, recording.expenseId, recording.communeId); }} />}
+    {recording && (recording.parts && recording.parts.length > 1
+      ? <SeveralSharesDialog key={`${recording.shareId}-several`} mode="record" name={recording.debtorName} parts={recording.parts} currency={recording.currency}
+        communeId={recording.communeId} onClose={() => setRecording(null)} onDone={toast => { setRecording(null); done(toast); }} />
+      : <RecordReceiptDialog key={recording.shareId} target={recording} onClose={() => setRecording(null)}
+        onRecorded={toast => { setRecording(null); done(toast, recording.expenseId, recording.communeId); }} />)}
     {reversing && <ReverseReceiptDialog key={reversing.receipt.id} target={reversing} onClose={() => setReversing(null)}
       onReversed={toast => { setReversing(null); done(toast); }} />}
   </>;

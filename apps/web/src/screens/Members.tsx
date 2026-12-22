@@ -1,10 +1,20 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { ChevronRight, UserPlus } from "lucide-react";
 import { useApp, type PendingInvite } from "../state";
+import { money, type Member } from "../live/model";
 import { formatTimestampDay } from "../data/reminders";
+import { PAY_PROVIDER_NAME } from "../data/payLinks";
+import { settlePeople, statusFor } from "../data/standing";
+import { firstName } from "../data/words";
 import { useSearchRecord } from "../ui/useSearchRecord";
-import { Avatar, Pill } from "../ui/widgets";
-import { Button, Dialog, EmptyState, Feedback, Panel } from "../ui/components";
+import { Button, Dialog, EmptyState, Feedback } from "../ui/components";
+import { MembershipDialog, type MemberAction } from "../ui/MembershipDialog";
+import { useMoneyActions, type MoneyActions } from "../ui/MoneyRows";
+import { PayMark } from "../ui/PayMark";
+import { usePayeeLinks } from "../ui/PayLinks";
+import { Face, Row, RowButton, RowList, SectionHead, State } from "../ui/rows";
+import { useStanding } from "../ui/useStanding";
+import "./Members.css";
 
 /** An invitation no one has accepted, which always carries its address. */
 type OpenInvite = PendingInvite & { email: string };
@@ -61,8 +71,8 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
           <p>{invite.status === "expired" ? "This invitation has expired." : "This invitation is still open."} A new link replaces it: the earlier link stops working, and the new one lasts seven days.</p>
           <Feedback error={error} />
           <div className="a-field-row">
-            <Button disabled={pending} onClick={() => void issue()}>{pending ? "Creating…" : "Create new link"}</Button>
             <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+            <Button disabled={pending} onClick={() => void issue()}>{pending ? "Creating…" : "Create new link"}</Button>
           </div>
         </>
       ) : (
@@ -74,9 +84,9 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
           <p className="c-form-help">Only {invite.email} can accept it, after verifying their email. The earlier link no longer works.</p>
           <Feedback error={error} message={note} />
           <div className="a-field-row">
-            <Button disabled={pending} onClick={() => void copy()}>Copy link</Button>
-            <Button variant="secondary" disabled={pending} onClick={() => void email()}>{pending ? "Sending…" : "Email it"}</Button>
             <Button variant="secondary" disabled={pending} onClick={() => onDone(`New link ready for ${invite.email}. The earlier link no longer works.`)}>Done</Button>
+            <Button variant="secondary" disabled={pending} onClick={() => void email()}>{pending ? "Sending…" : "Email it"}</Button>
+            <Button disabled={pending} onClick={() => void copy()}>Copy link</Button>
           </div>
         </>
       )}
@@ -84,13 +94,20 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
   );
 }
 
+/**
+ * Everyone in the commune, as the phone app lists them
+ * (apps/native/app/members.tsx). Pressing someone opens what is between you,
+ * how they take money and what is on them.
+ */
 export function MembersScreen() {
-  const { hub, go, session, snapshots, invites, revokeInvite, manageMember, personName } =
+  const { hub, go, session, snapshots, invites, revokeInvite, personName } =
     useApp();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const searchRecord = useSearchRecord("member", hub.members.map(item => item.userId));
+  const [person, setPerson] = useState<string | null>(null);
+  const searchRecord = useSearchRecord("member", hub.members.map(item => item.userId), setPerson);
+  const act = useMoneyActions();
   const [reissue, setReissue] = useState<OpenInvite | null>(null);
   const openInvites = invites.filter((invite): invite is OpenInvite =>
     (invite.status === "pending" || invite.status === "expired") && invite.email !== null);
@@ -100,12 +117,10 @@ export function MembersScreen() {
   // Who sent an invitation. It stays open only while they are an admin.
   const sender = (invite: PendingInvite) => invite.invitedBy === session?.userId ? "you"
     : invite.invitedByName ?? (invite.invitedBy ? personName(invite.invitedBy, "a former member") : "");
-  const pendingSentBy = (userId: string) =>
-    openInvites.filter((invite) => invite.status === "pending" && invite.invitedBy === userId).length;
   const [action, setAction] = useState<{
     userId: string;
     name: string;
-    action: "admin" | "member" | "leave" | "remove";
+    action: MemberAction;
   } | null>(null);
   const isAdmin = hub.role === "admin";
   const former = (snapshots[hub.id]?.members ?? []).filter(
@@ -120,7 +135,6 @@ export function MembersScreen() {
     setMessage("");
     try {
       await work();
-      setAction(null);
       setMessage(success);
     } catch (cause) {
       setError(
@@ -137,154 +151,40 @@ export function MembersScreen() {
         description="Create a commune or accept an invitation to bring your people together."
       />
     );
+  const people = (snapshots[hub.id]?.members ?? []).filter((member) => member.active !== false);
+  const opened = people.find((member) => member.userId === person);
+  function ask(member: Member, next: MemberAction) {
+    setPerson(null);
+    setError("");
+    setAction({ userId: member.userId, name: member.name, action: next });
+  }
   return (
-    <>
-      <div className="a-toolbar">
-        <p className="c-toolbar-context">
-          {hub.name} · {hub.members.length} active members
-        </p>
-        {isAdmin && (
-          <Button onClick={() => go("member-invite")}>
-            <Plus size={16} />
-            Invite
-          </Button>
-        )}
-      </div>
-      <Feedback error={!action ? error || searchRecord.error : ""} message={message} />
-      <Panel>
-        {hub.members.map((member) => {
-          const profile = snapshots[hub.id]?.members.find(
-            (item) => item.userId === member.userId,
-          );
+    <div className="c-members">
+      <Feedback error={!action ? act.error || error || searchRecord.error : ""} message={message} />
+      <RowList label={`People in ${hub.name}`}>
+        {people.map((member) => {
           const me = member.userId === session?.userId;
-          const lastAdmin = profile?.role === "admin" && admins.length <= 1;
-          // Why an action is unavailable is shown, not left to a hover tooltip.
-          const hintId = `member-hint-${member.userId}`;
-          return (
-            <div key={member.userId} id={`search-record-member-${member.userId}`} tabIndex={-1}
-              className={`a-member-row c-member-row${searchRecord.highlightedId === member.userId ? " c-search-record-highlight" : ""}`}>
-              <Avatar tone={member.cls} initials={member.ini} />
-              <div className="who">
-                <strong>{member.name}</strong>
-                <span>{member.meta}</span>
-              </div>
-              <div
-                className="bal"
-                style={member.muted ? { color: "var(--ink-soft)" } : undefined}
-              >
-                {member.bal}
-              </div>
-              <div className="c-member-actions">
-                {isAdmin && (
-                  <>
-                    <Button
-                      variant="secondary"
-                      disabled={pending || lastAdmin}
-                      aria-describedby={lastAdmin ? hintId : undefined}
-                      onClick={() => {
-                        setError("");
-                        setAction({
-                          userId: member.userId,
-                          name: member.name,
-                          action:
-                            profile?.role === "admin" ? "member" : "admin",
-                        });
-                      }}
-                    >
-                      {profile?.role === "admin" ? "Make member" : "Make admin"}{" "}<span className="c-visually-hidden">{member.name}</span>
-                    </Button>
-                    {!me && (
-                      <Button
-                        variant="secondary"
-                        disabled={pending || lastAdmin}
-                        aria-describedby={lastAdmin ? hintId : undefined}
-                        onClick={() => {
-                          setError("");
-                          setAction({
-                            userId: member.userId,
-                            name: member.name,
-                            action: "remove",
-                          });
-                        }}
-                      >
-                        Remove{" "}<span className="c-visually-hidden">{member.name}</span>
-                      </Button>
-                    )}
-                  </>
-                )}
-                {me && (
-                  <Button
-                    variant="secondary"
-                    disabled={pending || lastAdmin}
-                    aria-describedby={lastAdmin ? hintId : undefined}
-                    onClick={() => {
-                      setError("");
-                      setAction({
-                        userId: member.userId,
-                        name: member.name,
-                        action: "leave",
-                      });
-                    }}
-                  >
-                    Leave
-                  </Button>
-                )}
-                {lastAdmin && (isAdmin || me) ? (
-                  <p className="c-action-hint" id={hintId}>
-                    A commune must keep an admin. Promote someone else first.
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          );
+          return <Row key={member.userId} left={<Face userId={member.userId} name={member.name} size={44} communeId={hub.id} />}
+            title={me ? "You" : member.name} onOpen={() => setPerson(member.userId)}
+            meta={<span>{member.role === "admin" ? "Admin" : "Member"}</span>} right={<ChevronRight size={17} aria-hidden="true" />} />;
         })}
-        {isAdmin &&
-          openInvites.map((invite) => (
-            <div key={invite.id} className="a-member-row c-member-row">
-              <Avatar
-                tone="house"
-                initials={invite.email.slice(0, 2).toUpperCase()}
-              />
-              <div className="who">
-                <strong>{invite.email}</strong>
-                <span>
-                  {invite.role} invitation ·{" "}
-                  {invite.status === "expired"
-                    ? `${sender(invite) ? `sent by ${sender(invite)} · ` : ""}expired ${formatTimestampDay(invite.expiresAt)}`
-                    : `sent ${sender(invite) ? `by ${sender(invite)} on ` : ""}${formatTimestampDay(invite.createdAt)}, expires ${formatTimestampDay(invite.expiresAt)}`}
-                </span>
-              </div>
-              <Pill tone={invite.status === "expired" ? undefined : "open"}>
-                {invite.status === "expired" ? "Expired" : "Pending"}
-              </Pill>
-              <Button
-                variant="secondary"
-                disabled={pending}
-                aria-label={`New link for ${invite.email}`}
-                onClick={() => { setError(""); setMessage(""); setReissue(invite); }}
-              >
-                New link
-              </Button>
-              {invite.status === "pending" ? (
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  aria-label={`Revoke invitation for ${invite.email}`}
-                  onClick={() =>
-                    void run(() => revokeInvite(invite.id), "Invitation revoked.")
-                  }
-                >
-                  Revoke
-                </Button>
-              ) : null}
-            </div>
-          ))}
-      </Panel>
-      <p className="c-form-help">
-        Leaving does not erase financial records. Outstanding shares and pledges
-        must be resolved, and recurring bills updated, before membership can
-        end. A commune always keeps at least one admin.
-      </p>
+      </RowList>
+      {isAdmin && openInvites.length ? (
+        <section className="r-section" aria-labelledby="members-invited">
+          <SectionHead id="members-invited" title="Invited" count={openInvites.length} />
+          <RowList labelledBy="members-invited">{openInvites.map((invite) => <Row key={invite.id} className="c-invited" title={invite.email}
+            meta={<>
+              <span>{[invite.role === "Admin" ? "As an admin" : "", sender(invite) ? `sent by ${sender(invite)}` : "sent", formatTimestampDay(invite.createdAt)].filter(Boolean).join(" · ")}</span>
+              <State text={invite.status === "expired" ? `Expired ${formatTimestampDay(invite.expiresAt)}` : `Runs out ${formatTimestampDay(invite.expiresAt)}`} tone={invite.status === "expired" ? "attention" : "plain"} />
+            </>}
+            right={<>
+              {invite.status === "pending" ? <RowButton disabled={pending} aria-label={`Revoke invitation for ${invite.email}`}
+                onClick={() => void run(() => revokeInvite(invite.id), "Invitation revoked.")}>Revoke</RowButton> : null}
+              <RowButton disabled={pending} aria-label={`New link for ${invite.email}`} onClick={() => { setError(""); setMessage(""); setReissue(invite); }}>New link</RowButton>
+            </>} />)}</RowList>
+        </section>
+      ) : null}
+      {isAdmin ? <RowButton variant="primary" size="lg" block onClick={() => go("member-invite")}><UserPlus size={17} aria-hidden="true" />Invite someone</RowButton> : null}
       {isAdmin && pastInvites.length > 0 && (
         <details className="c-form-help c-invite-history">
           <summary>
@@ -321,57 +221,74 @@ export function MembersScreen() {
           ))}
         </details>
       )}
-      {action && (
-        <Dialog
-          title={
-            action.action === "leave"
-              ? `Leave ${hub.name}?`
-              : action.action === "remove"
-                ? `Remove ${action.name}?`
-                : action.action === "admin"
-                  ? `Make ${action.name} an admin?`
-                  : `Make ${action.name} a member?`
-          }
-          pending={pending}
-          onClose={() => setAction(null)}
-        >
-          <p>
-            {action.action === "admin"
-              ? "Admins can invite people, manage membership, edit commune details, record expenses for others and confirm fund contributions."
-              : action.action === "member"
-                ? "They keep their shared records and everyday tools, but lose commune-management permissions."
-                : "This ends access to the commune, not its recorded history. Unresolved balances and active recurring bills are checked on the server before anything changes."}
-          </p>
-          {action.action !== "admin" && pendingSentBy(action.userId) > 0 && (
-            <p className="c-form-help">
-              {pendingSentBy(action.userId) === 1
-                ? `${action.userId === session?.userId ? "Your" : "Their"} open invitation will be withdrawn.`
-                : `${action.userId === session?.userId ? "Your" : "Their"} ${pendingSentBy(action.userId)} open invitations will be withdrawn.`}
-            </p>
-          )}
-          <Feedback error={error} />
-          <div className="a-field-row">
-            <Button
-              disabled={pending}
-              onClick={() =>
-                void run(
-                  () => manageMember(action.userId, action.action),
-                  "Membership updated.",
-                )
-              }
-            >
-              {pending ? "Saving…" : "Confirm change"}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={pending}
-              onClick={() => setAction(null)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </Dialog>
-      )}
-    </>
+      {action ? <MembershipDialog key={`${action.userId}:${action.action}`} {...action} onClose={() => setAction(null)}
+        onDone={() => { setAction(null); setMessage("Membership updated."); }} /> : null}
+      {opened ? <PersonDialog key={opened.userId} member={opened} act={act} onClose={() => setPerson(null)}
+        lastAdmin={opened.role === "admin" && admins.length <= 1} onAsk={(next) => ask(opened, next)} /> : null}
+      {act.dialogs}
+    </div>
   );
+}
+
+/**
+ * One person in this commune (apps/native/app/member): who they are, what is
+ * between the two of you here, how they take money and what is on them. An
+ * admin changes their role or removes them from the foot; you leave from yours.
+ */
+function PersonDialog({ member, act, lastAdmin, onAsk, onClose }: {
+  member: Member; act: MoneyActions; lastAdmin: boolean; onAsk: (action: MemberAction) => void; onClose: () => void;
+}) {
+  const { hub, session, snapshots } = useApp();
+  const now = useStanding();
+  const me = member.userId === session?.userId;
+  const name = firstName(member.name);
+  const between = settlePeople(now.settle, now.recorded).find((item) => item.userId === member.userId && item.currency === hub.currency);
+  const owe = between?.owe.filter((item) => item.communeId === hub.id) ?? [];
+  const owed = between?.owed.filter((item) => item.waiting.communeId === hub.id) ?? [];
+  const links = usePayeeLinks(me ? null : member.userId, hub.id);
+  const total = (list: number[]) => money(list.reduce((sum, minor) => sum + minor, 0), hub.currency);
+  const oweTotal = total(owe.map((item) => item.amountMinor));
+  const owedTotal = total(owed.map((item) => item.debtor.amountMinor));
+  const confirm = owed.find((item) => item.debtor.pending);
+  const nudge = owed.find((item) => !item.debtor.pending && item.debtor.canNudge);
+  const chores = (snapshots[hub.id]?.operations ?? []).filter((item) => item.kind === "task" && item.assigneeId === member.userId && item.status !== "done")
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+  // Paying, confirming or nudging takes this dialog's place.
+  const swap = (action: () => void) => { onClose(); action(); };
+  const manages = hub.role === "admin";
+  return <Dialog title={me ? `${member.name} (you)` : member.name} onClose={onClose} className="c-person">
+    <Face userId={member.userId} name={member.name} size={88} communeId={hub.id} />
+    <p className="c-person-role">{member.role === "admin" ? "Admin" : "Member"} of {hub.name}</p>
+    {me ? null : <section className="c-person-part" aria-labelledby="person-between">
+      <h3 className="r-kicker" id="person-between">Between you in {hub.name}</h3>
+      <RowList labelledBy="person-between">
+        {owe.length ? <Row title={`You owe ${name} ${oweTotal}`} meta={<span>{owe.map((item) => item.title).join(", ")}</span>}
+          right={<RowButton variant="primary" disabled={act.busy} aria-label={links?.length ? `Pay ${name} ${oweTotal}` : `I’ve paid ${name} ${oweTotal}`}
+            onClick={() => swap(() => links?.length ? void act.pay(owe) : act.tell(owe))}>{links?.length ? "Pay" : "I’ve paid"}</RowButton>} /> : null}
+        {owed.length ? <Row title={`${name} owes you ${owedTotal}`} meta={<span>{owed.map((item) => item.waiting.title).join(", ")}</span>}
+          right={confirm ? <RowButton aria-label={`Review what ${name} sent`} onClick={() => swap(() => act.confirm(confirm.waiting, confirm.debtor))}>Review</RowButton>
+            : nudge ? <RowButton aria-label={`Nudge ${name}`} onClick={() => swap(() => act.nudge(nudge.waiting, nudge.debtor))}>Nudge</RowButton> : null} /> : null}
+        {!owe.length && !owed.length ? <Row title="All square" meta={<span>Nothing owed either way here.</span>} /> : null}
+      </RowList>
+    </section>}
+    {links?.length ? <p className="c-takes">{name} takes {links.map((link) => <span key={link.provider}><PayMark provider={link.provider} />{PAY_PROVIDER_NAME[link.provider]}</span>)}</p> : null}
+    <section className="c-person-part" aria-labelledby="person-chores">
+      <h3 className="r-kicker" id="person-chores">{me ? "On you" : `On ${name}`}</h3>
+      <RowList labelledBy="person-chores">
+        {chores.length ? chores.map((item) => {
+          const status = statusFor(item.date, now.today, "task");
+          return <Row key={item.id} title={item.title} meta={<State text={status.text} tone={status.tone} />} />;
+        }) : <Row title="No chores at the moment" />}
+      </RowList>
+    </section>
+    {manages || me ? <div className="c-person-manage">
+      {lastAdmin ? <p id="person-last-admin">{hub.name} must keep an admin. Make someone else one first.</p> : null}
+      <div>
+        {manages ? <button className="r-link" type="button" disabled={lastAdmin} aria-describedby={lastAdmin ? "person-last-admin" : undefined}
+          onClick={() => onAsk(member.role === "admin" ? "member" : "admin")}>{member.role === "admin" ? "Make a member" : "Make an admin"}</button> : null}
+        {me ? <button className="r-link is-danger" type="button" disabled={lastAdmin} aria-describedby={lastAdmin ? "person-last-admin" : undefined} onClick={() => onAsk("leave")}>Leave commune</button>
+          : manages ? <button className="r-link is-danger" type="button" disabled={lastAdmin} onClick={() => onAsk("remove")}>Remove from commune</button> : null}
+      </div>
+    </div> : null}
+  </Dialog>;
 }

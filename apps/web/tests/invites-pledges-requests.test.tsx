@@ -86,10 +86,10 @@ function lostOnce(path: string, answer: (attempt: number) => unknown) {
 
 describe("one request id per open form", () => {
   async function openExpenseForm() {
-    fireEvent.click(await screen.findByRole("button", { name: "Add expense", exact: true }));
-    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a bill" }))[0]);
+    const dialog = screen.getByRole("dialog", { name: "Add a bill" });
     fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Tickets" } });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), { target: { value: "12.00" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), { target: { value: "12.00" } });
     return dialog;
   }
 
@@ -104,13 +104,13 @@ describe("one request id per open form", () => {
     });
     mount("/expenses");
     const dialog = await openExpenseForm();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     expect(within(dialog).getByRole("alert").textContent).toBe(UNCERTAIN_RETRY_SAFE);
     // The retry has to be the same expense, so its details are locked.
     expect((within(dialog).getByLabelText("What was it for?") as HTMLInputElement).disabled).toBe(true);
-    expect((within(dialog).getByLabelText("Amount (GBP)") as HTMLInputElement).disabled).toBe(true);
-    expect((within(dialog).getByRole("button", { name: "Save expense" }) as HTMLButtonElement).disabled).toBe(false);
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    expect((within(dialog).getByLabelText(/^Amount \(GBP\)/) as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: /^Add £/ }) as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     const attempts = sent("/communes/home-1/expenses");
     expect(attempts).toHaveLength(2);
     expect(attempts[0].requestId).toMatch(uuid);
@@ -127,11 +127,11 @@ describe("one request id per open form", () => {
     vi.mocked(post).mockImplementation(async (to) => to === "/communes/home-1/expenses" ? { id: "expense-9", duplicate: false } : { ok: true });
     mount("/expenses");
     let dialog = await openExpenseForm();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     await waitFor(() => expect(app.window).toBeNull());
     act(() => app.go("add-expense"));
     dialog = await openExpenseForm();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     const attempts = sent("/communes/home-1/expenses");
     expect(attempts).toHaveLength(2);
     expect(attempts[1].requestId).toMatch(uuid);
@@ -144,10 +144,10 @@ describe("one request id per open form", () => {
       .mockImplementationOnce(async () => { throw new ApiError("This request was already used for a different change", 400); });
     mount("/expenses");
     const dialog = await openExpenseForm();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     expect(within(dialog).getByRole("alert").textContent).toBe("Choose a current member of this commune. Nothing was saved.");
     expect((within(dialog).getByLabelText("What was it for?") as HTMLInputElement).disabled).toBe(false);
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     expect(within(dialog).getByRole("alert").textContent)
       .toBe("An earlier attempt may already have been saved. Close this and check Expenses before adding it again.");
   });
@@ -157,9 +157,9 @@ describe("one request id per open form", () => {
     lostOnce("/communes/home-1/expenses", () => { throw new ApiError("Only admins can add expenses", 403); });
     mount("/expenses");
     const dialog = await openExpenseForm();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     expect(within(dialog).getByRole("alert").textContent).toBe(UNCERTAIN_RETRY_SAFE);
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add £/ })); });
     expect(within(dialog).getByRole("alert").textContent)
       .toBe("An earlier attempt may already have been saved. Close this and check Expenses before adding it again.");
     expect(sent("/communes/home-1/expenses")).toHaveLength(2);
@@ -432,15 +432,14 @@ describe("pledge notices", () => {
         expenseId: null, title: "Boiler fund", detail: null, createdAt: "2026-10-02T09:00:00Z", readAt: "2026-10-03T09:00:00Z" },
     ];
     mount("/hub");
-    await screen.findByRole("heading", { name: "Shared essentials" });
+    await screen.findByRole("heading", { name: "People" });
     act(() => app.go("notices"));
-    const [changed, cancelled] = within(await screen.findByRole("dialog", { name: "Notices" })).getAllByRole("button", { name: /Boiler fund/ });
-    expect(changed.textContent).toContain("Changed");
-    expect(changed.textContent).toContain("Your pledge was changed by Housemate");
+    const [changed, cancelled] = within(await screen.findByRole("dialog", { name: "Notifications" })).getAllByRole("listitem");
+    expect(changed.textContent).toContain("New: Boiler fund");
+    expect(changed.textContent).toContain("Housemate changed your pledge");
     expect(changed.textContent).toContain("Lowered from £120.00 to £110.00.");
-    expect(cancelled.textContent).toContain("Cancelled");
-    expect(cancelled.textContent).toContain("Your £30.00 pledge was cancelled by Housemate");
-    await act(async () => { fireEvent.click(changed); });
+    expect(cancelled.textContent).toContain("Housemate cancelled your £30.00 pledge");
+    await act(async () => { fireEvent.click(within(changed).getByRole("button", { name: "Open Boiler fund" })); });
     expect(vi.mocked(post)).toHaveBeenCalledWith("/notifications/notice-1/read", {});
     expect(await screen.findByRole("dialog", { name: "Boiler fund" })).toBeTruthy();
   });
@@ -491,27 +490,28 @@ describe("who sent each invitation", () => {
     const base = vi.mocked(api).getMockImplementation()!;
     vi.mocked(api).mockImplementation(async (path, options) => path.endsWith("/invites") ? { invites: records } : base(path, options));
     mount("/members");
-    const theirs = (await screen.findByText("theirs@example.test")).closest(".a-member-row") as HTMLElement;
-    expect(theirs.textContent).toContain(`sent by Housemate on ${formatTimestampDay(records[0].createdAt)}`);
-    const mine = screen.getByText("mine@example.test").closest(".a-member-row") as HTMLElement;
-    expect(mine.textContent).toContain(`sent by you on ${formatTimestampDay(records[1].createdAt)}`);
+    const theirs = (await screen.findByText("theirs@example.test")).closest("li") as HTMLElement;
+    expect(theirs.textContent).toContain(`sent by Housemate · ${formatTimestampDay(records[0].createdAt)}`);
+    const mine = screen.getByText("mine@example.test").closest("li") as HTMLElement;
+    expect(mine.textContent).toContain(`As an admin · sent by you · ${formatTimestampDay(records[1].createdAt)}`);
     const history = screen.getByText("2 past invitations").closest("details")!;
     expect(history.textContent).toContain("withdrawn@example.test · admin · revoked");
     expect(history.textContent).toContain("sent by Priya Shah");
     expect(history.textContent).toContain("older@example.test · member · accepted");
     expect(history.textContent).toContain("sent by a former member");
 
-    const ask = (userId: string, button: string, title: string) => {
-      fireEvent.click(within(document.getElementById(`search-record-member-${userId}`)!).getByRole("button", { name: button }));
+    const ask = (person: RegExp, button: string, title: string) => {
+      fireEvent.click(within(screen.getByRole("list", { name: "People in Our home" })).getByRole("button", { name: person }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: button }));
       const dialog = screen.getByRole("dialog", { name: title });
       const text = dialog.textContent;
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       return text;
     };
-    expect(ask("user-2", "Make member Housemate", "Make Housemate a member?")).toContain("Their open invitation will be withdrawn.");
-    expect(ask("user-2", "Remove Housemate", "Remove Housemate?")).toContain("Their open invitation will be withdrawn.");
-    expect(ask(user.id, "Make member Test Person", "Make Test Person a member?")).toContain("Your open invitation will be withdrawn.");
-    expect(ask(user.id, "Leave", "Leave Our home?")).toContain("Your open invitation will be withdrawn.");
+    expect(ask(/^Housemate/, "Make a member", "Make Housemate a member?")).toContain("Their open invitation will be withdrawn.");
+    expect(ask(/^Housemate/, "Remove from commune", "Remove Housemate?")).toContain("Their open invitation will be withdrawn.");
+    expect(ask(/^You/, "Make a member", "Make Test Person a member?")).toContain("Your open invitation will be withdrawn.");
+    expect(ask(/^You/, "Leave commune", "Leave Our home?")).toContain("Your open invitation will be withdrawn.");
     expect(post).not.toHaveBeenCalled();
   });
 });

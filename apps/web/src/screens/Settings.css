@@ -1,0 +1,51 @@
+/* Settings and a commune's own settings (apps/native/app/account.tsx and
+   commune-settings.tsx). On a computer the groups stand in two columns. */
+@layer screens {
+.c-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; align-items: start; max-width: 1080px; }
+.c-set-column { display: grid; gap: 20px; min-width: 0; }
+.c-set-group { display: grid; gap: 8px; min-width: 0; }
+.c-set-link { color: inherit; text-decoration: none; }
+.c-set-link::after { content: ""; position: absolute; inset: 0; }
+.c-set-value { font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-set-pick { height: 34px; padding: 0 28px 0 12px; border: 1px solid var(--r-line-strong); border-radius: var(--radius-pill); background-color: var(--r-surface); color: var(--r-ink); font: 500 13px/18px var(--font); cursor: pointer; }
+.c-set .a-reminder-usage { margin: 0; }
+:is(.c-set, .c-me) .r-row.is-out .r-icon { background: var(--r-late-soft); color: var(--r-late); }
+:is(.c-set, .c-me) .r-row.is-out .r-row-title { font-weight: 600; color: var(--r-late); }
+
+.c-commune-set { display: grid; gap: 18px; max-width: 620px; }
+.c-commune-set > * { min-width: 0; }
+.c-commune-cover { position: relative; overflow: hidden; border-radius: var(--r-card); }
+.c-commune-cover .a-commune-photo-preview { height: 220px; margin: 0; border-radius: 0; }
+.c-commune-cover-name { position: absolute; inset: auto 0 0; padding: 14px; background: rgba(10, 12, 18, 0.5); color: #fff; }
+.c-commune-cover-name p { margin: 0; font-size: 13px; line-height: 18px; }
+.c-commune-cover-name h2 { margin: 0; overflow: hidden; font: 600 21px/28px var(--font); letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
+.c-commune-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.c-commune-photo .a-photo-bar { margin: 0; }
+.c-commune-form { display: grid; gap: 18px; }
+.c-commune-form > * { min-width: 0; margin: 0; }
+.c-commune-files > button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; color: var(--r-ink); font: inherit; text-align: left; cursor: pointer; }
+.c-commune-files > button + button { box-shadow: inset 0 1px 0 var(--r-line); }
+.c-commune-files > button:disabled { opacity: 0.5; cursor: default; }
+.c-commune-files .r-icon { flex: none; }
+.c-commune-files strong { display: block; font: 500 15px/21px var(--font); }
+.c-commune-files small { display: block; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+
+@media (max-width: 900px) {
+  .c-set { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
+}
+@media (max-width: 560px) {
+  /* The phone menu has these, and a phone has no sidebar. */
+  .c-set .is-wide { display: none; }
+  .c-commune-cover .a-commune-photo-preview { height: 150px; }
+}
+}
+@layer screens {
+/* Fields read as the phone's do: a strong label, no rule between them. */
+.c-commune-form .a-field { padding: 0; border: 0; }
+.c-commune-form .a-field label { font: 600 13px/18px var(--font); color: var(--r-ink); }
+.c-commune-form .a-field-limit { display: none; }
+.c-commune-photo .r-note { padding: 0; }
+@media (max-width: 560px) {
+  .c-set-pick { width: 168px; height: 38px; }
+}
+}

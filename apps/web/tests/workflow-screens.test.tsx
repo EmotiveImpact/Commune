@@ -200,20 +200,17 @@ describe("complete shared workflows", () => {
     expect(within(banner).getByRole("button", { name: "Notifications" })).toBeTruthy();
   });
 
-  it.each(["/hub", "/operations", "/", "/expenses", "/recurring"])("uses the shared calendar for real dated records on %s", async path => {
+  it.each(["/operations", "/recurring"])("gives a dated record its day page on %s, with the day said in words beside it", async path => {
     const date = todayIso();
-    current.operations = [{ id: "dated-task", hubId: commune.id, kind: "task", category: "chore", title: "Kitchen reset", date, allDay: true, assignee: user.name, repeat: "none", status: "open", notes: "" }];
-    // Two, so Home has a dated row as well as its next step.
-    current.expenses = [{ id: "dated-expense", title: "House supplies", category: "Other", amountMinor: 1000, paidByUserId: "user-2", dueOn: date, shares: [{ id: "dated-share", userId: user.id, amountMinor: 1000, settledMinor: 0 }] },
-      { id: "dated-expense-2", title: "Bin bags", category: "Other", amountMinor: 600, paidByUserId: "user-2", dueOn: date, shares: [{ id: "dated-share-2", userId: user.id, amountMinor: 600, settledMinor: 0 }] }];
+    current.operations = [{ id: "dated-task", hubId: commune.id, kind: "task", category: "chore", title: "Kitchen reset", date, allDay: true, assignee: user.name, assigneeId: user.id, repeat: "none", status: "open", notes: "" }];
     current.recurringBills = [{ id: "dated-bill", title: "Internet", amountMinor: 4800, paidByUserId: user.id, allocations: [{ userId: user.id, amountMinor: 4800 }], frequency: "monthly", nextDueOn: date, paused: false, createdBy: user.id }];
     mount(path);
-    await waitFor(() => expect(document.querySelector(".c-calendar-date.is-today")).not.toBeNull());
-    const calendar = document.querySelector(".c-calendar-date")!;
-    expect(calendar.getAttribute("datetime")).toBe(date);
-    expect(calendar.querySelector(".c-calendar-caption")?.textContent).toBe("Today");
-    expect(calendar.querySelector(".c-calendar-weekday")).not.toBeNull();
-    expect(calendar.querySelector(".c-calendar-number")).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".r-day.is-today")).not.toBeNull());
+    const page = document.querySelector(".r-day")!;
+    expect(page.querySelector("strong")?.textContent).toBe(String(Number(date.slice(-2))));
+    expect(page.querySelector("em")?.textContent).toBe("Today");
+    expect(page.getAttribute("aria-hidden")).toBe("true");
+    expect(page.closest("li")?.querySelector(".r-row-meta")?.textContent).toMatch(/today/i);
   });
   it("opens the exact fund returned by search without entering edit mode", async () => {
     current.funds = [{ id: "fund-1", name: "Wrong fund", targetMinor: 10000, commitments: [] },
@@ -225,13 +222,13 @@ describe("complete shared workflows", () => {
     expect(app.searchTarget).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Wrong fund" })).toBeNull();
   });
-  it("focuses the exact member returned by search without triggering a membership action", async () => {
+  it("opens the exact person returned by search without triggering a membership action", async () => {
     mount("/members");
-    await screen.findByRole("button", { name: "Make admin Housemate" });
+    await screen.findByRole("button", { name: /^Housemate/ });
     act(() => app.go("members", { hub: commune.id, record: { kind: "member", id: "user-2" } }));
-    await waitFor(() => expect(document.activeElement?.id).toBe("search-record-member-user-2"));
+    expect(await screen.findByRole("dialog", { name: "Housemate" })).toBeTruthy();
     expect(app.window).toBeNull();
-    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(vi.mocked(api).mock.calls.some(([path]) => path.includes("/members/"))).toBe(false);
   });
   it("does not claim a search-linked note is missing while its commune is loading", async () => {
@@ -243,7 +240,7 @@ describe("complete shared workflows", () => {
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [commune, otherCommune] });
     vi.mocked(loadSnapshot).mockImplementation(async row => row.id === otherCommune.id ? pending.promise : current);
     mount("/expenses");
-    await screen.findByRole("heading", { name: "No expenses yet." });
+    await screen.findByRole("heading", { name: "No bills yet." });
     act(() => app.go("note", { hub: otherCommune.id, note: "exact-note" }));
     expect(screen.queryByText("That note isn’t here.")).toBeNull();
     expect(screen.getByRole("status", { name: "Loading selected record" })).toBeTruthy();
@@ -261,41 +258,18 @@ describe("complete shared workflows", () => {
     expect(screen.queryByRole("status", { name: "Loading shared records" })).toBeNull();
     await act(async () => pending.resolve(current));
   });
-  it.each(["empty", "populated"])("keeps the same quiet heading icons on %s Hub cards", async (state) => {
-    if (state === "populated") {
-      current.expenses = [{
-        id: "expense-1",
-        title: "Internet",
-        amountMinor: 1000,
-        paidByUserId: user.id,
-        dueOn: "2026-01-01",
-        shares: [{ id: "share-1", userId: "user-2", amountMinor: 1000, settledMinor: 0 }],
-      }];
-    }
+  it("goes from the Hub's Notes tab to every note", async () => {
+    current.notes = [{ id: "note-1", title: "Bins", pill: "Bins", kicker: "Everyone", lede: "", body: "Black bags on Tuesday", facts: [] }];
     mount("/hub");
-    await screen.findByRole("heading", { name: "Shared essentials" });
-    const headings = [
-      screen.getByRole("heading", { name: "This week" }),
-      screen.getByRole("heading", { name: "People" }),
-      screen.getByRole("heading", { name: "Shared essentials" }),
-    ];
-    if (state === "populated") headings.push(screen.getByRole("heading", { name: "Recently in your commune" }));
-    for (const heading of headings) {
-      const icon = heading.querySelector(".c-hub-heading-icon");
-      expect(icon).not.toBeNull();
-      expect(icon?.getAttribute("width")).toBe("17");
-      expect(icon?.getAttribute("height")).toBe("17");
-      expect(icon?.getAttribute("stroke-width")).toBe("1.5");
-      expect(icon?.getAttribute("aria-hidden")).toBe("true");
-    }
-    expect(within(screen.getByRole("region", { name: "Commune identity" })).getByRole("heading").querySelector("svg")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "All notes", exact: true }));
-    await screen.findByRole("heading", { name: "No notes yet." });
+    await screen.findByRole("heading", { name: "People" });
+    fireEvent.click(screen.getByRole("tab", { name: "Notes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "All 1 note" }));
+    expect(await screen.findByRole("list", { name: "Notes" })).toBeTruthy();
   });
 
   it("uses one Notes search field in the web shell instead of duplicating it on mobile", async () => {
     mount("/notes");
-    await screen.findByRole("heading", { name: "No notes yet." });
+    await screen.findByText("Nothing written down in Our home yet.");
     expect(
       screen.getByRole("searchbox", { name: "Search notes in this commune" }),
     ).toBeTruthy();
@@ -343,7 +317,7 @@ describe("complete shared workflows", () => {
     chase.focus();
     fireEvent.click(chase);
     const reminder = screen.getByRole("dialog", {
-      name: "A gentle reminder for Housemate",
+      name: "Chase Housemate",
     });
     expect(chase.isConnected).toBe(true);
     fireEvent.click(
@@ -356,13 +330,13 @@ describe("complete shared workflows", () => {
   it("records the selected payer without forcing the recorder into the split", async () => {
     mount("/expenses");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Add expense", exact: true }),
+      (await screen.findAllByRole("button", { name: "Add a bill" }))[0],
     );
-    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    const dialog = screen.getByRole("dialog", { name: "Add a bill" });
     fireEvent.change(within(dialog).getByLabelText("What was it for?"), {
       target: { value: "Tickets" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), {
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), {
       target: { value: "12.00" },
     });
     fireEvent.change(within(dialog).getByLabelText("Paid by"), {
@@ -373,7 +347,7 @@ describe("complete shared workflows", () => {
     });
     fireEvent.click(within(dialog).getByLabelText("Include Test Person"));
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save expense" }),
+      within(dialog).getByRole("button", { name: /^Add £/ }),
     );
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
@@ -404,27 +378,27 @@ describe("complete shared workflows", () => {
     ];
     mount("/templates");
     fireEvent.click(await screen.findByRole("button", { name: "Use split Two to one" }));
-    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    const dialog = screen.getByRole("dialog", { name: "Add a bill" });
     expect(
       (
         within(dialog).getByLabelText(
-          "Saved split (optional)",
+          "Saved split",
         ) as HTMLSelectElement
       ).value,
     ).toBe("template-1");
     expect(
       within(dialog)
-        .getByRole("button", { name: "Shares", exact: true })
+        .getByRole("button", { name: "By shares", exact: true })
         .getAttribute("aria-pressed"),
     ).toBe("true");
     fireEvent.change(within(dialog).getByLabelText("What was it for?"), {
       target: { value: "Shared shop" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), {
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), {
       target: { value: "9.00" },
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save expense" }),
+      within(dialog).getByRole("button", { name: /^Add £/ }),
     );
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith(
@@ -517,25 +491,25 @@ describe("complete shared workflows", () => {
     });
     mount("/recurring");
     fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Add recurring bill",
-        exact: true,
-      }),
+      (await screen.findAllByRole("button", { name: "Add a repeating bill" }))[0],
     );
-    const dialog = screen.getByRole("dialog", { name: "Add recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), {
+    const dialog = screen.getByRole("dialog", { name: "Add a repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), {
       target: { value: "Broadband" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), {
+    fireEvent.change(within(dialog).getByLabelText(/^Amount each time \(GBP\)/), {
       target: { value: "10.01" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Next due"), {
+      target: { value: "pick" },
     });
     fireEvent.change(within(dialog).getByLabelText("Next due date"), {
       target: { value: "2026-10-31" },
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save recurring bill" }),
+      within(dialog).getByRole("button", { name: "Add repeating bill" }),
     );
-    await screen.findByText("Recurring bill saved.");
+    await screen.findByText("Repeating bill saved.");
     const call = vi.mocked(api).mock.calls.find(([path]) => path === "/communes/home-1/recurring")!;
     const { requestId, ...sent } = JSON.parse(String(call[1]?.body));
     expect(sent).toEqual({
@@ -552,7 +526,7 @@ describe("complete shared workflows", () => {
     });
     // An add carries a request id, so a retry cannot add the bill twice.
     expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(screen.getByRole("heading", { name: "Broadband" })).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Recurring bills" })).getByText("Broadband", { selector: ".r-row-title" })).toBeTruthy();
   });
 
   it("confirms a recurring occurrence only after payment, and blocks repeat clicks while saving", async () => {
@@ -769,11 +743,11 @@ describe("complete shared workflows", () => {
     vi.mocked(post).mockImplementation(async (path) => path === "/communes/home-1/invites"
       ? { token: "a".repeat(64), url: "http://localhost:3000/invite?token=new" } : { ok: true });
     mount("/members");
-    const open = (await screen.findByText("open@example.test")).closest(".a-member-row") as HTMLElement;
-    expect(open.textContent).toContain("Pending");
+    const open = (await screen.findByText("open@example.test")).closest("li") as HTMLElement;
+    expect(open.textContent).toContain("Runs out ");
     expect(within(open).getByRole("button", { name: "Revoke invitation for open@example.test" })).toBeTruthy();
-    const expired = screen.getByText("late@example.test").closest(".a-member-row") as HTMLElement;
-    expect(expired.textContent).toContain("Expired");
+    const expired = screen.getByText("late@example.test").closest("li") as HTMLElement;
+    expect(expired.textContent).toContain("Expired ");
     expect(within(expired).queryByRole("button", { name: /Revoke/ })).toBeNull();
     const history = screen.getByText("2 past invitations").closest("details")!;
     expect(history.textContent).toContain("joined@example.test · member · accepted");
@@ -793,18 +767,18 @@ describe("complete shared workflows", () => {
 
   it("requires confirmation for role changes and keeps the last admin protected", async () => {
     mount("/members");
-    const promote = await screen.findByRole("button", { name: "Make admin Housemate" });
-    expect(
-      (screen.getByRole("button", { name: "Make member Test Person" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    fireEvent.click(promote);
+    fireEvent.click(within(await screen.findByRole("list", { name: "People in Our home" })).getByRole("button", { name: /^You/ }));
+    const own = screen.getByRole("dialog", { name: "Test Person (you)" });
+    expect(["Make a member", "Leave commune"].map((name) => (within(own).getByRole("button", { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+    fireEvent.click(within(own).getByRole("button", { name: "Close dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Housemate/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Housemate" })).getByRole("button", { name: "Make an admin" }));
     const dialog = screen.getByRole("dialog", {
       name: "Make Housemate an admin?",
     });
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Confirm change" }),
+      within(dialog).getByRole("button", { name: "Make an admin" }),
     );
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/communes/home-1/members/user-2", {
@@ -912,7 +886,7 @@ describe("recurring bill commands", () => {
   });
   // The visible words of each action; each also names its bill for screen readers.
   const buttons = async (title: string) =>
-    within(await screen.findByRole("region", { name: title })).queryAllByRole("button").map((button) =>
+    within((await screen.findByText(title, { selector: ".r-row-title" })).closest("li")!).queryAllByRole("button").map((button) =>
       [...button.childNodes].filter((node) => !(node instanceof Element && node.classList.contains("c-visually-hidden")))
         .map((node) => node.textContent).join("").trim());
   const asMember = () => {
@@ -936,9 +910,9 @@ describe("recurring bill commands", () => {
       recurring("bill-4", "Someone else's", { createdBy: "user-2", paidByUserId: "user-2" }),
     ];
     mount("/recurring");
-    expect(await buttons("Mine")).toEqual(["Record paid bill", "Skip this period", "Edit", "Pause"]);
+    expect(await buttons("Mine")).toEqual(["Record paid bill", "Pause", "Edit", "Skip"]);
     expect(await buttons("Added by me")).toEqual(["Pause"]);
-    expect(await buttons("Paid by me")).toEqual(["Record paid bill", "Skip this period", "Pause"]);
+    expect(await buttons("Paid by me")).toEqual(["Record paid bill", "Pause", "Skip"]);
     expect(await buttons("Someone else's")).toEqual([]);
   });
 
@@ -961,20 +935,20 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Pause Broadband" }));
-    expect(await screen.findByText("Schedule paused.")).toBeTruthy();
+    expect(await screen.findByText("Broadband is paused. No new bill until you resume it.")).toBeTruthy();
     expect(api).toHaveBeenCalledWith("/recurring/bill-1/pause", expect.objectContaining({ body: '{"paused":true}' }));
     fireEvent.click(screen.getByRole("button", { name: "Archive Broadband" }));
     expect(await screen.findByText("Bill archived and paused. Find it in Archived to restore it.")).toBeTruthy();
     expect(api).toHaveBeenCalledWith("/recurring/bill-1/archive", expect.objectContaining({ body: '{"archived":true}' }));
     // It leaves the active list, and the Archived filter appears with it.
-    expect(screen.queryByRole("region", { name: "Broadband" })).toBeNull();
-    expect(screen.getByText("No active recurring bills.")).toBeTruthy();
+    expect(screen.queryByText("Broadband")).toBeNull();
+    expect(screen.getByText("Nothing repeats at the moment. Bills you put away are in Archived.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Archived" }));
     expect(await buttons("Broadband")).toEqual(["Restore"]);
     fireEvent.click(screen.getByRole("button", { name: "Restore Broadband" }));
     expect(await screen.findByText("Bill restored. It stays paused until someone resumes it.")).toBeTruthy();
     expect(api).toHaveBeenCalledWith("/recurring/bill-1/archive", expect.objectContaining({ body: '{"archived":false}' }));
-    expect(await buttons("Broadband")).toEqual(["Edit", "Resume", "Archive"]);
+    expect(await buttons("Broadband")).toEqual(["Resume", "Edit", "Archive"]);
     expect(saves()).toEqual([]);
   });
 
@@ -994,14 +968,14 @@ describe("recurring bill commands", () => {
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Resume Cleaner" }));
     expect(api).not.toHaveBeenCalledWith("/recurring/bill-1/pause", expect.anything());
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
     expect(within(dialog).getByText("Sam Lee has left, so they were taken out of this split. Check the amounts before saving.")).toBeTruthy();
     expect(within(dialog).getByText("Sam Lee paid this bill and has left. Choose who pays it now.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Save and resume" }));
     expect(await within(dialog).findByText("Choose who pays this bill.")).toBeTruthy();
     expect(saves()).toEqual([]);
     fireEvent.change(within(dialog).getByLabelText("Paid by"), { target: { value: user.id } });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), { target: { value: "5.00" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount each time \(GBP\)/), { target: { value: "5.00" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save and resume" })); });
     expect(await screen.findByText("Bill saved and resumed.")).toBeTruthy();
     expect(saves()).toEqual([{
@@ -1052,19 +1026,19 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Edit Broadband" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Fibre" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Fibre" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     const conflict = await within(dialog).findByRole("alert");
     expect(conflict.textContent).toContain("This bill changed while you were editing.");
     expect(conflict.textContent).toContain("Nothing of yours was saved.");
     expect(conflict.textContent).toContain(`Next due: ${formatReminderDay(due)} to ${formatReminderDay(later)}`);
-    expect((within(dialog).getByRole("button", { name: "Save recurring bill" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep my edits and check again" }));
-    expect((within(dialog).getByLabelText("Bill name") as HTMLInputElement).value).toBe("Fibre");
-    expect((within(dialog).getByLabelText("Next due date") as HTMLInputElement).value).toBe(later);
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
-    expect(await screen.findByText("Recurring bill saved.")).toBeTruthy();
+    expect((within(dialog).getByLabelText("What was it for?") as HTMLInputElement).value).toBe("Fibre");
+    expect((within(dialog).getByLabelText("Next due") as HTMLSelectElement).value).toBe(later);
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
+    expect(await screen.findByText("Repeating bill saved.")).toBeTruthy();
     expect(saves().map((body) => [body.expectedVersion, body.title, body.nextDueOn])).toEqual([[2, "Fibre", due], [3, "Fibre", later]]);
   });
 
@@ -1083,15 +1057,15 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Edit Broadband" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Fibre" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Fibre" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     expect(await within(dialog).findByText(UNCERTAIN_RETRY_SAFE)).toBeTruthy();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     expect(await screen.findByText("Your changes were saved. The reply was lost on the way back, but the bill now shows them.")).toBeTruthy();
     expect(saves().map((body) => body.expectedVersion)).toEqual([2, 2]);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(await screen.findByText("Recurring bill saved.")).toBeTruthy();
+    expect(await screen.findByText("Repeating bill saved.")).toBeTruthy();
     expect(screen.queryByText(/changed by someone else/)).toBeNull();
   });
 
@@ -1113,11 +1087,11 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Edit Broadband" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Fibre" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Fibre" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     expect(await within(dialog).findByText(UNCERTAIN_RETRY_SAFE)).toBeTruthy();
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     const conflict = await within(dialog).findByRole("alert");
     expect(conflict.textContent).toContain("Your earlier save may have gone through. Check the bill below before saving again.");
     expect(conflict.textContent).not.toContain("Nothing of yours was saved.");
@@ -1141,10 +1115,10 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Edit Broadband" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Fibre" } });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Fibre" } });
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+      await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
     }
     const conflict = await within(dialog).findByRole("alert");
     expect(conflict.textContent).toContain("Nothing of yours was saved.");
@@ -1162,14 +1136,14 @@ describe("recurring bill commands", () => {
       throw new ApiError("This request was already used for a different bill", 400);
     });
     mount("/recurring");
-    fireEvent.click(await screen.findByRole("button", { name: "Add recurring bill" }));
-    const dialog = screen.getByRole("dialog", { name: "Add recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Water" } });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), { target: { value: "30.00" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a repeating bill" }))[0]);
+    const dialog = screen.getByRole("dialog", { name: "Add a repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Water" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount each time \(GBP\)/), { target: { value: "30.00" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add repeating bill" })); });
     expect(await within(dialog).findByText(UNCERTAIN_RETRY_SAFE)).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), { target: { value: "32.00" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount each time \(GBP\)/), { target: { value: "32.00" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add repeating bill" })); });
     expect(await within(dialog).findByText(
       "An earlier attempt may already have been saved. Close this and check Recurring before adding it again.")).toBeTruthy();
     const [first, second] = saves();
@@ -1198,8 +1172,8 @@ describe("recurring bill commands", () => {
     });
     mount("/recurring");
     fireEvent.click(await screen.findByRole("button", { name: "Resume Cleaner" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GBP)"), { target: { value: "5.00" } });
+    const dialog = screen.getByRole("dialog", { name: "Edit repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount each time \(GBP\)/), { target: { value: "5.00" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save and resume" })); });
     expect(await within(dialog).findByText(UNCERTAIN_RETRY_SAFE)).toBeTruthy();
     expect(api).not.toHaveBeenCalledWith("/recurring/bill-1/pause", expect.anything());

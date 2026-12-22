@@ -140,18 +140,18 @@ function report(scenario: string) {
 describe("what re-renders", () => {
   it("typing in the Expenses filter re-renders the Expenses screen, not its cards or the rest of the app", async () => {
     await started(`/expenses?commune=${home.id}`);
-    const filter = await screen.findByRole("searchbox", { name: "Filter expenses in this commune" });
-    expect(document.querySelectorAll(".c-expense-entry")).toHaveLength(40);
+    const filter = await screen.findByRole("searchbox", { name: "Filter bills in this commune" });
+    expect(document.querySelectorAll(".c-expense-month li")).toHaveLength(40);
     renders.reset();
     // Every expense still matches, so the same cards stay on screen.
     fireEvent.change(filter, { target: { value: "s" } });
     report("typing one letter in the Expenses filter");
-    expect(document.querySelectorAll(".c-expense-entry")).toHaveLength(40);
+    expect(document.querySelectorAll(".c-expense-month li")).toHaveLength(40);
     expect(renders.of("ExpensesScreen")).toBe(1);
-    expect([renders.of("ExpenseCard"), renders.of("Pill"), renders.of("CalendarDate"), renders.of("ProductShell"), renders.of("Sidebar"), renders.of("Header")])
+    expect([renders.of("BillRow"), renders.of("Face"), renders.of("CommuneBar"), renders.of("ProductShell"), renders.of("Sidebar"), renders.of("Header")])
       .toEqual([0, 0, 0, 0, 0, 0]);
-    // The screen and the two icons in its toolbar (each icon is two components).
-    expect(renders.total()).toBeLessThanOrEqual(5);
+    // The screen, its Add button and two icons (each icon is two components), and the panel around each month.
+    expect(renders.total()).toBeLessThanOrEqual(8);
   });
 
   it("a minute check that finds nothing new re-renders nothing", async () => {
@@ -184,6 +184,7 @@ describe("what re-renders", () => {
     expect(renders.of("NotesScreen")).toBe(1);
     expect([renders.of("NoteTile"), renders.of("NoteIcon"), renders.of("ProductShell"), renders.of("Sidebar"), renders.of("Header")])
       .toEqual([0, 0, 0, 0, 0]);
-    expect(renders.total()).toBeLessThanOrEqual(5);
+    // The screen, its two Add buttons and three icons (each icon is two components).
+    expect(renders.total()).toBeLessThanOrEqual(9);
   });
 });

@@ -34,7 +34,7 @@ date ranges and user-written content. Keep the wording plain and concise.
 | Spacing | 4/8/12/16/24/32 rhythm; retain established desktop 22px page gutter and 22px grid gap |
 | Sidebar | 248px; compact 37px-ish desktop rows with 3px gaps; original switcher and account/avatar remain |
 | Header | Existing 60px desktop header; content aligned to the page gutter |
-| Corners | One shared token family: controls/search/icon actions 9px; cards/hero/dialogs 15px. Pills only for statuses, filter tracks and avatars; inset segments follow their track geometry |
+| Corners | One shared token family: fields you type in 9px; cards/hero/dialogs 24px. Everything you press is round: text buttons, icon buttons, search, tabs and filters, as are statuses and avatars (owner, 22 December 2026) |
 | Elevation | No default card shadows. Overlay elevation only when it communicates layering |
 | Cover tones | `--cover-household` #3d5a4c, `--cover-workspace` #3f4b5a, `--cover-trip` #6a4b3c: behind a commune's cover photo while it loads, and in its place if it cannot load |
 | Focus and green text | `--focus-ring` and `--text-green`: today's sage in light mode, the Hub's #649578 in dark mode and on navy surfaces |
@@ -44,7 +44,7 @@ date ranges and user-written content. Keep the wording plain and concise.
 
 Use semantic tokens with explicit dark-mode counterparts when consolidating CSS. Do not flatten dark mode with hard-coded light overrides. Normal text must reach 4.5:1 contrast; control boundaries/focus must remain discernible. Small metadata must not rely on very low opacity.
 
-Corner authority lives in `apps/web/src/styles/shared.css`: `--radius-control`, `--radius-surface` and `--radius-pill`. Legacy `--radius` / `--radius-sm` are aliases, not a second scale. Search, bell/menu icon actions, primary/secondary buttons, form inputs, close controls and auth controls use the control token. Cards, the Hub photo hero and both dialog families use the surface token. Avatars and informational badges keep their intentionally rounded identity. Do not use a blanket `button` override: a clickable expense/note card is a surface, not an action button. Keep the approved Operations calendar geometry intact.
+Corner authority lives in `apps/web/src/styles/shared.css`: `--radius-control`, `--radius-surface` and `--radius-pill`. Legacy `--radius` / `--radius-sm` are aliases, not a second scale. Buttons, icon actions, close controls, search and tabs use the pill token, signed in or out. Form inputs and menu rows use the control token. Cards, the Hub photo hero and both dialog families use the surface token. Avatars and informational badges keep their intentionally rounded identity. Do not use a blanket `button` override: a clickable expense/note card is a surface, not an action button. Keep the approved Operations calendar geometry intact.
 
 ## Component families
 
@@ -56,8 +56,8 @@ These are system responsibilities, not a demand to rename every existing compone
 | PageHeader | Title, optional useful context, global controls. No duplicate in-content title unless it serves a different hierarchy |
 | QuickFinder | One header search button and native modal, Cmd/Ctrl-K or slash; scoped grouped results with exact-record navigation. Expenses and Notes retain independent in-page filters. No copying another app's styling or credentials |
 | SectionHeader | Heading, optional muted 17–18px line icon, count or one quiet action. Same treatment for populated and empty sections |
-| Button | Primary sage, secondary outline, quiet text, danger. 40px standard; 44px touch target on mobile. Loading/error states retain the action label |
-| SegmentedControl | Shared light track, navy selected state, clear keyboard focus. Operations retains its established placement and behaviour |
+| Button | Round. Primary sage, secondary white with a thin outline (a nudge is a secondary), quiet text, danger. The same on sign-in, sign-up and the error pages. 40px standard; 44px touch target on mobile. Loading/error states retain the action label |
+| SegmentedControl | Shared light round track, sage selected state, clear keyboard focus. A switch that is on is sage too. Operations retains its established placement and behaviour |
 | Panel | White bordered container with consistent padding. Not every list needs a separate nested panel |
 | SummaryAmount | Label, real amount, concise meaning, optional primary action. Money hierarchy through size rather than excessive boldness |
 | ListRow | Leading identity/icon if informative, primary text, secondary metadata, trailing value/status. No nested conflicting click targets |
@@ -67,7 +67,7 @@ These are system responsibilities, not a demand to rename every existing compone
 | DateBadge | Shared `CalendarDate`: Operations' weekday strip, white face, date and Today/Tomorrow; add the month for dates beyond the week. 60px face / 52px below 1000px. Operations date column stays 72px / 56px below 1000px, no shadow or coloured edge |
 | NoteCard / NoteReader | Existing board and reader. Type-specific fields without changing the basic interaction. Contacts keep editable roles; confidential values stay masked |
 | FundCard | Purpose, contributed/target, progress, outstanding pledges and relevant next action. Explicitly records contributions; never implies Commune holds money |
-| FormDialog | Consistent title, close, labelled fields, error placement and action footer. Single column normally; two columns only where a live expense summary earns the space |
+| FormDialog | Consistent title, close, labelled fields, error placement and action footer. The footer’s buttons sit on the right with the main one last; a destructive link that is not the main action sits apart, at the far left. Single column normally; two columns only where a live expense summary earns the space |
 | ReminderConfirmation | Shared Nudge/Chase preview: recipient, purpose, allowance, confirmation and result. Preserve server limits and cooldowns |
 | Empty / Loading / Error | Same section identity and useful destination. Never represent pending data as no commune. Keep existing content during refresh; make genuine failure distinct and retryable |
 
@@ -84,7 +84,7 @@ These are system responsibilities, not a demand to rename every existing compone
 ## Screen roles
 
 - Home (Direction B, chosen 11 October 2026): **where you stand first**, one sentence with an amount per currency, never added across currencies; then the **one next step**, which holds the page's only filled button; then your communes in order of need, the current one tagged; Needs you grouped by when (payments to confirm, overdue, today, this week, later); Waiting on others kept calm (past due in amber, never red); Coming up, the next fortnight's turns and regular bills, shown when nothing else needs you, where a task nobody holds has "I'll do it"; and recent activity. Section heads link onwards (All communes, History, Operations), and Home's desktop top bar carries Add expense beside the bell. When nothing is owed or waiting anywhere, the current commune's photo fills the top instead. On a phone the top bar shows the "commune." wordmark beside the menu in place of a page name and runs into the navy band the sentence sits on, the next step is lifted over the band, several communes show as tiles, Needs you shows its first two with "Show more", and section heads keep their counts but drop their links; when all square, the bar sits over the photo until the page scrolls. Paying and confirming act in place through the existing report and confirm dialogs; tasks and pledges open their record. Next actions, chronologically sorted activity and search span all communes; opening a commune also makes it the active one. Not a duplicate Hub. Its styles are `apps/web/src/screens/Home.css`.
-- Hub: place identity → your balance and immediate needs → this week and shared essentials → recent activity. Keep the new layout. Recover missing useful information selectively; do not automatically put the four old KPI tiles back.
+- Hub: place identity first, then your money here and what needs you, then this week, people and shared essentials. From 1080px wide (22 December 2026) the photo is tall and carries the money card itself, on every tab but Money, with the week, people and essentials in columns under it; on a phone the same parts stack in the phone app's order. Its styles are `apps/web/src/screens/Hub.css`.
 - People: keep hero access obvious; concise member context can be restored without reinstating a large repeated list. Roles, invites and member balances must remain reachable.
 - Expenses: individual **two-column boxes**, one saved expense per box; one column below 760px. Preserve payer, category, due date, status and filters. Label **Total paid** separately from **Your share**; explicitly say when the viewer is not included. Do not replace the boxes with full-width ledger rows.
 - Settle: equally weighted adjacent **You owe / You’re owed** panels, stacked below 760px. Receipt confirmation belongs to the actual bill payer, not the debtor or an unrelated admin. Reminder buttons explain due-date/cooldown/allowance restrictions.

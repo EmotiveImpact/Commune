@@ -52,7 +52,7 @@ export function namesInWords(names: string[], most = 3): string {
   if (names.length < 2) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
-export const firstWord = (name: string) => name.trim().split(/\s+/)[0] || name;
+export { firstName as firstWord } from "../data/names";
 
 /**
  * Where the line appears: 16px above the tab bar on a phone, at the bottom

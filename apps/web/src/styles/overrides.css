@@ -53,17 +53,7 @@ body,
   background: rgba(27, 32, 44, 0.9);
 }
 
-.a-body.is-dark :is(
-  .a-card,
-  .a-panel,
-  .a-set-card,
-  .a-set-list,
-  .a-search,
-  .a-window-frame,
-  .a-window-bar,
-  .a-note-fact,
-  .a-owe-card.a-card
-) {
+.a-body.is-dark :is(.a-card, .a-panel, .a-search, .a-window-frame, .a-window-bar, .a-note-fact, .a-owe-card.a-card) {
   background: var(--white);
   color: var(--ink);
   border-color: var(--border);
@@ -84,13 +74,24 @@ body,
   color: var(--ink);
 }
 
-/* Selected states. The light theme marks a choice with a navy face on a pale
-   track; on the dark canvas that navy matched the track and the choice was
-   invisible. Invert it (cream face, navy text) and keep the chip's own tone. */
-.a-body.is-dark :is(.ops-cuts button.is-on, .c-split-methods button[aria-pressed=true]) {
-  background: var(--ink);
-  color: var(--navy);
+/* The big amount is typed straight on the page, so it has no field behind it. */
+.a-body.is-dark .c-amount-field input.is-large {
+  background: none;
 }
+
+/* On phones a window is a sheet or a page of its own, with a plain Cancel or
+   chevron in its bar, as in the phone app. */
+@media (max-width: 560px) {
+  .a-body.is-dark .a-window-frame:is(.is-bill, .is-page, .is-sheet) {
+    background: var(--c-window);
+  }
+
+  .a-body.is-dark .a-window-frame:is(.is-bill, .is-page) :is(.a-window-bar, .a-window-x) {
+    background: none;
+  }
+}
+
+/* A chosen filter keeps its own soft green on the dark canvas. */
 .a-body.is-dark .a-chip.is-on {
   background: var(--sage-soft);
   color: var(--sage-strong);
@@ -121,23 +122,12 @@ body,
   flex-wrap: nowrap;
 }
 
-.a-body.is-native .ops-prod .ops-add {
-  width: auto;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
 .a-body.is-native .ops-prod .ops-cuts {
   width: min(340px, calc(100% - 118px));
   min-width: 0;
 }
 
 @media (max-width: 560px) {
-  .ops-prod .ops-add {
-    width: auto;
-    flex: 0 0 auto;
-    margin-left: auto;
-  }
 
   .ops-prod .ops-cuts {
     width: min(340px, calc(100% - 118px));
@@ -172,15 +162,8 @@ body,
 /* Operations was drawn for the light theme only: cream cards with ink text,
    so in dark mode the titles turned light-on-cream and disappeared. Give its
    surfaces the dark card face and keep the approved geometry unchanged. */
-.a-body.is-dark :is(.ops-card, .ops-late, .ops-yours) {
-  background: var(--white);
-  border-color: var(--border);
-}
-.a-body.is-dark :is(.ops-note, .ops-board-head small, .ops-cuts button:not(.is-on), .ops-week-row span) {
+.a-body.is-dark :is(.ops-note, .ops-cuts button:not(.is-on)) {
   color: var(--ink-soft);
-}
-.a-body.is-dark :is(.ops-board-head, .ops-week-day + .ops-week-day) {
-  border-color: var(--border);
 }
 .a-body.is-dark .ops-rotation em {
   background: #1d2330;
@@ -194,9 +177,6 @@ body,
 }
 .a-body.is-dark .ops-rotation i {
   background: var(--border-strong);
-}
-.a-body.is-dark .ops-week-row:hover {
-  background: rgba(217, 235, 229, 0.07);
 }
 .a-body.is-dark .ops-kicker.is-late {
   color: var(--danger);
@@ -263,7 +243,7 @@ body,
 }
 
 /* Settings switches: on and off looked alike on the dark card. Off is a dark
-   track with a grey knob; on is a cream track with a navy knob. */
+   track with a grey knob; on is a green track with a dark knob. */
 .a-body.is-dark .a-switch {
   background: #1d2330;
   box-shadow: inset 0 0 0 1px rgba(245, 241, 234, 0.28);
@@ -273,11 +253,11 @@ body,
   box-shadow: none;
 }
 .a-body.is-dark .a-switch[aria-checked="true"] {
-  background: var(--ink);
+  background: var(--action);
   box-shadow: none;
 }
 .a-body.is-dark .a-switch[aria-checked="true"]::after {
-  background: var(--navy);
+  background: var(--on-action);
 }
 .a-body.is-dark ::placeholder {
   color: #9aa3b2;

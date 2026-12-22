@@ -140,7 +140,9 @@ describe("checking for changes", () => {
   it("reads the open commune again when its mark moves, with its invitations and the reminder counts", async () => {
     await started();
     listed = [{ ...home, changeMark: "2026-10-09:4:31" }];
-    records[home.id] = record(listed[0], [expense("expense-new", "Window cleaner", 0)]);
+    records[home.id] = record(listed[0], [expense("expense-new", "Window cleaner", 0, "open")]);
+    // What is owed, bill by bill, is on the Hub's Money tab.
+    fireEvent.click(screen.getByRole("tab", { name: "Money" }));
     await minutesPass();
     expect(await screen.findByText("Window cleaner")).toBeTruthy();
     expect([reads(home.id), calls("/reminders/usage"), calls(`/communes/${home.id}/invites`), calls("/auth/me")])
@@ -235,7 +237,8 @@ describe("checking for changes", () => {
     vi.mocked(loadCommunes).mockImplementationOnce(() => late.promise);
     await minutesPass();
     listed = [{ ...home, changeMark: "2026-10-09:4:31" }];
-    records[home.id] = record(listed[0], [expense("expense-new", "Window cleaner", 0)]);
+    records[home.id] = record(listed[0], [expense("expense-new", "Window cleaner", 0, "open")]);
+    fireEvent.click(screen.getByRole("tab", { name: "Money" }));
     await act(async () => app.refresh());
     expect(await screen.findByText("Window cleaner")).toBeTruthy();
     // The older answer would have taken the commune away.
@@ -274,8 +277,8 @@ describe("older expenses", () => {
     return Promise.resolve({ expenses: earlier.filter((item) => !rest.includes(item)), before: end, from,
       olderCount: rest.length, olderVoidedCount: rest.filter((item) => item.voidedAt).length });
   };
-  const shownNames = () => within(screen.getByRole("region", { name: "Shared expenses" })).queryAllByRole("button")
-    .map((button) => button.querySelector("strong")?.textContent);
+  // Bills are listed month by month, the newest first; one still open always shows, in its own month.
+  const shownNames = () => Array.from(document.querySelectorAll(".c-expense-months .c-bill-name")).map((name) => name.textContent);
   beforeEach(() => {
     records[home.id] = record(home, [groceries, internet, boiler], { olderCount: 3, olderVoidedCount: 1 });
     vi.mocked(loadExpensePage).mockImplementation(pagesOf(older));
@@ -284,38 +287,38 @@ describe("older expenses", () => {
   it("shows open expenses and this month's settled ones, and earlier months on request", async () => {
     mount("/expenses");
     await screen.findByRole("button", { name: /Groceries/ });
-    expect(shownNames()).toEqual(["Boiler repair", "Groceries"]);
-    expect(screen.getByText(`Settled expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(shownNames()).toEqual(["Groceries", "Boiler repair"]);
+    expect(screen.getByText(`Settled bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
 
     // Last month is in the snapshot already.
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    await screen.findByText(`Settled expenses before ${monthLabel(1)} aren’t shown yet.`);
-    expect(shownNames()).toEqual(["Boiler repair", "Groceries", "Internet"]);
+    await screen.findByText(`Settled bills before ${monthLabel(1)} aren’t shown yet.`);
+    expect(shownNames()).toEqual(["Groceries", "Internet", "Boiler repair"]);
     expect(loadExpensePage).not.toHaveBeenCalled();
 
     // Two months back holds nothing, so the next month shown is three months back.
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    await screen.findByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`);
-    expect(shownNames()).toEqual(["Boiler repair", "Groceries", "Internet", "Garden tools"]);
+    await screen.findByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`);
+    expect(shownNames()).toEqual(["Groceries", "Internet", "Garden tools", "Boiler repair"]);
     expect(loadExpensePage).toHaveBeenCalledExactlyOnceWith(home.id, since, 1);
 
     // Voided ones page the same way, and filters apply to what is shown.
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
-    expect(screen.getByText("0 voided expenses · kept for history, not counted in any balance")).toBeTruthy();
-    expect(screen.getByText(`Voided expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText("0 bills voided, kept for history and not counted in any balance.")).toBeTruthy();
+    expect(screen.getByText(`Voided bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Duplicate rent/ });
     expect(loadExpensePage).toHaveBeenLastCalledWith(home.id, monthStart(3), 1);
     expect(screen.queryByRole("button", { name: "Show earlier" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(shownNames()).toEqual(["Boiler repair", "Groceries", "Internet", "Garden tools"]);
+    expect(shownNames()).toEqual(["Groceries", "Internet", "Garden tools", "Boiler repair"]);
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Sofa/ });
     expect(loadExpensePage).toHaveBeenCalledTimes(3);
     // Everything is loaded now.
     expect(screen.queryByRole("button", { name: "Show earlier" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Filter expenses in this commune"), { target: { value: "sofa" } });
+    fireEvent.change(screen.getByLabelText("Filter bills in this commune"), { target: { value: "sofa" } });
     expect(shownNames()).toEqual(["Sofa"]);
   });
 
@@ -323,15 +326,15 @@ describe("older expenses", () => {
     records[home.id] = record(home, [internet, boiler], { olderCount: 3, olderVoidedCount: 1 });
     mount("/expenses");
     await screen.findByRole("button", { name: /Internet/ });
-    expect(shownNames()).toEqual(["Boiler repair", "Internet"]);
-    expect(screen.getByText(`Settled expenses before ${monthLabel(1)} aren’t shown yet.`)).toBeTruthy();
+    expect(shownNames()).toEqual(["Internet", "Boiler repair"]);
+    expect(screen.getByText(`Settled bills before ${monthLabel(1)} aren’t shown yet.`)).toBeTruthy();
   });
 
   it("pages voided expenses on their own, passing over settled ones", async () => {
     mount("/expenses");
     await screen.findByRole("button", { name: /Groceries/ });
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
-    expect(screen.getByText(`Voided expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText(`Voided bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Duplicate rent/ });
     expect(shownNames()).toEqual(["Duplicate rent"]);
@@ -346,7 +349,7 @@ describe("older expenses", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Internet/ });
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Earlier expenses couldn’t be loaded. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Earlier bills couldn’t be loaded. Try again.");
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Garden tools/ });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -365,7 +368,7 @@ describe("older expenses", () => {
     records[home.id] = record(listed[0], [groceries, internet, corrected, boiler], { olderCount: 2, olderVoidedCount: 1 });
     await act(async () => app.refresh());
     await screen.findByRole("button", { name: /Garden tools and seeds/ });
-    expect(shownNames()).toEqual(["Boiler repair", "Groceries", "Internet", "Garden tools and seeds"]);
+    expect(shownNames()).toEqual(["Groceries", "Internet", "Garden tools and seeds", "Boiler repair"]);
     expect(loadExpensePage).toHaveBeenCalledTimes(1);
   });
 
@@ -373,8 +376,8 @@ describe("older expenses", () => {
     records[home.id] = record(home, [], { olderCount: 1, olderVoidedCount: 1 });
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: "Voided" }));
-    expect(screen.getByText(`Voided expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
-    expect(screen.queryByText("No expenses yet.")).toBeNull();
+    expect(screen.getByText(`Voided bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.queryByText("No bills yet.")).toBeNull();
     expect(app.emptyHub).toBe(false);
   });
 
@@ -397,14 +400,14 @@ describe("older expenses", () => {
     it("starts at its newest settled month and pages back past the snapshot’s start", async () => {
       mount("/expenses");
       await screen.findByRole("button", { name: /Farewell dinner/ });
-      expect(shownNames()).toEqual(["Hotel", "Farewell dinner", "Airport taxi"]);
-      expect(screen.getByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+      expect(shownNames()).toEqual(["Farewell dinner", "Airport taxi", "Hotel"]);
+      expect(screen.getByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
       expect(loadExpensePage).not.toHaveBeenCalled();
 
       // Four months back is partly in the snapshot; the rest of it is fetched first.
       fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-      await screen.findByText(`Settled expenses before ${monthLabel(4)} aren’t shown yet.`);
-      expect(shownNames()).toEqual(["Hotel", "Farewell dinner", "Airport taxi", "Museum tickets", "Ferry", "Tram passes"]);
+      await screen.findByText(`Settled bills before ${monthLabel(4)} aren’t shown yet.`);
+      expect(shownNames()).toEqual(["Farewell dinner", "Airport taxi", "Museum tickets", "Hotel", "Ferry", "Tram passes"]);
       expect(vi.mocked(loadExpensePage).mock.calls).toEqual([[home.id, since, 1], [home.id, monthStart(3), 1]]);
 
       fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
@@ -418,7 +421,7 @@ describe("older expenses", () => {
       mount("/expenses");
       await screen.findByRole("button", { name: /Farewell dinner/ });
       expect(shownNames()).toEqual(["Farewell dinner"]);
-      expect(screen.getByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+      expect(screen.getByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
       await screen.findByRole("button", { name: /Museum tickets/ });
       expect(shownNames()).toEqual(["Farewell dinner", "Museum tickets"]);
@@ -426,11 +429,11 @@ describe("older expenses", () => {
       expect(loadExpensePage).not.toHaveBeenCalled();
     });
 
-    it("lists its latest expenses on the hub and in its activity", async () => {
+    it("still says on the hub what is owed there, and keeps its latest expenses as activity", async () => {
       mount("/hub");
-      const recent = await screen.findByRole("region", { name: "Recent expenses" });
-      expect(within(recent).getAllByRole("button").filter((button) => button.textContent !== "All expenses")
-        .map((button) => button.querySelector("strong")?.textContent)).toEqual(["Farewell dinner", "Airport taxi", "Museum tickets"]);
+      fireEvent.click(await screen.findByRole("tab", { name: "Money" }));
+      const owed = await screen.findByRole("region", { name: "Owed to you here" });
+      expect(Array.from(owed.querySelectorAll(".r-row-title")).map((title) => title.textContent)).toEqual(["Hotel"]);
       expect(app.hub.activity.map((row) => row.title)).toEqual(["Farewell dinner", "Airport taxi", "Museum tickets", "Hotel", "Ferry"]);
     });
   });
@@ -443,11 +446,11 @@ describe("older expenses", () => {
     act(() => app.go("expense", { expense: sofa.id }));
     const loading = await screen.findByRole("dialog", { name: "Expense" });
     expect(within(loading).getByRole("status", { name: "Loading selected record" })).toBeTruthy();
-    expect(within(loading).queryByText("That expense isn’t in this hub.")).toBeNull();
+    expect(within(loading).queryByText("That bill isn’t in this commune.")).toBeNull();
     expect(loadExpenseRecords).toHaveBeenCalledExactlyOnceWith(home.id, [sofa.id]);
     await act(async () => pending.resolve({ expenses: [sofa] }));
     const shown = await screen.findByRole("dialog", { name: "Sofa" });
-    expect(within(shown).getByText(/All shares are settled/)).toBeTruthy();
+    expect(within(shown).getByText("Housemate has paid you back")).toBeTruthy();
     // Kept with the other older expenses, so it opens again without a request.
     act(() => app.closeWindow());
     act(() => app.go("expense", { expense: sofa.id }));
@@ -455,16 +458,16 @@ describe("older expenses", () => {
     expect(loadExpenseRecords).toHaveBeenCalledTimes(1);
   });
 
-  it("says a linked expense isn’t in the commune when it is refused or gone, and offers to try again when the connection fails", async () => {
+  it("says a linked bill isn’t in the commune when it is refused or gone, and offers to try again when the connection fails", async () => {
     mount("/hub");
     await screen.findByRole("heading", { name: home.name });
     vi.mocked(loadExpenseRecords).mockRejectedValueOnce(new ApiError("Not a commune member", 403));
     act(() => app.go("expense", { expense: "expense-elsewhere" }));
-    expect(await screen.findByText("That expense isn’t in this hub.")).toBeTruthy();
+    expect(await screen.findByText("That bill isn’t in this commune.")).toBeTruthy();
     act(() => app.closeWindow());
     vi.mocked(loadExpenseRecords).mockResolvedValueOnce({ expenses: [] });
     act(() => app.go("expense", { expense: "expense-gone" }));
-    expect(await screen.findByText("That expense isn’t in this hub.")).toBeTruthy();
+    expect(await screen.findByText("That bill isn’t in this commune.")).toBeTruthy();
     act(() => app.closeWindow());
 
     vi.mocked(loadExpenseRecords).mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -483,13 +486,13 @@ describe("older expenses", () => {
     mount("/settle");
     fireEvent.click(await screen.findByRole("button", { name: "View breakdown" }));
     const dialog = await screen.findByRole("dialog", { name: "Breakdown" });
-    expect(within(dialog).getByText("Loading earlier expenses for the statement…")).toBeTruthy();
+    expect(within(dialog).getByText("Loading earlier bills for the statement…")).toBeTruthy();
     expect(within(dialog).queryByRole("region", { name: "Statement" })).toBeNull();
     expect(loadExpensePage).toHaveBeenCalledExactlyOnceWith(home.id, since, undefined);
     await act(async () => pending.resolve({ expenses: older, before: since, from: null, olderCount: 0, olderVoidedCount: 0 }));
     const statement = await within(dialog).findByRole("region", { name: "Statement" });
     for (const title of ["Sofa", "Duplicate rent", "Garden tools", "Internet"]) expect(statement.textContent).toContain(title);
-    expect(within(dialog).queryByText("Loading earlier expenses for the statement…")).toBeNull();
+    expect(within(dialog).queryByText("Loading earlier bills for the statement…")).toBeNull();
   });
 
   it("says when a statement can’t be shown because earlier expenses didn’t load", async () => {
@@ -497,7 +500,7 @@ describe("older expenses", () => {
     mount("/settle");
     fireEvent.click(await screen.findByRole("button", { name: "View breakdown" }));
     const dialog = await screen.findByRole("dialog", { name: "Breakdown" });
-    expect((await within(dialog).findByRole("alert")).textContent).toContain("Earlier expenses couldn’t be loaded, so the statement isn’t shown.");
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Earlier bills couldn’t be loaded, so the statement isn’t shown.");
     expect(within(dialog).queryByRole("region", { name: "Statement" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     expect((await within(dialog).findByRole("region", { name: "Statement" })).textContent).toContain("Sofa");
@@ -508,14 +511,14 @@ describe("older expenses", () => {
     vi.mocked(loadExpensePage).mockReturnValueOnce(pending.promise);
     mount("/commune-settings");
     fireEvent.click(await screen.findByRole("button", { name: /Download expenses/ }));
-    expect(await screen.findByText("Loading earlier expenses for the file…")).toBeTruthy();
+    expect(await screen.findByText("Loading earlier bills for the file…")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Download all records/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(downloadText).not.toHaveBeenCalled();
     await act(async () => pending.resolve({ expenses: older, before: since, from: null, olderCount: 0, olderVoidedCount: 0 }));
     await waitFor(() => expect(downloadText).toHaveBeenCalledTimes(1));
     const csv = vi.mocked(downloadText).mock.calls[0][1];
     for (const title of ["Sofa", "Duplicate rent", "Garden tools", "Groceries", "Boiler repair"]) expect(csv).toContain(title);
-    expect(screen.queryByText("Loading earlier expenses for the file…")).toBeNull();
+    expect(screen.queryByText("Loading earlier bills for the file…")).toBeNull();
 
     // The next file needs nothing more, and says nothing about a window.
     fireEvent.click(screen.getByRole("button", { name: /Download all records/ }));
@@ -531,7 +534,36 @@ describe("older expenses", () => {
     vi.mocked(loadExpensePage).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     mount("/commune-settings");
     fireEvent.click(await screen.findByRole("button", { name: /Download expenses/ }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Earlier expenses couldn’t be loaded, so no file was made. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Earlier bills couldn’t be loaded, so no file was made. Try again.");
     expect(downloadText).not.toHaveBeenCalled();
+  });
+});
+
+describe("Settle opened straight from its address", () => {
+  const owed = (id: string, title: string): Expense => ({ ...expense(id, title, 0, "open"), paidByUserId: housemate.userId,
+    shares: [{ id: `${id}-own`, userId: user.id, amountMinor: 1000, settledMinor: 0 }] });
+
+  it("counts every commune, and gives no total until they are all in", async () => {
+    const shop: Commune = { ...home, id: "shop-1", name: "Studio" };
+    listed = [home, shop];
+    records = { [home.id]: record(home, [owed("gas", "Gas")]), [shop.id]: record(shop, [owed("ink", "Ink")]) };
+    const second = deferred<Snapshot>();
+    vi.mocked(loadSnapshot).mockImplementation(async (commune) => commune.id === shop.id ? second.promise : records[commune.id]);
+    mount("/settle");
+    expect(await screen.findByRole("heading", { name: "Adding up what you owe…" })).toBeTruthy();
+    await waitFor(() => expect(reads(shop.id, "summary")).toBe(1));
+    second.resolve({ ...records[shop.id], detail: "summary" });
+    expect(await screen.findByRole("heading", { name: "You owe £20.00 to one person." })).toBeTruthy();
+  });
+
+  it("says when a commune could not be loaded", async () => {
+    listed = [home, trip];
+    records = { [home.id]: record(home, [owed("gas", "Gas")]) };
+    vi.mocked(loadSnapshot).mockImplementation(async (commune) => {
+      if (commune.id === trip.id) throw new Error("Offline");
+      return records[commune.id];
+    });
+    mount("/settle");
+    expect(await screen.findByText("Some communes could not be loaded. Open one to try again.")).toBeTruthy();
   });
 });

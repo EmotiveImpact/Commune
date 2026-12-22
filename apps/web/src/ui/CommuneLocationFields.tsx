@@ -1,4 +1,5 @@
 import type { Hub } from "../data/household";
+import { SheetField } from "./SheetForm";
 import { LIMITS } from "../data/limits";
 
 export type CommuneLocation = {
@@ -33,8 +34,7 @@ export function CommuneLocationFields({
   function field(key: Field, label: string, placeholder: string, maxLength: number) {
     const id = `${idPrefix}-${key}`;
     return (
-      <div className="a-field" key={key}>
-        <label htmlFor={id}>{label} <span className="a-field-optional">(optional)</span></label>
+      <SheetField id={id} key={key} label={label} optional>
         <input
           id={id}
           type="text"
@@ -45,15 +45,14 @@ export function CommuneLocationFields({
           disabled={disabled}
           onChange={(event) => onChange({ ...value, [key]: event.target.value })}
         />
-        <span className="a-field-limit">{value[key].length}/{maxLength}</span>
-      </div>
+      </SheetField>
     );
   }
 
   if (type === "Trip") {
     return <>
-      {field("destination", "Destination area", "e.g. Lisbon, Portugal", LIMITS.destination)}
-      {field("stayName", "Stay or hotel name", "e.g. Casa Azul", LIMITS.stayName)}
+      {field("destination", "Destination area", "Lisbon, Portugal", LIMITS.destination)}
+      {field("stayName", "Stay or hotel name", "Casa Azul", LIMITS.stayName)}
       {field("stayAddress", "Stay address", "Street address and postcode", LIMITS.address)}
     </>;
   }

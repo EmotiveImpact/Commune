@@ -39,3 +39,29 @@ export function matchesNoteSearch(note: NoteCard, query: string): boolean {
     .toLocaleLowerCase()
     .includes(query.trim().toLocaleLowerCase());
 }
+
+/** Facts Commune keeps for itself, never shown as details. */
+const OWN_FACTS = ["Who can see", "This Hub"];
+/** Shorter names for a few stored labels, so they fit the label column. */
+const SHOWN_LABEL: Record<string, string> = { "Contact name": "Name", Role: "Does", Collection: "Collected", Where: "Goes", "Who to call": "Call" };
+export const shownLabel = (label: string) => SHOWN_LABEL[label] ?? label;
+
+/** A note's details as people read them, with Commune's own bookkeeping left out. */
+export function shownFacts(note: NoteCard): Array<[string, string]> {
+  return note.facts.filter(([label, value]) => value && !OWN_FACTS.includes(label));
+}
+
+/** A code of any sort stays hidden until it is asked for. */
+export const isHiddenFact = (label: string) => isSecretFact(label) || /\bcode\b/i.test(label);
+
+/** The note's own words, with any password or code repeated in them masked. */
+export function shownBody(note: NoteCard): string {
+  return note.facts
+    .filter(([label, value]) => isHiddenFact(label) && value)
+    .reduce((body, [, value]) => body.split(value).join("••••••••"), note.body || note.lede);
+}
+
+/** House rules written one a line. */
+export function ruleLines(text: string): string[] {
+  return text.split(/\n+/).map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean);
+}

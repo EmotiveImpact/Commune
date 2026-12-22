@@ -6,8 +6,11 @@ export class InvitationEmailError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-type Config = { apiKey: string; from: string; appUrl: string };
-type Payload = { from: string; to: string[]; subject: string; html: string; text: string };
+type Config = { apiKey: string; from: string; appUrl: string; invitesFrom?: string };
+// reply_to appears only in payloads frozen before 22 Dec 2026, and a retry
+// must send exactly what was frozen. New invitations have none, so a reply
+// goes back to the address the invitation came from.
+type Payload = { from: string; to: string[]; reply_to?: string; subject: string; html: string; text: string };
 const TOKEN_PLACEHOLDER = "COMMUNE_INVITATION_TOKEN";
 const REPORT_ADDRESS = "support@ourcommune.io";
 const INVITER_FALLBACK = "A Commune member";
@@ -62,33 +65,105 @@ export const INVITATION_LIMITS_QUERY = `SELECT
   coalesce((SELECT min(m.joined_at) FROM public.commune_members m WHERE m.user_id=$1)
     > now()-interval '24 hours', true) AS new_sender`;
 
-export function renderInvitationEmail(input: { commune: string; inviter: string; role: string; expires: string; appUrl: string; inviteId: string }) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-28" as "28 Dec", the way the app writes a day. */
+export function inviteDay(isoDay: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDay);
+  if (!match || +match[2] < 1 || +match[2] > 12) return safe(isoDay);
+  return `${+match[3]} ${MONTHS[+match[2] - 1]}`;
+}
+
+const KIND_WORDS: Record<string, string> = { household: "a home", workspace: "a workspace", trip: "a trip" };
+// Face colours, in the order faces appear: sage, sand, mist.
+const FACE_COLOURS = [["#d9ebe5", "#1b4332"], ["#f3e3cf", "#7a4a14"], ["#e2e6f0", "#14243b"]] as const;
+const FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif";
+const INK = "#14243b";
+const MUTED = "#60706b";
+const LINE = "#e8e1d8";
+const GREEN = "#2d6a4f";
+
+const firstName = (name: string) => Array.from(safe(name).split(" ")[0] ?? "").slice(0, 24).join("");
+const initial = (name: string) => (Array.from(safe(name))[0] ?? "?").toLocaleUpperCase("en-GB");
+
+function face(name: string, index: number, size: number, ring: boolean) {
+  const [bg, fg] = FACE_COLOURS[index % FACE_COLOURS.length];
+  return `<span style="display:inline-block;width:${size}px;height:${size}px;border-radius:50%;background:${bg};color:${fg};text-align:center;font:700 ${Math.round(size * 0.42)}px/${size}px ${FONT};${ring ? "border:2px solid #fff;" : ""}vertical-align:middle">${html(initial(name))}</span>`;
+}
+
+/** "Priya", "Priya and Dan", "Priya, Dan and Kemi". */
+function listNames(names: string[]) {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export function renderInvitationEmail(input: { commune: string; inviter: string; role: string; expires: string; appUrl: string; inviteId: string; kind?: string; members?: string[] }) {
   const origin = new URL(input.appUrl);
   if (origin.protocol !== "https:") throw new Error("Invitation app URL must use HTTPS");
   // A report names the invitation by its id. The token never leaves the link.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.inviteId)) throw new Error("Invalid invitation id");
   const commune = safe(input.commune);
   const inviter = inviterName(input.inviter);
+  const known = inviter !== INVITER_FALLBACK;
+  const who = known ? firstName(inviter) : inviter;
   const url = `${origin.origin}/invite?token=${TOKEN_PLACEHOLDER}`;
   const report = `mailto:${REPORT_ADDRESS}?subject=${encodeURIComponent(`Report invitation ${input.inviteId}`)}`;
+  const until = inviteDay(input.expires);
+  const where = KIND_WORDS[input.kind ?? ""] ?? "a commune";
+  // Faces of the people already in, inviter first, at most three. A name that
+  // looks like contact details is left out, as it is everywhere in this email.
+  const others = (input.members ?? []).map(firstName).filter((name) => name && !looksLikeContact(name) && name !== who);
+  const people = [...(known ? [who] : []), ...others].slice(0, 3);
+  const extra = (input.members ?? []).length + (known ? 1 : 0) - people.length;
+  const already = people.length
+    ? `${listNames(extra > 0 ? [...people, `${extra} more`] : people)} ${people.length + Math.max(extra, 0) === 1 ? "is" : "are"} already in`
+    : "";
   const subject = Array.from(`${inviter} invited you to join “${commune}” on Commune`).slice(0, 180).join("");
   const summary = `${inviter} has invited you to join “${commune}” as ${input.role === "admin" ? "an admin" : "a member"}.`;
-  const instructions = `Sign in or create an account with the email address that received this invitation. The link expires ${safe(input.expires)}.`;
+  const lede = `${known ? who : "They"} ${known ? "keeps" : "keep"} the bills, chores and who owes what for “${commune}” in one place. Join and you'll see your share straight away.${input.role === "admin" ? " You'll join as an admin." : ""}`;
+  const instructions = `Sign in or create an account with the email address that received this invitation. The link works until ${until}.`;
   const unexpected = "If you weren't expecting this, you can ignore this email or";
+  const facesRow = people.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px"><tr>${people.map((name, i) => `<td style="padding:0">${face(name, i, 30, true)}</td>`).join("")}<td style="padding-left:10px;font:14px/1.4 ${FONT};color:${MUTED}">${html(already)}</td></tr></table>`
+    : "";
+  const p = (text: string) => `<p style="margin:0;font:12px/1.6 ${FONT};color:${MUTED}">${text}</p>`;
   return {
     subject,
-    text: `${summary}\n\nJoin the commune: ${url}\n\n${instructions}\n\n${unexpected} report it: ${report}`,
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(subject)}</title></head>
-<body style="margin:0;background:#f5f1ea;font-family:Inter,Arial,sans-serif;color:#1a1e2b"><table role="presentation" width="100%"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" style="max-width:560px;background:#faf9f7;border:1px solid #e8e1d8;border-radius:18px"><tr><td style="padding:32px"><p style="font-weight:700;font-size:18px">Commune</p><p style="color:#2d6a4f">You're invited</p><h1 style="font-size:28px;line-height:1.2">Join “${html(commune)}”</h1><p style="font-size:16px;line-height:1.6">${html(summary)}</p><p style="margin:28px 0"><a href="${html(url)}" style="display:inline-block;padding:14px 24px;background:#2d6a4f;color:#fff;border-radius:999px;text-decoration:none;font-weight:700">Join the commune</a></p><p style="font-size:13px;line-height:1.6;color:#59645e">${html(instructions)}</p><p style="font-size:13px;line-height:1.6;color:#59645e">${html(unexpected)} <a href="${html(report)}" style="color:#2d6a4f;text-decoration:underline">report it</a>.</p></td></tr></table></td></tr></table></body></html>`,
+    text: `${summary}\n\n${already ? `${already}.\n\n` : ""}Join now: ${url}\n\n${instructions}\n\n${unexpected} report it: ${report}`,
+    // Tables and inline styles only, so the layout holds in every mail app:
+    // the inviter's face first, the commune's name, who is already in, then
+    // one row with the date on the left and the one green button on the right.
+    html: `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(subject)}</title></head>
+<body style="margin:0;background:#f5f1ea;color:${INK}"><div style="display:none;max-height:0;overflow:hidden">${html(summary)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px"><tr><td style="padding:0 8px 16px;font:800 24px ${FONT};letter-spacing:-0.04em;color:${INK}">commune.</td></tr><tr><td>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid ${LINE};border-radius:18px;border-collapse:separate"><tr><td style="padding:26px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td>${face(inviter, 0, 44, false)}</td><td style="padding-left:12px"><div style="font:700 15px/1.4 ${FONT};color:${INK}">${html(known ? `${who} invited you` : "You're invited")}</div><div style="font:13px/1.4 ${FONT};color:${MUTED}">to ${where} on Commune</div></td></tr></table>
+<h1 style="margin:20px 0 8px;font:700 26px/1.2 ${FONT};letter-spacing:-0.02em;color:${INK}">Join ${html(commune)}</h1>
+<p style="margin:0 0 18px;font:15px/1.55 ${FONT};color:#2b3445">${html(lede)}</p>${facesRow}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINE}"><tr><td style="padding-top:18px;font:13px/1.4 ${FONT};color:${MUTED}">Link works until ${html(until)}</td><td align="right" style="padding-top:18px"><a href="${html(url)}" style="display:inline-block;padding:13px 22px;background:${GREEN};color:#ffffff;border-radius:999px;text-decoration:none;font:700 15px ${FONT};white-space:nowrap">Join now</a></td></tr></table>
+</td></tr></table></td></tr>
+<tr><td style="padding:18px 8px 0">${p(`Sign in with the email address this was sent to. ${html(unexpected)} <a href="${html(report)}" style="color:${GREEN};text-decoration:underline">report it</a>.`)}<div style="height:10px"></div>${p("commune. &middot; for people who do life, together.")}</td></tr>
+</table></td></tr></table></body></html>`,
   };
 }
 
+/**
+ * The From line of an invitation: "Priya via Commune <invites@…>". The
+ * address comes from the configured sender. The name is the inviter's
+ * checked account name, quoted, without the characters that end a quote.
+ */
+export function invitationFrom(configured: string, inviter: string): string {
+  const address = (/<([^<>\s]+@[^<>\s]+)>\s*$/.exec(configured)?.[1] ?? configured).trim();
+  if (!/^[^\s@<>"]+@[^\s@<>"]+$/.test(address)) throw new Error("Invitation sender address is not valid");
+  const name = inviterName(inviter);
+  if (name === INVITER_FALLBACK) return `Commune <${address}>`;
+  return `"${Array.from(name.replace(/["\\]/g, "")).slice(0, 60).join("")} via Commune" <${address}>`;
+}
+
 export function invitationMailConfig(): Config | null {
-  const { RESEND_API_KEY, RESEND_FROM, APP_URL } = process.env;
+  const { RESEND_API_KEY, RESEND_FROM, RESEND_INVITES_FROM, APP_URL } = process.env;
   if (!RESEND_API_KEY || !RESEND_FROM || !APP_URL) return null;
   const url = new URL(APP_URL);
   if (url.protocol !== "https:" || url.username || url.password) return null;
-  return { apiKey: RESEND_API_KEY, from: RESEND_FROM, appUrl: url.origin };
+  return { apiKey: RESEND_API_KEY, from: RESEND_FROM, appUrl: url.origin, ...(RESEND_INVITES_FROM ? { invitesFrom: RESEND_INVITES_FROM } : {}) };
 }
 
 // Both the hosted JWT handler and local authenticated API use this service.
@@ -111,7 +186,7 @@ export async function sendInvitationEmail(pool: Pool, actor: string, token: stri
     await client.query(`SELECT 1 FROM public.communes c JOIN public.commune_invites i ON c.id=i.commune_id
       WHERE i.token_hash=$1 FOR KEY SHARE OF c`, [tokenHash]);
     const { rows } = await client.query(`
-      SELECT i.*, c.name AS commune_name, u.name AS inviter_name FROM public.commune_invites i
+      SELECT i.*, c.name AS commune_name, c.kind AS commune_kind, u.name AS inviter_name FROM public.commune_invites i
       JOIN public.communes c ON c.id=i.commune_id
       JOIN public.commune_members m ON m.commune_id=i.commune_id AND m.user_id=$2
         AND m.role='admin' AND m.active
@@ -159,8 +234,15 @@ export async function sendInvitationEmail(pool: Pool, actor: string, token: stri
       if (+limits.sender_count >= 50 || +limits.commune_count >= 100 || +limits.recipient_count >= 3 || +limits.recent_recipient > 0) {
         throw new InvitationEmailError(429, "Invitation email limit reached. Wait before sending again, or share the link directly.");
       }
-      payload = { from: config.from, to: [invite.email], ...renderInvitationEmail({
+      // The other active members, earliest first, for the faces in the email.
+      const members = (await client.query(`SELECT u.name FROM public.commune_members m
+        JOIN commune_private.accounts(ARRAY(SELECT x.user_id::text FROM public.commune_members x
+          WHERE x.commune_id=$1 AND x.active AND x.user_id<>$2 ORDER BY x.joined_at LIMIT 6)) u ON u.id=m.user_id::text
+        WHERE m.commune_id=$1 AND m.active AND m.user_id<>$2 ORDER BY m.joined_at`, [invite.commune_id, actor])).rows
+        .map((row) => inviterName(row.name)).filter((name) => name !== INVITER_FALLBACK);
+      payload = { from: invitationFrom(config.invitesFrom ?? config.from, inviter), to: [invite.email], ...renderInvitationEmail({
         commune: invite.commune_name, inviter, role: invite.role, appUrl: config.appUrl, inviteId,
+        kind: invite.commune_kind, members,
         expires: new Date(invite.expires_at).toISOString().slice(0, 10),
       }) };
       attempt = 1;
@@ -179,7 +261,7 @@ export async function sendInvitationEmail(pool: Pool, actor: string, token: stri
       headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `commune-invite/${inviteId}` },
       // Explicit key order also keeps serialized bytes stable after a JSONB
       // round trip (Postgres may reorder object keys).
-      body: JSON.stringify({ from: payload.from, to: payload.to, subject: payload.subject,
+      body: JSON.stringify({ from: payload.from, to: payload.to, ...(payload.reply_to ? { reply_to: payload.reply_to } : {}), subject: payload.subject,
         text: payload.text.replaceAll(TOKEN_PLACEHOLDER, token), html: payload.html.replaceAll(TOKEN_PLACEHOLDER, token) }),
       signal: AbortSignal.timeout(15_000),
     });

@@ -26,6 +26,8 @@ export type ScreenId =
   | "home-activity"
   | "search"
   | "commune-settings"
+  | "you"
+  | "help"
   | "settings";
 
 export type WindowId =
@@ -88,7 +90,6 @@ export type Hub = {
   oweCta: string;
   credit: boolean;
   kpis: Array<{ go: ScreenId | WindowId; tone: string; kicker: string; num: string; hint: string }>;
-  now: Array<{ go: ScreenId | WindowId; pill: string; tag: string; title: string; when: string; expenseId?: string; operationId?: string; dueOn?: string }>;
   moves: SettlementMove[];
   members: Array<{
     userId?: string;
@@ -136,16 +137,6 @@ export type NoteCard = {
   facts: Array<[string, string]>;
 };
 
-export const NOTE_BODY_HINT: Record<string, string> = {
-  wifi: "Network name and anything guests need to know.",
-  bins: "Which bags, which day, where they go.",
-  keys: "Who has the spare, last lockup, anything that bites.",
-  contacts: "When to contact them, opening hours, or anything helpful.",
-  emergency: "Who to call when the boiler dies at 11pm.",
-  rules: "Quiet hours, shoes and guests.",
-  other: "Anything this commune needs to remember.",
-};
-
 export const PAGE_TITLES: Record<string, string> = {
   home: "Home",
   "home-empty": "Home",
@@ -165,25 +156,27 @@ export const PAGE_TITLES: Record<string, string> = {
   templates: "Templates",
   breakdown: "Breakdown",
   members: "Members",
-  operations: "Operations",
+  operations: "Chores and tasks",
   operation: "Schedule item",
-  "operation-new": "Add to calendar",
+  "operation-new": "Add a chore",
   "operation-edit": "Edit schedule item",
   "announcement-new": "Post an announcement",
   notes: "Notes",
   note: "Note",
-  "note-new": "Add note",
+  "note-new": "Add a note",
   "note-edit": "Edit note",
   activity: "Activity",
   "home-activity": "All activity",
   search: "Search",
   "commune-settings": "Commune settings",
   notices: "Notices",
-  "add-expense": "Add expense",
+  "add-expense": "Add a bill",
   "member-invite": "Invite",
   pay: "Pay a member",
   "pay-method": "How people pay you",
   profile: "Profile",
+  you: "Profile",
+  help: "Help",
   settings: "Settings",
 };
 
@@ -204,8 +197,8 @@ export const PAGE_LEDES: Record<string, string> = {
   funds: "Pledges and recorded contributions.",
   templates: "Shared split preferences.",
   breakdown: "The ledger view of who owes whom.",
-  members: "Balances for this cycle, not personalities.",
-  operations: "What’s late, what’s yours, then the week.",
+  members: "Everyone in this commune.",
+  operations: "What needs doing, and whose turn it is.",
   operation: "The date, owner, and details in one place.",
   "operation-new": "A task to finish, or something everyone should know is happening.",
   "operation-edit": "Change the time, the owner, or take it off the calendar.",
@@ -224,6 +217,8 @@ export const PAGE_LEDES: Record<string, string> = {
   pay: "Choose how to settle outside Commune.",
   "pay-method": "Monzo, PayPal, Revolut or bank details people in your communes see when they owe you.",
   profile: "Your account and payment methods.",
+  you: "Where you stand and how people pay you.",
+  help: "What Commune does, and a way to write to us.",
   settings: "You, the house, and how this app behaves.",
 };
 
@@ -287,6 +282,8 @@ export const SCREEN_PATH: Record<ScreenId, string> = {
   "home-activity": "/activity/all",
   search: "/search",
   "commune-settings": "/commune-settings",
+  you: "/profile",
+  help: "/help",
   settings: "/settings",
 };
 

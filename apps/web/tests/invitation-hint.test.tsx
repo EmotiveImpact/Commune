@@ -65,16 +65,16 @@ const hintRequests = () => vi.mocked(api).mock.calls.filter(([path]) => path.end
 describe("an invitation sent to another address", () => {
   it("says which address, masked, and which account is signed in", async () => {
     mount();
-    await screen.findByRole("heading", { name: "This invitation is for another address" });
-    expect(screen.getByText("It was sent to e•••@g•••.com, and you’re signed in as test@example.test. To join, sign in with the address it was sent to.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign out and use another account" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Continue to Commune" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Join commune" })).toBeNull();
+    await screen.findByRole("heading", { name: "This invite went to e•••@g•••.com" });
+    expect(screen.getByText("You’re signed in as test@example.test. Switch to the email the invite was sent to and you can join.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Switch email" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join now" })).toBeNull();
   });
 
   it("signs out, and comes back to the invitation after signing in again", async () => {
     const location = mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out and use another account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Switch email" }));
     await screen.findByRole("heading", { name: "Welcome back" });
     expect(vi.mocked(post)).toHaveBeenCalledWith("/auth/logout", {});
     expect(sessionStorage.getItem("commune.return-to")).toBe(invitation);
@@ -89,7 +89,7 @@ describe("an invitation sent to another address", () => {
 
   it("carries on to Commune", async () => {
     const location = mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Continue to Commune" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     await screen.findByRole("heading", { name: "Home", level: 1 });
     expect(location.history?.at(-1)).toBe("/");
   });
@@ -97,29 +97,29 @@ describe("an invitation sent to another address", () => {
   it("still leads on when there is nothing to tell", async () => {
     hint = async () => ({ hint: null });
     mount();
-    await screen.findByRole("heading", { name: "Invitation unavailable" });
-    expect(screen.getByRole("button", { name: "Continue to Commune" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign out and use another account" })).toBeNull();
+    await screen.findByRole("heading", { name: "Ask for a fresh invite" });
+    expect(screen.getByRole("button", { name: "Go to Commune" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Switch email" })).toBeNull();
   });
 
   it("does without the hint when it cannot be read", async () => {
     hint = async () => { throw new Error("Network unavailable"); };
     mount();
-    await screen.findByRole("heading", { name: "Invitation unavailable" });
+    await screen.findByRole("heading", { name: "Ask for a fresh invite" });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue to Commune" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Commune" })).toBeTruthy();
   });
 
   it("never asks for a hint for the invited account, or when signed out", async () => {
     preview = { communeName: "Flat 4", role: "member", expiresAt: "2026-10-16T10:00:00Z" };
     mount();
     await screen.findByRole("heading", { name: "Join Flat 4" });
-    expect(screen.getByRole("button", { name: "Join commune" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Join now" })).toBeTruthy();
     expect(hintRequests()).toBe(0);
     cleanup();
     signedIn = null;
     mount();
-    await screen.findByRole("heading", { name: "You have a Commune invitation" });
+    await screen.findByRole("heading", { name: "Sign in to see your invite" });
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(hintRequests()).toBe(0);
   });

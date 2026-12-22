@@ -366,19 +366,34 @@ export function FundsScreen() {
         </div>
         {!pledge.cancelledAt && !fund?.archivedAt && (
           <div className="a-field-row">
-            {isAdmin && remaining > 0 && !(isMine && anotherAdmin) && (
+            {(isMine || isAdmin) && !pledge.contributedMinor && (
               <Button
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   open({
-                    kind: "contribute",
+                    kind: "cancel",
                     fundId: fund!.id,
                     commitmentId: pledge.id,
                   })
                 }
               >
-                Record contribution
+                Cancel pledge
+              </Button>
+            )}
+            {(isMine || isAdmin) && (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() =>
+                  open({
+                    kind: "pledge",
+                    fundId: fund!.id,
+                    commitmentId: pledge.id,
+                  })
+                }
+              >
+                Edit pledge
               </Button>
             )}
             {isAdmin && target && !isMine && (
@@ -403,34 +418,19 @@ export function FundsScreen() {
                 Chase{eligibility.state === "cooldown" ? " · cooldown" : ""}
               </Button>
             )}
-            {(isMine || isAdmin) && (
+            {isAdmin && remaining > 0 && !(isMine && anotherAdmin) && (
               <Button
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   open({
-                    kind: "pledge",
+                    kind: "contribute",
                     fundId: fund!.id,
                     commitmentId: pledge.id,
                   })
                 }
               >
-                Edit pledge
-              </Button>
-            )}
-            {(isMine || isAdmin) && !pledge.contributedMinor && (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() =>
-                  open({
-                    kind: "cancel",
-                    fundId: fund!.id,
-                    commitmentId: pledge.id,
-                  })
-                }
-              >
-                Cancel pledge
+                Record contribution
               </Button>
             )}
           </div>
@@ -685,16 +685,6 @@ export function FundsScreen() {
               )}
               {!fund.archivedAt && (
                 <div className="a-field-row">
-                  {!fund.commitments.some(
-                    (pledge) =>
-                      pledge.userId === session?.userId && !pledge.cancelledAt,
-                  ) && (
-                    <Button
-                      onClick={() => open({ kind: "pledge", fundId: fund.id })}
-                    >
-                      Make a pledge
-                    </Button>
-                  )}
                   {isAdmin && (
                     <>
                       <Button
@@ -713,6 +703,16 @@ export function FundsScreen() {
                       </Button>
                     </>
                   )}
+                  {!fund.commitments.some(
+                    (pledge) =>
+                      pledge.userId === session?.userId && !pledge.cancelledAt,
+                  ) && (
+                    <Button
+                      onClick={() => open({ kind: "pledge", fundId: fund.id })}
+                    >
+                      Make a pledge
+                    </Button>
+                  )}
                 </div>
               )}
             </>
@@ -728,6 +728,13 @@ export function FundsScreen() {
               <Feedback error={error} />
               <div className="a-field-row">
                 <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => setMode(null)}
+                >
+                  Keep active
+                </Button>
+                <Button
                   disabled={pending}
                   onClick={() =>
                     void run(
@@ -737,13 +744,6 @@ export function FundsScreen() {
                   }
                 >
                   Archive fund
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => setMode(null)}
-                >
-                  Keep active
                 </Button>
               </div>
             </>
@@ -762,6 +762,13 @@ export function FundsScreen() {
               <Feedback error={error} />
               <div className="a-field-row">
                 <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => setMode(null)}
+                >
+                  Keep pledge
+                </Button>
+                <Button
                   disabled={pending}
                   onClick={() =>
                     void run(
@@ -776,13 +783,6 @@ export function FundsScreen() {
                   }
                 >
                   Cancel pledge
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => setMode(null)}
-                >
-                  Keep pledge
                 </Button>
               </div>
             </>
@@ -870,6 +870,13 @@ export function FundsScreen() {
               </fieldset>
               <Feedback error={error} />
               <div className="a-field-row">
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => setMode(null)}
+                >
+                  Cancel
+                </Button>
                 <Button type="submit" disabled={pending}>
                   {pending
                     ? "Saving…"
@@ -878,13 +885,6 @@ export function FundsScreen() {
                       : mode.kind === "void"
                         ? "Save correction"
                         : "Save"}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => setMode(null)}
-                >
-                  Cancel
                 </Button>
               </div>
             </form>

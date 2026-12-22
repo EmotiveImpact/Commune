@@ -1,0 +1,44 @@
+/* Profile and Help, as the phone app lays them out: one card about you, then
+   white cards of rows. On a computer, the same column in the middle. */
+@layer screens {
+.c-me { display: grid; gap: 24px; width: 100%; max-width: 560px; margin: 0 auto; font-variant-numeric: tabular-nums; }
+.c-me-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 22px 14px 18px;
+  border-radius: 24px;
+  background: var(--r-surface);
+  box-shadow: inset 0 0 0 1px var(--r-line);
+  color: var(--r-ink);
+  text-align: center;
+}
+.c-me-photo { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.c-me-photo .avatar { width: 88px; height: 88px; border: 0; font-size: 28px; }
+.c-me-edit-profile { position: absolute; top: 14px; right: 14px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--r-recessed); color: var(--r-ink); font: 600 13px/18px var(--font); cursor: pointer; }
+.c-me-edit-profile::after { content: ""; position: absolute; inset: -8px; }
+.c-me-card h2 { margin: 0 0 4px; font: 600 21px/28px var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.c-me-card p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); text-wrap: balance; }
+.c-me-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.c-me-chips button { position: relative; height: 34px; padding: 0 11px; border: 0; border-radius: var(--radius-pill); background: var(--r-recessed); color: var(--r-ink-2); font: 500 13px/18px var(--font); cursor: pointer; }
+.c-me-chips button::after { content: ""; position: absolute; inset: -5px 0; }
+.c-me-chips strong { font-weight: 700; color: var(--r-ink); }
+.c-me-provider { display: inline-flex; align-items: center; gap: 8px; }
+.c-me-fav { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--r-recessed); font-size: 11.5px; font-weight: 600; color: var(--r-ink-2); }
+.c-me-fav svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -10px -4px 0; border: 0; border-radius: 50%; background: none; color: var(--r-ink-2); cursor: pointer; }
+.c-me-star[aria-pressed="true"] svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star:disabled { opacity: .5; cursor: default; }
+.c-me .is-out .r-icon { background: var(--r-late-soft); color: var(--r-late); }
+.c-me .is-out .r-row-title { color: var(--r-late); font-weight: 600; }
+.c-me-version { text-align: center; }
+
+.c-help { gap: 14px; }
+.c-help-panel { display: grid; justify-items: start; gap: 8px; padding: 18px 16px; }
+.c-help-panel h2 { margin: 0; font: 600 15px/21px var(--font); color: var(--r-ink); }
+.c-help-panel p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); overflow-wrap: anywhere; }
+.c-help-panel .r-btn { margin-top: 4px; }
+.c-help-number { width: 28px; height: 28px; border-radius: 50%; background: var(--r-settled); color: var(--r-on-settled); font-size: 13px; font-weight: 600; }
+}

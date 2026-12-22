@@ -105,17 +105,19 @@ function TemplateEditor({
             required
           />
         </Field>
-        <SplitEditor
-          members={hub.members}
-          includedIds={included}
-          onIncludedIds={setIncluded}
-          method={method}
-          onMethod={setMethod}
-          values={values}
-          onValues={setValues}
-          currency={hub.currency}
-          disabled={pending}
-        />
+        <div className="r-panel c-split-card">
+          <SplitEditor
+            members={hub.members}
+            includedIds={included}
+            onIncludedIds={setIncluded}
+            method={method}
+            onMethod={setMethod}
+            values={values}
+            onValues={setValues}
+            currency={hub.currency}
+            disabled={pending}
+          />
+        </div>
         <p className="c-form-help">
           Available to this commune when adding an expense. Each expense still
           validates its amount and active participants before saving.
@@ -125,11 +127,11 @@ function TemplateEditor({
         </p>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Save template"}
-          </Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>
             Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save template"}
           </Button>
         </div>
       </form>
@@ -213,7 +215,7 @@ export function TemplatesScreen() {
           description={
             archived
               ? "Archived templates stay here so their creator or an admin can restore them."
-              : "Save participants, percentages or share weights once. Choose the template in Add expense and check the final split."
+              : "Save participants, percentages or share weights once. Choose the template in Add a bill and check the final split."
           }
         />
       )}

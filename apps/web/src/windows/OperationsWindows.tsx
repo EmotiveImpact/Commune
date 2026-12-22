@@ -1,5 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Calendar } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
+  addDays,
   dateFromIso,
   firstNameOf,
   holdsEdit,
@@ -15,8 +18,13 @@ import {
   type OperationKind,
 } from "../data/operations";
 import { formatDay } from "@commune/core";
+import { formatReminderDay } from "../data/reminders";
+import { PillChoice } from "../ui/PillChoice";
+import { SheetField, SheetFoot } from "../ui/SheetForm";
+import { Face } from "../ui/rows";
 import { useApp } from "../state";
-import { Avatar, Pill } from "../ui/widgets";
+import { CalendarDate } from "../ui/CalendarDate";
+import { Pill } from "../ui/widgets";
 import { cx } from "../ui/cx";
 import { LIMITS } from "../data/limits";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
@@ -53,6 +61,8 @@ export function OperationView() {
     personName,
   } = useApp();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removeSlot, setRemoveSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setRemoveSlot(document.getElementById("commune-window-lead")); }, []);
   // One small panel at a time: skip with a reason, hand over the turn, or
   // say who did someone else's task.
   const [panel, setPanel] = useState<"" | "skip" | "handover" | "doneby">("");
@@ -112,12 +122,10 @@ export function OperationView() {
   return (
     <section className="a-window operation-detail">
       <div className="a-fund-hero operation-detail-hero">
+        <CalendarDate className="operation-detail-date" date={item.date} />
         <div>
-          <span className="a-hero-kicker">
-            {category} · {item.status === "done" ? "Completed" : "Scheduled"}
-          </span>
           <strong>{item.title}</strong>
-          <p>{when}</p>
+          <p>{hub.name} · {category}{item.status === "done" ? " · done" : ""}</p>
         </div>
         <Pill
           tone={
@@ -166,7 +174,7 @@ export function OperationView() {
         ) : null}
         <div className="a-note-fact">
           <span>Visible to</span>
-          <strong>Everyone in this hub</strong>
+          <strong>Everyone in this commune</strong>
         </div>
       </div>
       {item.notes ? (
@@ -221,6 +229,9 @@ export function OperationView() {
             />
           </div>
           <div className="a-field-row">
+            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
+              Cancel
+            </button>
             <button
               className="a-btn"
               type="button"
@@ -228,9 +239,6 @@ export function OperationView() {
               onClick={() => run(() => skipOperation(item.id, reason), "Moved on a week. You can undo this in History.")}
             >
               Skip a week
-            </button>
-            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
-              Cancel
             </button>
           </div>
         </div>
@@ -263,6 +271,9 @@ export function OperationView() {
             />
           </div>
           <div className="a-field-row">
+            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
+              Cancel
+            </button>
             <button
               className="a-btn"
               type="button"
@@ -274,16 +285,25 @@ export function OperationView() {
             >
               Hand over
             </button>
-            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
-              Cancel
-            </button>
           </div>
         </div>
       ) : null}
+      {/* Remove sits at the top left of the window, away from Done and Edit. */}
+      {canRemove && !confirmDelete && removeSlot ? createPortal(
+        <button className="operation-remove" type="button" onClick={() => setConfirmDelete(true)}>
+          Remove
+        </button>, removeSlot) : null}
       {confirmDelete ? (
         <div className="operation-delete">
           <p>Remove this from the calendar? It won’t come back.</p>
           <div className="a-field-row">
+            <button
+              className="a-btn ghost"
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+            >
+              Keep it
+            </button>
             <button
               className="a-btn danger"
               type="button"
@@ -296,28 +316,26 @@ export function OperationView() {
             >
               Remove
             </button>
-            <button
-              className="a-btn ghost"
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-            >
-              Keep it
-            </button>
           </div>
         </div>
       ) : (
         <div className="a-field-row operation-actions">
-          {item.kind === "task" ? (
+          <button
+            className={cx("a-btn", item.kind === "task" && "ghost")}
+            type="button"
+            onClick={() => go("operation-edit", { operation: item.id })}
+          >
+            Edit
+          </button>
+          {item.kind === "task" && item.status === "open" && handTargets.length ? (
             <button
-              className="a-btn"
+              className="a-btn ghost"
               type="button"
               disabled={mutationPending}
-              aria-expanded={needsDoneBy(item, you.id) ? panel === "doneby" : undefined}
-              onClick={() => needsDoneBy(item, you.id)
-                ? openPanel("doneby")
-                : run(() => toggleOperation(item.id), item.status === "done" ? "Reopened." : "Marked done. You can undo this in History.")}
+              aria-expanded={panel === "handover"}
+              onClick={() => openPanel("handover")}
             >
-              {item.status === "done" ? "Mark open" : "Done"}
+              Hand over
             </button>
           ) : null}
           {item.kind === "task" && item.status === "open" && item.repeat !== "none" ? (
@@ -333,31 +351,17 @@ export function OperationView() {
               <span className="operation-label-short">Skip</span>
             </button>
           ) : null}
-          {item.kind === "task" && item.status === "open" && handTargets.length ? (
+          {item.kind === "task" ? (
             <button
-              className="a-btn ghost"
+              className="a-btn"
               type="button"
               disabled={mutationPending}
-              aria-expanded={panel === "handover"}
-              onClick={() => openPanel("handover")}
+              aria-expanded={needsDoneBy(item, you.id) ? panel === "doneby" : undefined}
+              onClick={() => needsDoneBy(item, you.id)
+                ? openPanel("doneby")
+                : run(() => toggleOperation(item.id), item.status === "done" ? "Reopened." : "Marked done. You can undo this in History.")}
             >
-              Hand over
-            </button>
-          ) : null}
-          <button
-            className={cx("a-btn", item.kind === "task" && "ghost")}
-            type="button"
-            onClick={() => go("operation-edit", { operation: item.id })}
-          >
-            Edit
-          </button>
-          {canRemove ? (
-            <button
-              className="operation-remove"
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-            >
-              Remove
+              {item.status === "done" ? "Mark open" : "Done"}
             </button>
           ) : null}
         </div>
@@ -421,14 +425,17 @@ function OccurrenceHistory({ history, undoId, nameOf, disabled, onUndo }: {
   );
 }
 
-export function OperationNew() {
+/** One tap to fill in the chores most homes share, as the phone app offers them. */
+const COMMON_CHORES = ["Put the bins out", "Hoover", "Clean the bathroom", "Clean the kitchen", "Take the recycling out", "Food shop"];
+
+export function OperationNew({ onKind }: { onKind: (kind: OperationKind) => void }) {
   const { addOperation, closeWindow, go } = useApp();
   // One id for this form: an add retried after an unconfirmed save returns
   // what it already added rather than a second copy.
   const requestId = useRef(newRequestId());
   return (
     <OperationForm
-      submitLabel="Add to calendar"
+      onKind={onKind}
       onCancel={closeWindow}
       onSave={async (item) => {
         const id = await addOperation(item, requestId.current);
@@ -490,6 +497,7 @@ export function OperationEdit() {
 function OperationForm({
   item,
   submitLabel,
+  onKind,
   stale = false,
   saved = false,
   onReload,
@@ -497,7 +505,9 @@ function OperationForm({
   onSave,
 }: {
   item?: OperationItem;
-  submitLabel: string;
+  submitLabel?: string;
+  /** Told what is being added, so the sheet's title can say so. */
+  onKind?: (kind: OperationKind) => void;
   /** Changed since this form opened, by someone else. */
   stale?: boolean;
   /** The latest saved version is this form's own last save. */
@@ -523,7 +533,12 @@ function OperationForm({
   const [assigneeId, setAssigneeId] = useState(
     item ? item.assigneeId ?? "" : you.id,
   );
+  // Something new that repeats is taken in turns by everyone, starting with you, unless you say otherwise.
+  const [takingTurns, setTakingTurns] = useState(item ? (item.rotationIds?.length ?? item.rotation?.length ?? 0) > 0 : hub.members.length > 1);
+  const [choosingTurns, setChoosingTurns] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [rotationIds, setRotationIds] = useState<string[]>(() => {
+    if (!item) return hub.members.map((member) => member.userId);
     if (item?.rotationIds?.length) return item.rotationIds;
     // A task saved before ids existed: keep names that match one member.
     return (item?.rotation ?? []).flatMap((name) => {
@@ -541,7 +556,7 @@ function OperationForm({
     .map((member) => member.userId)
     .filter((id) => id === turnHolder || rotationIds.includes(id));
   const [repeat, setRepeat] = useState<NewOperation["repeat"]>(
-    item?.repeat ?? "none",
+    item ? item.repeat ?? "none" : "weekly",
   );
   const [notes, setNotes] = useState(item?.notes ?? "");
   const [attempted, setAttempted] = useState(false);
@@ -552,16 +567,34 @@ function OperationForm({
 
   function chooseKind(next: OperationKind) {
     setKind(next);
-    if (next === "task" && allDay && !operationTime && !item?.time) {
-      setAllDay(false);
+    onKind?.(next);
+    // An event usually has a time; a chore rarely does.
+    if (!operationTime && !item?.time) setAllDay(next === "task");
+  }
+
+  function chooseWho(next: string) {
+    if (next === "turns") {
+      setTakingTurns(true);
+      setRotationIds(hub.members.map((member) => member.userId));
+      if (!assigneeId) setAssigneeId(item?.assigneeId || you.id);
+      return;
     }
+    setTakingTurns(false);
+    setAssigneeId(next === "anyone" ? "" : next);
+  }
+
+  function chooseRepeat(next: "none" | "weekly" | "monthly") {
+    setRepeat(next);
+    // A one-off can't be taken in turns: it stays with whoever has it now.
+    if (next === "none") setTakingTurns(false);
   }
 
   async function save() {
     setAttempted(true);
     if (!title.trim() || !date) {
       // The first field to fix takes focus.
-      document.getElementById(!title.trim() ? "operation-title" : "operation-date")?.focus();
+      if (!title.trim()) document.getElementById("operation-title")?.focus();
+      else document.getElementById("operation-date")?.focus();
       return;
     }
     if (stale) return;
@@ -577,7 +610,7 @@ function OperationForm({
         allDay,
         assigneeId: kind === "task" ? assigneeId || null : null,
         rotationIds:
-          kind === "task" && repeat !== "none" && assigneeId && turns.length > 1
+          kind === "task" && takingTurns && repeat !== "none" && assigneeId && turns.length > 1
             ? turns
             : null,
         repeat: kind === "task" ? repeat : "none",
@@ -587,239 +620,106 @@ function OperationForm({
       const result = commandFailure(failure, "Could not save item");
       setError(!result.rejected ? UNCERTAIN_RETRY_SAFE
         : /already used for a different/i.test(result.message)
-          ? "An earlier attempt may already have been saved. Close this and check the calendar before trying again."
+          ? "An earlier attempt may already have been saved. Close this and check Chores before trying again."
           : result.message);
     } finally {
       setBusy(false);
     }
   }
 
+  const today = todayIso();
+  const saturday = nextSaturday(today);
+  const days: Array<[string, string]> = [[today, "Today"], [addDays(today, 1), "Tomorrow"], [saturday, `Sat ${formatReminderDay(saturday).replace(/^Sat\w* /, "")}`], [addDays(today, 7), "In a week"]];
+  const listed = days.some(([day]) => day === date);
+  const chore = kind === "task";
+  const canTakeTurns = chore && repeat !== "none" && hub.members.length > 1;
+  const everyone = canTakeTurns && turns.length === hub.members.length;
+  const nameOf = (userId: string) => userId === you.id ? "You" : firstNameOf(hub.members.find((member) => member.userId === userId)?.name ?? "");
+
   return (
-    <section className="a-window operation-new">
-      <p className="a-window-kicker">Operations</p>
-      <div className="a-field">
-        <label>What are you adding?</label>
-        <div className="a-seg" role="group" aria-label="Schedule item type">
-          <button
-            type="button"
-            className={cx(kind === "task" && "is-on")}
-            onClick={() => chooseKind("task")}
-          >
-            Task
-          </button>
-          <button
-            type="button"
-            className={cx(kind === "event" && "is-on")}
-            onClick={() => chooseKind("event")}
-          >
-            Event
-          </button>
-        </div>
-        <p className="hint">
-          {kind === "task"
-            ? "Something with an owner and a finish line."
-            : "Something the whole hub should know is happening."}
-        </p>
-      </div>
+    <form className="c-sheet-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) void save(); }}>
+      <SheetField id="operation-title" label={chore ? "What needs doing" : "What’s happening"}
+        problem={titleMissing ? <p className="field-error" id="operation-title-error">{chore ? "Say what needs doing." : "Say what’s happening."}</p> : null}>
+        <input id="operation-title" type="text" value={title} maxLength={LIMITS.operationTitle} aria-invalid={titleMissing || undefined}
+          aria-describedby={titleMissing ? "operation-title-error" : undefined} onChange={(event) => setTitle(event.target.value)}
+          placeholder={chore ? "Put the bins out" : "Plumber visit"} />
+      </SheetField>
+      {chore && !item && !title.trim() ? <div className="c-pill-choice" role="group" aria-label="Common chores"><div className="c-pills">
+        {COMMON_CHORES.map((name) => <button key={name} className="c-pill" type="button" onClick={() => setTitle(name)}>{name}</button>)}
+      </div></div> : null}
 
-      <div className="a-field">
-        <label htmlFor="operation-title">
-          Title <span className="need">Required</span>
-        </label>
-        <input
-          id="operation-title"
-          type="text"
-          value={title}
-          maxLength={LIMITS.operationTitle}
-          aria-invalid={titleMissing}
-          aria-describedby={titleMissing ? "operation-title-error" : undefined}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder={
-            kind === "task" ? "e.g. Put the bins out" : "e.g. Plumber appointment"
-          }
-        />
-        <span className="a-field-limit">{title.length}/{LIMITS.operationTitle}</span>
-        {titleMissing ? (
-          <p className="field-error" id="operation-title-error">Add a title.</p>
-        ) : null}
-      </div>
-
-      {kind === "event" ? (
-        <div className="a-field">
-          <label>Event type</label>
-          <div className="a-note-types" role="group" aria-label="Event type">
-            {OPERATION_CATEGORIES.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={cx(category === id && "is-on")}
-                onClick={() => setCategory(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+      {chore ? <PillChoice label="Whose job" value={takingTurns ? "turns" : assigneeId || "anyone"} onChange={chooseWho}
+        options={[...(canTakeTurns ? [["turns", "Take turns"] as const] : []), ["anyone", "Anyone"] as const,
+          ...hub.members.map((member) => [member.userId, nameOf(member.userId)] as const)]}
+        hint={takingTurns && everyone && !choosingTurns ? <>{coveredFor || turnHolder !== you.id ? `Everyone takes a turn. ${nameOf(turnHolder)} ${turnHolder === you.id ? "have" : "has"} it now.` : "Everyone takes a turn, starting with you."}{" "}
+          <button className="r-link is-quiet" type="button" onClick={() => setChoosingTurns(true)}>Choose who</button></> : undefined} />
+        : <PillChoice label="What kind" options={OPERATION_CATEGORIES} value={category} onChange={setCategory} />}
+      {takingTurns && (choosingTurns || !everyone) ? (
+        <fieldset className="operation-turns r-panel">
+          <legend className="c-visually-hidden">Takes turns</legend>
+          {hub.members.map((member) => {
+            const holder = member.userId === turnHolder;
+            const position = turns.indexOf(member.userId);
+            return (
+              <label className="operation-turn" key={member.userId}>
+                <Face userId={member.userId} name={member.name} size={32} />
+                <span className="operation-turn-name">{member.userId === you.id ? <>You<span className="c-visually-hidden">, {member.name}</span></> : member.name}</span>
+                <span className="operation-turn-note">{holder ? (coveredFor ? "Their turn now, covered" : "Has it now") : position >= 0 ? `Turn ${position + 1}` : ""}</span>
+                <input type="checkbox" checked={position >= 0} disabled={holder}
+                  onChange={(event) => setRotationIds(event.target.checked ? [...turns, member.userId] : turns.filter((id) => id !== member.userId))} />
+              </label>
+            );
+          })}
+        </fieldset>
       ) : null}
 
-      <div className="a-field half">
-        <label htmlFor="operation-date">
-          Date <span className="need">Required</span>
-        </label>
-        <input
-          id="operation-date"
-          type="date"
-          value={date}
-          aria-invalid={dateMissing}
-          aria-describedby={dateMissing ? "operation-date-error" : undefined}
-          onChange={(event) => setDate(event.target.value)}
-        />
-        {dateMissing ? <p className="field-error" id="operation-date-error">Choose a date.</p> : null}
-      </div>
-      <div className="a-field half">
-        <label>Time</label>
-        <div className="a-seg" role="group" aria-label="Time">
-          <button
-            type="button"
-            className={cx(allDay && "is-on")}
-            onClick={() => setAllDay(true)}
-          >
-            All day
-          </button>
-          <button
-            type="button"
-            className={cx(!allDay && "is-on")}
-            onClick={() => setAllDay(false)}
-          >
-            Set time
-          </button>
-        </div>
-      </div>
-      {!allDay ? (
-        <div className="a-field half">
-          <label htmlFor="operation-time">Starts</label>
-          <input
-            id="operation-time"
-            type="time"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </div>
-      ) : null}
+      <PillChoice label={chore ? item ? "Next due" : "First due" : "When"} value={picking || !listed ? "pick" : date}
+        onChange={(next) => { setPicking(next === "pick"); if (next !== "pick") setDate(next); }}
+        options={[...days, ["pick", <><Calendar size={14} aria-hidden="true" /> {listed || !date ? "Pick a date" : formatReminderDay(date)}</>]]} />
+      {picking || !listed ? <SheetField id="operation-date" label="Date" half={!allDay} problem={dateMissing ? <p className="field-error" id="operation-date-error">Choose a date.</p> : null}>
+        <input id="operation-date" type="date" value={date} aria-invalid={dateMissing || undefined} aria-describedby={dateMissing ? "operation-date-error" : undefined}
+          onChange={(event) => { setPicking(true); setDate(event.target.value); }} />
+      </SheetField> : null}
+      {allDay ? null : <SheetField id="operation-time" label="Time" half={picking || !listed}>
+        <input id="operation-time" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
+      </SheetField>}
 
-      {kind === "task" ? (
-        <>
-          <div className="a-field half">
-            <label htmlFor="operation-assignee">Assigned to</label>
-            <select
-              id="operation-assignee"
-              value={assigneeId}
-              onChange={(event) => setAssigneeId(event.target.value)}
-            >
-              <option value="">Unassigned</option>
-              {hub.members.map((member) => (
-                <option key={member.userId} value={member.userId}>
-                  {member.userId === you.id
-                    ? `${member.name} · You`
-                    : member.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="a-field half">
-            <label htmlFor="operation-repeat">Repeats</label>
-            <select
-              id="operation-repeat"
-              value={repeat}
-              onChange={(event) =>
-                setRepeat(event.target.value as NewOperation["repeat"])
-              }
-            >
-              <option value="none">Doesn’t repeat</option>
-              <option value="weekly">Every week</option>
-              <option value="monthly">Every month</option>
-            </select>
-          </div>
-          {repeat !== "none" && assigneeId && hub.members.length > 1 ? (
-            <fieldset className="a-field operation-turns">
-              <legend>Takes turns</legend>
-              {hub.members.map((member) => {
-                const holder = member.userId === turnHolder;
-                const position = turns.indexOf(member.userId);
-                return (
-                  <label className="a-settle-row operation-turn" key={member.userId}>
-                    <input
-                      type="checkbox"
-                      checked={position >= 0}
-                      disabled={holder}
-                      onChange={(event) =>
-                        setRotationIds(
-                          event.target.checked
-                            ? [...rotationIds, member.userId]
-                            : rotationIds.filter((id) => id !== member.userId),
-                        )
-                      }
-                    />
-                    <Avatar tone={member.cls} initials={member.ini} />
-                    <span className="operation-turn-name">
-                      {member.userId === you.id ? `${member.name} · You` : member.name}
-                    </span>
-                    <span className="operation-turn-note">
-                      {holder ? (coveredFor ? "Their turn now, covered" : "Has it now") : position >= 0 ? `Turn ${position + 1}` : ""}
-                    </span>
-                  </label>
-                );
-              })}
-              <p className="hint">
-                {turns.length > 1
-                  ? "When it is done, it passes to the next person in this order."
-                  : "Tick others to take turns. Otherwise it stays with one person."}
-              </p>
-            </fieldset>
-          ) : null}
-        </>
-      ) : null}
+      {chore ? <PillChoice label="Repeats" value={repeat ?? "none"} onChange={chooseRepeat}
+        options={[["weekly", "Every week"], ["monthly", "Every month"], ["none", "Just once"]]} /> : null}
 
-      <div className="a-field">
-        <label htmlFor="operation-notes">Details</label>
-        <textarea
-          id="operation-notes"
-          rows={4}
-          value={notes}
-          maxLength={LIMITS.operationNotes}
-          onChange={(event) => setNotes(event.target.value)}
-          placeholder="Access notes, what to bring, or anything the hub should know."
-        />
-        <p className="hint">Everyone in {hub.name} can see this.</p>
-        <span className="a-field-limit">{notes.length}/{LIMITS.operationNotes}</span>
+      <SheetField id="operation-notes" label="Anything to know" optional>
+        <textarea id="operation-notes" rows={3} value={notes} maxLength={LIMITS.operationNotes} onChange={(event) => setNotes(event.target.value)}
+          placeholder={chore ? "Recycling goes in the blue bin, flattened." : "Who to let in, and where the stopcock is."} />
+      </SheetField>
+      <div className="c-sheet-more">
+        <button className="r-link is-quiet" type="button" onClick={() => setAllDay(!allDay)}>{allDay ? "Add a time" : "No set time"}</button>
+        <button className="r-link is-quiet" type="button" onClick={() => chooseKind(chore ? "event" : "task")}>{chore ? "It’s an event, not a chore" : "It’s a chore, not an event"}</button>
       </div>
 
       {stale && !busy ? (
         <div className="operation-delete operation-panel" role="alert">
           <p>
-            This {item?.kind === "event" ? "event" : "task"} changed while you were editing, and nothing here has been saved.
+            This {item?.kind === "event" ? "event" : "chore"} changed while you were editing, and nothing here has been saved.
             Load the latest details, then make your change again.
           </p>
           <div className="a-field-row">
-            <button className="a-btn" type="button" onClick={onReload}>
+            <button className="r-btn is-secondary" type="button" onClick={onReload}>
               Load the latest details
             </button>
           </div>
         </div>
       ) : saved && !busy ? (
         // It settles the doubt an unconfirmed save left behind.
-        <p className="a-window-note" role="status">Your last save went through.</p>
+        <p className="r-note" role="status">Your last save went through.</p>
       ) : message()}
-      <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => void save()} disabled={busy || stale}>
-          {busy ? "Saving…" : submitLabel}
-        </button>
-        <button className="a-btn ghost" type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </section>
+      <SheetFoot label={submitLabel ?? (chore ? "Add chore" : "Add event")} busy={busy} disabled={stale} onCancel={onCancel} />
+    </form>
   );
+}
+
+/** The next Saturday after today, never today itself. */
+function nextSaturday(today: string): string {
+  return addDays(today, (6 - dateFromIso(today).getDay() + 7) % 7 || 7);
 }
 
 function formatOperationDate(date: string, time?: string): string {

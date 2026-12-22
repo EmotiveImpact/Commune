@@ -1,0 +1,37 @@
+/* Settle by person (apps/native/app/(tabs)/settle.tsx and settle-with). On a
+   computer the repayments already made sit beside the list. */
+@layer screens {
+.c-settle { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px; align-items: start; }
+.c-settle:not(:has(> .c-settle-recent)) { grid-template-columns: minmax(0, 720px); }
+.c-settle-main { display: grid; gap: 18px; min-width: 0; }
+.c-settle-head { display: grid; gap: 6px; padding: 0 4px; }
+.c-settle-headline { margin: 0; font: 600 21px/28px var(--font); letter-spacing: -0.02em; color: var(--r-ink); text-wrap: balance; }
+.c-settle-head p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
+.c-settle-group { display: grid; gap: 10px; min-width: 0; }
+.c-settle-person .r-row-title { font-weight: 600; line-height: 20px; }
+.c-settle-person .r-row-meta { padding-top: 1px; gap: 1px; }
+.c-settle-square { padding: 18px 16px; }
+.c-settle-square strong { font: 600 15px/21px var(--font); }
+.c-settle-square p { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
+.c-settle-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; }
+
+.c-you-and > .r-face { position: absolute; top: 22px; left: 22px; }
+.c-you-and-lines { display: grid; gap: 1px; margin: 0 40px 18px 66px; }
+.c-you-and-lines p { margin: 0; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-you-and .c-settle-group { gap: 8px; margin-bottom: 18px; }
+.c-you-and-end { display: grid; gap: 8px; justify-items: center; }
+.c-you-and-end p { margin: 0; font-size: 13px; line-height: 18px; color: var(--r-ink-2); text-align: center; }
+.c-you-and-links { display: flex; justify-content: center; gap: 24px; padding: 6px 0 2px; }
+
+@media (max-width: 1000px) {
+  .c-settle { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  /* The phone app's Settle ends at its list; each bill keeps its own history. */
+  .c-settle-recent { display: none; }
+}
+}
+@layer overrides {
+.c-product-dialog.c-you-and { width: min(480px, calc(100vw - 32px)); padding: 22px; background: var(--paper); }
+.c-product-dialog.c-you-and > h2 { margin: 1px 44px 2px 66px; font: 600 19px/26px var(--font); letter-spacing: -0.01em; }
+}
