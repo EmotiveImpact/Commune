@@ -14,17 +14,17 @@ this is not a replacement of Neon Auth or a switch back to Supabase.
 - [Current design language and preserved layouts](../../docs/DESIGN-LANGUAGE.md)
 - [Local build-out from 5 October: migrations 0020 onwards](../../docs/LOCAL-BUILDOUT-2026-10-05.md)
 
-Pay links, **0042** (local only), add `my_pay_links`, `set_pay_link`,
+Pay links, **0042**, add `my_pay_links`, `set_pay_link`,
 `remove_pay_link` and `payLinks` in the full snapshot (not the summary).
 Apply it after 0041, then deploy the client that calls them. The previous
 client ignores the new snapshot field. Test: `tests/pay_links.sql`.
 
-A favourite pay link, **0043** (local only), adds `preferred` to each pay
+A favourite pay link, **0043**, adds `preferred` to each pay
 link (the favourite listed first, at most one per person) and
 `set_preferred_pay_link`. Apply it after 0042, then deploy the client that
 offers it. The previous client ignores the new field. Test: `tests/pay_links.sql`.
 
-Join codes, **0044** (local only), add QR codes that need no email:
+Join codes, **0044**, add QR codes that need no email:
 `communes.join_mode` (`approve` by default, `instant` or `off`), the
 `commune_join_codes` and `commune_join_requests` tables, and
 `commune_join_state`, `set_commune_join_mode`, `create_join_code`,
@@ -36,19 +36,19 @@ unaffected by the join setting. A code that no longer works raises SQLSTATE
 the clients that offer it; the previous clients do not call it. Test:
 `tests/join_codes.sql`.
 
-A group chat link, **0045** (local only), adds `chat_link` to each commune
+A group chat link, **0045**, adds `chat_link` to each commune
 (a WhatsApp group invite link or empty), `set_commune_chat_link` (admins
 only) and `chatLink` in `my_communes` and the snapshot's commune. Apply it
 after 0044, then deploy the client that shows it. The previous client ignores
 the new field. Test: `tests/group_chat_link.sql`.
 
-Who lives there, **0047** (local only), adds `invite_people`: the inviter's
+Who lives there, **0047**, adds `invite_people`: the inviter's
 first name and the members' first names for the invitation page, readable only
 by the signed-in, verified account an open emailed invitation was sent to. A
 personal link (0046) shows none. It depends on 0038. The client works with or
 without it. Test: `tests/invite_people.sql`.
 
-Invitations inside the app, **0051** (local only): `create_personal_invite`
+Invitations inside the app, **0051**: `create_personal_invite`
 takes the one picked number (the old three-argument form is dropped), and when
 an account has confirmed it (0050) the invitation is listed for that person by
 `my_invites`, with `accept_my_invite` and `decline_my_invite`. A no is kept for 30 days:
@@ -58,7 +58,7 @@ the same result either way. Who it reached is kept in
 `commune_private.invite_addressees`; the number is not stored. Apply after 0046
 and 0050. Test: `tests/invite_addressees.sql`.
 
-Personal invitations, **0046** (local only), let an admin invite one named
+Personal invitations, **0046**, let an admin invite one named
 person (picked from their phone's contacts or typed) with a link sent on
 WhatsApp or by text. `commune_invites.email` may now be empty, with
 `invitee_name` and `sent_via` (`whatsapp`, `text` or `link`) in its place;
@@ -73,7 +73,7 @@ after 0044, then deploy the clients that offer it. The previous
 web client leaves personal invitations out of its list. Test:
 `tests/personal_invites.sql`.
 
-Short join codes, **0048** (local only), give every join code a short form
+Short join codes, **0048**, give every join code a short form
 people can read out or type, such as `PARK-7Q4M2` (`commune_join_codes.short_code`),
 and add `find_join_code(p_code)`, which turns a typed code into the long one.
 Typing is forgiving (case, spaces, dashes, 0 for O and 1 for I). Each person
@@ -82,7 +82,7 @@ may miss ten times an hour (`commune_join_code_tries`); the eleventh try raises
 after 0044 and before any client that offers typing a code. Test:
 `tests/join_short_codes.sql`.
 
-Confirmed phone numbers, **0050** (local only), hold the one number each
+Confirmed phone numbers, **0050**, hold the one number each
 account proves at sign-up, by WhatsApp or a texted code
 (`commune_private.confirmed_phones`, E.164, unique so a number has one
 account). `commune_private.e164_phone` writes a number the one way,
@@ -93,9 +93,16 @@ functions call them, so nobody can ask whether a number has an account. What
 proves a number (the WhatsApp webhook, the texted code) is not built yet.
 Test: `tests/confirmed_phones.sql`.
 
-Migrations **0015 to 0041 are local only**. They have not been applied to any
-Neon branch. Release order when they are: apply 0013 to 0041 in numeric order
-to the preview branch, refresh that branch's Data API schema cache, then
+**What is live.** The hosted database (Neon project `commune`) has every
+migration, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
+the same statements ran on a branch of it. Its functions, columns, constraints,
+indexes, triggers and grants matched a database built from these files. The
+snapshot `before-0044-0051-2026-12-22` is from just before.
+
+The release rules below were written for the earlier database, which stopped
+at 0011; they still explain what each change needs. Its order was: apply 0013
+to 0041 in numeric order to the preview branch, refresh that branch's Data API schema cache, then
 deploy the matching web client. The new client calls `send_reminder_command`,
 `record_share_receipt`, `reverse_share_receipt`, `correct_expense`,
 `void_expense`, `record_operation_occurrence` and `undo_operation_occurrence`,

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
+import { FONT, GREEN, INK, LINE, MUTED, face, firstName, html, safe } from "./layout.ts";
 
 export class InvitationEmailError extends Error {
   status: number;
@@ -14,12 +15,6 @@ type Payload = { from: string; to: string[]; reply_to?: string; subject: string;
 const TOKEN_PLACEHOLDER = "COMMUNE_INVITATION_TOKEN";
 const REPORT_ADDRESS = "support@ourcommune.io";
 const INVITER_FALLBACK = "A Commune member";
-// Names come from people. Keep each on one line, and drop the marks that
-// reorder text on screen, so a reader sees the characters that were checked.
-const safe = (value: string) => value
-  .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
-  .replace(/[\u0000-\u001f\u007f-\u009f\s]+/gu, " ").trim();
-const html = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
 // The same rule as commune_private.looks_like_contact (migration 0033): "://"
 // or "www.", an email-like x@y, a domain-like token ending in a common
@@ -74,21 +69,6 @@ export function inviteDay(isoDay: string): string {
 }
 
 const KIND_WORDS: Record<string, string> = { household: "a home", workspace: "a workspace", trip: "a trip" };
-// Face colours, in the order faces appear: sage, sand, mist.
-const FACE_COLOURS = [["#d9ebe5", "#1b4332"], ["#f3e3cf", "#7a4a14"], ["#e2e6f0", "#14243b"]] as const;
-const FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif";
-const INK = "#14243b";
-const MUTED = "#60706b";
-const LINE = "#e8e1d8";
-const GREEN = "#2d6a4f";
-
-const firstName = (name: string) => Array.from(safe(name).split(" ")[0] ?? "").slice(0, 24).join("");
-const initial = (name: string) => (Array.from(safe(name))[0] ?? "?").toLocaleUpperCase("en-GB");
-
-function face(name: string, index: number, size: number, ring: boolean) {
-  const [bg, fg] = FACE_COLOURS[index % FACE_COLOURS.length];
-  return `<span style="display:inline-block;width:${size}px;height:${size}px;border-radius:50%;background:${bg};color:${fg};text-align:center;font:700 ${Math.round(size * 0.42)}px/${size}px ${FONT};${ring ? "border:2px solid #fff;" : ""}vertical-align:middle">${html(initial(name))}</span>`;
-}
 
 /** "Priya", "Priya and Dan", "Priya, Dan and Kemi". */
 function listNames(names: string[]) {

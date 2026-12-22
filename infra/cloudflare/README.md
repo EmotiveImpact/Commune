@@ -21,8 +21,8 @@ through Commune's own Resend account (see "The email sender").
 | Database, sign-in, Data API | Neon (Postgres, Neon Auth, Data API) | Stays on Neon, reached from the email Worker through Hyperdrive | none in this repository |
 | Email delivery | Resend | Stays on Resend | none |
 
-The database stays Postgres. The money rules live in 139 database functions,
-25 row-level policies and 43 migrations; Cloudflare's own database (D1) is
+The database stays Postgres. The money rules live in 171 database functions,
+25 row-level policies and 51 migrations; Cloudflare's own database (D1) is
 SQLite and would mean rewriting and re-proving all of it.
 
 Static requests to a Worker's assets are free and do not count towards the
@@ -51,8 +51,9 @@ requests a day, five timers) are Commune's alone.
   `X-Robots-Tag: noindex`.
 - Database: Neon project `commune` in the Neon organisation named "Commune"
   (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
-  0043 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
-  workers.dev address. Sign-up codes go out through Neon's shared sender.
+  0051 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
+  workers.dev address. Sign-in codes and
+  new password links go out through `commune-email`.
   Google sign-in runs on Neon's shared test credentials, which are meant for
   testing: the Google screen says "Neon Auth" until Commune has its own Google
   client. Apple sign-in has no shared credentials and needs a Services ID, a
@@ -111,11 +112,17 @@ sends nothing.
   every file.
 - With Workers Builds, use `pnpm run release` as the deploy command.
 
+First used live on 22 December 2026 (17:23 to 17:33 UTC), with `/login` and
+every file it names loaded about every two seconds: 367 loads, no missing
+file, although old and new pages alternated for about 20 seconds during step
+2. Cloudflare rate-limited the second upload and wrangler waited 3 minutes and
+carried on by itself; the step 1 version was live meanwhile. `releases.json`
+is there now, so `--previous` is no longer needed.
+
 Simulated on 22 December 2026 with two real builds on local Workers, each
 request going to either version at random: a plain deploy missed files on 23 of
 24 page loads and 5 never opened; both steps of this one missed none in 24
-each. It has not been used on the live site yet. `commune-website` still
-deploys the plain way.
+each. `commune-website` still deploys the plain way.
 
 ## The email timer, and why it is built this way
 
@@ -173,7 +180,8 @@ sender before that:
 
 - `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
   Worker and passed straight into `wrangler secret`.
-- `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders and nudges.
+- `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders, nudges,
+  sign-in codes and new password links.
 - `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.
   The code that reads it is in pull request 66, which is what the live Worker
   and app were deployed from. Deploy from there or later, not from this branch
@@ -183,6 +191,37 @@ sender before that:
   belong to Spaceship's email forwarding and must stay.
 - `RESEND_WEBHOOK_SECRET` belongs to a Resend webhook for `email.bounced` and
   `email.complained` at `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
+
+### Sign-in codes and new password links
+
+Neon Auth makes the codes and links; this Worker emails them, in Commune's
+design (`src/authWebhook.ts`, `src/authEmails.ts`). Neon Auth's webhook on the
+live branch must be set to:
+
+| Field | Value |
+| --- | --- |
+| `webhook_url` | `https://commune-email.ourcommune.workers.dev/webhooks/neon-auth` |
+| `enabled_events` | `send.otp`, `send.magic_link` |
+| `timeout_seconds` | 5 (the Worker answers within 4) |
+
+- Each message is checked against Neon Auth's own signing keys
+  (`NEON_AUTH_JWKS_URL`), so there is no shared secret to keep.
+- While the webhook is on, Neon Auth sends none of these emails itself. It
+  tells the person a code is on its way whether or not one could be sent, so
+  a failure shows only in the Worker's log ("Sign-in email not sent"). The
+  Worker retries for four seconds and Neon Auth then delivers again, up to
+  three times, always as the same one email.
+- **Deploy the Worker first, then turn the webhook on.** Never roll the Worker
+  back past this route with the webhook still on: nobody would get a code.
+- To go back to Neon's own sender at once, turn the webhook off
+  (`enabled: false`). Nothing needs deploying.
+- Every code counts towards the Resend plan's daily and monthly limits, along
+  with invitations and reminders.
+
+On since 22 December 2026 (Worker version `018b468d`). Checked that day on the
+live service with a throwaway account: a sign-in code, a sign-up code and a new
+password link each arrived once from `notify@ourcommune.io`, and the code, the
+link and the new password all worked.
 
 The app is built with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
 address, so Nudge and invitations call it directly.
@@ -237,7 +276,7 @@ Still to do:
 - Check a Nudge email and its unsubscribe link with two real accounts.
 - Connect the repository to the Workers, or add a deploy token, so merges go
   live.
-- Give Neon Auth Commune's own Google client, its own email sender and, if
+- Give Neon Auth Commune's own Google client and, if
   wanted, Apple sign-in.
 - Remove the test account and test commune from the database.
 - Turn on DNSSEC again, this time from Cloudflare, with its DS record added at
