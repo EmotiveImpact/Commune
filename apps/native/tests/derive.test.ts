@@ -255,6 +255,16 @@ describe("the Expenses list", () => {
     expect(stand("Water rates")).toMatchObject({ kind: "settled", text: "Settled" });
   });
 
+  it("says a bill you've paid is sent, never owed or late, until they confirm it", async () => {
+    const { user, snapshots } = await load();
+    const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
+    const bill = park.expenses.find((expense) => expense.title === "Broadband")!;
+    const told = (amountMinor: number) => ({ ...bill, shares: bill.shares.map((share) => share.userId === user.id
+      ? { ...share, paymentReports: [{ id: "r1", reportedBy: user.id, amountMinor, sentOn: TODAY, reference: null, reportedAt: `${TODAY}T09:00:00Z`, status: "pending" as const, resolvedAt: null, resolvedBy: null, note: null, receiptId: null }] } : share) });
+    expect(billStand(told(1200), user.id, TODAY, "GBP")).toEqual({ kind: "sent", text: "Sent £12.00, unconfirmed", tone: "plain" });
+    expect(billStand(told(500), user.id, TODAY, "GBP")).toEqual({ kind: "owe", text: "You owe £12.00", tone: "late" });
+  });
+
   it("shows everyone on a bill and how far each has got paying it back, you first", async () => {
     const { user, snapshots } = await load();
     const park = snapshots.find((snapshot) => snapshot.commune.name === "14 Park Street")!;
