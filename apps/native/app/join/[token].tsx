@@ -83,7 +83,7 @@ export default function Join() {
         style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ChevronLeft size={22} color={light ? "#fff" : c.ink} /></PressScale> : null}
     </View>
     {progress(light)}
-    <View style={{ flex: 1, alignItems: "flex-end", paddingRight: 8 }}>{right}</View>
+    <View style={{ flex: 1, alignItems: "flex-end", paddingRight: 8 }}>{right ? <View>{right}</View> : null}</View>
   </View>;
 
   if (step === "welcome") {
@@ -120,7 +120,7 @@ export default function Join() {
               </View>)}
             </View>
           </Rise> : null}
-          <Rise index={2}><T kind="body" muted>{invite === null ? "Ask whoever sent it for a new one. The link opens here again." : <>Commune is where {kind === "household" ? "the house records" : "everyone records"} bills, chores and the notes. You’ll see only what you share from the day you join.</>}</T></Rise>
+          <Rise index={2}><T kind="body" muted>{invite === null ? "Ask whoever sent it for a new one." : <>Commune is where {kind === "household" ? "the house records" : "everyone records"} bills, chores and the notes. You’ll see only what you share from the day you join.</>}</T></Rise>
           <ErrorText>{error}</ErrorText>
           <Rise index={3} style={{ gap: 8, alignItems: "center" }}>
             {invite === null ? <Button size="lg" block label="Done" onPress={leave} /> : <>
