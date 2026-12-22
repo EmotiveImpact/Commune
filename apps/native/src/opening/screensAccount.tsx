@@ -13,12 +13,12 @@ import { Text, TextInput } from "../ui/text";
 import { haptic, useCalm } from "../ui/motion";
 import { unlock } from "../lib/faceId";
 import { failure, useApp } from "../state";
-import { billInSentence } from "./engine";
 import { nextAccountStep, useActive, useFlow } from "./flow";
 import { Bubble } from "./screensNumber";
+import { YourPhoto } from "./yourPhoto";
 import { EASE, Foot, LinkBtn, O, Pill, Shade, St, TopBar, Wordmark, FILL, img, type } from "./ui";
 
-const AppleLogo = () => <Svg width={17} height={20} viewBox="0 0 17 20" fill="#fff"><Path d="M14.1 10.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9C3.8 5 2.2 6 1.3 7.6c-1.8 3.1-.5 7.8 1.3 10.3.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.5zM11.6 3.3c.7-.9 1.2-2 1-3.3-1 .1-2.2.7-3 1.6-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z" /></Svg>;
+const AppleLogo = () => <Svg width={17} height={20} viewBox="0 0 17 20" fill={O.onApple}><Path d="M14.1 10.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9C3.8 5 2.2 6 1.3 7.6c-1.8 3.1-.5 7.8 1.3 10.3.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.5zM11.6 3.3c.7-.9 1.2-2 1-3.3-1 .1-2.2.7-3 1.6-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z" /></Svg>;
 const GoogleLogo = () => <Svg width={18} height={18} viewBox="0 0 18 18">
   <Path d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.4h4.8a4.1 4.1 0 01-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5z" fill="#4285F4" />
   <Path d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.7H.9v2.3A9 9 0 009 18z" fill="#34A853" />
@@ -26,29 +26,31 @@ const GoogleLogo = () => <Svg width={18} height={18} viewBox="0 0 18 18">
   <Path d="M9 3.6c1.3 0 2.5.5 3.5 1.4l2.6-2.6A9 9 0 00.9 4.9l3 2.3C4.6 5.1 6.6 3.6 9 3.6z" fill="#EA4335" />
 </Svg>;
 
-const fieldStyle = { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, height: 62, paddingHorizontal: 18, borderRadius: 18, backgroundColor: O.surface, marginTop: 26 };
+const fieldStyle = { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, height: 62, paddingHorizontal: 18, borderRadius: 18, marginTop: 26 };
 // On the web the field's border is the focus mark, so the browser's own ring is left off.
-const inputText = { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "500" as const, color: O.ink, letterSpacing: 0.2, paddingVertical: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) };
+const inputText = { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "500" as const, get color() { return O.ink; }, letterSpacing: 0.2, paddingVertical: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) };
 
 function Field({ children, focused }: { children: React.ReactNode; focused: boolean }) {
-  return <View style={[fieldStyle, { borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }]}>{children}</View>;
+  return <View style={[fieldStyle, { backgroundColor: O.surface, borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }]}>{children}</View>;
 }
 
 export function Signup() {
   const flow = useFlow();
   const invite = flow.mode === "invite";
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
-    <View style={{ height: "52%", overflow: "hidden" }}>
+    <View style={{ flex: 1, minHeight: 120, overflow: "hidden" }}>
       <Image source={img("bench")} resizeMode="cover" style={FILL} />
-      <Shade stops={[[0, "rgba(10,30,70,0.25)"], [0.35, "rgba(10,30,70,0)"], [0.62, "rgba(245,241,234,0)"], [0.98, "rgba(245,241,234,1)"]]} />
+      <Shade stops={[[0, "rgba(10,30,70,0.25)"], [0.35, "rgba(10,30,70,0)"], [0.62, O.canvasClear], [0.98, O.canvas]]} />
+      {/* Covers the part-pixel the fade can leave at the photo's lower edge. */}
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: O.canvas }} />
       <View style={{ position: "absolute", top: 64, left: 24 }}><Wordmark size={30} /></View>
     </View>
-    <View style={{ flex: 1, paddingHorizontal: 24, paddingBottom: 30, marginTop: -6 }}>
+    <View style={{ paddingHorizontal: 24, paddingBottom: 30, marginTop: -6 }}>
       <St i={0}><Text accessibilityRole="header" style={type.h2}>{invite ? `Join ${flow.inv.commune}.` : "Make your commune."}</Text></St>
       <St i={1}><Text style={type.lede}>{invite
-        ? `${flow.inv.by} and the others are waiting. About thirty seconds, and nothing to pay: the commune already has a plan.`
-        : `Keep the ${billInSentence(flow.story.bill.n)} you just split. About a minute to set up, and your free week starts when you pick a plan.`}</Text></St>
-      <View style={{ marginTop: "auto", gap: 10 }}>
+        ? `${flow.inv.by} and the others are waiting. It takes about thirty seconds, with nothing to pay.`
+        : "About a minute to set up. Your free week starts when you pick a plan."}</Text></St>
+      <View style={{ marginTop: 22, gap: 10 }}>
         {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => { flow.set({ returning: false, startedWith: "apple" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
         {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => { flow.set({ returning: false, startedWith: "google" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
         {flow.ways.whatsapp ? <>
@@ -106,7 +108,7 @@ export function Email() {
         : flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
       <St i={2}><Field focused={focused}>
         <TextInput value={flow.email} onChangeText={(v) => { flow.set({ email: v.replace(/\s/g, "").slice(0, 254) }); setProblem(""); }} keyboardType="email-address" textContentType="emailAddress"
-          autoComplete="email" autoCapitalize="none" autoCorrect={false} placeholder="you@example.com" placeholderTextColor={O.outline} accessibilityLabel="Email address"
+          autoComplete="email" autoCapitalize="none" autoCorrect={false} placeholder="you@example.com" placeholderTextColor={O.hint} accessibilityLabel="Email address"
           returnKeyType="send" onSubmitEditing={() => { if (EMAIL.test(address)) void send(); }}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
       </Field></St>
@@ -134,7 +136,7 @@ export function Phone() {
       <St i={2}><Field focused={focused}>
         <View style={{ paddingRight: 12, borderRightWidth: 1, borderRightColor: O.outline }}><Text style={{ fontSize: 20, fontWeight: "600", color: O.ink }}>UK +44</Text></View>
         <TextInput value={flow.phone} onChangeText={(v) => flow.set({ phone: v.replace(/[^\d ]/g, "").slice(0, 13) })} keyboardType="phone-pad" textContentType="telephoneNumber"
-          autoComplete="tel-national" placeholder="7700 900000" placeholderTextColor={O.outline} accessibilityLabel="Mobile number"
+          autoComplete="tel-national" placeholder="7700 900000" placeholderTextColor={O.hint} accessibilityLabel="Mobile number"
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
       </Field></St>
     </View>
@@ -236,9 +238,9 @@ export function Code() {
     <View style={{ flex: 1 }} />
     {offered ? <View style={{ alignItems: "center", paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Fill in the code, ${offered.slice(0, 3)} ${offered.slice(3)}`} onPress={fill}
-        style={({ pressed }) => ({ backgroundColor: "#fff", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 16, alignItems: "center", gap: 3, opacity: pressed ? 0.7 : 1,
+        style={({ pressed }) => ({ backgroundColor: O.surface, borderRadius: 9, paddingVertical: 9, paddingHorizontal: 16, alignItems: "center", gap: 3, opacity: pressed ? 0.7 : 1,
           shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 0, shadowOffset: { width: 0, height: 1 } })}>
-        <Text style={{ fontSize: 11, color: "#6b6f78" }}>{flow.backendMode === "demo" ? (byEmail ? "From Mail" : "From Messages") : "Local test code"}</Text>
+        <Text style={{ fontSize: 11, color: O.ink2 }}>{flow.backendMode === "demo" ? (byEmail ? "From Mail" : "From Messages") : "Local test code"}</Text>
         <Text style={{ fontSize: 14, color: O.ink }}>{`${offered.slice(0, 3)} ${offered.slice(3)}`}</Text>
       </Pressable>
     </View> : null}
@@ -267,15 +269,10 @@ export function Name() {
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>What do your people call you?</Text></St>
       <St i={1}><Text style={type.lede}>This is how you'll show up on bills, chores and nudges.</Text></St>
-      <St i={2}><View style={{ width: 104, height: 104, borderRadius: 52, marginTop: 26, alignSelf: "center", backgroundColor: O.frame, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ fontSize: 44, color: "#f5f1ea" }}>{initial}</Text>
-        <View style={{ position: "absolute", right: 0, bottom: 2, width: 34, height: 34, borderRadius: 17, backgroundColor: O.action, borderWidth: 3, borderColor: O.canvas, alignItems: "center", justifyContent: "center" }}>
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinejoin="round"><Path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><Path d="M15.5 13a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z" /></Svg>
-        </View>
-      </View></St>
+      <St i={2}><YourPhoto initial={initial} /></St>
       <St i={3}><Field focused={focused}>
         <TextInput value={flow.name} onChangeText={(v) => flow.set({ name: v.slice(0, 40) })} autoComplete="given-name" textContentType="givenName" autoCapitalize="words"
-          placeholder="Your first name" placeholderTextColor={O.outline} accessibilityLabel="First name" returnKeyType="done"
+          placeholder="Your first name" placeholderTextColor={O.hint} accessibilityLabel="First name" returnKeyType="done"
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputText} />
       </Field></St>
       <Problem text={problem} />
@@ -325,7 +322,7 @@ export function Signin() {
     setState("done");
     setTimeout(() => { if (active) { flow.set({ returning: true }); flow.go("loading"); } }, 700);
   };
-  return <View style={{ flex: 1, backgroundColor: O.frame }}>
+  return <View style={{ flex: 1, backgroundColor: O.stage2 }}>
     <TopBar onBack={flow.back} dark />
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingHorizontal: 30 }}>
       <St i={0}><Wordmark size={34} color="#f5f1ea" /></St>

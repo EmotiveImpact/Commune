@@ -181,7 +181,7 @@ export function Join() {
       <St i={1}><Text style={type.lede}>Type the code you were given, paste their link, or scan the QR code on their phone.</Text></St>
       <St i={2}><View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 62, paddingLeft: 18, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, marginTop: 26, borderWidth: focused ? 2 : 1, borderColor: focused ? O.action : O.outline2 }}>
         <TextInput value={entry} onChangeText={(v) => { setEntry((/[/:]/.test(v) ? v : v.toUpperCase()).slice(0, 200)); setProblem(""); }} autoCapitalize="characters" autoCorrect={false} autoComplete="off" spellCheck={false}
-          placeholder="PARK-7Q4M2" placeholderTextColor={O.outline} accessibilityLabel="Join code" returnKeyType="go" onSubmitEditing={() => void look()}
+          placeholder="PARK-7Q4M2" placeholderTextColor={O.hint} accessibilityLabel="Join code" returnKeyType="go" onSubmitEditing={() => void look()}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[type.num, { flex: 1, minWidth: 0, fontSize: 20, fontWeight: "600", color: O.ink, letterSpacing: 1.6, paddingVertical: 0 }, NO_RING]} />
         {entry ? null : <SmallOutline label="Paste" accessibilityLabel="Paste a link or code" onPress={() => void paste()} />}

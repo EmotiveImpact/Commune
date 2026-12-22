@@ -21,7 +21,7 @@ import { nextAccountStep, useActive, useFlow } from "./flow";
 import { Foot, LinkBtn, O, Pill, St, Tick, TopBar, type } from "./ui";
 
 /** A speech bubble: WhatsApp's own mark is theirs, so Commune draws a plain one. */
-export const Bubble = ({ size = 20, color = "#fff" }: { size?: number; color?: string }) =>
+export const Bubble = ({ size = 20, color = O.onAction }: { size?: number; color?: string }) =>
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
     <Path d="M20.5 11.6a8.4 8.4 0 01-12.3 7.4L3.5 20.5l1.5-4.5a8.4 8.4 0 1115.5-4.4z" /><Path d="M9 10.5h6M9 13.5h4" />
   </Svg>;

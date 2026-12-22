@@ -7,9 +7,10 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Not in a TestFlight build yet
+## Build 53, 22 December, 01:54
 
-Receipt reading, on branch `claude/project-thread-41qa6n` (pull request #62), 21 December:
+From branch `claude/project-thread-jcinkg` (pull request #63) at `cde5d8d`, which brings in the receipt reading fix from
+`claude/project-thread-41qa6n` (pull request #62) at `da283fc`. Everything in build 52, and:
 
 - **Small pictures read every line.** A picture whose longest side is under 2000 pixels is drawn 2000 long before it
   is read, on the iPhone, Android and in the browser. The owner's two test receipts, saved from the web at 270 and 183

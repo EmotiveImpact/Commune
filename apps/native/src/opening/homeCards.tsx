@@ -8,6 +8,7 @@ import { billInSentence, storyById } from "./engine";
 import { IMAGES } from "./images";
 import { CAST } from "./stories";
 import { trialDay, useOpening } from "./store";
+import { BillsToAdd, useBillsToAdd } from "./billsToAdd";
 
 /**
  * Home after the opening flow: the story card ("From the story you saw")
@@ -21,10 +22,13 @@ export function OpeningCards() {
   const story = opening.storyId ? storyById(opening.storyId) : undefined;
   const snapshot = opening.communeId ? snapshotOf(opening.communeId) : undefined;
   const day = trialDay(opening.trialStart, today);
-  const showStory = !!story && !!snapshot && snapshot.expenses.length === 0;
-  if (!showStory && !day) return null;
+  const toAdd = useBillsToAdd();
+  // One prompt for the first bill: the ones picked while setting up, or the story's nudge when none were.
+  const showStory = !toAdd && !!story && !!snapshot && snapshot.expenses.length === 0;
+  if (!showStory && !toAdd && !day) return null;
   const pale = dark ? c.settled : "#dce8d3";
   return <Still index={0} style={{ gap: 12 }}>
+    {toAdd ? <BillsToAdd communeId={toAdd.communeId} names={toAdd.names} /> : null}
     {showStory && story ? <View style={{ backgroundColor: c.surface, borderRadius: 24, padding: 12, flexDirection: "row", gap: 12, borderBottomWidth: 1, borderBottomColor: c.outline2 }}>
       <View style={{ width: 78, borderRadius: 16, overflow: "hidden", backgroundColor: c.recessed }}><Image source={IMAGES[story.bill.img]} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -32,7 +36,7 @@ export function OpeningCards() {
         <Text style={{ fontSize: 15, lineHeight: 19, fontWeight: "600", color: c.ink, marginTop: 6 }}>Add your first bill</Text>
         <Text style={{ fontSize: 12.5, lineHeight: 17.5, color: c.ink2, marginTop: 3 }}>{`${CAST[story.bill.payer].n} added ${billInSentence(story.bill.n)} and Commune split it in seconds. Yours works the same way.`}</Text>
         <PressScale accessibilityRole="button" onPress={() => { haptic.light(); setCurrent(snapshot!.commune.id); router.push("/add-expense"); }}
-          style={{ alignSelf: "flex-start", marginTop: 9, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: pale }}>
+          style={{ alignSelf: "flex-end", marginTop: 9, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: pale }}>
           <Text style={{ fontSize: 13, fontWeight: "600", color: c.onSettled }}>Add a bill</Text>
         </PressScale>
       </View>

@@ -8,6 +8,7 @@ import { Check, ChevronLeft, Info, Plus, SquareCheck } from "lucide-react-native
 import type { InvitePreview } from "../../src/lib/backend";
 import { firstName, money, shortDate, word } from "../../src/lib/format";
 import { PAY_PROVIDERS, PAY_PROVIDER_NAME } from "../../src/lib/payLinks";
+import { useOpening } from "../../src/opening/store";
 import { usePrefs } from "../../src/prefs";
 import { failure, useApp } from "../../src/state";
 import { Avatar, Button, Cal, ErrorText, Panel, Row, T, TextLink } from "../../src/ui/kit";
@@ -33,6 +34,7 @@ export default function Join() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const app = useApp();
   const { setFirstDay } = usePrefs();
+  const opening = useOpening();
   const [step, setStep] = useState<Step>("welcome");
   const [invite, setInvite] = useState<InvitePreview | null | undefined>(undefined);
   const [communeId, setCommuneId] = useState<string | null>(null);
@@ -62,6 +64,9 @@ export default function Join() {
   const finish = (notifications: boolean) => {
     const name = (communeId && app.snapshotOf(communeId)?.commune.name) || invite?.communeName || "your commune";
     if (communeId) setFirstDay({ communeId, communeName: name, partSeen: true, notifications, dismissed: false });
+    // An invitation can be the first thing this phone opens. They are in now,
+    // so Home follows, never the opening's "Who are you sharing with?".
+    if (!opening.done) opening.save({ done: true, signedOut: false });
     router.replace("/");
   };
 
@@ -78,7 +83,7 @@ export default function Join() {
         style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ChevronLeft size={22} color={light ? "#fff" : c.ink} /></PressScale> : null}
     </View>
     {progress(light)}
-    <View style={{ flex: 1, alignItems: "flex-end", paddingRight: 8 }}>{right}</View>
+    <View style={{ flex: 1, alignItems: "flex-end", paddingRight: 8 }}>{right ? <View>{right}</View> : null}</View>
   </View>;
 
   if (step === "welcome") {
@@ -92,14 +97,14 @@ export default function Join() {
             </LinearGradient></Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#joinScrim)" />
           </Svg>
-          {top(true)}
+          {invite === null ? <View /> : top(true)}
           <Rise index={0} style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 4 }}>
-            <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{KIND_NAME[kind]}</Text>
-            <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{invite === undefined ? " " : name}</Text>
+            <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{invite === null ? "Invitation" : KIND_NAME[kind]}</Text>
+            <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{invite === undefined ? " " : invite === null ? "This invitation has ended" : name}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
               {invite?.inviterName ? <Avatar name={invite.inviterName} size={28} /> : null}
               <Text style={{ color: "#fff", fontSize: 14 }}>
-                {invite?.inviterName ? <><Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>{firstName(invite.inviterName)}</Text> invited you to join</> : invite === null ? "This invitation has expired or been used" : "You’ve been invited to join"}
+                {invite?.inviterName ? <><Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }}>{firstName(invite.inviterName)}</Text> invited you to join</> : invite === null ? "It has expired or already been used." : "You’ve been invited to join"}
               </Text>
             </View>
           </Rise>
@@ -115,11 +120,13 @@ export default function Join() {
               </View>)}
             </View>
           </Rise> : null}
-          <Rise index={2}><T kind="body" muted>Commune is where {kind === "household" ? "the house records" : "everyone records"} bills, chores and the notes. You’ll see only what you share from the day you join.</T></Rise>
+          <Rise index={2}><T kind="body" muted>{invite === null ? "Ask whoever sent it for a new one." : <>Commune is where {kind === "household" ? "the house records" : "everyone records"} bills, chores and the notes. You’ll see only what you share from the day you join.</>}</T></Rise>
           <ErrorText>{error}</ErrorText>
           <Rise index={3} style={{ gap: 8, alignItems: "center" }}>
-            <Button size="lg" block label={invite?.communeName ? `Join ${invite.communeName}` : "Join"} busy={busy} disabled={invite === null} onPress={join} />
-            <TextLink label="Not now" centred onPress={leave} />
+            {invite === null ? <Button size="lg" block label="Done" onPress={leave} /> : <>
+              <Button size="lg" block label={invite?.communeName ? `Join ${invite.communeName}` : "Join"} busy={busy} disabled={!invite} onPress={join} />
+              <TextLink label="Not now" centred onPress={leave} />
+            </>}
           </Rise>
         </View>
       </ScrollView>
