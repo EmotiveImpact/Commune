@@ -2,7 +2,7 @@ import { clearFresh, markFresh } from "../src/lib/fresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Keyboard, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { activeMembers, CURRENCY_WORD } from "../src/lib/derive";
 import type { CurrencyCode } from "../src/lib/types";
 import { addDays, amountShares, equalShares, money, parseAmount, shortDate } from "../src/lib/format";
@@ -46,7 +46,9 @@ function AddBody({ close }: { close: () => void }) {
   const toast = useToast();
   const { current, user, today, addExpense, myPayLinks, loadMyPayLinks } = useApp();
   const people = current ? activeMembers(current) : [];
-  const [title, setTitle] = useState("");
+  // Home's "Bills to add" opens this with the bill's name filled in.
+  const { title: named } = useLocalSearchParams<{ title?: string }>();
+  const [title, setTitle] = useState(typeof named === "string" ? named.slice(0, 80) : "");
   const [amount, setAmount] = useState("");
   const [payer, setPayer] = useState(user?.id ?? "");
   const [included, setIncluded] = useState<string[]>(people.map((member) => member.userId));

@@ -18,12 +18,14 @@ export type OpeningSaved = {
   plan: string | null;
   /** The story card was closed. */
   storyCardClosed: boolean;
+  /** Bills picked while setting up, listed on Home until each has an amount. */
+  bills: string[];
   /** Signed out on this phone: the opening shows again and its end signs in. */
   signedOut: boolean;
 };
 
 const KEY = "commune.opening.v1";
-const EMPTY: OpeningSaved = { done: false, seen: [], storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, signedOut: false };
+const EMPTY: OpeningSaved = { done: false, seen: [], storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [], signedOut: false };
 
 export function readOpening(raw: string | null): OpeningSaved {
   if (!raw) return EMPTY;
@@ -37,6 +39,7 @@ export function readOpening(raw: string | null): OpeningSaved {
       trialStart: typeof v.trialStart === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trialStart) ? v.trialStart : null,
       plan: typeof v.plan === "string" ? v.plan : null,
       storyCardClosed: !!v.storyCardClosed,
+      bills: Array.isArray(v.bills) ? v.bills.filter((x): x is string => typeof x === "string").slice(0, 12) : [],
       signedOut: !!v.signedOut,
     };
   } catch { return EMPTY; }
