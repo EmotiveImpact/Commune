@@ -39,8 +39,17 @@
   /* You are the fifth tab now, so the bar has no avatar. */
   .a-header .a-icon-btn.a-you-btn { display: none; }
   .a-header .a-header-actions { margin-left: 0; }
-  .a-header .a-icon-btn.a-more-btn { margin-right: 2px; }
+  .a-header .a-header-actions { gap: 4px; margin-left: 4px; }
+  .a-body.is-inner .a-main { padding-bottom: 0; }
+
+  /* An inner page: back, its own name in the middle, nothing else. */
+  .a-header.is-inner { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; }
+  .a-header.is-inner :is(.a-header-wordmark, .c-search-trigger, .a-header-actions) { display: none; }
+  .a-header .a-header-back { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px; background: none; color: #f5f1ea; cursor: pointer; }
+  .a-header.is-inner .a-header-title { position: static; width: auto; height: auto; padding: 0; overflow: visible; clip-path: none; }
+  .a-header.is-inner .a-header-title h1 { overflow: hidden; color: #f5f1ea; font: 600 17px/24px var(--font); letter-spacing: 0; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 }
+@media (min-width: 561px) { .a-header .a-header-back { display: none; } }
 
 /* ---------- Tab bar: five tabs, no pill; the others rest at 55% ---------- */
 

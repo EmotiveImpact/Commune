@@ -1,54 +1,44 @@
-/* In the screens layer, above the shared base styles and below the dark
-   theme and the design-language primitives (see styles/index.css).
-   Profile, as the phone app lays it out: the person, then white panels of rows. */
+/* Profile and Help, as the phone app lays them out: one card about you, then
+   white cards of rows. On a computer, the same column in the middle. */
 @layer screens {
-.c-me { display: grid; gap: 28px; max-width: 560px; font-variant-numeric: tabular-nums; }
-.c-me-head { display: grid; justify-items: center; gap: 10px; padding-top: 8px; text-align: center; }
-.c-me-head .avatar { width: 88px; height: 88px; flex: none; font-size: 28px; }
-.c-me-head h2 { margin: 0 0 2px; font-family: var(--font-display, inherit); font-size: 22px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.25; overflow-wrap: anywhere; }
-.c-me-head p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); overflow-wrap: anywhere; }
-.c-me-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.c-me-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.c-me-tiles button { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 76px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 16px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-.c-me-tiles button:hover, .c-me-pill:hover { background: var(--paper-2, var(--paper)); }
-.c-me-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
-.c-me-glance > div { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 16px; background: var(--white); }
-.c-me-glance dd { margin: 0; font-size: 26px; line-height: 30px; font-weight: 600; }
-.c-me-glance dt { font-size: 12.5px; line-height: 17px; color: var(--ink-soft); }
-.c-me-row.is-out .c-me-icon { background: var(--danger-soft, #fde8e4); color: var(--danger); }
-.c-me-row.is-out strong { color: var(--danger); font-weight: 600; }
-.c-me-version { margin: 0; text-align: center; font-size: 13.5px; color: var(--ink-soft); }
-.c-help .a-panel.c-help-panel { display: grid; gap: 8px; justify-items: start; padding: 18px; }
-.c-help .c-help-panel .c-help-title { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--ink); }
-.c-help .c-help-panel p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
-.c-help-panel p a { color: var(--ink); }
-a.c-me-pill { text-decoration: none; margin-top: 4px; }
-.c-me-tiles button:focus-visible, .c-me-pill:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
-.c-me-section { display: grid; gap: 10px; min-width: 0; }
-.c-me-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.c-me .c-me-title { margin: 0; padding: 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.2px; }
-.c-me-edit { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.a-panel.c-me-panel { padding: 0 16px; background: var(--white); border-radius: var(--radius-surface); box-shadow: none; }
-.c-me-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
-.c-me-row + .c-me-row { border-top: 1px solid var(--border); }
-.c-me-row.is-link { cursor: pointer; }
-.c-me-row > svg { flex: none; color: var(--ink-soft); }
-.c-me-mark, .c-me-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--paper); color: var(--ink); font-size: 16px; font-weight: 600; }
-.c-me-icon { border-radius: 10px; }
-.c-me-row .c-pay-mark { width: 36px; height: 36px; border-radius: 10px; }
-.c-me-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
-.c-me-copy strong { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 500; }
-.c-me-copy > span { font-size: 13.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
-.c-me-net { flex: none; font-size: 15.5px; font-weight: 600; }
-.c-me-net.is-ahead { color: var(--action); }
-.c-me-fav { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--paper); font-size: 11.5px; font-weight: 600; color: var(--ink-soft); }
-.c-me-fav svg { fill: #e9b949; stroke: #b98a1b; }
-.c-me-star { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; }
-.c-me-star[aria-pressed="true"] svg { fill: #e9b949; stroke: #b98a1b; }
-.c-me-star:focus-visible, .c-me-row.is-link:focus-visible, .c-me-edit:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
-.c-me-star:disabled { opacity: .5; cursor: default; }
-.c-me-note { margin: 0; padding: 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
-@media (max-width: 560px) {
-  .c-me { gap: 24px; }
+.c-me { display: grid; gap: 24px; width: 100%; max-width: 560px; margin: 0 auto; font-variant-numeric: tabular-nums; }
+.c-me-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 22px 14px 18px;
+  border-radius: 24px;
+  background: var(--r-surface);
+  box-shadow: inset 0 0 0 1px var(--r-line);
+  color: var(--r-ink);
+  text-align: center;
 }
+.c-me-photo { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.c-me-photo .avatar { width: 88px; height: 88px; border: 0; font-size: 28px; }
+.c-me-edit-profile { position: absolute; top: 14px; right: 14px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--r-recessed); color: var(--r-ink); font: 600 13px/18px var(--font); cursor: pointer; }
+.c-me-edit-profile::after { content: ""; position: absolute; inset: -8px; }
+.c-me-card h2 { margin: 0 0 4px; font: 600 21px/28px var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.c-me-card p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); text-wrap: balance; }
+.c-me-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.c-me-chips button { position: relative; height: 34px; padding: 0 11px; border: 0; border-radius: var(--radius-pill); background: var(--r-recessed); color: var(--r-ink-2); font: 500 13px/18px var(--font); cursor: pointer; }
+.c-me-chips button::after { content: ""; position: absolute; inset: -5px 0; }
+.c-me-chips strong { font-weight: 700; color: var(--r-ink); }
+.c-me-provider { display: inline-flex; align-items: center; gap: 8px; }
+.c-me-fav { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--r-recessed); font-size: 11.5px; font-weight: 600; color: var(--r-ink-2); }
+.c-me-fav svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -10px -4px 0; border: 0; border-radius: 50%; background: none; color: var(--r-ink-2); cursor: pointer; }
+.c-me-star[aria-pressed="true"] svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star:disabled { opacity: .5; cursor: default; }
+.c-me .is-out .r-icon { background: var(--r-late-soft); color: var(--r-late); }
+.c-me .is-out .r-row-title { color: var(--r-late); font-weight: 600; }
+.c-me-version { text-align: center; }
+
+.c-help { gap: 14px; }
+.c-help-panel { display: grid; justify-items: start; gap: 8px; padding: 18px 16px; }
+.c-help-panel h2 { margin: 0; font: 600 15px/21px var(--font); color: var(--r-ink); }
+.c-help-panel p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); overflow-wrap: anywhere; }
+.c-help-panel .r-btn { margin-top: 4px; }
+.c-help-number { width: 28px; height: 28px; border-radius: 50%; background: var(--r-settled); color: var(--r-on-settled); font-size: 13px; font-weight: 600; }
 }

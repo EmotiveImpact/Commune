@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowRightLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
 import type { IconName } from "../ui/Icon";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/widgets";
@@ -266,6 +266,13 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
   );
 }
 
+// The five tabs. Every other page is an inner one: on a phone it has the
+// phone app's bar for those, a back chevron and its own name, and no tabs.
+const TAB_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>(["home", "home-empty", "home-inbox", "hub", "hub-empty", "expenses", "expenses-empty", "settle", "settle-even", "you"]);
+export const isInnerScreen = (screen: ScreenId) => !TAB_SCREENS.has(screen);
+const parentOf = (screen: ScreenId): ScreenId =>
+  screen === "settings" || screen === "help" ? "you" : screen === "communes" || screen === "home-activity" || screen === "search" ? "home" : "hub";
+
 export function Header({ screen }: { screen: ScreenId }) {
   const {
     go,
@@ -273,6 +280,7 @@ export function Header({ screen }: { screen: ScreenId }) {
     pageLede,
     moreOpen,
     setMoreOpen,
+    leaveScreen,
     native,
     you,
     noticesOn,
@@ -310,8 +318,9 @@ export function Header({ screen }: { screen: ScreenId }) {
     return () => document.removeEventListener("keydown", shortcut);
   }, [searchOpen, currentWindow]);
   return (
-    <header className={cx("a-header", (screen === "home" || screen === "home-empty") && (places.length ? "is-home" : "a-header-home"), scrolled && "is-scrolled")}>
+    <header className={cx("a-header", (screen === "home" || screen === "home-empty") && (places.length ? "is-home" : "a-header-home"), isInnerScreen(screen) && "is-inner", scrolled && "is-scrolled")}>
       {/* On a phone the bar always carries the wordmark, as the phone app does; the page names itself for screen readers. */}
+      {isInnerScreen(screen) ? <button className="a-header-back" type="button" aria-label="Back" onClick={() => leaveScreen(parentOf(screen))}><ChevronLeft size={27} strokeWidth={1.8} aria-hidden="true" /></button> : null}
       <button className="a-wordmark a-header-wordmark" type="button" aria-label="Commune, Home" onClick={() => go("home")}>commune.</button>
       <div className="a-header-title">
         <h1>{pageTitle}</h1>

@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useApp } from "../state";
 import { money, type CurrencyCode } from "../live/model";
 import { commandFailure } from "../data/commands";
+import { firstName } from "../data/words";
 import {
   bankDetailsText, formatSortCode, payLinkHref, payLinkLabel, PAY_PROVIDER_NAME, PAY_PROVIDERS,
   type PayLink, type PayLinkInput, type PayProvider,
 } from "../data/payLinks";
+import { PayMark } from "./PayMark";
 import { Button, Dialog, Feedback, Field } from "./components";
 // Styles sit with the other money surfaces.
 import "../screens/Money.css";
@@ -45,7 +47,7 @@ export function PayeeLinks({ userId, communeId, name, amountMinor, currency, not
     {links.map((link) => {
       const target = payLinkHref(link, amountMinor, currency, note);
       return <div className="c-pay-link" key={link.provider}>
-        <span className={`c-pay-mark is-${link.provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[link.provider][0]}</span>
+        <PayMark provider={link.provider} />
         <span className="c-pay-copy">
           <strong>{PAY_PROVIDER_NAME[link.provider]}</strong>
           <span>{payLinkLabel(link)}</span>
@@ -77,7 +79,7 @@ export function usePayeeLinks(payerId: string | null | undefined, communeId?: st
   return payerId ? links : [];
 }
 
-const firstOf = (name: string) => name.split(" ")[0] || name;
+const firstOf = firstName;
 
 /**
  * The main payment action, by what the person you owe has saved:
@@ -89,9 +91,11 @@ const firstOf = (name: string) => name.split(" ")[0] || name;
  * Commune moves no money: a link opens their own app, and coming back asks
  * whether it went.
  */
-export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size = "large" }: {
+export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size = "large", quiet = false }: {
   target: PayeeTarget; onPay: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
   busy?: boolean; size?: "large" | "normal";
+  /** Home's next step keeps one button, with the other ways as two plain links under it. */
+  quiet?: boolean;
 }) {
   const links = usePayeeLinks(target.payerId, target.communeId);
   const amount = money(target.outstandingMinor, target.currency);
@@ -104,19 +108,23 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
     </>;
   }
   const favourite = links.find((link) => link.preferred);
+  const quietLinks = (others: boolean) => <span className="c-pay-quiet">
+    {others ? <><button className="r-link" type="button" disabled={busy} onClick={onPay}>Other ways<span className="c-visually-hidden"> to pay {first}</span></button><i aria-hidden="true">·</i></> : null}
+    <button className="r-link" type="button" disabled={busy} onClick={onTell}>Already paid<span className="c-visually-hidden"> {first}</span></button>
+  </span>;
   if (favourite) {
     const provider = PAY_PROVIDER_NAME[favourite.provider];
     const href = payLinkHref(favourite, target.outstandingMinor, target.currency, target.expenseName);
     const others = links.length - 1;
+    const button = href
+      ? <a className={`c-pay-primary${big}`} href={href.href} target="_blank" rel="noopener noreferrer" aria-disabled={busy || undefined}
+        onClick={(event) => { if (busy) { event.preventDefault(); return; } onOpened(favourite); }}>
+        Pay {amount} with {provider}<span className="c-visually-hidden">, opens {provider}</span>
+      </a>
+      : <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>Pay {amount} by bank transfer</button>;
+    if (quiet) return <>{button}{quietLinks(others > 0)}</>;
     return <>
-      {href
-        ? <a className={`c-pay-primary${big}`} href={href.href} target="_blank" rel="noopener noreferrer" aria-disabled={busy || undefined}
-          onClick={(event) => { if (busy) { event.preventDefault(); return; } onOpened(favourite); }}>
-          Pay {amount} with {provider}
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>
-          <span className="c-visually-hidden">, opens {provider}</span>
-        </a>
-        : <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>Pay {amount} by bank transfer</button>}
+      {button}
       <span className="c-pay-more">
         {others > 0 ? <button className="c-pay-secondary" type="button" disabled={busy} onClick={onPay}>Other ways ({others})</button> : null}
         <button className="c-pay-secondary" type="button" disabled={busy} onClick={onTell}>Already paid</button>
@@ -128,10 +136,11 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
   return <>
     <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>
       Pay {first} {amount}
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </button>
+    {quiet ? quietLinks(false) : <>
     <PayTakes first={first} links={links} />
     <button className="c-pay-tell" type="button" disabled={busy} onClick={onTell}>Already paid? Tell {first}</button>
+    </>}
   </>;
 }
 
@@ -141,7 +150,7 @@ function PayTakes({ first, links }: { first: string; links: PayLink[] }) {
   return <p className="c-pay-takes">
     <span>{first} takes</span>
     {ordered.map((link) => <span className="c-pay-take" key={link.provider}>
-      <span className={`c-pay-mark is-${link.provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[link.provider][0]}</span>
+      <PayMark provider={link.provider} />
       {link.provider === "bank" ? "Bank transfer" : PAY_PROVIDER_NAME[link.provider]}
     </span>)}
   </p>;
@@ -279,7 +288,7 @@ export function PayLinksEditor() {
         </form>;
       }
       return <div className="c-pay-link" key={provider}>
-        <span className={`c-pay-mark is-${provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[provider][0]}</span>
+        <PayMark provider={provider} />
         <span className="c-pay-copy">
           <strong>{PAY_PROVIDER_NAME[provider]}</strong>
           <span>{link ? payLinkLabel(link) : "Not added"}</span>

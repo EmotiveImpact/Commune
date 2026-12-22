@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { diagnosticsEnabled } from "../live/diagnostics";
 import { useApp } from "../state";
-import { Header, MoreSheet, PhoneTabs, Sidebar } from "./Shell";
+import { Header, isInnerScreen, MoreSheet, PhoneTabs, Sidebar } from "./Shell";
 import { HomeEmptyScreen, HomeScreen, HomeSkeleton, PlacesScreen } from "../screens/Home";
 import { HubEmptyScreen, HubScreen } from "../screens/Hub";
-import { ExpensesEmptyScreen, ExpensesScreen, SettleEvenScreen, SettleScreen } from "../screens/Money";
+import { ExpensesEmptyScreen, ExpensesScreen } from "../screens/Money";
+import { SettleScreen } from "../screens/Settle";
 import { Windows } from "../windows/Windows";
 import { cx } from "../ui/cx";
 import { PAGE_TITLES, type ScreenId } from "../data/household";
@@ -59,6 +60,7 @@ export function ProductShell() {
         native && "is-native",
         dark && "is-dark",
         modalOpen && "has-window",
+        isInnerScreen(screen) && "is-inner",
         noteReader && "has-note-reader",
       )}
     >
@@ -78,7 +80,7 @@ export function ProductShell() {
         </div>
       </div>
       <div inert={modalOpen} style={{ display: "contents" }}>
-        <PhoneTabs screen={screen} />
+        {isInnerScreen(screen) ? null : <PhoneTabs screen={screen} />}
         <MoreSheet />
       </div>
       <Windows key={hub.id} />
@@ -167,7 +169,6 @@ function ContentSkeleton({ label, children, grid = true }: { label: string; chil
 function ScreenBody({ screen }: { screen: ScreenId }) {
   const { session, emptyHub, hub, contentLoading, contentError, refresh, unknownCommune, go } = useApp();
   const hasHubs = Boolean(session?.hasHubs);
-  const hasSettlement = hub.moves.some((move) => !move.even);
 
   // Never another commune's records in its place.
   if (unknownCommune) {
@@ -204,17 +205,8 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
         <ExpensesScreen key={hub.id} />
       );
     case "settle":
-      return !hasSettlement || !hasHubs ? (
-        <SettleEvenScreen key={hub.id} />
-      ) : (
-        <SettleScreen key={hub.id} />
-      );
     case "settle-even":
-      return !hasSettlement || !hasHubs ? (
-        <SettleEvenScreen key={hub.id} />
-      ) : (
-        <SettleScreen key={hub.id} />
-      );
+      return <SettleScreen />;
     case "recurring":
       return <RecurringScreen key={hub.id} />;
     case "funds":

@@ -102,18 +102,18 @@
   /* Phone top bar, as drawn for Home (design panel, direction B): one slim
      row of the menu, the page's name, then search, notifications and you,
      as plain icons on navy. The page description stays on larger screens. */
-  .a-header { min-height: 56px; gap: 0; padding: 6px 6px 6px 4px; }
+  .a-header { min-height: 52px; gap: 0; padding: 3px 8px 3px 6px; }
   .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) {
-    display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+    display: grid; place-items: center; width: 46px; height: 46px; min-height: 46px; padding: 0;
     border: 0; background: transparent; color: #f5f1ea;
   }
   .a-body.is-dark .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) { background: transparent; color: #f5f1ea; }
   @media (hover: hover) {
     .a-body .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger):hover { background: rgba(255, 255, 255, 0.08); }
   }
-  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { stroke-width: 1.8; }
-  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { width: 20px; height: 20px; }
-  .a-header .a-icon-btn.has-unread::after { top: 11px; right: 11px; background: #f08a7c; }
+  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { stroke-width: 1.7; }
+  .a-header :is(.a-more-btn, .a-icon-btn, .c-search-trigger) svg { width: 22px; height: 22px; }
+  .a-header .a-icon-btn.has-unread::after { top: 10px; right: 11px; background: #f08a7c; }
   .a-header .a-icon-btn.a-you-btn { margin-left: 2px; }
   .a-header .a-you-btn .avatar { width: 32px; height: 32px; }
   .a-header-actions { gap: 0; margin-left: 0; }
@@ -132,7 +132,7 @@
   /* All square: the bar sits over the photo until the page scrolls. */
   .a-main:has(.c-home-square) > .a-header.is-home { transition: background-color var(--motion-long) var(--ease-standard); }
   .a-main:has(.c-home-square) > .a-header.is-home:not(.is-scrolled) { background: transparent; backdrop-filter: none; }
-  .a-header.is-home + .a-content .c-home-square { margin-top: -72px; }
+  .a-header.is-home + .a-content .c-home-square { margin-top: -68px; }
   .notes-mobile-search.c-record-filter { width: 100%; }
   /* iOS Safari zooms the whole page into any field under 16px when it gets
      focus, and stays zoomed. Every text field on a phone is 16px. */
@@ -207,12 +207,12 @@
   top: 16px;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink-soft);
+  background: var(--r-recessed);
+  color: var(--r-ink);
 }
 .c-result-row {
   display: flex;

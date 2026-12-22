@@ -1,8 +1,8 @@
 /*
  * Harmony with the website (12 October 2026). The marketing site leads and
  * the app borrows its signatures: light DM Sans headlines with tight
- * tracking, one navy (#14243b), round sage buttons, the white highlight
- * behind the amount, small uppercase labels and rounder cards. Inter stays
+ * tracking, one navy (#14243b), round sage buttons, and
+ * rounder cards. Inter stays
  * for rows, figures and forms. Sage stays for what is settled and good
  * (Edem kept the green and took the website's round shape, 12 October).
  * Plan: https://claude.ai/artifact/K1Wao31fQRzg4fPFNtFXw2
@@ -15,36 +15,33 @@
   --action-hover: #24583f;
   --on-action: #ffffff;
 }
+/* On a phone, cards are as round as the phone app's. */
+@media (max-width: 560px) {
+  :root { --radius-surface: 16px; }
+}
 .a-body.is-dark {
   --action: #7cc39f;
   --action-hover: #95d2b2;
   --on-action: #0c1912;
 }
 
-/* Headlines: the website's light display type. */
+/* Titles of windows, dialogs and sheets are the phone app's. */
 .a-window-bar h2,
 .c-product-dialog h2,
-.ops-yours > h2,
-.ops-board-head > span,
-.a-content :is(.a-panel, .a-card) h2,
-.c-home-head h2,
-.c-hub .c-hub-identity h2 {
+.c-reminder-dialog h2 {
+  font: 600 20px/27px var(--font);
+  letter-spacing: -0.02em;
+}
+/* Headlines: the website's light display type. */
+.ops-yours > h2 {
   font-family: var(--font-display);
   font-weight: 400;
 }
-.a-window-bar h2,
-.c-product-dialog h2 {
-  font-size: 22px;
-  letter-spacing: -0.03em;
-}
+/* Headings inside a page are the phone app's: Inter, 17px, semibold. */
 .a-content :is(.a-panel, .a-card) h2,
-.c-home-head h2,
 .ops-board-head > span {
-  font-size: 20px;
-  letter-spacing: -0.025em;
-}
-.c-hub .c-hub-identity h2 {
-  letter-spacing: -0.04em;
+  font: 600 17px/24px var(--font);
+  letter-spacing: -0.01em;
 }
 .ops-yours > h2 {
   font-size: 30px;
@@ -56,26 +53,6 @@
 }
 .c-home-square .c-home-display {
   letter-spacing: -0.045em;
-}
-
-/* The website's white highlight, behind the amounts Home opens on. It
-   carries its own ink, so it reads on the phone's navy band too. */
-.c-home-standing .c-home-display em {
-  padding: 0 0.16em 0.04em;
-  border-radius: 12px;
-  background: var(--home-surface);
-  color: var(--home-ink);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-/* The website's small label: uppercase, 12px, spaced. */
-.c-home-over,
-.c-home-group h3 {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* Buttons: the website's round shape (set with each button, through
@@ -100,27 +77,6 @@
 /* Rounder cards, as on the website. */
 .a-card {
   border-radius: var(--radius-surface);
-}
-
-/* This Hub: the same green pills and display headings. Links that
-   used the green action colour keep green for text, as on the website. */
-.c-hub {
-  --hub-action: var(--action);
-  --hub-action-text: var(--on-action);
-  --hub-action-hover: var(--action-hover);
-}
-.c-hub-link,
-.c-hub-note-row:hover strong {
-  color: var(--text-green);
-}
-.c-hub :is(.c-hub-attention-end button, .c-hub-invite, .c-hub-settings) {
-  border-radius: var(--radius-pill);
-}
-.c-hub-section-title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 20px;
-  letter-spacing: -0.025em;
 }
 
 /* Home on wider screens: the sentence and the next step share one pale

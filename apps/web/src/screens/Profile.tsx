@@ -1,52 +1,40 @@
 import { useEffect, useState } from "react";
-import { Bell, ChevronRight, CircleHelp, LogOut, Mail, Pencil, Plus, Settings, Star } from "lucide-react";
-import { useApp, type CurrencyCode } from "../state";
-import { money } from "../live/model";
+import { ChevronRight, CircleHelp, LogOut, Mail, Plus, Settings, Star } from "lucide-react";
+import { useApp } from "../state";
 import { Avatar } from "../ui/widgets";
-import { cx } from "../ui/cx";
+import { PayMark } from "../ui/PayMark";
+import { Row, RowList } from "../ui/rows";
 import { showToast } from "../ui/Toast";
+import { useStanding } from "../ui/useStanding";
 import { commandFailure } from "../data/commands";
+import { doneFor, withWhom } from "../data/standing";
 import { RELEASE } from "../live/reports";
 import { payLinkLabel, PAY_PROVIDER_NAME, PAY_PROVIDERS, type PayProvider } from "../data/payLinks";
 import "./Money.css";
 import "./Profile.css";
 
-const CURRENCY_WORD: Record<CurrencyCode, string> = { GBP: "Pounds", EUR: "Euros", USD: "Dollars" };
-const CURRENCY_MARK: Record<CurrencyCode, string> = { GBP: "£", EUR: "€", USD: "$" };
-const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-
 /**
- * Profile, as the phone app has it: the person, three shortcuts, this month at
- * a glance, where they stand in each currency across their communes, how
- * people pay them, and signing out.
+ * Profile, as the phone app has it (apps/native/app/(tabs)/profile.tsx): one
+ * card about you, with your photo, who you live with and what you have done
+ * for them, then how people pay you, then settings, help and signing out in
+ * one short list. Money lives on Settle; communes on the Hub.
  */
 export function ProfileScreen() {
   const { go, you, places, myPayLinks, loadMyPayLinks, setPreferredPayLink, signOut } = useApp();
   const [busy, setBusy] = useState(false);
   useEffect(() => { void loadMyPayLinks().catch(() => undefined); }, [loadMyPayLinks]);
 
-  // One line per currency. Pounds and euros are never added together.
-  const ready = places.filter((hub) => hub.activityState === "ready");
-  const owe = new Map<CurrencyCode, number>();
-  const owed = new Map<CurrencyCode, number>();
-  for (const hub of ready) {
-    owe.set(hub.currency, (owe.get(hub.currency) ?? 0) + hub.youOweMinor);
-    owed.set(hub.currency, (owed.get(hub.currency) ?? 0) + hub.owedToYouMinor);
-  }
-  // What you owe in comes first; otherwise the order your communes come in.
-  const currencies = [...owe.keys()].filter((currency) => (owe.get(currency) ?? 0) > 0 || (owed.get(currency) ?? 0) > 0)
-    .sort((a, b) => Number((owe.get(b) ?? 0) > 0) - Number((owe.get(a) ?? 0) > 0));
-  const loading = places.length > ready.length && places.some((hub) => hub.activityState !== "error");
-
-  // This month, across every commune that has loaded.
-  const billsAdded = ready.reduce((total, hub) => total + (hub.glance?.billsAdded ?? 0), 0);
-  const toPay = ready.reduce((total, hub) => total + hub.now.filter((need) => need.kind === "pay").length, 0);
-  const choresOnYou = ready.reduce((total, hub) => total + (hub.glance?.choresOnYou ?? 0), 0);
-  const glance = [
-    { n: billsAdded, label: billsAdded === 1 ? "bill you added this month" : "bills you added this month" },
-    { n: toPay, label: toPay === 1 ? "bill still to pay" : "bills still to pay" },
-    { n: choresOnYou, label: choresOnYou === 1 ? "chore on you" : "chores on you" },
-  ];
+  const { snapshots, viewer } = useStanding();
+  const done = doneFor(snapshots, viewer);
+  // Older bills that have not been read yet are left out of the count, so it says "or more".
+  const older = snapshots.some((snapshot) => (snapshot.expenseHistory?.olderCount ?? 0) > 0) ? "+" : "";
+  // A number still at nought stays hidden, so nobody sees a row of noughts.
+  const chips = ([
+    { n: done.billsAdded, label: done.billsAdded === 1 && !older ? "bill added" : "bills added", more: older, go: "expenses" },
+    { n: done.paidBack, label: "paid back", more: older, go: "settle" },
+    { n: done.choresDone, label: done.choresDone === 1 ? "chore done" : "chores done", more: "", go: "operations" },
+  ] as const).filter((chip) => chip.n > 0);
+  const ready = places.every((place) => place.activityState === "ready");
 
   const links = myPayLinks ?? [];
   const missing = PAY_PROVIDERS.filter((provider) => !links.some((link) => link.provider === provider))
@@ -74,106 +62,79 @@ export function ProfileScreen() {
 
   return (
     <div className="c-me">
-      <header className="c-me-head">
-        <Avatar tone="maya" initials={you.initials} decorative />
+      <header className="c-me-card">
+        <button className="c-me-photo" type="button" aria-label="Edit your photo and name" onClick={() => go("profile")}><Avatar tone="maya" initials={you.initials} decorative /></button>
+        <button className="c-me-edit-profile" type="button" onClick={() => go("profile")}>Edit profile</button>
         <div>
           <h2>{you.name}</h2>
-          <p>{you.email}</p>
-          <p>In {NUMBER_WORDS[places.length] ?? places.length} {places.length === 1 ? "commune" : "communes"}</p>
+          <p>{ready || snapshots.length ? withWhom(snapshots, viewer) : "Loading your communes…"}</p>
         </div>
-        <button className="c-me-pill" type="button" onClick={() => go("profile")}><Pencil size={14} aria-hidden="true" />Edit profile</button>
+        {chips.length ? <div className="c-me-chips">
+          {chips.map((chip) => <button key={chip.go} type="button" onClick={() => go(chip.go)}><strong>{chip.n}{chip.more}</strong>{" "}{chip.label}</button>)}
+        </div> : null}
       </header>
 
-      <nav className="c-me-tiles" aria-label="Shortcuts">
-        <button type="button" onClick={() => go("settings")}><Settings size={20} strokeWidth={1.8} aria-hidden="true" />Settings</button>
-        <button type="button" onClick={() => go("notices")}><Bell size={20} strokeWidth={1.8} aria-hidden="true" />Notifications</button>
-        <button type="button" onClick={() => go("help")}><CircleHelp size={20} strokeWidth={1.8} aria-hidden="true" />Help</button>
-      </nav>
-
-      <section className="c-me-section" aria-labelledby="me-glance">
-        <h2 className="c-me-title" id="me-glance">At a glance</h2>
-        <dl className="c-me-glance">
-          {glance.map((item) => <div key={item.label}><dd>{loading && !ready.length ? "–" : item.n}</dd><dt>{item.label}</dt></div>)}
-        </dl>
-      </section>
-
-      <section className="c-me-section" aria-labelledby="me-stand">
-        <h2 className="c-me-title" id="me-stand">Where you stand</h2>
-        <div className="a-panel c-me-panel">
-          {currencies.map((currency) => {
-            const o = owe.get(currency) ?? 0;
-            const d = owed.get(currency) ?? 0;
-            const net = d - o;
-            return <div className="c-me-row" key={currency}>
-              <span className="c-me-mark" aria-hidden="true">{CURRENCY_MARK[currency]}</span>
-              <span className="c-me-copy">
-                <strong>{CURRENCY_WORD[currency]}</strong>
-                <span>{o ? `You owe ${money(o, currency)}` : "You owe nothing"}{d ? `, you’re owed ${money(d, currency)}` : ""}</span>
-              </span>
-              <span className={cx("c-me-net", net > 0 && "is-ahead")}>{net === 0 ? "Square" : `${money(Math.abs(net), currency)} ${net > 0 ? "ahead" : "behind"}`}</span>
-            </div>;
-          })}
-          {!currencies.length ? <div className="c-me-row">
-            <span className="c-me-copy"><strong>{loading ? "Loading your communes…" : "All square"}</strong>{loading ? null : <span>Nothing owed either way.</span>}</span>
-          </div> : null}
+      <section className="r-section" aria-labelledby="me-pay">
+        <div className="r-head">
+          <h2 id="me-pay">How people pay you</h2>
+          <button className="r-link" type="button" onClick={() => go("pay-method")}>Edit<span className="c-visually-hidden"> how people pay you</span></button>
         </div>
-        {currencies.length > 1 ? <p className="c-me-note">One line for each currency. Commune never adds {CURRENCY_WORD[currencies[0]].toLowerCase()} and {CURRENCY_WORD[currencies[1]].toLowerCase()} together.</p> : null}
-      </section>
-
-      <section className="c-me-section" aria-labelledby="me-pay">
-        <div className="c-me-title-row">
-          <h2 className="c-me-title" id="me-pay">How people pay you</h2>
-          <button className="c-me-edit" type="button" onClick={() => go("pay-method")}>Edit<span className="c-visually-hidden"> how people pay you</span></button>
-        </div>
-        <div className="a-panel c-me-panel">
-          {myPayLinks == null ? <div className="c-me-row"><span className="c-me-copy"><strong>Loading…</strong></span></div> : null}
-          {links.map((link) => <div className="c-me-row" key={link.provider}>
-            <span className={`c-pay-mark is-${link.provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[link.provider][0]}</span>
-            <span className="c-me-copy">
-              <strong>{PAY_PROVIDER_NAME[link.provider]}{link.preferred ? <span className="c-me-fav"><Star size={11} aria-hidden="true" /> Favourite</span> : null}</strong>
-              <span>{payLinkLabel(link)}</span>
-            </span>
-            <button className="c-me-star" type="button" disabled={busy} aria-pressed={Boolean(link.preferred)}
+        <RowList labelledBy="me-pay">
+          {myPayLinks == null ? <Row title="Loading…" /> : null}
+          {links.map((link) => <Row key={link.provider} left={<PayMark provider={link.provider} />}
+            title={<span className="c-me-provider">{PAY_PROVIDER_NAME[link.provider]}{link.preferred ? <span className="c-me-fav"><Star size={11} aria-hidden="true" /> Favourite</span> : null}</span>}
+            meta={<span>{payLinkLabel(link)}</span>}
+            right={<button className="c-me-star" type="button" disabled={busy} aria-pressed={Boolean(link.preferred)}
               aria-label={link.preferred ? `${PAY_PROVIDER_NAME[link.provider]} is your favourite` : `Make ${PAY_PROVIDER_NAME[link.provider]} your favourite`}
               onClick={() => void star(link.provider)}>
               <Star size={20} strokeWidth={1.7} aria-hidden="true" />
-            </button>
-          </div>)}
-          {myPayLinks != null && missing.length ? <button className="c-me-row is-link" type="button" onClick={() => go("pay-method")}>
-            <span className="c-me-icon" aria-hidden="true"><Plus size={17} /></span>
-            <span className="c-me-copy"><strong>Add {missing.slice(0, 2).join(" or ")}</strong></span>
-            <ChevronRight size={17} aria-hidden="true" />
-          </button> : null}
-        </div>
-        <p className="c-me-note">People in your communes see these when they owe you, with the amount filled in. Star one to make it your favourite.</p>
+            </button>} />)}
+          {myPayLinks != null && missing.length ? <Row left={<span className="r-icon" aria-hidden="true"><Plus size={17} /></span>}
+            title={`Add ${missing.slice(0, 2).join(" or ")}`} onOpen={() => go("pay-method")} right={<ChevronRight size={17} aria-hidden="true" />} /> : null}
+        </RowList>
+        <p className="r-kicker">People see these when they owe you. Your starred one comes first.</p>
       </section>
 
-      <div className="a-panel c-me-panel">
-        <button className="c-me-row is-link is-out" type="button" onClick={() => void signOut()}>
-          <span className="c-me-icon" aria-hidden="true"><LogOut size={17} /></span>
-          <span className="c-me-copy"><strong>Sign out</strong></span>
-        </button>
-      </div>
-      <p className="c-me-version">Commune for the web{RELEASE !== "local" ? ` · ${RELEASE}` : ""}</p>
+      <RowList label="More">
+        <Row left={<span className="r-icon" aria-hidden="true"><Settings size={17} /></span>} title="Settings" meta={<span>Light or dark, notifications, password</span>}
+          onOpen={() => go("settings")} right={<ChevronRight size={17} aria-hidden="true" />} />
+        <Row left={<span className="r-icon" aria-hidden="true"><CircleHelp size={17} /></span>} title="Help and feedback"
+          onOpen={() => go("help")} right={<ChevronRight size={17} aria-hidden="true" />} />
+        <Row className="is-out" left={<span className="r-icon" aria-hidden="true"><LogOut size={17} /></span>} title="Sign out" onOpen={() => void signOut()} />
+      </RowList>
+      <p className="r-kicker c-me-version">Commune for the web{RELEASE !== "local" ? ` · ${RELEASE}` : ""}</p>
     </div>
   );
 }
 
 const SUPPORT = "support@ourcommune.io";
 
-/** Help, as the phone app has it: what Commune does, and a way to write to us. */
+const STEPS = [
+  { title: "Add a bill", body: "Say what it was, who paid and who shares it. Commune works out each share." },
+  { title: "Pay in your own app", body: "Press Pay and your bank or PayPal opens with the amount filled in." },
+  { title: "They confirm it", body: "The person you paid confirms it arrived, and you’re square." },
+];
+
+/** Help, as the phone app has it: what Commune does, how a bill goes, and a way to write to us. */
 export function HelpScreen() {
+  const write = `mailto:${SUPPORT}?subject=Commune%20on%20the%20web`;
   return (
     <div className="c-me c-help">
-      <div className="a-panel c-me-panel c-help-panel">
-        <p className="c-help-title" role="heading" aria-level={2}>What Commune does</p>
+      <section className="r-panel c-help-panel">
+        <h2>What Commune does</h2>
         <p>Commune records what people in a household, workspace or trip spend and pay each other. It never moves money. You pay in your own app, then record it here, and the person you paid confirms it.</p>
-      </div>
-      <div className="a-panel c-me-panel c-help-panel">
-        <p className="c-help-title" role="heading" aria-level={2}>Questions or ideas</p>
-        <p>Write to us at <a href={`mailto:${SUPPORT}?subject=Commune%20on%20the%20web`}>{SUPPORT}</a>.</p>
-        <a className="c-me-pill" href={`mailto:${SUPPORT}?subject=Commune%20on%20the%20web`}><Mail size={15} aria-hidden="true" />Email us</a>
-      </div>
+      </section>
+      <ol className="r-panel c-help-steps" aria-label="How a bill goes">
+        {STEPS.map((step, index) => <li className="r-row" key={step.title}>
+          <span className="r-row-left c-help-number" aria-hidden="true">{index + 1}</span>
+          <span className="r-row-main"><span className="r-row-title">{step.title}</span><span className="r-row-meta">{step.body}</span></span>
+        </li>)}
+      </ol>
+      <section className="r-panel c-help-panel">
+        <h2>Questions or ideas</h2>
+        <p>Write to us at {SUPPORT}.</p>
+        <a className="r-btn is-secondary is-md" href={write}><Mail size={15} aria-hidden="true" />Email us</a>
+      </section>
     </div>
   );
 }

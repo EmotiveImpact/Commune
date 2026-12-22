@@ -360,6 +360,8 @@ export type AppState = {
   closeWindow: () => void;
   /** Closes a window whose own save has just finished, while the count of saving changes catches up. */
   closeSavedWindow: () => void;
+  /** Leaves an inner page: Back, or to the page it belongs under. */
+  leaveScreen: (parent: ScreenId) => void;
   /**
    * An open window reports whether it holds typed text, so Back can ask
    * before discarding it. Returns a function that stops the reporting.
@@ -827,6 +829,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!here.screen || (!here.window && !here.record)) return;
     navigate(addressOf(here.screen, { commune: here.commune || activeRef.current }), { returning: true, fallback: "replace" });
   }, [navigate]);
+  // The back chevron on an inner page: Back when this tab opened it from
+  // another page, or the page it belongs under when it was opened by a link.
+  const leaveScreen = useCallback((parent: ScreenId) => {
+    const entry: unknown = browserHistory ? window.history.state : null;
+    if (entry && typeof entry === "object" && "communeBack" in entry && entry.communeBack) window.history.back();
+    else navigate(addressOf(parent, { commune: activeRef.current }), { fallback: "replace" });
+  }, [browserHistory, navigate]);
   const watchTypedText = useCallback((hasTyped: () => boolean) => {
     typedText.current = hasTyped;
     return () => { if (typedText.current === hasTyped) typedText.current = null; };
@@ -2026,7 +2035,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       : screen === "expenses" || screen === "expenses-empty"
         ? `Everything ${hub.name} has shared.`
         : screen === "settle" || screen === "settle-even"
-          ? hub.oweCopy
+          ? "Who owes who, in every commune you’re in."
           : screen === "hub" || screen === "hub-empty"
             ? hub.status
             : PAGE_LEDES[screen] ?? "";
@@ -2046,7 +2055,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     noticeCounts, loadUnreadNotices, personName: nameOf,
     signOut, signOutUnconfirmed, retrySignOut: confirmSignOut, sessionNotice, go,
     changePassword, signOutOtherDevices,
-    closeWindow, closeSavedWindow, watchTypedText, leaveAsked, answerLeave, setMoreOpen,
+    closeWindow, closeSavedWindow, leaveScreen, watchTypedText, leaveAsked, answerLeave, setMoreOpen,
     setNavMode, setTheme, setNoticesOn,
     clearSearchTarget, openFullSearch, recallSearch, rememberSearch, savePayMethod, setHubPhoto, setAvatar, addNote, updateNote, loadNoteRevision,
     addOperation, updateOperation, toggleOperation, skipOperation, handOverOperation, undoOperation,

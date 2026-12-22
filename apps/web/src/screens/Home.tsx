@@ -1,353 +1,164 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
-import { formatDay } from "@commune/core";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useApp } from "../state";
-import { Avatar } from "../ui/widgets";
 import { CalendarDate } from "../ui/CalendarDate";
-import { compareNeeds, money, type CurrencyCode, type LiveHub, type Need, type Upcoming } from "../live/model";
+import { money, type LiveHub, type Upcoming } from "../live/model";
 import { cx } from "../ui/cx";
 import { CoverImage, coverToneClass } from "../ui/CoverImage";
-import { activityStamp, activityWord } from "../ui/ActivityLog";
-import { useReceiptActions } from "../ui/Receipts";
-import { PayPrimary, usePayeeLinks } from "../ui/PayLinks";
-import type { PayLink } from "../data/payLinks";
-import { addDays, dateFromIso, todayIso } from "../data/operations";
+import { useMoneyActions, NeedsYouList, WaitingRow, payTarget, type MoneyActions } from "../ui/MoneyRows";
+import { DayPage, Face, FaceStack, Row, RowButton, RowList, SectionHead, State } from "../ui/rows";
+import { useTaskActions } from "../ui/TaskRow";
+import { useStanding, type StandingNow } from "../ui/useStanding";
+import { PayPrimary } from "../ui/PayLinks";
+import { todayIso } from "../data/operations";
+import { aheadBy, feed, hasReport, needsYou, standing, standingClause, tilePulse, type Need } from "../data/standing";
+import { capital, count, feedTime, firstName, hasAny, joinAnd, longDate, moneyList, usedCurrencies, word } from "../data/words";
 import { coverSource } from "../data/covers";
 import { animate } from "../ui/motion";
-import { showToast } from "../ui/Toast";
 import "./Home.css";
 import { seenStory } from "../stories/choose";
 import { FirstBillCard } from "../stories/StoryParts";
 
-// Home opens on where you stand, then the one thing to do next, then your
-// communes in order of need, then everything that needs you by when. The
-// approved direction is "B" in the design panel of 11 October 2026.
+// Home is the phone app's Home (apps/native/app/(tabs)/index.tsx): where you
+// stand on the band, the next step raised over it, one list of everything
+// else that needs you, your communes, what others still owe, and what people
+// did since. A computer has the same parts in the same order, laid out in two
+// columns, with the first two sharing the pale green panel.
 
-type Entry = { hub: LiveHub; item: Need };
 type Coming = { hub: LiveHub; item: Upcoming };
-type Tone = "late" | "attention" | "plain";
 
-const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-/** "two communes", "one person", "12 days": small counts in words, as a sentence says them. */
-function count(n: number, one: string, many = `${one}s`): string {
-  return `${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? one : many}`;
-}
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
-/** "A", "A and B", "A, B and C". */
-function joined<T extends ReactNode>(parts: T[]): ReactNode[] {
-  return parts.flatMap((part, index) => index === 0 ? [part] : [index === parts.length - 1 ? " and " : ", ", part]);
-}
-/** Whole days from one calendar date to another, whatever the clocks did in between. */
-function daysBetween(from: string, to: string): number {
-  const [a, b] = [dateFromIso(from), dateFromIso(to)];
-  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
-}
-/** One amount per currency, never added across currencies, in the order the communes come. */
-function perCurrency(amounts: Array<[CurrencyCode, number]>): string[] {
-  const totals = new Map<CurrencyCode, number>();
-  for (const [currency, minor] of amounts) if (minor > 0) totals.set(currency, (totals.get(currency) ?? 0) + minor);
-  return [...totals].map(([currency, minor]) => money(minor, currency));
+/** "£92.45 ahead" lifted out of the quieter line it sits in. */
+function lifted(text: string): ReactNode[] {
+  return text.split(/([£€$][\d,]+\.\d\d ahead)/).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part);
 }
 
-const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
-const longDate = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+/** The opening sentence: what you owe and are owed, per currency, never added together. */
+function Standing({ now, places }: { now: StandingNow; places: LiveHub[] }) {
+  const { needs, owe, owed, today } = now;
+  const late = needs.filter((need) => need.band === "Overdue").length;
+  const lateLine = late ? `${capital(count(late, "thing is", "things are"))} overdue.` : "Nothing is overdue.";
+  const owing = usedCurrencies(owe);
+  const shareIn = [...new Set(needs.filter((need) => need.kind === "share").map((need) => need.communeId))];
+  const chores = needs.filter((need) => need.kind === "task").length;
+  const loading = places.filter((place) => place.activityState !== "ready").length;
+  const partial = !loading ? "" : places.some((place) => place.activityState === "error")
+    ? "Some communes could not be loaded. Open one to try again." : `Still loading ${count(loading, "commune")}.`;
+  const none = loading === places.length;
+  const many = new Set([...owing, ...usedCurrencies(owed)]).size > 1;
 
-/** When something is due, in words, and how much it matters. Waiting on others is never red. */
-function dueState(dueOn: string | undefined, today: string, waiting = false): { text: string; tone: Tone } | null {
-  if (!dueOn) return null;
-  const days = daysBetween(dueOn, today);
-  if (days > 0) return { text: `${days} ${days === 1 ? "day" : "days"} ${waiting ? "past due" : "overdue"}`, tone: waiting ? "attention" : "late" };
-  if (days === 0) return { text: "Due today", tone: "attention" };
-  if (days === -1) return { text: "Due tomorrow", tone: "plain" };
-  if (days > -7) return { text: `Due ${weekday.format(dateFromIso(dueOn))}`, tone: "plain" };
-  return { text: `Due ${formatDay(dueOn, today)}`, tone: "plain" };
-}
-
-function State({ text, tone }: { text: string; tone: Tone }) {
-  return <span className={cx("c-home-state", `is-${tone}`)}>{text}</span>;
-}
-
-// A payment someone says they sent waits on the viewer now, whenever the bill was due.
-const GROUPS = ["To confirm", "Overdue", "Today", "This week", "Later", "No due date"] as const;
-function groupOf({ kind, dueOn }: Need, today: string): (typeof GROUPS)[number] {
-  if (kind === "confirm") return "To confirm";
-  if (!dueOn) return "No due date";
-  if (dueOn < today) return "Overdue";
-  if (dueOn === today) return "Today";
-  return dueOn <= addDays(today, 6) ? "This week" : "Later";
-}
-
-/** Who and what, without the date, which the row shows on its own. */
-function detail(item: Need): string {
-  return capital(item.when.replace(/ · overdue$/, "").replace(/^Overdue · /, ""));
-}
-/** Late on the viewer's side: a payment to confirm is waiting on the viewer, not overdue from them. */
-const lateForYou = (item: Need) => item.late && item.kind !== "confirm";
-
-function memberOf(hub: LiveHub, userId: string | undefined) {
-  return hub.members.find((member) => member.userId === userId);
-}
-function nameOf(hub: LiveHub, userId: string | undefined, fallback = "a former member"): string {
-  return memberOf(hub, userId)?.name ?? fallback;
-}
-
-function Faces({ hub, ids, size, max = 4 }: { hub: LiveHub; ids: string[]; size?: "sm"; max?: number }) {
-  const people = ids.map((id) => memberOf(hub, id)).filter((member) => member !== undefined).slice(0, max);
-  if (!people.length) return null;
-  return (
-    <span className={cx("c-home-faces", size === "sm" && "is-sm")} aria-hidden="true">
-      {people.map((member) => <Avatar key={member.userId} tone={member.cls} initials={member.ini} decorative />)}
-    </span>
-  );
-}
-
-function Place({ hub }: { hub: LiveHub }) {
-  return (
-    <span className="c-home-place">
-      <i className={coverToneClass(hub)}><CoverImage hub={hub} placement="thumb" /></i>
-      {hub.name}
-    </span>
-  );
-}
-
-function useOpen() {
-  const { go } = useApp();
-  return ({ hub, item }: Entry) => item.go === "funds"
-    ? go("funds", { hub: hub.id, record: item.fundId ? { kind: "fund", id: item.fundId } : undefined })
-    : go(item.go, { hub: hub.id, expense: item.expenseId, operation: item.operationId });
-}
-
-const CURRENCY_WORD: Record<CurrencyCode, string> = { GBP: "pounds", EUR: "euros", USD: "dollars" };
-/**
- * Where you stand once both directions count, per currency you owe in:
- * "so you’re £92.45 ahead overall", or "so in pounds you’re £92.45 ahead"
- * when more than one currency is in play. Currencies are never converted.
- */
-function standingClauses(ready: LiveHub[]): string {
-  const owe = new Map<CurrencyCode, number>();
-  const owed = new Map<CurrencyCode, number>();
-  for (const hub of ready) {
-    owe.set(hub.currency, (owe.get(hub.currency) ?? 0) + hub.youOweMinor);
-    owed.set(hub.currency, (owed.get(hub.currency) ?? 0) + hub.owedToYouMinor);
-  }
-  const used = new Set([...owe].filter(([, minor]) => minor > 0).map(([currency]) => currency));
-  for (const [currency, minor] of owed) if (minor > 0) used.add(currency);
-  const many = used.size > 1;
-  const clauses = [...owe].filter(([, minor]) => minor > 0).map(([currency, minor]) => {
-    const net = (owed.get(currency) ?? 0) - minor;
-    const where = many ? `in ${CURRENCY_WORD[currency]} ` : "";
-    const end = many ? "" : " overall";
-    return net > 0 ? `${where}you’re ${money(net, currency)} ahead${end}`
-      : net < 0 ? `${where}you owe ${money(-net, currency)}${end}` : `${where}you’re even${end}`;
-  });
-  return `so ${clauses.join(" and ")}`;
-}
-
-/** The opening sentence: what you owe and are owed, per currency, never summed. */
-function Standing({ places, needs, waiting, today, name }: {
-  places: LiveHub[]; needs: Entry[]; waiting: Entry[]; today: string; name: string;
-}) {
-  const ready = places.filter((hub) => hub.activityState === "ready").sort((a, b) => needRank(a) - needRank(b));
-  const owe = perCurrency(ready.map((hub) => [hub.currency, hub.youOweMinor]));
-  const owed = perCurrency(ready.map((hub) => [hub.currency, hub.owedToYouMinor]));
-  const owing = ready.filter((hub) => hub.youOweMinor > 0);
-  const owedIn = ready.filter((hub) => hub.owedToYouMinor > 0);
-  const people = new Set(ready.flatMap((hub) => hub.owingYou)).size;
-  const late = needs.filter(({ item }) => lateForYou(item) && item.dueOn);
-  const oldest = late.reduce((most, { item }) => Math.max(most, daysBetween(item.dueOn!, today)), 0);
-  const lateLine = late.length === 1
-    ? `${late[0].item.title} is ${count(oldest, "day")} overdue.`
-    : late.length > 1 ? `${capital(count(late.length, "thing"))} are overdue, the oldest ${count(oldest, "day")}.` : "";
-  const where = (list: LiveHub[]) => list.length === 1 ? `in ${list[0].name}` : `across ${count(list.length, "commune")}`;
-  const amounts = (list: string[]) => joined(list.map((amount) => <em key={amount}>{amount}</em>));
-  const loading = places.length - ready.length;
-  const unavailable = places.some((hub) => hub.activityState === "error");
-  const partial = !loading ? "" : unavailable
-    ? "Some communes could not be loaded. Open one to try again."
-    : `Still loading ${count(loading, "commune")}.`;
-
-  let sentence: ReactNode;
-  let lines: string[];
-  if (!ready.length) {
-    sentence = null;
-    lines = [];
-  } else if (owe.length) {
-    sentence = <>You owe {amounts(owe)} {where(owing)}.</>;
-    lines = [owed.length ? `You’re owed ${owed.join(" and ")}, ${standingClauses(ready)}.` : "", lateLine];
-  } else if (owed.length) {
-    sentence = <>You’re owed {amounts(owed)}.</>;
-    lines = [`You owe nothing. ${capital(count(people, "person", "people"))} still ${people === 1 ? "owes" : "owe"} you ${where(owedIn)}.`, lateLine];
-  } else {
-    sentence = <>You’re all square{name ? `, ${name}` : ""}.</>;
-    const communes = places.length === 1 ? places[0].name : `your ${count(places.length, "commune")}`;
-    lines = [needs.length || waiting.length ? `Nothing owed either way in ${communes}.` : `Nothing owed and nothing waiting in ${communes}.`, lateLine];
-  }
-  const sub = [...lines, partial].filter(Boolean).join(" ");
-  const display = useOneLine<HTMLHeadingElement>(sentence ? `${owe.join()}|${owed.join()}|${owing.length}|${name}` : "");
+  const head = owing.length > 1 ? `You owe ${moneyList(owe)}.`
+    : owing.length ? `You owe ${moneyList(owe)} ${shareIn.length > 1 ? `across ${count(shareIn.length, "commune")}` : `in ${places.find((place) => place.id === shareIn[0])?.name ?? "one commune"}`}.`
+      : hasAny(owed) ? `You’re owed ${moneyList(owed)}.` : "You owe nothing.";
+  const sub = none ? "" : owing.length
+    ? `${hasAny(owed) ? `You’re owed ${moneyList(owed)}, ${joinAnd(aheadBy(owe, owed).map((net) => standingClause(net, many)))}. ` : ""}${lateLine}`
+    : `You owe nothing. ${chores ? `${capital(count(chores, "chore is", "chores are"))} left.` : "Nothing needs you."}`;
+  const line = [sub, partial].filter(Boolean).join(" ");
   return (
     <div className="c-home-standing" data-answer="fade">
-      <p className="c-home-over">{longDate.format(dateFromIso(today))}</p>
-      {sentence ? <h2 ref={display} className="c-home-display">{sentence}</h2> : <h2 className="c-visually-hidden">Where you stand</h2>}
-      {sub || !ready.length ? <p className="c-home-sub" role={ready.length ? undefined : "status"}>{sub || "Loading your communes…"}</p> : null}
+      <p className="c-home-over">{longDate(today)}</p>
+      {none ? <h2 className="c-visually-hidden">Where you stand</h2> : <h2 className="c-home-display">{head}</h2>}
+      {line ? <p className="c-home-sub" role={none ? "status" : undefined}>{lifted(line)}</p> : null}
     </div>
   );
 }
 
-/** The first thing that needs you, with the only filled button on the page. */
-function NextStep({ entry, total, onAct, onPay, onOpened, busy }: {
-  entry: Entry; total: number; onAct: (entry: Entry, decline?: boolean) => void;
-  onPay: (entry: Entry) => void; onOpened: (entry: Entry, link: PayLink) => void; busy: boolean;
-}) {
-  const { hub, item } = entry;
-  const today = todayIso();
-  // The bill's due date says nothing about a payment waiting to be confirmed.
-  const state = item.kind === "confirm" ? null : dueState(item.dueOn, today);
-  const person = memberOf(hub, item.person);
-  const first = firstName(nameOf(hub, item.person, "them"));
-  const action = item.kind === "pay" ? `I’ve paid ${first} ${item.amount}`
-    : item.kind === "confirm" ? `Confirm ${item.amount} received`
-      : item.kind === "task" ? "Open the task" : "Open the fund";
-  const note = item.kind === "confirm" ? `Only once it has reached you. ${first} is told either way.` : "";
+const DOTS = 7;
+/** One dot a step, the current one drawn long; past seven the dots follow it. */
+function StepDots({ total, at }: { total: number; at: number }) {
+  const shown = Math.min(total, DOTS);
+  const start = Math.max(0, Math.min(at - 3, total - shown));
+  return <span className="c-home-dots" aria-hidden="true">{Array.from({ length: shown }, (_, index) => <i key={index} className={cx(start + index === at && "is-on")} />)}</span>;
+}
+
+/** How far a finger moves sideways before it means the next step, not a tap. */
+const SWIPE = 56;
+
+/** The first thing that needs you, with the only filled button on the page. The others are a swipe, or an arrow, away. */
+function NextStep({ now, act }: { now: StandingNow; act: MoneyActions }) {
+  const { go, places, snapshots } = useApp();
+  const task = useTaskActions();
+  const { needs, today } = now;
+  const [at, setAt] = useState(0);
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const total = needs.length;
+  const index = Math.min(at, total - 1);
+  const need: Need = needs[index];
+  const place = places.find((item) => item.id === need.communeId)?.name ?? "";
+  const step = (by: number) => {
+    const next = index + by;
+    if (next < 0 || next >= total) return;
+    setAt(next);
+    animate(card.current, [{ opacity: 0, transform: `translateX(${by * 40}px)` }, { opacity: 1, transform: "none" }], "medium");
+  };
+  const onTouchEnd = (event: TouchEvent) => {
+    const start = from.current;
+    from.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+    const [x, y] = [touch.clientX - start.x, touch.clientY - start.y];
+    if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(y) * 1.5) step(x < 0 ? 1 : -1);
+  };
+  const open = () => need.kind === "share" ? go("expense", { hub: need.communeId, expense: need.expenseId }) : go("operation", { hub: need.communeId, operation: need.operationId });
+  const item = need.kind === "task" ? snapshots[need.communeId]?.operations?.find((entry) => entry.id === need.operationId) : undefined;
   return (
-    <article className="c-home-next" aria-labelledby="home-next-title" data-flip="" data-answer="wash">
-      <div className="c-home-next-top"><span>Your next step</span>{total > 1 ? <span>1 of {total}</span> : null}</div>
-      <div className="c-home-next-body">
-        <span className="c-home-who">
-          {person
-            ? <Avatar tone={person.cls} initials={person.ini} decorative />
-            : <i className={cx("c-home-who-place", coverToneClass(hub))}><CoverImage hub={hub} placement="thumb" /></i>}
-          {person ? <i className={cx("c-home-who-badge", coverToneClass(hub))}><CoverImage hub={hub} placement="thumb" /></i> : null}
+    <article ref={card} className="c-home-next" aria-labelledby="home-next-title" data-flip="" data-answer="wash"
+      onTouchStart={(event) => { from.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null; }} onTouchEnd={onTouchEnd}>
+      <div className="c-home-next-top">
+        <span>Your next step</span>
+        <span className="c-home-steps">
+          {total > 1 ? <button type="button" aria-label="Previous step" disabled={index === 0} onClick={() => step(-1)}><ChevronLeft size={16} aria-hidden="true" /></button> : null}
+          <span>{index + 1} of {total}</span>
+          {total > 1 ? <button type="button" aria-label="Next step" disabled={index === total - 1} onClick={() => step(1)}><ChevronRight size={16} aria-hidden="true" /></button> : null}
         </span>
+      </div>
+      <div className="c-home-next-body">
+        {need.kind === "share" ? <Face userId={need.payerId} name={need.payerName} size={44} communeId={need.communeId} /> : <DayPage iso={need.dueOn!} today={today} />}
         <div className="c-home-next-copy">
-          <h3 id="home-next-title">{item.title}</h3>
-          <p>{hub.name} · {detail(item)}</p>
-          {state ? <State {...state} /> : null}
+          <h3 id="home-next-title"><button type="button" onClick={open}>{need.title}</button></h3>
+          <p>{place} · {need.kind === "share" ? "your share" : "your turn"}</p>
+          <State {...need.status} />
         </div>
-        {item.amount ? <strong className="c-home-next-amount">{item.amount}</strong> : null}
+        {need.kind === "share" ? <strong className="c-home-next-amount">{money(need.amountMinor, need.currency)}</strong> : null}
       </div>
-      <div className={cx("c-home-next-foot", item.kind === "pay" && "is-pay")}>
-        {item.kind === "pay" && item.minor ? (
-          <PayPrimary busy={busy} onPay={() => onPay(entry)} onTell={() => onAct(entry)} onOpened={(link) => onOpened(entry, link)}
-            target={{ payerId: item.person, payerName: nameOf(hub, item.person, "the bill payer"), communeId: hub.id,
-              outstandingMinor: item.minor, currency: hub.currency, expenseName: item.title }} />
-        ) : <>
-          <button className="c-home-btn is-primary is-large" type="button" disabled={busy} onClick={() => onAct(entry)}>{action}</button>
-          {item.kind === "confirm"
-            ? <button className="c-home-btn is-secondary is-large" type="button" disabled={busy} onClick={() => onAct(entry, true)}>Not received</button>
-            : null}
-        </>}
-        {note ? <span className="c-home-note">{note}</span> : null}
+      <div className="c-home-next-foot">
+        {need.kind === "share"
+          ? <PayPrimary quiet busy={act.busy} target={{ ...payTarget([need]), payerId: need.payerId }}
+            onPay={() => void act.pay([need])} onTell={() => act.tell([need])} onOpened={(link) => act.opened([need], link)} />
+          : <RowButton variant="primary" size="lg" block busy={task.busy} disabled={!item} aria-label={`Mark ${need.title} done`}
+            onClick={() => item ? void task.done(item, need.communeId) : undefined}>Mark done</RowButton>}
+        {task.error ? <p className="r-error" role="alert">{task.error}</p> : null}
       </div>
+      {total > 1 ? <StepDots total={total} at={index} /> : null}
     </article>
   );
 }
 
-/**
- * On a phone the sentence keeps to one line ("You owe £78.90 in Elm Road.")
- * by easing its size down, never below 22px; a sentence too long even then
- * wraps at the usual size. Wider screens leave it to the stylesheet.
- */
-const PHONE = "(max-width: 560px)";
-const SMALLEST_LINE = 22;
-function useOneLine<T extends HTMLElement>(key: string) {
-  const ref = useRef<T>(null);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element || typeof window.matchMedia !== "function") return undefined;
-    const fit = () => {
-      element.style.fontSize = "";
-      element.style.lineHeight = "";
-      element.classList.remove("is-one-line");
-      if (!window.matchMedia(PHONE).matches) return;
-      element.classList.add("is-one-line");
-      const size = parseFloat(getComputedStyle(element).fontSize);
-      const room = element.clientWidth;
-      const needed = element.scrollWidth;
-      if (!size || !room || needed <= room) return;
-      const next = Math.floor(size * room / needed * 10) / 10;
-      if (next < SMALLEST_LINE) { element.classList.remove("is-one-line"); return; }
-      element.style.fontSize = `${next}px`;
-      element.style.lineHeight = "1.15";
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    void document.fonts?.ready.then(fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [key]);
-  return ref;
-}
-
-/** Nothing needs you: say so, and point at anything others are late with. */
-function Calm({ waiting, today }: { waiting: Entry[]; today: string }) {
-  const open = useOpen();
-  const late = waiting.find(({ item }) => item.kind === "owed" && item.late);
-  const people = late ? joined((late.item.people ?? []).map((id) => firstName(nameOf(late.hub, id, "a former member")))) : [];
-  const days = late?.item.dueOn ? daysBetween(late.item.dueOn, today) : 0;
+/** Nothing needs you: say so, and offer to nudge whoever is late with you. */
+function Calm({ now, act }: { now: StandingNow; act: MoneyActions }) {
+  const late = now.waiting.find((entry) => entry.status.tone === "attention");
+  const ready = now.waiting.flatMap((entry) => entry.debtors.filter((debtor) => debtor.canNudge).map((debtor) => ({ entry, debtor })))[0];
   return (
     <article className="c-home-next is-calm" aria-labelledby="home-calm-title" data-flip="">
       <div className="c-home-next-body">
-        <span className="c-home-calm" aria-hidden="true"><Check size={20} strokeWidth={1.8} /></span>
+        <span className="c-home-calm" aria-hidden="true"><Check size={22} strokeWidth={2} /></span>
         <div className="c-home-next-copy">
           <h3 id="home-calm-title">Nothing needs you</h3>
-          <p>{late
-            ? <>{late.item.title} is {count(days, "day")} past due. {people} can see it, and you can nudge them from the expense.</>
-            : "You’re up to date in every commune."}</p>
+          <p>{late ? `${late.title} is ${late.status.text}. ${joinAnd(late.debtors.map((debtor) => firstName(debtor.name)))} can see it.` : "Everyone is up to date."}</p>
         </div>
       </div>
-      {late ? (
-        <div className="c-home-next-foot">
-          <button className="c-home-btn is-secondary" type="button" onClick={() => open(late)}>Open {late.item.title}</button>
-        </div>
-      ) : null}
+      {ready ? <div className="c-home-next-foot">
+        <RowButton size="lg" block disabled={act.busy} onClick={() => act.nudge(ready.entry, ready.debtor)}>Nudge {firstName(ready.debtor.name)}</RowButton>
+      </div> : null}
     </article>
   );
 }
 
-/** How a commune stands for the viewer, in a line and a state. */
-function communeLine(hub: LiveHub): { line: ReactNode; extra?: ReactNode; state?: { text: string; tone: Tone }; square?: boolean } {
-  if (hub.activityState !== "ready") return { line: hub.status };
-  const late = hub.now.filter(lateForYou).length;
-  const earliest = (items: Need[]) => items.map((item) => item.dueOn).filter((day): day is string => Boolean(day)).sort()[0];
-  if (hub.youOweMinor > 0) {
-    const due = earliest(hub.now.filter((item) => item.kind === "pay"));
-    return {
-      line: <b>You owe {money(hub.youOweMinor, hub.currency)}</b>,
-      extra: hub.owedToYouMinor > 0 ? <> · owed {money(hub.owedToYouMinor, hub.currency)}</> : null,
-      state: late ? { text: late === 1 ? "Overdue" : `${late} overdue`, tone: "late" } : due ? dueState(due, todayIso()) ?? undefined : undefined,
-    };
-  }
-  const pastDue = hub.waiting.filter((item) => item.kind === "owed" && item.late).length;
-  if (hub.owedToYouMinor > 0) {
-    const due = earliest(hub.waiting.filter((item) => item.kind === "owed"));
-    return {
-      line: <b>Owed {money(hub.owedToYouMinor, hub.currency)}</b>,
-      extra: <> by {count(hub.owingYou.length, "person", "people")}</>,
-      state: late ? { text: late === 1 ? "Overdue" : `${late} overdue`, tone: "late" }
-        : pastDue ? { text: pastDue === 1 ? "Past due" : `${pastDue} past due`, tone: "attention" }
-          : due ? dueState(due, todayIso(), true) ?? undefined : undefined,
-    };
-  }
-  if (hub.now.length) {
-    return { line: "Nothing owed either way", state: late ? { text: late === 1 ? "Overdue" : `${late} overdue`, tone: "late" } : { text: `${hub.now.length} to do`, tone: "attention" } };
-  }
-  return { line: "Nothing owed either way", square: true };
-}
-
-/** Communes that need you most come first; the order is otherwise yours. */
-function needRank(hub: LiveHub): number {
-  if (hub.activityState !== "ready") return 5;
-  if (hub.now.some(lateForYou)) return 0;
-  if (hub.now.length) return 1;
-  if (hub.waiting.some((item) => item.kind === "owed" && item.late)) return 2;
-  return hub.owedToYouMinor > 0 ? 3 : 4;
-}
-
-/** A commune's card. Its name is a heading holding the button, which covers the whole card. */
-function CommuneCard({ hub, current }: { hub: LiveHub; current: boolean }) {
-  const { go } = useApp();
-  const { line, extra, state, square } = communeLine(hub);
-  const ids = hub.members.map((member) => member.userId);
+/** A commune: its photo, where you stand there, and its week in a few words. */
+function CommuneTile({ hub, now, current }: { hub: LiveHub; now: StandingNow; current: boolean }) {
+  const { go, snapshots } = useApp();
+  const snapshot = snapshots[hub.id];
+  const pulse = snapshot ? tilePulse(snapshot, now.viewer, now.today) : null;
   return (
     <li className="c-home-commune">
       <span className={cx("c-home-commune-photo", coverToneClass(hub))}>
@@ -356,207 +167,40 @@ function CommuneCard({ hub, current }: { hub: LiveHub; current: boolean }) {
       </span>
       <span className="c-home-commune-copy">
         <h3 className="c-home-commune-name"><button type="button" onClick={() => go("hub", { hub: hub.id })}>{hub.name}</button></h3>
-        <span className="c-home-commune-line">{line}{extra ? <span className="c-home-commune-extra">{extra}</span> : null}</span>
-        <span className="c-home-commune-state">
-          <Faces hub={hub} ids={ids} size="sm" />
-          {state ? <State {...state} /> : null}
-          {square ? <span className="c-home-badge"><Check size={13} strokeWidth={2.2} aria-hidden="true" />All square</span> : null}
-        </span>
-        {hub.activityState === "ready" && hub.pulse ? <span className={cx("c-home-pulse", hub.pulse.late && "is-late")}>{hub.pulse.text}</span> : null}
+        <span className="c-home-commune-line">{snapshot ? standing(snapshot, now.needs, now.waiting, now.recorded).line : hub.status}</span>
+        {pulse ? <State text={pulse.text} tone={pulse.late ? "late" : "plain"} /> : null}
       </span>
-      <span className="c-home-commune-go" aria-hidden="true"><ChevronRight size={16} strokeWidth={1.6} /></span>
     </li>
   );
 }
 
-/** A row in Needs you or Waiting on others. The title opens the record; the button acts on it. */
-function Row({ entry, today, waiting = false, onAct, onPay, busy, className }: {
-  entry: Entry; today: string; waiting?: boolean; onAct?: (entry: Entry) => void; onPay?: (entry: Entry) => void; busy?: boolean; className?: string;
-}) {
-  const open = useOpen();
-  const { hub, item } = entry;
-  const state = item.kind === "confirm" ? null : dueState(item.dueOn, today, waiting);
-  const who = item.kind === "owed" ? item.people ?? [] : item.person ? [item.person] : [];
-  const links = usePayeeLinks(item.kind === "pay" ? item.person : null, hub.id);
-  const payable = item.kind === "pay" && Boolean(links?.length) && Boolean(onPay);
-  const verb = item.kind === "pay" ? payable ? "Pay" : "I’ve paid" : item.kind === "confirm" ? "Confirm" : "Open";
-  const context = item.kind === "pay" ? `${nameOf(hub, item.person)} for ${item.title}` : item.kind === "confirm" ? `${item.amount} from ${nameOf(hub, item.person)}` : item.title;
+function Communes({ now, current }: { now: StandingNow; current: LiveHub }) {
+  const { places } = useApp();
+  // The commune whose turn it is to be dealt with comes first; the order is otherwise yours.
+  const first = (hub: LiveHub) => { const at = now.needs.findIndex((need) => need.communeId === hub.id); return at < 0 ? now.needs.length : at; };
+  const ordered = places.map((hub, index) => ({ hub, index })).sort((a, b) => first(a.hub) - first(b.hub) || a.index - b.index).map(({ hub }) => hub);
   return (
-    <li className={cx("c-home-row", waiting && "is-waiting", className)} data-row="" data-flip="">
-      <span className="c-home-row-lead">
-        {(waiting || item.kind === "confirm") && who.length
-          ? <Faces hub={hub} ids={who} max={3} />
-          : item.dueOn ? <CalendarDate date={item.dueOn} today={today} label="Due" /> : <span className="c-home-nodate">No date</span>}
-      </span>
-      <span className="c-home-row-main">
-        <button className="c-home-row-title" type="button" onClick={() => open(entry)}>{item.title}</button>
-        <span className="c-home-row-meta"><Place hub={hub} /><span aria-hidden="true">·</span><span>{detail(item)}</span></span>
-      </span>
-      <span className="c-home-row-fig">
-        {item.amount ? <strong>{item.amount}</strong> : null}
-        {state ? <State {...state} /> : null}
-      </span>
-      {onAct ? (
-        <span className="c-home-row-act">
-          <button className="c-home-btn is-secondary is-small" type="button" disabled={busy}
-            onClick={() => payable ? onPay!(entry) : item.kind === "pay" || item.kind === "confirm" ? onAct(entry) : open(entry)}>
-            {verb} <span className="c-visually-hidden">{context}</span>
-          </button>
-        </span>
-      ) : null}
-    </li>
+    <section className="r-section c-home-communes" aria-labelledby="home-communes" data-flip="">
+      <SectionHead id="home-communes" title="Your communes" />
+      <ul className="c-home-tiles">
+        {ordered.map((hub) => <CommuneTile key={hub.id} hub={hub} now={now} current={places.length > 1 && hub.id === current.id} />)}
+      </ul>
+    </section>
   );
 }
 
-// A long list shows its first five, and a phone its first two; a short one
-// shows everything. Every row is drawn, so the limit is the screen's.
-const SHOWN = 5;
-const COLLAPSE_OVER = 7;
-const PHONE_SHOWN = 2;
-const PHONE_COLLAPSE_OVER = 3;
-
-function NeedsList({ needs, today, onAct, onPay, busy, title = "Needs you", id = "home-needs" }: {
-  needs: Entry[]; today: string; onAct: (entry: Entry) => void; onPay?: (entry: Entry) => void; busy: boolean; title?: string; id?: string;
-}) {
+/** The newest things other people did. */
+function Feed({ now }: { now: StandingNow }) {
   const { go } = useApp();
-  const [all, setAll] = useState(false);
-  const collapsible = needs.length > COLLAPSE_OVER;
-  const phoneCollapsible = needs.length > PHONE_COLLAPSE_OVER;
-  const limit = collapsible ? SHOWN : Infinity;
-  const phoneLimit = phoneCollapsible ? PHONE_SHOWN : Infinity;
-  let shown = 0;
-  const groups = GROUPS.map((name) => {
-    const first = shown;
-    const rows = needs.filter(({ item }) => groupOf(item, today) === name);
-    shown += rows.length;
-    return { name, first, rows };
-  }).filter((group) => group.rows.length);
-  // Past the limit on every screen, past it on a phone, or never.
-  const extra = (index: number) => cx(index >= limit && "is-extra", index >= phoneLimit && "is-extra-phone");
+  const items = feed(now.snapshots, now.viewer);
+  if (!items.length) return null;
   return (
-    <section className={cx("c-home-panel", "c-home-needs", all && "is-all")} aria-labelledby={id} data-flip="" data-flip-box="">
-      <div className="c-home-head">
-        <h2 id={id}>{title}</h2><span className="c-home-count">{needs.length}</span>
-        <button className="c-home-link is-wide" type="button" onClick={() => go("home-activity")}>History</button>
-      </div>
-      {groups.map((group) => (
-        <div key={group.name} className={cx("c-home-group", extra(group.first))} data-flip="">
-          <h3 className={cx(group.name === "Overdue" && "is-late")}>{group.name} <span>{group.rows.length}</span></h3>
-          <ul>{group.rows.map((entry, index) => (
-            <Row key={`${entry.hub.id}-${entry.item.kind}-${entry.item.title}-${index}`} entry={entry} today={today} onAct={onAct} onPay={onPay} busy={busy}
-              className={extra(group.first + index) || undefined} />
-          ))}</ul>
-        </div>
-      ))}
-      {phoneCollapsible ? (
-        <button data-flip="" className={cx("c-home-more", !collapsible && "is-phone")} type="button" aria-expanded={all} onClick={() => setAll((value) => !value)}>
-          {all ? "Show fewer" : <>
-            {collapsible ? <span className="c-home-more-wide">Show {needs.length - SHOWN} more</span> : null}
-            <span className="c-home-more-phone">Show {needs.length - PHONE_SHOWN} more</span>
-          </>}
-          <ChevronDown size={15} strokeWidth={1.6} aria-hidden="true" className={cx(all && "is-open")} />
-        </button>
-      ) : null}
-    </section>
-  );
-}
-
-/** Your chores that are due, each ticked off here with Undo on the toast, in whichever commune it is. */
-function Chores({ chores, today }: { chores: Entry[]; today: string }) {
-  const { toggleOperation, undoOperation } = useApp();
-  const go = useOpen();
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  async function done({ hub, item }: Entry) {
-    if (!item.operationId || !item.dueOn) return;
-    setPending(item.operationId); setError("");
-    try {
-      const result = await toggleOperation(item.operationId, undefined, { communeId: hub.id, date: item.dueOn });
-      showToast({ text: `${item.title} is done.`, action: { label: "Undo", busyLabel: "Undoing…", undo: true, run: () => undo(result.occurrenceId, hub.id) } });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update the task. Please try again.");
-    } finally {
-      setPending(null);
-    }
-  }
-  async function undo(occurrenceId: string, communeId: string) {
-    try {
-      await undoOperation(occurrenceId, communeId);
-      showToast({ text: "Undone. The task is back as it was." });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not undo that. Please try again.");
-    }
-  }
-  return (
-    <section className="c-home-panel c-home-chores" aria-labelledby="home-chores" data-flip="" data-flip-box="">
-      <div className="c-home-head"><h2 id="home-chores">Today</h2><span className="c-home-count">{chores.length}</span></div>
-      <ul>{chores.map((entry) => {
-        const { hub, item } = entry;
-        const state = dueState(item.dueOn, today);
-        return (
-          <li key={`${hub.id}-${item.operationId}`} className={cx("c-home-row", "is-chore", lateForYou(item) && "is-late")} data-row="" data-flip="">
-            <span className="c-home-row-lead">{item.dueOn ? <CalendarDate date={item.dueOn} today={today} label="Due" /> : <span className="c-home-nodate">No date</span>}</span>
-            <span className="c-home-row-main">
-              <button className="c-home-row-title" type="button" onClick={() => go(entry)}>{item.title}</button>
-              <span className="c-home-row-meta"><Place hub={hub} />{state ? <><span aria-hidden="true">·</span><State {...state} /></> : null}</span>
-            </span>
-            <span className="c-home-row-act">
-              <label className="c-home-check">
-                <input type="checkbox" checked={false} disabled={pending === item.operationId} onChange={() => void done(entry)} />
-                <span className="c-visually-hidden">Mark {item.title} done</span>
-              </label>
-            </span>
-          </li>
-        );
-      })}</ul>
-      {error ? <p className="c-home-message" role="alert">{error}</p> : null}
-    </section>
-  );
-}
-
-function WaitingList({ waiting, today, onAct, busy }: { waiting: Entry[]; today: string; onAct?: (entry: Entry) => void; busy?: boolean }) {
-  const total = perCurrency(waiting.filter(({ item }) => item.kind === "owed").map(({ hub, item }) => [hub.currency, item.minor ?? 0]));
-  return (
-    <section className="c-home-panel" aria-labelledby="home-waiting" data-flip="" data-flip-box="">
-      <div className="c-home-head">
-        <h2 id="home-waiting">Waiting on others</h2><span className="c-home-count">{waiting.length}</span>
-        {total.length ? <span className="c-home-head-note">{total.join(" · ")}</span> : null}
-      </div>
-      <ul>{waiting.map((entry, index) => <Row key={`${entry.hub.id}-${entry.item.kind}-${entry.item.title}-${index}`} entry={entry} today={today}
-        waiting={entry.item.kind !== "confirm"} onAct={entry.item.kind === "confirm" ? onAct : undefined} busy={busy} />)}</ul>
-    </section>
-  );
-}
-
-function Activity({ places }: { places: LiveHub[] }) {
-  const { go } = useApp();
-  const activity = places.flatMap((hub) => hub.activity.map((item) => ({ hub, item })))
-    .sort((a, b) => (Date.parse(b.item.createdAt ?? "") || 0) - (Date.parse(a.item.createdAt ?? "") || 0)).slice(0, 5);
-  const incomplete = places.some((hub) => hub.activityState !== "ready");
-  return (
-    <section className="c-home-panel" aria-labelledby="home-activity" data-flip="">
-      <div className="c-home-head">
-        <h2 id="home-activity">Recent activity</h2>
-        <button className="c-home-link" type="button" onClick={() => go("home-activity")}>All activity</button>
-      </div>
-      {activity.length ? (
-        <ul className="c-home-feed">
-          {activity.map(({ hub, item }, index) => (
-            <li key={`${hub.id}-${item.title}-${index}`}>
-              <Avatar tone={item.cls} initials={item.ini} decorative />
-              <button type="button" onClick={() => go(item.expenseId ? "expense" : item.go, { hub: hub.id, expense: item.expenseId })}>
-                <b>{item.title}</b>
-                {/* "Joined the commune · Maya Chen" under "Maya Chen" names her once. */}
-                <span>{[hub.name, activityWord(item.type), item.when.endsWith(` · ${item.title}`) ? item.when.slice(0, -` · ${item.title}`.length) : item.when].filter(Boolean).join(" · ")}</span>
-              </button>
-              <span className="c-home-feed-side">
-                {item.amount ? <strong>{item.amount}</strong> : null}
-                <time>{activityStamp(item)}</time>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="c-home-empty">{incomplete ? "Still loading activity from your communes…" : "Activity will appear after something is shared."}</p>}
+    <section className="r-section c-home-feed" aria-labelledby="home-feed" data-flip="">
+      <SectionHead id="home-feed" title="Since you last looked" link="All activity" onLink={() => go("home-activity")} />
+      <RowList labelledBy="home-feed">
+        {items.map((item) => <Row key={item.key} left={<Face userId={item.actorId} name={item.actorName} size={28} />}
+          title={<><b>{firstName(item.actorName)}</b> {item.text}</>} right={<time>{feedTime(item.at, now.today)}</time>} />)}
+      </RowList>
     </section>
   );
 }
@@ -564,45 +208,32 @@ function Activity({ places }: { places: LiveHub[] }) {
 // Five is enough to see the fortnight; Operations has the rest.
 const COMING_SHOWN = 5;
 
-/** Turns and regular bills in the next fortnight, across communes. A task nobody holds can be taken here. */
-function ComingUp({ coming, today, onTake, busy }: { coming: Coming[]; today: string; onTake: (entry: Coming) => void; busy: boolean }) {
-  const { go } = useApp();
+/** With nothing to do: turns and bills in the next fortnight. A chore nobody has can be taken here. */
+function ComingUp({ now }: { now: StandingNow }) {
+  const { go, places, snapshots } = useApp();
+  const task = useTaskActions();
+  const coming: Coming[] = places.flatMap((hub) => hub.coming.map((item) => ({ hub, item }))).sort((a, b) => a.item.dueOn.localeCompare(b.item.dueOn));
+  if (!coming.length) return null;
   return (
-    <section className="c-home-panel" aria-labelledby="home-coming" data-flip="" data-flip-box="">
-      <div className="c-home-head">
-        <h2 id="home-coming">Coming up</h2><span className="c-home-count">{coming.length}</span>
-        <button className="c-home-link is-wide" type="button" onClick={() => go("operations")}>Operations</button>
-      </div>
-      <ul>
-        {coming.slice(0, COMING_SHOWN).map((entry) => {
-          const { hub, item } = entry;
-          return (
-            <li key={`${hub.id}-${item.kind}-${item.operationId ?? item.billId}`} className="c-home-row is-coming" data-row="" data-flip="" data-answer="fade">
-              <span className="c-home-row-lead"><CalendarDate date={item.dueOn} today={today} label={item.kind === "bill" ? "Due" : "On"} /></span>
-              <span className="c-home-row-main">
-                <button className="c-home-row-title" type="button" onClick={() => item.kind === "task"
-                  ? go("operation", { hub: hub.id, operation: item.operationId })
-                  : go("recurring", { hub: hub.id, record: item.billId ? { kind: "recurring", id: item.billId } : undefined })}>{item.title}</button>
-                <span className="c-home-row-meta"><Place hub={hub} /><span aria-hidden="true">·</span><span>{item.when}</span></span>
-              </span>
-              {item.open ? (
-                <span className="c-home-row-act">
-                  <button className="c-home-btn is-secondary is-small" type="button" disabled={busy} onClick={() => onTake(entry)}>
-                    I’ll do it <span className="c-visually-hidden">{item.title}</span>
-                  </button>
-                </span>
-              ) : null}
-            </li>
-          );
+    <section className="r-section c-home-coming" aria-labelledby="home-coming" data-flip="">
+      <SectionHead id="home-coming" title="Coming up" count={coming.length} />
+      <RowList labelledBy="home-coming">
+        {coming.slice(0, COMING_SHOWN).map(({ hub, item }) => {
+          const operation = item.open ? snapshots[hub.id]?.operations?.find((entry) => entry.id === item.operationId) : undefined;
+          return <Row key={`${hub.id}-${item.operationId ?? item.billId}`} left={<CalendarDate date={item.dueOn} today={now.today} label={item.kind === "bill" ? "Due" : "On"} />}
+            title={item.title} meta={<span>{places.length > 1 ? `${hub.name} · ${item.when}` : capital(item.when)}</span>}
+            onOpen={() => item.kind === "task" ? go("operation", { hub: hub.id, operation: item.operationId })
+              : go("recurring", { hub: hub.id, record: item.billId ? { kind: "recurring", id: item.billId } : undefined })}
+            right={operation ? <RowButton disabled={task.busy} aria-label={`I’ll do ${item.title}`} onClick={() => void task.take(operation, hub.id)}>I’ll do it</RowButton> : null} />;
         })}
-      </ul>
+      </RowList>
+      {task.error ? <p className="r-error" role="alert">{task.error}</p> : null}
     </section>
   );
 }
 
 /** All square and nothing to do: the current commune's photo, as a reward. */
-function SquareBand({ hub, places, name, today, clearing }: { hub: LiveHub; places: LiveHub[]; name: string; today: string; clearing: boolean }) {
-  const { you } = useApp();
+function SquareBand({ hub, places, name, now, clearing }: { hub: LiveHub; places: LiveHub[]; name: string; now: StandingNow; clearing: boolean }) {
   const ref = useRef<HTMLElement>(null);
   // The clearing: the navy band fades over the long time as the photo comes
   // up through it, and the sentence arrives over the short time.
@@ -621,22 +252,17 @@ function SquareBand({ hub, places, name, today, clearing }: { hub: LiveHub; plac
   }, [clearing]);
   const people = new Map<string, LiveHub["members"][number]>();
   for (const place of places) for (const member of place.members) if (!people.has(member.userId)) people.set(member.userId, member);
-  const others = [...people.values()].filter((member) => member.userId !== you.id);
-  const names = joined(["You", ...others.slice(0, 3).map((member) => firstName(member.name))]);
-  const communes = places.length === 1 ? places[0].name : `your ${count(places.length, "commune")}`;
+  const waitingOn = [...new Set(now.recorded.map((item) => firstName(item.payerName)))];
+  const communes = places.length === 1 ? "commune" : `${word(places.length)} communes`;
   return (
     <section ref={ref} className={cx("c-home-square", coverToneClass(hub))} aria-labelledby="home-square">
       <CoverImage hub={hub} placement="hero" />
       <div className="c-home-square-copy">
-        <p className="c-home-over">{longDate.format(dateFromIso(today))}<span className="c-home-over-place"> · {hub.name}</span></p>
+        <p className="c-home-over">{longDate(now.today)}</p>
         <h2 id="home-square" className="c-home-display">You’re all square{name ? `, ${name}` : ""}.</h2>
-        <p className="c-home-sub">Nothing owed and nothing waiting in {communes}.</p>
-        <p className="c-home-square-people">
-          <span className="c-home-faces" aria-hidden="true">
-            {[...people.values()].slice(0, 4).map((member) => <Avatar key={member.userId} tone={member.cls} initials={member.ini} decorative />)}
-          </span>
-          <span>{names}{others.length > 3 ? ` and ${count(others.length - 3, "other")}` : ""}</span>
-        </p>
+        <p className="c-home-sub">{waitingOn.length ? `Nothing left to pay. ${joinAnd(waitingOn)} ${waitingOn.length === 1 ? "has" : "have"} still to confirm what you sent.`
+          : `Nothing owed and nothing waiting in your ${communes}.`}</p>
+        <FaceStack people={[...people.values()]} size={28} max={5} />
       </div>
     </section>
   );
@@ -701,17 +327,17 @@ function useFirstArrival(ready: boolean) {
 export function HomeSkeleton() {
   return (
     <div className="c-home c-home-skeleton" aria-hidden="true">
-      <div className="c-home-split c-home-lead">
-        <div className="c-home-col c-home-top">
+      <div className="c-home-col">
+        <div className="c-home-top">
           <div className="c-home-standing">
-            <p className="c-home-over">{longDate.format(dateFromIso(todayIso()))}</p>
+            <p className="c-home-over">{longDate(todayIso())}</p>
             <span className="c-skel-line is-display" />
             <span className="c-skel-line" />
           </div>
           <div className="c-home-next c-skel-card" />
         </div>
-        <div className="c-home-col"><div className="c-skel-card is-tall" /></div>
       </div>
+      <div className="c-home-col"><div className="c-skel-card is-tall" /></div>
     </div>
   );
 }
@@ -722,136 +348,59 @@ export function HomeScreen() {
 }
 
 function HomeWithCommunes() {
-  const { places, hubId, you, go, handOverOperation, emptyHub } = useApp();
-  const [message, setMessage] = useState("");
-  const [taking, setTaking] = useState(false);
-  const receipts = useReceiptActions(setMessage);
-  const open = useOpen();
-  const today = todayIso();
+  const { places, hubId, you, go, emptyHub } = useApp();
+  const now = useStanding();
+  const act = useMoneyActions();
   const name = firstName(you.name);
-  // The same rule as This Hub, across every commune: actions in their order, then what others owe.
-  const needs = places.flatMap((hub) => hub.now.map((item) => ({ hub, item }))).sort((a, b) => compareNeeds(a.item, b.item));
-  const waiting = places.flatMap((hub) => hub.waiting.map((item) => ({ hub, item }))).sort((a, b) => compareNeeds(a.item, b.item));
-  const coming = places.flatMap((hub) => hub.coming.map((item) => ({ hub, item }))).sort((a, b) => a.item.dueOn.localeCompare(b.item.dueOn));
-  const [next, ...rest] = needs;
-  // After the next step: chores to tick, money to pay, and payments to confirm sit with what others owe.
-  const chores = rest.filter(({ item }) => item.kind === "task");
-  const toPay = rest.filter(({ item }) => item.kind !== "task" && item.kind !== "confirm");
-  const waitingAll = [...rest.filter(({ item }) => item.kind === "confirm"), ...waiting];
   const current = places.find((place) => place.id === hubId) ?? places[0];
-  const communes = places.map((hub, index) => ({ hub, index })).sort((a, b) => needRank(a.hub) - needRank(b.hub) || a.index - b.index).map(({ hub }) => hub);
   const ready = places.every((hub) => hub.activityState === "ready");
-  const square = ready && !needs.length && !waiting.length && places.every((hub) => !hub.youOweMinor && !hub.owedToYouMinor);
-  const clearing = useClearing(square, ready, current.id, today);
+  const square = ready && !now.needs.length && !hasAny(now.owed);
+  const clearing = useClearing(square, ready, current.id, now.today);
   useFirstArrival(ready);
   // One thing left: have the photo decoded before it is needed.
-  usePreloadPhoto(ready && needs.length + waiting.length === 1 ? current : null);
-
-  // Taking a task nobody holds is a handover to yourself, checked against the task as Home saw it.
-  async function take({ hub, item }: Coming) {
-    if (!item.operationId) return;
-    setMessage("");
-    setTaking(true);
-    try {
-      await handOverOperation(item.operationId, you.id, undefined, { communeId: hub.id, date: item.dueOn, assigneeId: null });
-      showToast({ text: `${item.title} is yours now. Open the task to undo this.` });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not take this task. Try again.");
-    } finally {
-      setTaking(false);
-    }
-  }
-
-  const payTarget = ({ hub, item }: Entry) => item.shareId && item.minor
-    ? { shareId: item.shareId, payerName: nameOf(hub, item.person, "the bill payer"), expenseName: item.title,
-      outstandingMinor: item.minor, currency: hub.currency, communeId: hub.id, payerId: item.person }
-    : null;
-  // Pay opens their ways to be paid; opening one asks on the way back whether it went.
-  function pay(entry: Entry) {
-    const target = payTarget(entry);
-    setMessage("");
-    if (target) receipts.pay(target); else open(entry);
-  }
-  function opened(entry: Entry, link: PayLink) {
-    const target = payTarget(entry);
-    if (target) receipts.opened(target, link);
-  }
-  function act(entry: Entry, decline = false) {
-    const { hub, item } = entry;
-    setMessage("");
-    const target = item.kind === "pay" ? payTarget(entry) : null;
-    if (target) {
-      receipts.report(target);
-    } else if (item.kind === "confirm" && item.report) {
-      receipts.answer({ report: item.report, debtorName: nameOf(hub, item.person, "a former member"), expenseName: item.title,
-        currency: hub.currency, decision: decline ? "decline" : "confirm", communeId: hub.id, expenseId: item.expenseId });
-    } else {
-      open(entry);
-    }
-  }
-
-  const communeList = (
-    <section className="c-home-communes" aria-labelledby="home-communes" data-flip="">
-      <div className="c-home-head">
-        <h2 id="home-communes">Your communes</h2><span className="c-home-count">{places.length}</span>
-        {square ? null : <button className="c-home-link is-wide" type="button" onClick={() => go("communes")}>All communes</button>}
-      </div>
-      <ul className={cx("c-home-commune-list", places.length > 1 && "is-tiles")} style={{ "--home-tiles": Math.min(places.length, 3) } as CSSProperties}>
-        {communes.map((hub) => <CommuneCard key={hub.id} hub={hub} current={places.length > 1 && hub.id === current.id} />)}
-      </ul>
-    </section>
-  );
-  // What was recorded is said in the toast; only what could not be done stays here.
-  const status = message ? <p className="c-home-message" role="alert">{message}</p> : null;
-  // Coming up fills the quiet states, where nothing needs you beyond the next step.
-  const comingUp = coming.length ? <ComingUp coming={coming} today={today} onTake={(entry) => void take(entry)} busy={taking} /> : null;
+  usePreloadPhoto(ready && now.needs.length + now.waiting.length === 1 ? current : null);
+  // The next step has the first; a payment to confirm joins the rest of the list, so
+  // Waiting on others keeps only what others still owe.
+  const list = needsYou(now.needs.slice(1), now.waiting);
+  const others = now.waiting.filter((entry) => !hasReport(entry));
 
   if (square) {
     return (
       <div className="c-home is-square">
-        <SquareBand hub={current} places={places} name={name} today={today} clearing={clearing} />
-        {status}
-        <div className="c-home-split">
-          <div className="c-home-col">
-            {/* A commune with no bills yet: the bill from the opening story they saw. */}
-            {emptyHub ? <FirstBillCard story={seenStory()} onAdd={() => go("add-expense")} /> : null}
-            {comingUp}<Activity places={places} />
-          </div>
-          <div className="c-home-col">{communeList}</div>
+        <SquareBand hub={current} places={places} name={name} now={now} clearing={clearing} />
+        <div className="c-home-col is-main">
+          {/* A commune with no bills yet: the bill from the opening story they saw. */}
+          {emptyHub ? <FirstBillCard story={seenStory()} onAdd={() => go("add-expense")} /> : null}
+          <ComingUp now={now} />
+          <Feed now={now} />
         </div>
+        <div className="c-home-col"><Communes now={now} current={current} /></div>
       </div>
     );
   }
   return (
     <div className="c-home">
-      <div className="c-home-split c-home-lead">
-        <div className="c-home-col c-home-top">
-          <Standing places={places} needs={needs} waiting={waiting} today={today} name={name} />
-          {next ? <NextStep entry={next} total={needs.length} onAct={act} onPay={pay} onOpened={opened} busy={receipts.busy} /> : ready ? <Calm waiting={waiting} today={today} /> : null}
-          {status}
+      <div className="c-home-col is-main">
+        <div className="c-home-top">
+          <Standing now={now} places={places} />
+          {now.needs.length ? <NextStep now={now} act={act} /> : ready ? <Calm now={now} act={act} /> : null}
         </div>
-        <div className="c-home-col">{communeList}</div>
+        {/* What was recorded is said in the toast; only what could not be done stays here. */}
+        {act.error ? <p className="r-error c-home-message" role="alert">{act.error}</p> : null}
+        {list.items.length ? <section className="r-section c-home-needs" aria-labelledby="home-needs" data-flip="">
+          <SectionHead id="home-needs" title={now.needs.length ? "Also needs you" : "To confirm"} count={list.items.length} />
+          <NeedsYouList items={list.items} undated={list.undated} act={act} labelledBy="home-needs" />
+        </section> : null}
+        {others.length ? <section className="r-section c-home-waiting" aria-labelledby="home-waiting" data-flip="">
+          <SectionHead id="home-waiting" title="Waiting on others" count={others.length} />
+          <RowList labelledBy="home-waiting">{others.map((entry) => <WaitingRow key={entry.key} entry={entry} act={act} />)}</RowList>
+        </section> : null}
       </div>
-      <div className="c-home-split">
-        {chores.length || toPay.length ? (
-          <>
-            <div className="c-home-col">
-              {chores.length ? <Chores chores={chores} today={today} /> : null}
-              {toPay.length ? <NeedsList needs={toPay} today={today} onAct={act} onPay={pay} busy={receipts.busy} title="Still to pay" id="home-to-pay" /> : null}
-            </div>
-            <div className="c-home-col">
-              {waitingAll.length ? <WaitingList waiting={waitingAll} today={today} onAct={act} busy={receipts.busy} /> : null}
-              <Activity places={places} />
-            </div>
-          </>
-        ) : waitingAll.length || comingUp ? (
-          <>
-            <div className="c-home-col">{waitingAll.length ? <WaitingList waiting={waitingAll} today={today} onAct={act} busy={receipts.busy} /> : null}{comingUp}</div>
-            <div className="c-home-col"><Activity places={places} /></div>
-          </>
-        ) : <div className="c-home-col"><Activity places={places} /></div>}
+      <div className="c-home-col">
+        <Communes now={now} current={current} />
+        <Feed now={now} />
       </div>
-      {receipts.dialogs}
+      {act.dialogs}
     </div>
   );
 }

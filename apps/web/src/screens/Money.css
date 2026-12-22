@@ -2,28 +2,31 @@
    theme and the design-language primitives (see styles/index.css). */
 @layer screens {
 /* Approved mockup language, retaining the application's page gutters and forms. */
-.c-expense-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; }
-.c-expense-entry { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 20px; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--white); text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
-.c-expense-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.c-expense-card-head .c-expense-copy { flex: 1; min-width: 100px; }
-.c-expense-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding-top: 14px; font-size: 12px; color: var(--ink-soft); }
-.c-expense-card-foot > span { min-width: 0; overflow-wrap: anywhere; }
-.c-expense-footer-copy { flex: 1; }
-/* Not the calendar date's weekday, which keeps calendar-date.css's display and spacing. */
-.c-expense-card-foot small:where(:not(.c-calendar-weekday)) { display: block; margin-top: 3px; }
-.c-expense-card-foot svg { flex: none; }
-.c-expense-entry:hover .c-expense-copy strong { color: var(--text-green); }
-.c-expense-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-.c-money-icon { width: 37px; height: 37px; flex: none; border-radius: 10px; background: #edf0f3; color: #637689; display: grid; place-items: center; }
-.c-expense-copy { flex: 1; min-width: 0; }
-.c-expense-copy strong, .c-expense-amount strong { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.c-expense-copy small { display: block; color: var(--ink-soft); margin-top: 5px; font-size: 12px; }
-.c-expense-amount { text-align: left; flex: none; display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; }
-.c-expense-amount small { display: block; color: var(--ink-soft); font-size: 11px; margin-bottom: 5px; }
-.c-expense-personal { text-align: right; font-size: 14px; font-weight: 450; }
-.c-expense-amount strong { font-size: 32px; font-weight: 450; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
-.c-expense-list > .c-money-empty { grid-column: 1 / -1; }
-@media(max-width:760px) { .c-expense-list { grid-template-columns: 1fr; } }
+.c-expenses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.c-expenses > .c-commune-bar { margin: 0; }
+.c-expenses-tools { display: flex; align-items: center; gap: 10px; }
+.c-expenses-tools .c-record-filter { margin-left: auto; }
+.c-pills { display: flex; gap: 6px; }
+.c-pill { position: relative; height: 34px; padding: 0 14px; border: 1px solid var(--r-line-strong); border-radius: var(--radius-pill); background: var(--r-surface); color: var(--r-ink); font: 500 13px/18px var(--font); white-space: nowrap; cursor: pointer; }
+.c-pill::after { content: ""; position: absolute; inset: -6px 0; }
+.c-pill.is-on { border-color: var(--r-frame); background: var(--r-frame); color: var(--r-on-frame); font-weight: 600; }
+.c-expenses-sum { margin: 0; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); font-variant-numeric: tabular-nums; }
+.c-expense-months { display: grid; gap: 18px; }
+.c-expense-month { display: grid; gap: 8px; min-width: 0; }
+.c-expense-month h2 { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0 4px; font: 600 13px/18px var(--font); color: var(--r-ink); font-variant-numeric: tabular-nums; }
+.c-expense-month h2 span:last-child { font-weight: 400; color: var(--r-ink-2); }
+/* The name has the whole line beside the total; where you stand sits under the total. */
+.r-row.c-bill { grid-template-columns: auto minmax(0, 1fr); }
+.c-bill button.r-row-title { justify-self: stretch; }
+.c-bill .r-row-main { gap: 3px; }
+.c-bill .r-row-meta { justify-items: stretch; }
+.c-bill-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.r-row-meta > .c-bill-line { align-items: center; }
+.c-bill-line > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.c-bill-line > :last-child { flex: none; }
+.c-bill-settled { display: inline-flex; align-items: center; gap: 4px; font: 500 12.5px/18px var(--font); color: var(--text-green); }
+.c-expenses-none p { margin: 0; padding: 18px 16px; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
+@media (max-width: 560px) { .c-expenses-tools { justify-content: space-between; } .c-expenses-tools .c-record-filter { display: none; } }
 .c-money-empty { padding: 28px 0; color: var(--ink-soft); }
 #expenses .a-btn, #expenses-empty .a-btn, #notes .a-btn, #funds .a-btn, #settle .a-btn { font-weight: 500; gap: 7px; }
 #settle .a-card { box-shadow: none; border-radius: var(--radius-surface); }
@@ -51,34 +54,11 @@
   .c-reminder-dialog { padding: 22px 18px; }
   .c-reminder-facts { grid-template-columns: 1fr; }
 }
-@media(max-width:560px) { .c-expense-entry { gap: 10px; padding: 18px; } .c-expense-entry > svg { display: none; } .c-expense-copy small { line-height: 1.6; } .c-fund-progress { align-items: flex-start; flex-direction: column; } .c-fund-progress > div { width: 100%; min-height: 6px; flex: none; } }
-.is-dark .c-money-icon { background: #2a3440; color: #b5c6bb; }
-.c-settle-head { display: grid; gap: 4px; margin: 0 0 18px; }
-.c-settle-headline { margin: 0; font-family: var(--font-display, inherit); font-size: 26px; font-weight: 450; letter-spacing: -0.6px; line-height: 1.2; }
-.c-settle-subline { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.45; }
-.c-settle-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; }
-.a-panel.c-settle-column { min-width: 0; background: var(--white); box-shadow: none; border-radius: var(--radius-surface); padding: 23px; align-self: stretch; }
-.a-panel.c-settle-column h2 { font-size: 18px; font-weight: 550; }
-.c-settle-total { display: block; font-size: 41px; font-weight: 450; letter-spacing: -1.7px; margin: 10px 0; font-variant-numeric: tabular-nums; }
-.c-settle-explainer { color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
-#settle .c-settle-column .a-move { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; margin-top: 18px; padding: 18px 0 0; border-top: 1px solid var(--border); }
-.c-settle-column .a-move .a-row-actions, .c-settle-column .a-move > .sub { grid-column: 2 / -1; }
-.c-settle-column .a-move .names { font-size: 13px; }
-.c-settle-column .a-move .why { overflow-wrap: anywhere; }
-.c-settle-column .a-move > div { min-width: 0; }
-.c-settle-column .a-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media(max-width:560px) { .c-fund-progress { align-items: flex-start; flex-direction: column; } .c-fund-progress > div { width: 100%; min-height: 6px; flex: none; } }
 .c-action-hint { flex-basis: 100%; font-size: 11px; color: var(--ink-soft); margin: 3px 0 0; line-height: 1.6; }
-.c-settle-column .c-action-hint { text-align: right; }
-.c-settle-column .a-move .names { overflow-wrap: anywhere; }
-#settle .c-settle-column .a-move .amt { font-size: 18px; font-weight: 500; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
-.c-settle-column .c-money-empty { padding-bottom: 0; }
 .c-settle-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
 .c-settle-footer p { color: var(--ink-soft); font-size: 12px; }
-@media(max-width:760px) { .c-settle-columns { grid-template-columns: 1fr; } .c-settle-footer { align-items: flex-start; flex-wrap: wrap; } }
-@media(max-width:560px) {
-  .c-settle-column .a-move .a-row-actions { grid-column: 1 / -1; }
-  #settle .c-settle-column .a-move > .amt { grid-column: 3; justify-self: end; }
-}
+@media(max-width:760px) { .c-settle-footer { align-items: flex-start; flex-wrap: wrap; } }
 
 /* Repayment receipts: one form, one history pattern, everywhere. The
    receipt dialog's width and the history's spacing are in the overrides
@@ -106,19 +86,8 @@
 .c-pending-report .a-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .c-pending-report .a-btn { padding: 0 12px; font-size: 12px; }
 .c-report-answer { margin: 0 0 14px 44px; font-size: 12px; line-height: 1.6; color: var(--ink-soft); overflow-wrap: anywhere; }
-.a-move .c-report-answer { margin: 3px 0 0; }
-.a-panel.c-settle-recent { margin-top: 22px; background: var(--white); box-shadow: none; border-radius: var(--radius-surface); padding: 23px; }
-.a-panel.c-settle-recent h2 { font-size: 18px; font-weight: 550; margin-bottom: 4px; }
-.c-settle-receipt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 0; border: 0; border-top: 1px solid var(--border); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.c-settle-receipt:first-of-type { border-top: 0; }
-.c-settle-receipt .grow { flex: 1; min-width: 0; }
-.c-settle-receipt strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
-.c-settle-receipt small { display: block; font-size: 12px; color: var(--ink-soft); line-height: 1.6; overflow-wrap: anywhere; }
-.c-settle-receipt .amt { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.c-settle-recent .c-settle-explainer { margin-top: 10px; }
+.r-row .c-report-answer { margin: 3px 0 0; }
 @media(max-width:560px) {
-  .c-settle-receipt { flex-wrap: wrap; }
-  .c-settle-receipt .grow { flex-basis: calc(100% - 100px); }
   .c-share-block .a-row-actions { grid-column: 1 / -1; }
 }
 
@@ -218,9 +187,10 @@
 .c-pay-copy span { color: var(--ink-soft); overflow-wrap: anywhere; }
 .c-pay-copy small { color: var(--ink-soft); font-size: 12px; }
 .c-pay-link .a-btn { flex-shrink: 0; display: inline-flex; align-items: center; text-decoration: none; }
-.c-pay-mark { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; font-weight: 700; font-size: 14px; color: #fff; background: #3c4a46; }
+.c-pay-mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; overflow: hidden; background: #3c4a46; }
+.c-pay-mark > svg { display: block; width: 100%; height: 100%; }
 .c-pay-mark.is-monzo { background: #14233c; }
-.c-pay-mark.is-paypal { background: #1d4f91; }
+.c-pay-mark.is-paypal { background: #fff; box-shadow: inset 0 0 0 1px var(--r-line-strong); }
 .c-pay-mark.is-revolut { background: #191c1f; }
 .c-pay-form { display: grid; gap: 4px; padding: 12px; }
 /* Its Save and Cancel belong to the card, not to the window's footer. */
@@ -243,10 +213,13 @@
 .c-pay-primary:disabled, .c-pay-primary[aria-disabled="true"], .c-pay-secondary:disabled, .c-pay-tell:disabled { opacity: .45; cursor: not-allowed; }
 .c-pay-more { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .c-pay-secondary { min-height: 46px; padding: 0 18px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.c-pay-quiet { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 28px; }
+.c-pay-quiet i { font-style: normal; color: var(--ink-soft); }
 .c-pay-takes { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13.5px; color: var(--ink-soft); }
 .c-pay-take { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 5px; border: 1px solid var(--border); border-radius: 16px; background: var(--white); color: var(--ink); font-weight: 500; }
-.c-pay-take .c-pay-mark { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
-.c-pay-mark.is-bank { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border); }
+.c-pay-take .c-pay-mark { width: 22px; height: 22px; border-radius: 6px; }
+.c-pay-mark.is-bank { background: var(--r-recessed); color: var(--r-ink); }
+.c-pay-mark.is-bank > svg { width: 50%; height: 50%; }
 .c-pay-hint { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-soft); }
 .c-pay-tell { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--action); font: inherit; font-size: 14.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .c-pay-intro { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
@@ -259,53 +232,6 @@
 }
 .c-pay-favourite { color: var(--action); font-weight: 600; }
 
-/* Settle by person: a quiet label and total, then a white panel of rows, one
-   person each, as the phone app lays it out. */
-.c-sp-group { min-width: 0; display: grid; gap: 10px; align-content: start; }
-.c-sp-kicker { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0 4px; font-size: 13.5px !important; font-weight: 500 !important; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.c-sp-panel + .c-sp-kicker { margin-top: 12px; }
-.a-panel.c-sp-panel { min-width: 0; padding: 0 18px; background: var(--white); border-radius: var(--radius-surface); box-shadow: none; }
-.c-sp-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "face top top" "face meta act" "face link act"; column-gap: 12px; row-gap: 2px; align-items: center; padding: 16px 0; }
-.c-sp-top { grid-area: top; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
-.c-sp-row + .c-sp-row, .c-allowance-note + .c-sp-row { border-top: 1px solid var(--border); }
-.c-sp-row > .avatar { grid-area: face; align-self: start; width: 40px; height: 40px; font-size: 13px; }
-.c-sp-name { min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.1px; overflow-wrap: anywhere; }
-.c-sp-amt { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.c-sp-meta { grid-area: meta; align-self: start; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); text-align: left; overflow-wrap: anywhere; }
-.c-sp-meta.is-link { cursor: pointer; }
-.c-sp-meta > span { display: block; }
-.c-sp-last { white-space: nowrap; }
-.c-sp-meta.is-link:hover { color: var(--ink); }
-.c-sp-meta .is-late, .c-sp-bill-due.is-late { color: var(--danger); font-weight: 500; }
-.c-sp-actions { grid-area: act; align-self: start; display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
-.c-sp-more { display: inline-block; margin-left: 4px; vertical-align: -3px; transition: transform .18s ease; }
-.c-sp-meta[aria-expanded="true"] .c-sp-more { transform: rotate(180deg); }
-.c-sp-received { grid-area: link; justify-self: start; min-height: 34px; color: var(--action); }
-.c-sp-wait { font-size: 12.5px; color: var(--ink-soft); text-align: right; padding-top: 4px; }
-#settle .c-sp-actions .a-btn, #settle .c-sp-card .a-btn { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.c-sp-text { min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.c-sp-row > :is(.c-sp-bills, .c-sp-hint, .c-report-answer) { grid-column: 2 / -1; }
-.c-sp-row > .c-sp-card { grid-column: 1 / -1; }
-.c-sp-hint { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); text-align: right; }
-.c-sp-bills { list-style: none; margin: 10px 0 0; padding: 0; border-radius: 12px; background: var(--paper); }
-.c-sp-bills li + li { border-top: 1px solid var(--border); }
-.c-sp-bills button { display: grid; grid-template-columns: minmax(0, 1fr) auto 15px; grid-template-areas: "name amt go" "due amt go"; column-gap: 10px; align-items: center; width: 100%; min-height: 52px; padding: 8px 10px 8px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.c-sp-bill-name { grid-area: name; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.c-sp-bill-due { grid-area: due; font-size: 12.5px; color: var(--ink-soft); }
-.c-sp-bill-amt { grid-area: amt; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.c-sp-bills svg { grid-area: go; color: var(--ink-soft); }
-.c-sp-card { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: #f6e7d6; color: #3d2a17; font-size: 14.5px; line-height: 1.45; }
-.c-sp-card p { margin: 0; }
-.c-sp-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-#settle .c-sp-card .a-btn.ghost { background: #fff; color: #1a1e2b; }
-.a-body.is-dark .c-sp-card { background: rgba(235, 184, 134, 0.14); color: var(--ink); }
-.a-body.is-dark .c-sp-bills { background: rgba(245, 241, 234, 0.05); }
-.c-sp-panel .c-money-empty { padding: 20px 0; }
-.c-sp-panel .c-allowance-note { margin: 14px 0; }
-.a-panel.c-sp-square { display: grid; gap: 4px; padding: 22px 18px; }
-.c-sp-square strong { font-size: 16px; font-weight: 600; }
-.c-sp-square p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
-.c-settle-columns { align-items: start; }
 /* Several bills in one go: tick the ones the payment covered. */
 .c-several { margin: 0 0 16px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-control); background: #fff; }
 .c-several legend { float: left; width: 100%; padding: 12px 14px 8px; font-size: 13.5px; font-weight: 600; }
@@ -316,7 +242,7 @@
 .c-several-total { display: flex; justify-content: space-between; margin: 0; padding: 12px 14px; border-top: 1px solid var(--border); background: var(--paper); border-radius: 0 0 var(--radius-control) var(--radius-control); font-size: 14.5px; }
 .a-body.is-dark .c-several { background: transparent; }
 
-/* Phone: the commune a list belongs to, with Change; and a lighter Settle. */
+/* Phone: the commune a list belongs to, with Change. */
 .c-commune-bar { display: none; }
 @media (max-width: 560px) {
   .c-commune-bar { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -326,9 +252,5 @@
   .c-commune-bar-copy strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-commune-bar-copy small { font-size: 13px; color: var(--ink-soft); }
   .c-commune-bar-change { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; }
-  .c-settle-headline { font-size: 22px; }
-  .c-settle-columns { gap: 16px; }
-  .a-panel.c-settle-column { padding: 18px; }
-  .c-settle-total { font-size: 26px; letter-spacing: -0.8px; margin: 4px 0 6px; }
 }
 }

@@ -16,7 +16,11 @@ export const RECEIPT_REFERENCE_MAX = 80;
 // communeId names the commune the share is in, when that may not be the open
 // one (Home acts on every commune's payments); it is read again afterwards.
 /** One bill of several owed to the same person, when they are settled together. */
-export type SharePart = { shareId: string; expenseName: string; outstandingMinor: number };
+export type SharePart = {
+  shareId: string; expenseName: string; outstandingMinor: number;
+  /** The commune this bill is in, when the bills are from more than one. */
+  communeId?: string;
+};
 export type ReceiptTarget = {
   shareId: string; debtorName: string; expenseName: string;
   shareMinor: number; outstandingMinor: number; currency: CurrencyCode; communeId?: string;
@@ -232,8 +236,10 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
 }
 
 /** The bill payer answers a report: confirm it as received, or say why not. */
-export function AnswerReportDialog({ target, onClose, onAnswered }: {
+export function AnswerReportDialog({ target, onClose, onAnswered, onDecline }: {
   target: ReportAnswerTarget; onClose: () => void; onAnswered: (toast: Toast) => void;
+  /** From the question itself: it has not arrived. */
+  onDecline?: () => void;
 }) {
   const { resolvePaymentReport } = useApp();
   const [note, setNote] = useState("");
@@ -273,7 +279,9 @@ export function AnswerReportDialog({ target, onClose, onAnswered }: {
         </Field>}
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        {confirming && onDecline
+          ? <Button variant="secondary" disabled={pending} onClick={onDecline}>Not received</Button>
+          : <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>}
         <Button type="submit" busy={pending}>{pending ? confirming ? "Confirming…" : "Recording…" : confirming ? `Confirm ${possessive(target.debtorName)} ${amount}` : "Send"}</Button>
       </div>
       <p className="c-receipt-note">{target.debtorName} is told in Commune. No money moves.</p>
@@ -425,8 +433,8 @@ export function SeveralSharesDialog({ mode, name, parts, currency, communeId, on
     try {
       for (const part of chosen) {
         const requestId = requestIds.current.get(part.shareId)!;
-        if (reporting) await reportSharePayment(part.shareId, { amountMinor: part.outstandingMinor, sentOn: on, reference, requestId }, communeId);
-        else await recordShareReceipt(part.shareId, { amountMinor: part.outstandingMinor, receivedOn: on, reference, requestId }, communeId);
+        if (reporting) await reportSharePayment(part.shareId, { amountMinor: part.outstandingMinor, sentOn: on, reference, requestId }, part.communeId ?? communeId);
+        else await recordShareReceipt(part.shareId, { amountMinor: part.outstandingMinor, receivedOn: on, reference, requestId }, part.communeId ?? communeId);
         done += 1;
       }
       onDone({ text: reporting ? `Recorded. ${first} will confirm your ${money(total, currency)}.` : confirmedCopy(name, money(total, currency), null) });
@@ -467,8 +475,8 @@ export function SeveralSharesDialog({ mode, name, parts, currency, communeId, on
       {message(ids.reference)}
       {message()}
       <div className="a-field-row">
-        <Button type="submit" busy={pending} disabled={!chosen.length}>{pending ? "Recording…" : reporting ? `Tell ${first} about ${money(total, currency)}` : `Record ${money(total, currency)} received`}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending} disabled={!chosen.length}>{pending ? "Recording…" : reporting ? `Tell ${first} about ${money(total, currency)}` : `Record ${money(total, currency)} received`}</Button>
       </div>
       <p className="c-receipt-note">{reporting
         ? `Each bill stays open until ${first} confirms it. Paid only part of a bill? Open that bill to say how much.`
@@ -503,7 +511,7 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
       let duplicate = true;
       for (const [index, part] of parts.entries()) {
         const result = await reportSharePayment(part.shareId,
-          { amountMinor: part.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestIds.current[index] }, target.communeId);
+          { amountMinor: part.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestIds.current[index] }, part.communeId ?? target.communeId);
         duplicate = duplicate && result.duplicate;
         done += 1;
       }
@@ -606,6 +614,7 @@ export function useReceiptActions(onError: (message: string) => void, options: {
       : <ReportPaymentDialog key={reporting.shareId} target={reporting} onClose={() => setReporting(null)}
         onReported={toast => { setReporting(null); done(toast); }} />)}
     {answering && <AnswerReportDialog key={`${answering.report.id}-${answering.decision}`} target={answering} onClose={() => setAnswering(null)}
+      onDecline={() => setAnswering({ ...answering, decision: "decline" })}
       onAnswered={toast => { setAnswering(null); done(toast, answering.decision === "confirm" ? answering.expenseId : undefined, answering.communeId); }} />}
     {recording && (recording.parts && recording.parts.length > 1
       ? <SeveralSharesDialog key={`${recording.shareId}-several`} mode="record" name={recording.debtorName} parts={recording.parts} currency={recording.currency}
