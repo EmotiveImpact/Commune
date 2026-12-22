@@ -5,7 +5,7 @@
  * charged and no App Store sheet opens.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,9 @@ import * as Notifications from "expo-notifications";
 import { Text, TextInput } from "../ui/text";
 import { PressScale, haptic, useCalm } from "../ui/motion";
 import { QrCode } from "../ui/qr";
+import { requestId } from "../lib/format";
+import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
+import { useApp } from "../state";
 import { addDays, billInSentence, longDate, shortDate, shuffled } from "./engine";
 import { CHORE_CHIPS, MONEY_CHIPS, PLANS, useActive, useFlow, type Currency } from "./flow";
 import type { ImageKey } from "./images";
@@ -166,32 +169,51 @@ export function Shares() {
 
 /* ---------- bring your people in ---------- */
 
+/** The sample build's code for a commune: the same shape as a real one (migration 0048), and the same each time it is shown. */
 export function joinCodeFor(name: string): string {
   const word = (name.replace(/[^A-Za-z ]/g, "").split(" ").find((w) => w.length >= 3) ?? "HOME").toUpperCase().slice(0, 4);
-  return `${word}-7Q4`;
+  return `${word}-7Q4M2`;
 }
 
 export function InviteScreen() {
   const flow = useFlow();
-  const code = joinCodeFor(flow.communeOrDefault);
+  const { backend } = useApp();
+  const real = flow.backendMode === "server";
+  // On a real server the commune is made here, so the code on screen is one that works.
+  const [made, setMade] = useState<JoinCode | null>(null);
+  const [failed, setFailed] = useState(false);
+  const ensure = flow.ensureCommune;
+  useEffect(() => {
+    if (!real) return;
+    let live = true;
+    ensure().then((communeId) => backend.createJoinCode(communeId, "now", requestId()))
+      .then((code) => { if (live) setMade(code); }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [real, ensure, backend]);
+  const code = real ? made?.code ?? "" : joinCodeFor(flow.communeOrDefault);
+  const link = real ? (made ? joinCodeUrl(made.token) : "") : `https://app.ourcommune.io/j/${code.toLowerCase()}`;
+  const share = async () => {
+    if (real && link) await Share.share({ message: `Join ${flow.communeOrDefault} on Commune: ${link}${code ? `\nOr type the code ${code} in the app.` : ""}` }).catch(() => undefined);
+    flow.go("reminders");
+  };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={[5, 6]} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Bring your people in.</Text></St>
-      <St i={1}><Text style={type.lede}>No email needed. They scan this with their camera and they're in.</Text></St>
+      <St i={1}><Text style={type.lede}>{failed ? "Your join code will be on the Invite screen once you're in." : "No email needed. They scan this with their camera, or type the code in the app."}</Text></St>
     </View>
-    <St i={2}><View style={{ marginTop: 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
+    {failed ? null : <St i={2}><View style={{ marginTop: 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
       shadowColor: O.ink, shadowOpacity: 0.18, shadowRadius: 25, shadowOffset: { width: 0, height: 24 } }}>
-      <QrCode value={`https://app.ourcommune.io/j/${code.toLowerCase()}`} size={180} label={`Join code for ${flow.communeOrDefault}`} />
+      {link ? <QrCode value={link} size={180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: O.recessed }} />}
       <Text numberOfLines={1} style={{ fontSize: 21, lineHeight: 23, letterSpacing: -0.42, marginTop: 14, color: O.ink, fontFamily: "DMSans_400Regular" }}>{flow.communeOrDefault}</Text>
       <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 6, textAlign: "center" }}>Works for the next hour · you approve each person</Text>
-      <View style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: O.recessed }}>
-        <Text style={[type.num, { fontSize: 15, fontWeight: "600", letterSpacing: 1.8, color: O.ink }]}>{code}</Text>
+      <View style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: O.recessed, minWidth: 130, alignItems: "center" }}>
+        <Text selectable style={[type.num, { fontSize: 15, fontWeight: "600", letterSpacing: 1.8, color: O.ink }]}>{code || " "}</Text>
       </View>
-    </View></St>
+    </View></St>}
     <View style={{ flex: 1 }} />
     <Foot>
-      <Pill label="Share the join link" onPress={() => flow.go("reminders")} />
+      <Pill label="Share the join link" disabled={real && !made && !failed} onPress={() => void share()} />
       <LinkBtn text="I'll do this later" onPress={() => flow.go("reminders")} />
     </Foot>
   </View>;
@@ -214,7 +236,7 @@ export function Reminders() {
     flow.go("plans");
   };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
-    <TopBar onBack={flow.back} prog={[6, 6]} />
+    <TopBar onBack={flow.back} prog={flow.joining ? undefined : [6, 6]} />
     <View style={{ height: 262, marginTop: 14, marginHorizontal: 20 }}>
       {rem.map(([t, s, tm], i) => <Rise key={t} delay={200 + i * 160} from={26} duration={700} scale={0.96} style={{ position: "absolute", left: 0, right: 0, top: 18 + i * 78 }}>
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 20, backgroundColor: O.surface,

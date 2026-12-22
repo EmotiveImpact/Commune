@@ -52,6 +52,16 @@ because 0045 (group chat link) is on another branch; apply it after 0044
 web client leaves personal invitations out of its list. Test:
 `tests/personal_invites.sql`.
 
+Short join codes, **0048** (local only), give every join code a short form
+people can read out or type, such as `PARK-7Q4M2` (`commune_join_codes.short_code`),
+and add `find_join_code(p_code)`, which turns a typed code into the long one.
+Typing is forgiving (case, spaces, dashes, 0 for O and 1 for I). Each person
+may miss ten times an hour (`commune_join_code_tries`); the eleventh try raises
+`P0001`. `create_join_code` and `commune_join_state` now return `code`. It is
+numbered 0048 because 0045 and 0047 are taken on other open branches and 0046 is personal invitations; apply it
+after 0044 and before any client that offers typing a code. Test:
+`tests/join_short_codes.sql`.
+
 Migrations **0015 to 0041 are local only**. They have not been applied to any
 Neon branch. Release order when they are: apply 0013 to 0041 in numeric order
 to the preview branch, refresh that branch's Data API schema cache, then

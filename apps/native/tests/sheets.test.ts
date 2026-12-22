@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { joinReference, roomFor, splitReference } from "../src/lib/reference";
-import { pressKey, type Key } from "../src/lib/keypad";
+import { pressKey, typedAmount, type Key } from "../src/lib/keypad";
 
 const type = (keys: string) => [...keys].reduce((amount, key) => pressKey(amount, (key === "<" ? "del" : key) as Key), "");
 
@@ -21,6 +21,23 @@ describe("keypad amounts", () => {
   it("deletes the last character", () => {
     expect(type("12.5<<")).toBe("12");
     expect(type("<")).toBe("");
+  });
+});
+
+describe("amounts from the phone's keyboard", () => {
+  it("keeps the same rules as the keys", () => {
+    expect(typedAmount("12.345")).toBe("12.34");
+    expect(typedAmount("007")).toBe("7");
+    expect(typedAmount(".5")).toBe("0.5");
+    expect(typedAmount("12345678")).toBe("123456");
+  });
+  it("reads a comma as the point, or as thousands beside a point", () => {
+    expect(typedAmount("12,5")).toBe("12.5");
+    expect(typedAmount("1,234.50")).toBe("1234.50");
+  });
+  it("drops anything that isn't part of an amount", () => {
+    expect(typedAmount("£ 4a2")).toBe("42");
+    expect(typedAmount("")).toBe("");
   });
 });
 

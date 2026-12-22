@@ -37,7 +37,7 @@ export function Segmented<V extends string>({ options, value, onChange, label, t
         onLayout={(event) => { const layout = event.nativeEvent.layout; setBoxes((all) => ({ ...all, [option.value]: layout })); }}
         onPress={() => { if (!on) { haptic.select(); onChange(option.value); } }}
         style={{ flex: 1, height: 38, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 }}>
-        <Text style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? onPill : c.ink2 }}>{option.label}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? onPill : c.ink2 }}>{option.label}</Text>
       </PressScale>;
     })}
   </View>;

@@ -369,9 +369,11 @@ CREATE TABLE public.commune_join_codes (
     revoked_at timestamp with time zone,
     revoked_by text,
     request_id uuid NOT NULL,
+    short_code text NOT NULL,
     CONSTRAINT commune_join_codes_expiry CHECK (((kind = 'now'::text) = (expires_at IS NOT NULL))),
     CONSTRAINT commune_join_codes_kind_check CHECK ((kind = ANY (ARRAY['sticker'::text, 'now'::text]))),
     CONSTRAINT commune_join_codes_revoked CHECK (((revoked_at IS NULL) = (revoked_by IS NULL))),
+    CONSTRAINT commune_join_codes_short_code_check CHECK ((short_code ~ '^[A-Z]{3,4}[A-HJKMNP-Z2-9]{5}$'::text)),
     CONSTRAINT commune_join_codes_token_check CHECK ((token ~ '^[0-9a-f]{32}$'::text))
 );
 
@@ -512,6 +514,42 @@ CREATE FUNCTION commune_private.my_commune_ids() RETURNS uuid[]
     AS $$
   SELECT coalesce(array_agg(m.commune_id), '{}') FROM public.commune_members m
     WHERE m.user_id = commune_private.data_api_user_id() AND m.active;
+$$;
+
+
+--
+-- Name: new_join_short_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.new_join_short_code(p_commune_name text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_word text;
+  v_code text;
+  v_bytes bytea;
+BEGIN
+  -- The first word of three letters or more, as the app's own preview has it.
+  SELECT upper(left(w, 4)) INTO v_word
+    FROM regexp_split_to_table(regexp_replace(coalesce(p_commune_name, ''), '[^A-Za-z ]', '', 'g'), ' +') WITH ORDINALITY AS t(w, n)
+    WHERE length(w) >= 3 ORDER BY n LIMIT 1;
+  v_word := coalesce(v_word, 'HOME');
+  LOOP
+    v_bytes := gen_random_bytes(5);
+    v_code := v_word;
+    FOR i IN 0..4 LOOP
+      -- 248 is the largest multiple of 31 a byte can hold; above it, draw again so no character is favoured.
+      WHILE get_byte(v_bytes, i) >= 248 LOOP
+        v_bytes := set_byte(v_bytes, i, get_byte(gen_random_bytes(1), 0));
+      END LOOP;
+      v_code := v_code || substr(v_alphabet, get_byte(v_bytes, i) % 31 + 1, 1);
+    END LOOP;
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.commune_join_codes WHERE short_code = v_code);
+  END LOOP;
+  RETURN v_code;
+END;
 $$;
 
 
@@ -1379,6 +1417,18 @@ $$;
 
 
 --
+-- Name: typed_join_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.typed_join_code(p_code text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT translate(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), '01', 'OI');
+$$;
+
+
+--
 -- Name: unread_notice_count(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1607,6 +1657,7 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('joinMode', v_mode,
     'codes', coalesce((SELECT jsonb_agg(jsonb_build_object('id', j.id, 'kind', j.kind, 'token', j.token,
+        'code', left(j.short_code, -5) || '-' || right(j.short_code, 5),
         'createdAt', j.created_at, 'expiresAt', j.expires_at) ORDER BY j.created_at DESC)
       FROM public.commune_join_codes j WHERE j.commune_id = p_commune_id AND j.revoked_at IS NULL
         AND (j.expires_at IS NULL OR j.expires_at > now())), '[]'::jsonb),
@@ -2114,6 +2165,7 @@ DECLARE
   v_kind text := lower(btrim(coalesce(p_kind, '')));
   v_code public.commune_join_codes%ROWTYPE;
   v_mode text;
+  v_name text;
 BEGIN
   IF p_request_id IS NULL THEN
     RAISE EXCEPTION 'A request id is required' USING ERRCODE = '22023';
@@ -2121,7 +2173,7 @@ BEGIN
   IF v_kind NOT IN ('sticker', 'now') THEN
     RAISE EXCEPTION 'Choose a sticker or a code to show now' USING ERRCODE = '22023';
   END IF;
-  SELECT join_mode INTO v_mode FROM public.communes WHERE id = p_commune_id FOR UPDATE;
+  SELECT join_mode, name INTO v_mode, v_name FROM public.communes WHERE id = p_commune_id FOR UPDATE;
   IF NOT public.is_commune_admin(p_commune_id) THEN
     RAISE EXCEPTION 'Only an admin can make a join code' USING ERRCODE = '42501';
   END IF;
@@ -2142,12 +2194,13 @@ BEGIN
       UPDATE public.commune_join_codes SET revoked_at = now(), revoked_by = v_actor
         WHERE commune_id = p_commune_id AND kind = 'sticker' AND revoked_at IS NULL;
     END IF;
-    INSERT INTO public.commune_join_codes (commune_id, kind, token, created_by, expires_at, request_id)
-      VALUES (p_commune_id, v_kind, encode(gen_random_bytes(16), 'hex'), v_actor,
+    INSERT INTO public.commune_join_codes (commune_id, kind, token, short_code, created_by, expires_at, request_id)
+      VALUES (p_commune_id, v_kind, encode(gen_random_bytes(16), 'hex'), commune_private.new_join_short_code(v_name), v_actor,
         CASE WHEN v_kind = 'now' THEN now() + interval '1 hour' END, p_request_id)
       RETURNING * INTO v_code;
   END IF;
   RETURN jsonb_build_object('id', v_code.id, 'kind', v_code.kind, 'token', v_code.token,
+    'code', left(v_code.short_code, -5) || '-' || right(v_code.short_code, 5),
     'createdAt', v_code.created_at, 'expiresAt', v_code.expires_at, 'revokedAt', v_code.revoked_at);
 END;
 $$;
@@ -2330,6 +2383,39 @@ BEGIN
   RETURN public.commune_join_state(v_request.commune_id);
 END;
 $$;
+
+
+--
+-- Name: find_join_code(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.find_join_code(p_code text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_typed text := commune_private.typed_join_code(p_code);
+  v_token text;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Sign in required' USING ERRCODE = '28000';
+  END IF;
+  IF (SELECT count(*) FROM public.commune_join_code_tries WHERE user_id = v_actor
+      AND tried_at > now() - interval '1 hour') >= 10 THEN
+    RAISE EXCEPTION 'Too many codes tried. Wait an hour, or ask for the link or QR code instead.' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_typed ~ '^[A-Z]{3,4}[A-HJKMNP-Z2-9]{5}$' THEN
+    SELECT j.token INTO v_token FROM public.commune_join_codes j
+      WHERE j.short_code = v_typed AND (commune_private.live_join_code(j.token)).id IS NOT NULL;
+  END IF;
+  IF v_token IS NULL THEN
+    DELETE FROM public.commune_join_code_tries WHERE user_id = v_actor AND tried_at < now() - interval '1 day';
+    INSERT INTO public.commune_join_code_tries (user_id) VALUES (v_actor);
+  END IF;
+  RETURN v_token;
+END;
+$_$;
 
 
 --
@@ -5305,6 +5391,31 @@ CREATE TABLE public.commune_invites (
 
 
 --
+-- Name: commune_join_code_tries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune_join_code_tries (
+    id bigint NOT NULL,
+    user_id text NOT NULL,
+    tried_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: commune_join_code_tries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_code_tries ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.commune_join_code_tries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: commune_join_requests; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5977,6 +6088,14 @@ ALTER TABLE ONLY public.commune_invites
 
 
 --
+-- Name: commune_join_code_tries commune_join_code_tries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_code_tries
+    ADD CONSTRAINT commune_join_code_tries_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: commune_join_codes commune_join_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5990,6 +6109,14 @@ ALTER TABLE ONLY public.commune_join_codes
 
 ALTER TABLE ONLY public.commune_join_codes
     ADD CONSTRAINT commune_join_codes_request UNIQUE (created_by, request_id);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_short_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_short_code_key UNIQUE (short_code);
 
 
 --
@@ -6349,6 +6476,13 @@ CREATE INDEX commune_invites_commune_idx ON public.commune_invites USING btree (
 --
 
 CREATE INDEX commune_invites_email_idx ON public.commune_invites USING btree (email, expires_at DESC) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
+
+--
+-- Name: commune_join_code_tries_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX commune_join_code_tries_user_idx ON public.commune_join_code_tries USING btree (user_id, tried_at DESC);
 
 
 --
@@ -7402,6 +7536,12 @@ ALTER TABLE public.commune_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commune_invites ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: commune_join_code_tries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_code_tries ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: commune_join_codes; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -7951,6 +8091,13 @@ GRANT ALL ON FUNCTION commune_private.my_commune_ids() TO authenticated;
 
 
 --
+-- Name: FUNCTION new_join_short_code(p_commune_name text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.new_join_short_code(p_commune_name text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION next_in_rotation(p_commune_id uuid, p_rotation jsonb, p_current text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8201,6 +8348,13 @@ REVOKE ALL ON FUNCTION commune_private.snapshot_sent_reminders(p_commune_id uuid
 --
 
 REVOKE ALL ON FUNCTION commune_private.start_note_version() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION typed_join_code(p_code text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.typed_join_code(p_code text) FROM PUBLIC;
 
 
 --
@@ -8477,6 +8631,14 @@ REVOKE ALL ON FUNCTION public.encrypt(bytea, bytea, text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.encrypt_iv(bytea, bytea, bytea, text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION find_join_code(p_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.find_join_code(p_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.find_join_code(p_code text) TO authenticated;
 
 
 --

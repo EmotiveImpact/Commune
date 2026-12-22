@@ -7,6 +7,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } f
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { PrefsProvider } from "../src/prefs";
+import { ReceiptsProvider } from "../src/receipts";
 import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
 import { ConfirmProvider } from "../src/ui/confirm";
@@ -16,6 +17,8 @@ import { LockGate } from "../src/ui/lock";
 import { PushedBar } from "../src/ui/chrome";
 import { SHEET_SCREEN } from "../src/ui/sheet";
 import { useTheme } from "../src/ui/theme";
+import { setFaceState } from "../src/ui/faces";
+import { usePrefs } from "../src/prefs";
 
 /**
  * After a pay link opens another app, coming back asks whether the money
@@ -56,8 +59,22 @@ function PayReturn() {
   return null;
 }
 
+/** Tells avatars and cover photos whose account this is and which photos were chosen on this phone. */
+function useFaceState() {
+  const { backend, user, snapshots } = useApp();
+  const { photoUri, covers } = usePrefs();
+  // The sample account is Maya's: its people are the cast from the opening stories.
+  const sample = backend.mode === "demo" && snapshots.some((snapshot) => snapshot.commune.id.startsWith("demo-"));
+  const account = user ? snapshots.flatMap((snapshot) => snapshot.members).find((member) => member.userId === user.id)?.name : undefined;
+  const names = [account, user?.name].filter((name): name is string => !!name).join("|");
+  useEffect(() => {
+    setFaceState({ sample, ownNames: names ? names.split("|") : [], ownPhoto: photoUri, covers });
+  }, [sample, names, photoUri, covers]);
+}
+
 function Screens() {
   const { c } = useTheme();
+  useFaceState();
   // Inner screens slide in from the right and swipe back from anywhere on
   // the screen, under a top bar the same height as the tabs' one.
   const pushed = {
@@ -79,7 +96,7 @@ function Screens() {
       <Stack.Screen name="join/[token]" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="join-code/[token]" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="j/[token]" options={{ headerShown: false, animation: "none" }} />
-      <Stack.Screen name="expense/[id]" options={{ ...pushed, title: "Expense" }} />
+      <Stack.Screen name="expense/[id]" options={{ ...pushed, title: "Bill" }} />
       <Stack.Screen name="notifications" options={{ ...pushed, title: "Notifications" }} />
       <Stack.Screen name="account" options={{ ...pushed, title: "Settings" }} />
       <Stack.Screen name="notification-settings" options={{ ...pushed, title: "Notification settings" }} />
@@ -99,8 +116,11 @@ function Screens() {
       <Stack.Screen name="edit-expense/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="confirm/[reportId]" options={SHEET_SCREEN} />
       <Stack.Screen name="nudge/[expenseId]" options={SHEET_SCREEN} />
+      <Stack.Screen name="who-paid/[id]" options={SHEET_SCREEN} />
+      <Stack.Screen name="settle-with/[userId]" options={SHEET_SCREEN} />
       <Stack.Screen name="recurring-edit/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="remind/[key]" options={SHEET_SCREEN} />
+      <Stack.Screen name="table/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="new-commune" options={SHEET_SCREEN} />
       <Stack.Screen name="switch" options={SHEET_SCREEN} />
       <Stack.Screen name="invite" options={SHEET_SCREEN} />
@@ -109,6 +129,8 @@ function Screens() {
       <Stack.Screen name="announce" options={SHEET_SCREEN} />
       <Stack.Screen name="appearance" options={SHEET_SCREEN} />
       <Stack.Screen name="edit-profile" options={SHEET_SCREEN} />
+      <Stack.Screen name="member/[userId]" options={SHEET_SCREEN} />
+      <Stack.Screen name="receipt-photo/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
     </Stack>
     <HeroFlight />
     <LockGate />
@@ -120,6 +142,6 @@ export default function Root() {
   const [ready, fontError] = useFonts({ CommuneWordmark25: require("../assets/fonts/commune-wordmark-25.ttf"), CommuneWordmark36: require("../assets/fonts/commune-wordmark-36.ttf"), DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   if (!ready && !fontError) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}>
-    <PrefsProvider><OpeningProvider><AppProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></AppProvider></OpeningProvider></PrefsProvider>
+    <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
   </GestureHandlerRootView>;
 }

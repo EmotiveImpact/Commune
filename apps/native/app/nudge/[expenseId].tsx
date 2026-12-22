@@ -5,7 +5,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { memberName } from "../../src/lib/derive";
 import { firstName, joinAnd, money, word } from "../../src/lib/format";
 import { failure, useApp } from "../../src/state";
-import { People, PersonChip, SheetBar } from "../../src/ui/form";
+import { SheetGone, SheetHead } from "../../src/ui/form";
+import { Dashes, Receipt, SlipLine } from "../../src/ui/receipt";
 import { Button, ErrorText, T, tap, FITTED } from "../../src/ui/kit";
 import { Sheet } from "../../src/ui/sheet";
 import { useToast } from "../../src/ui/toast";
@@ -27,19 +28,15 @@ function NudgeBody({ close }: { close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!entry || !open.length) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">No one to nudge</T>
-      <T kind="body" muted>Everyone has paid, said they’ve paid or been nudged today.</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="No one to nudge" body="Everyone has paid, said they’ve paid or been nudged today." onClose={close} />;
   }
   const snapshot = snapshots.find((item) => item.commune.id === entry.communeId);
   const me = snapshot && user ? memberName(snapshot, user.id) : "You";
   const picked = open.filter((debtor) => chosen.includes(debtor.shareId));
   const sample = picked[0] ?? open[0];
   const skipped = entry.debtors.filter((debtor) => !open.some((item) => item.shareId === debtor.shareId));
-  const label = picked.length === 1 ? `Send nudge to ${firstName(picked[0].name)}`
-    : `Send nudge to ${picked.length < 10 ? word(picked.length) : picked.length} people`;
+  const label = picked.length === 1 ? `Nudge ${firstName(picked[0].name)}` : `Nudge ${picked.length < 10 ? word(picked.length) : picked.length} people`;
+  const flip = (shareId: string) => { tap("select"); setChosen(chosen.includes(shareId) ? chosen.filter((id) => id !== shareId) : [...chosen, shareId]); };
 
   async function send() {
     setBusy(true); setError("");
@@ -56,28 +53,23 @@ function NudgeBody({ close }: { close: () => void }) {
     } finally { setBusy(false); }
   }
 
-  return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 14, gap: 18 }}>
-    <SheetBar title="Send a nudge" onCancel={close} />
-    <View style={{ gap: 2 }}>
-      <T kind="section" lines={2}>{entry.title}</T>
-      <T kind="body" muted>{snapshot?.commune.name}</T>
-    </View>
-    <View style={{ gap: 8 }}>
-      <People label="Who to nudge">
-        {open.map((debtor) => <PersonChip key={debtor.shareId} many name={debtor.name} label={firstName(debtor.name)} detail={money(debtor.amountMinor, entry.currency)}
-          on={chosen.includes(debtor.shareId)}
-          onPress={() => { tap("select"); setChosen(chosen.includes(debtor.shareId) ? chosen.filter((id) => id !== debtor.shareId) : [...chosen, debtor.shareId]); }} />)}
-      </People>
-      {skipped.length ? <T kind="note" muted>{joinAnd(skipped.map((debtor) => firstName(debtor.name)))} {skipped.length === 1 ? "isn’t" : "aren’t"} here: already nudged today or said they’ve paid.</T> : null}
-    </View>
-    <View style={{ gap: 8 }}>
-      <T kind="label" style={{ fontWeight: "600" }}>They’ll see</T>
-      <View style={{ padding: 16, borderRadius: 14, backgroundColor: c.recessed, gap: 6 }}>
+  // Who to nudge as lines on a slip, the same faces and ticks as Add a bill, then what they will see.
+  return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 18, gap: 16 }}>
+    <SheetHead title="Send a nudge" sub={`${entry.title}${snapshot ? ` · ${snapshot.commune.name}` : ""}`} onClose={close} />
+    <Receipt style={{ paddingHorizontal: 16, paddingTop: 14 }}>
+      {open.map((debtor) => {
+        const on = chosen.includes(debtor.shareId);
+        return <SlipLine key={debtor.shareId} fullName={debtor.name} name={firstName(debtor.name)} words={`Owes you ${money(debtor.amountMinor, entry.currency)}`} on={on}
+          label={`${firstName(debtor.name)}, ${on ? "will be nudged" : "won’t be nudged"}`} onToggle={() => flip(debtor.shareId)} />;
+      })}
+      {skipped.length ? <T kind="label" muted>{joinAnd(skipped.map((debtor) => firstName(debtor.name)))} {skipped.length === 1 ? "isn’t" : "aren’t"} here: nudged today or said they’ve paid.</T> : null}
+      <Dashes gap={10} />
+      <T kind="label" muted>They’ll see</T>
+      <View style={{ padding: 12, borderRadius: 12, backgroundColor: c.canvas, gap: 2 }}>
         <T kind="strong">A reminder from {me}</T>
-        <T kind="body">{me} reminded you about your {money(sample.amountMinor, entry.currency)} expense share for {entry.title}{snapshot ? ` in ${snapshot.commune.name}` : ""}.</T>
+        <T kind="label">{me} reminded you about your {money(sample.amountMinor, entry.currency)} share for {entry.title}.</T>
       </View>
-      {picked.length > 1 ? <T kind="note" muted>Each person sees their own amount.</T> : null}
-    </View>
+    </Receipt>
     <ErrorText>{error}</ErrorText>
     <Button size="lg" block label={label} busy={busy} disabled={!picked.length} onPress={() => void send()} />
   </ScrollView>;

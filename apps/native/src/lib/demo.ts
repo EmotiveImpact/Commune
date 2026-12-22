@@ -1,6 +1,6 @@
 import { addDays, requestId as newId, todayIso } from "./format";
 import type { Backend, WaitingInvite } from "./backend";
-import type { JoinCode, JoinMode, JoinRequest, JoinState } from "./joinCodes";
+import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
 import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share, Snapshot, User } from "./types";
@@ -13,9 +13,9 @@ import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share,
 const MAYA: User = { id: "demo-maya", name: "Maya Chen", email: "maya@example.com", emailVerified: true };
 const PEOPLE = {
   maya: { userId: MAYA.id, name: "Maya Chen" },
-  jordan: { userId: "demo-jordan", name: "Jordan Hale" },
-  alex: { userId: "demo-alex", name: "Alex Rivera" },
-  sam: { userId: "demo-sam", name: "Sam Okafor" },
+  jordan: { userId: "demo-jordan", name: "Jean Phil" },
+  alex: { userId: "demo-alex", name: "Mei" },
+  sam: { userId: "demo-sam", name: "Theo" },
 };
 type Person = keyof typeof PEOPLE;
 const id = (p: Person) => PEOPLE[p].userId;
@@ -54,9 +54,9 @@ function demoData(today: string): Snapshot[] {
     })));
   const links = {
     [id("maya")]: [{ provider: "monzo", handle: "mayachen" }, { provider: "paypal", handle: "mayachen" }],
-    [id("sam")]: [{ provider: "monzo", handle: "samokafor", preferred: true }, { provider: "bank", accountName: "Sam Okafor", sortCode: "204577", accountNumber: "41029388" }],
-    [id("jordan")]: [{ provider: "paypal", handle: "jordanhale" }, { provider: "revolut", handle: "jordanhale" }],
-    [id("alex")]: [{ provider: "bank", accountName: "Alex Rivera", sortCode: "040004", accountNumber: "17722610" }],
+    [id("sam")]: [{ provider: "monzo", handle: "theo", preferred: true }, { provider: "bank", accountName: "Theo", sortCode: "204577", accountNumber: "41029388" }],
+    [id("jordan")]: [{ provider: "paypal", handle: "jeanphil" }, { provider: "revolut", handle: "jeanphil" }],
+    [id("alex")]: [{ provider: "bank", accountName: "Mei", sortCode: "040004", accountNumber: "17722610" }],
   };
   const pick = (people: Person[]) => Object.fromEntries(people.map((p) => [id(p), links[id(p)]]));
 
@@ -121,7 +121,12 @@ function demoData(today: string): Snapshot[] {
         { id: "tpl-2", name: "Rooms by size", method: "Percentage", participants: everyone.map((p, i) => ({ userId: id(p), value: String([30, 25, 25, 20][i]) })), archivedAt: null },
       ],
       payLinks: pick(everyone),
-      activityEvents: [{ id: "ev-1", actorId: id("jordan"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-4) }],
+      activityEvents: [
+        { id: "ev-1", actorId: id("jordan"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-4) },
+        { id: "ev-0c", actorId: id("maya"), kind: "operations", entityId: "op-bins", title: "Put the bins out", description: "Task completed", createdAt: at(-8) },
+        { id: "ev-0b", actorId: id("maya"), kind: "operations", entityId: "op-hoover", title: "Hoover the stairs", description: "Task completed", createdAt: at(-14) },
+        { id: "ev-0a", actorId: id("maya"), kind: "operations", entityId: "op-plants", title: "Water the plants", description: "Task completed", createdAt: at(-18) },
+      ],
     },
     {
       commune: commune("demo-studio", "Studio East", "workspace", "GBP", ["maya", "sam"], { address: "Unit 4, Hackney Wick" }),
@@ -141,14 +146,14 @@ function demoData(today: string): Snapshot[] {
       notes: [{ id: "note-flights", title: "Flights and the apartment", lede: "Out Friday 07:10 from Gatwick. Rua da Rosa 41, 2nd floor." }],
       operations: [op("op-taxi", "Book the airport taxi", 6, null, [], "none")],
       recurringBills: [], splitTemplates: [], payLinks: pick(["maya", "alex"]),
-      activityEvents: [{ id: "ev-2", actorId: id("alex"), kind: "members", entityId: id("alex"), title: "Alex Rivera", description: "Joined the commune", createdAt: at(-2) }],
+      activityEvents: [{ id: "ev-2", actorId: id("alex"), kind: "members", entityId: id("alex"), title: "Mei", description: "Joined the commune", createdAt: at(-2) }],
     },
   ];
 }
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** 22 Elm Road's sticker in the demo: scanning it asks Sam to let Maya in. */
+/** 22 Elm Road's sticker in the demo: scanning it asks Theo to let Maya in. */
 export const DEMO_ELM_STICKER = "e1a2000000000000000000000000e1a2";
 
 export function demoBackend(now: () => string = todayIso): Backend {
@@ -175,12 +180,12 @@ export function demoBackend(now: () => string = todayIso): Backend {
     }
     throw new ApiError("That payment report is no longer here", 404);
   };
-  // Join codes: Park Street has Priya waiting; the sticker below is 22 Elm
+  // Join codes: Park Street has Ama waiting; the sticker below is 22 Elm
   // Road's, for trying the scan on the phone (Help > Preview joining by QR).
   const joinModes = new Map<string, JoinMode>();
   let joinCodes: Array<JoinCode & { communeId: string }> = [];
   let joinRequests: Array<JoinRequest & { communeId: string }> = [
-    { id: "jr-priya", communeId: "demo-park", userId: "demo-priya", name: "Priya Shah", email: "priya@example.com",
+    { id: "jr-priya", communeId: "demo-park", userId: "demo-priya", name: "Ama", email: "ama@example.com",
       createdAt: new Date(Date.now() - 40 * 60000).toISOString(), codeKind: "sticker" },
   ];
   let elmWaiting = false;
@@ -205,8 +210,13 @@ export function demoBackend(now: () => string = todayIso): Backend {
   const viewer = (): User => (name ? { ...MAYA, name } : MAYA);
   return {
     mode: "demo",
+    // The sample build shows every way in; none of them sends anything.
+    ways: { code: true, password: false, apple: true, google: true, number: true },
     async me() { return signedIn ? viewer() : null; },
     async signIn() { signedIn = true; if (!fresh) name = null; data = fresh ? [] : demoData(now()); fresh = false; return viewer(); },
+    async sendCode() { return { devCode: "482913" }; },
+    async signInWithCode() { const wasFresh = fresh; return { user: await this.signIn("", ""), fresh: wasFresh }; },
+    async setName(as) { name = as.trim() || null; return viewer(); },
     async signOut() { signedIn = false; },
     startFresh(as) { fresh = true; name = as?.trim() || null; },
     async communes() { return data.map((snapshot) => clone(snapshot.commune)); },
@@ -281,6 +291,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
           settledMinor: share.userId === input.paidByUserId ? share.amountMinor : 0, paymentReports: [],
         })),
       });
+      return expenseId;
     },
     async addNote(communeId, input) {
       const snapshot = data.find((candidate) => candidate.commune.id === communeId);
@@ -412,13 +423,13 @@ export function demoBackend(now: () => string = todayIso): Backend {
       if (provider && !myLinks().some((item) => item.provider === provider)) throw new ApiError("Add that way to be paid before making it your favourite", 400);
       return setMyLinks(parsePayLinks(myLinks().map((item) => ({ ...item, preferred: item.provider === provider }))));
     },
-    // "demo" is the invitation the Help screen's "Preview joining" opens: Sam
+    // "demo" is the invitation the Help screen's "Preview joining" opens: Theo
     // asks Maya to join 22 Elm Road. Joining adds a commune with one bill and
     // one chore that are hers from today, and nothing from before.
     async previewInvite(token) {
       if (token !== "demo") return null;
       if (data.some((snapshot) => snapshot.commune.id === "demo-elm")) return null;
-      return { communeName: "22 Elm Road", kind: "household", inviterName: "Sam Okafor", people: ["Sam Okafor", "Jordan Hale", "Alex Rivera"] };
+      return { communeName: "22 Elm Road", kind: "household", inviterName: "Theo", people: ["Theo", "Jean Phil", "Mei"] };
     },
     async acceptInvite(token) {
       if (token !== "demo") throw new ApiError("This invitation has expired or been used", 410);
@@ -459,13 +470,20 @@ export function demoBackend(now: () => string = todayIso): Backend {
       const state = joinStateOf(communeId);
       if (state.joinMode === "off") throw new ApiError("Joining by code is turned off for this commune", 409);
       if (kind === "sticker") joinCodes = joinCodes.filter((code) => !(code.communeId === communeId && code.kind === "sticker"));
-      const code = { id: `jc-${newId()}`, communeId, kind, token: hex(), createdAt: new Date().toISOString(),
+      const code = { id: `jc-${newId()}`, communeId, kind, token: hex(), code: shortCodeFor(data.find((item) => item.commune.id === communeId)?.commune.name ?? ""), createdAt: new Date().toISOString(),
         expiresAt: kind === "now" ? new Date(Date.now() + 3600_000).toISOString() : null };
       joinCodes.push(code);
       const { communeId: _, ...shown } = code;
       return shown;
     },
     async revokeJoinCode(codeId) { joinCodes = joinCodes.filter((code) => code.id !== codeId); },
+    async findJoinCode(typed) {
+      const short = tidyShortCode(typed);
+      if (!short) return null;
+      const own = joinCodes.find((item) => item.code === short && (!item.expiresAt || new Date(item.expiresAt) > new Date()));
+      // Any other well-formed code opens the sample house next door, so joining can be tried.
+      return own?.token ?? DEMO_ELM_STICKER;
+    },
     async previewJoinCode(token) {
       if (token === DEMO_ELM_STICKER) {
         if (data.some((snapshot) => snapshot.commune.id === "demo-elm")) {
@@ -499,10 +517,6 @@ export function demoBackend(now: () => string = todayIso): Backend {
         snapshot.commune.memberCount = snapshot.members.length;
       }
       return joinStateOf(request.communeId);
-    },
-    async readReceipt() {
-      // The demo pretends to read the receipt, so the filled-in sheet can be seen.
-      return { amountMinor: 2340, title: "Big Tesco shop", date: now() };
     },
 
     // ---- Editing ----

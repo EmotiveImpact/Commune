@@ -7,10 +7,9 @@ import { SheetDone } from "../../src/ui/settled";
 import { addDays, firstName, money, shortDate } from "../../src/lib/format";
 import { splitReference } from "../../src/lib/reference";
 import { failure, useApp } from "../../src/state";
-import { photoOf } from "../../src/ui/chrome";
-import { BigAmount, Facts, SheetBar } from "../../src/ui/form";
-import { Button, ErrorText, T, Who, tap, FITTED } from "../../src/ui/kit";
-import { Rise } from "../../src/ui/motion";
+import { BigAmount, SheetGone, SheetHead } from "../../src/ui/form";
+import { Avatar, Button, ErrorText, T, TextLink, tap, FITTED } from "../../src/ui/kit";
+import { Dashes, Receipt } from "../../src/ui/receipt";
 import { Sheet } from "../../src/ui/sheet";
 import { useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
@@ -35,11 +34,7 @@ function ConfirmBody({ close }: { close: () => void }) {
   const found = live ?? first;
   if (finished) return <SheetDone title={finished.title} body={finished.body} onDone={close} />;
   if (!found) {
-    return <View style={[FITTED, { padding: 24, gap: 14, backgroundColor: c.canvas }]}>
-      <T kind="title">Already sorted</T>
-      <T kind="body" muted>This payment has been confirmed or answered already.</T>
-      <Button label="Close" variant="secondary" onPress={close} />
-    </View>;
+    return <SheetGone title="Already sorted" body="This payment has been confirmed or answered already." onClose={close} />;
   }
   const { snapshot, expense, share, report } = found;
   const currency = snapshot.commune.currency;
@@ -70,23 +65,26 @@ function ConfirmBody({ close }: { close: () => void }) {
     } finally { setBusy(""); }
   }
 
-  return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 14, gap: 18 }}>
-    <SheetBar title="Confirm a payment" onCancel={close} />
-    <Rise index={0} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      <Who name={full} photo={photoOf(snapshot.commune.kind)} size={44} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T kind="section" lines={2}>{name} says they’ve paid you</T>
-        <T kind="body" muted lines={1}>{expense.title} · {snapshot.commune.name}</T>
+  // The payment as a slip: who it is from, the amount, and only what they said about it, on one line.
+  return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 18, gap: 16 }}>
+    <SheetHead title={`${name} says they’ve paid`} sub={`${expense.title} · ${snapshot.commune.name}`} onClose={close} />
+    <Receipt style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Avatar name={full} size={32} />
+        <T kind="strong" style={{ flex: 1 }} lines={1}>From {full}</T>
       </View>
-    </Rise>
-    <Rise index={1}><BigAmount text={amount} /></Rise>
-    <Rise index={2}><Facts rows={[["How", how ?? "Not said"], ["When", when], ["Note", note ?? "None"]]} /></Rise>
+      <View style={{ alignItems: "center", gap: 2, paddingVertical: 6 }}>
+        <BigAmount text={amount} />
+        <T kind="label" muted lines={1}>{[how, when, note].filter(Boolean).join(" · ")}</T>
+      </View>
+      <Dashes gap={10} />
+      <T kind="label" muted>Check your account before you confirm.</T>
+    </Receipt>
     <ErrorText>{error}</ErrorText>
-    <Rise index={3} style={{ gap: 10 }}>
-      <Button size="lg" block label={`Confirm ${name}’s ${amount}`} busy={busy === "confirm"} disabled={busy === "decline"} onPress={() => void answer("confirm")} />
-      <Button size="lg" block variant="secondary" label="It hasn’t arrived yet" busy={busy === "decline"} disabled={busy === "confirm"} onPress={() => void answer("decline")} />
-      <T kind="note" muted style={{ textAlign: "center" }}>Check your account first. Confirming records it against {name}’s share; Commune never moves money.</T>
-    </Rise>
+    <View style={{ gap: 6 }}>
+      <Button size="lg" block label="Confirm it arrived" busy={busy === "confirm"} disabled={busy === "decline"} onPress={() => void answer("confirm")} />
+      <TextLink centred muted label="It hasn’t arrived yet" onPress={() => { if (!busy) void answer("decline"); }} />
+    </View>
   </ScrollView>;
 }
 

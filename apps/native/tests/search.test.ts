@@ -18,9 +18,9 @@ describe("search", () => {
     expect(hits.some((hit) => hit.kind === "note" && hit.id === "note-wifi")).toBe(true);
   });
   it("finds people once per commune, with the commune named", async () => {
-    const hits = search(await snapshots(), "alex").filter((hit) => hit.kind === "person");
+    const hits = search(await snapshots(), "mei").filter((hit) => hit.kind === "person");
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((hit) => hit.title === "Alex Rivera" && /^Member( · |$)/.test(hit.meta))).toBe(true);
+    expect(hits.every((hit) => hit.title === "Mei" && /^Member( · |$)/.test(hit.meta))).toBe(true);
   });
   it("shows expenses with their amount in pence", async () => {
     const all = await snapshots();

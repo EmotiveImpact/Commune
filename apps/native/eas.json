@@ -12,7 +12,10 @@
     },
     "testflight": {
       "distribution": "store",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_TABLE_URL": "https://commune-table.ourcommune.workers.dev"
+      }
     }
   },
   "submit": {

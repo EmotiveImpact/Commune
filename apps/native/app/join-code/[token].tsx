@@ -10,7 +10,8 @@ import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, T, TextLink } from "../../src/ui/kit";
 import { Rise } from "../../src/ui/motion";
 import { Text } from "../../src/ui/text";
-import { KIND_NAME, KIND_PHOTO, radius, useTheme } from "../../src/ui/theme";
+import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
+import { KIND_COVER } from "../../src/ui/faces";
 import { Head, SignInStep } from "../join/[token]";
 
 type Step = "preview" | "signin" | "waiting";
@@ -87,7 +88,7 @@ export default function JoinCode() {
     return <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 24 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 20 }}>
         <Rise index={0} style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><Clock size={26} color={c.ink} /></Rise>
-        <Head over={name} title="Waiting for an admin to approve" body={`You’ve asked to join ${name}. An admin will look at it soon. You’ll see the group in your communes once they approve.`} />
+        <Head over={name} title="Waiting for an admin to approve" body="You’ll see the group in your communes as soon as they do." />
         <Rise index={1} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.surface, backgroundColor: c.settled }}>
           <ShieldCheck size={16} color={c.onSettled} style={{ marginTop: 2 }} />
           <T kind="body" style={{ flex: 1 }}>Until then you see nothing of the group, and they see only your name and email.</T>
@@ -105,7 +106,7 @@ export default function JoinCode() {
   const instant = preview?.joinMode === "instant";
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
-      <ImageBackground source={dead ? undefined : { uri: KIND_PHOTO[kind] }} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
+      <ImageBackground source={dead ? undefined : KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 320 + insets.top, paddingTop: insets.top + 4, justifyContent: "flex-end", backgroundColor: c.frame }}>
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
           <Defs><LinearGradient id="codeScrim" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#0e1018" stopOpacity={0.45} /><Stop offset="0.35" stopColor="#0e1018" stopOpacity={0.05} />
@@ -122,14 +123,14 @@ export default function JoinCode() {
       <View style={{ padding: 16, paddingTop: 18, gap: 18 }}>
         <Rise index={1}><T kind="body" muted>{dead
           ? "Ask whoever shared it for a new one."
-          : preview?.alreadyMember ? `Open ${name} to see its bills, chores and notes.`
-          : instant ? `You join ${name} as soon as you tap. Commune is where everyone records bills, chores and notes. You’ll see only what you share from the day you join.`
-          : `Ask to join and an admin of ${name} approves you. You see nothing of the group until they do.`}</T></Rise>
+          : preview?.alreadyMember ? "Its bills, chores and notes are waiting."
+          : instant ? "You join as soon as you tap. You’ll see only what’s shared from the day you join."
+          : "An admin approves you. You see nothing of the group until they do."}</T></Rise>
         <ErrorText>{error}</ErrorText>
         <Rise index={2} style={{ gap: 8, alignItems: "center" }}>
           {dead ? <Button size="lg" block label="Done" onPress={leave} />
-            : preview?.alreadyMember ? <Button size="lg" block label={`Open ${name}`} busy={busy} onPress={() => void open(null)} />
-            : <Button size="lg" block label={instant ? `Join ${name}` : "Ask to join"} busy={busy} disabled={preview === undefined} onPress={() => void requestJoin()} />}
+            : preview?.alreadyMember ? <Button size="lg" block label="Open commune" busy={busy} onPress={() => void open(null)} />
+            : <Button size="lg" block label={instant ? "Join now" : "Ask to join"} busy={busy} disabled={preview === undefined} onPress={() => void requestJoin()} />}
           {dead ? null : <TextLink label="Not now" centred onPress={leave} />}
         </Rise>
       </View>

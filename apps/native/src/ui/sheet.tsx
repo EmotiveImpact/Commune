@@ -3,11 +3,14 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, useWindowD
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardUp } from "./keyboard";
 import { springs, useCalm } from "./motion";
 import { hiddenButton, lastSheet, recentPress, sheetDepth, type Rect } from "./origin";
 import { useTheme } from "./theme";
 
 const TOP_RADIUS = 22;
+/** How dark the screen behind goes, so the sheet clearly comes forward. */
+const SHADE = 0.56;
 
 /**
  * A bottom sheet the app draws itself, used for the pay, record, switch and
@@ -33,6 +36,7 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   const { c } = useTheme();
   const calm = useCalm();
   const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
   const { width, height } = useWindowDimensions();
   const done = useRef(false);
 
@@ -131,8 +135,16 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   // and the content inside stays where it will end up.
   const from = start.kind === "rise" ? null : start.from;
   const finalH = measured?.h ?? 0;
+  // Once the change of height is over, both styles hand back the sheet's own
+  // layout. An animated style keeps any key it stops returning, so they return
+  // every key: left as the last frame, a swapped sheet stayed pinned at that
+  // height, cut off what opened inside it and stayed under the keyboard.
   const grow = useAnimatedStyle(() => {
-    if (!from || !morphing || !finalH) return {};
+    if (!from) return {};
+    if (!morphing || !finalH) return {
+      position: "relative", top: 0, left: 0, width: "100%", height: "auto",
+      borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+    };
     const k = p.value;
     const top = from.y + (height - finalH - from.y) * k;
     const h = from.h + (finalH - from.h) * k;
@@ -146,13 +158,14 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
     };
   });
   const inner = useAnimatedStyle(() => {
-    if (!from || !morphing || !finalH) return {};
+    if (!from) return {};
+    if (!morphing || !finalH) return { position: "relative", width: "100%", height: "auto", top: 0, left: 0 };
     const k = p.value;
     const top = from.y + (height - finalH - from.y) * k;
     return { position: "absolute", width, height: finalH, top: (height - finalH) - top, left: -from.x * (1 - k) };
   });
   const card = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: morphing && !finalH ? 0 : 1 }));
-  const dim = useAnimatedStyle(() => ({ opacity: shade.value * 0.46 }));
+  const dim = useAnimatedStyle(() => ({ opacity: shade.value * SHADE }));
   const colour = useAnimatedStyle(() => ({ opacity: fill.value }));
 
   const base = { backgroundColor: c.canvas, borderTopLeftRadius: TOP_RADIUS, borderTopRightRadius: TOP_RADIUS, overflow: "hidden" as const };
@@ -166,13 +179,15 @@ export function Sheet({ children, closing = false, onClosed }: { children: React
   </>;
 
   return <View style={styles.fill}>
+    {/* The screen behind steps back, so only the sheet reads. */}
     <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#080a10" }, dim]} />
     <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
     {/* One tree throughout, so the content never remounts: while growing,
         the card and its content only change style. */}
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.end} pointerEvents="box-none">
+    {/* With the phone's keyboard up the sheet lifts above it, but never under the status bar. */}
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.end, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
       <Animated.View onLayout={onCard} style={[base, { maxHeight: height * 0.92, flexShrink: 1 }, card, grow]}>
-        <Animated.View style={[{ paddingBottom: insets.bottom, flexShrink: 1 }, inner]}>{body}</Animated.View>
+        <Animated.View style={[{ paddingBottom: keyboardUp ? 0 : insets.bottom, flexShrink: 1 }, inner]}>{body}</Animated.View>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: start.kind === "grow" ? start.color : "transparent" }, colour]} />
       </Animated.View>
     </KeyboardAvoidingView>

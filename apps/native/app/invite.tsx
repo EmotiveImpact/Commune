@@ -18,10 +18,11 @@ import {
   type JoinCode, type JoinCodeKind, type JoinMode,
 } from "../src/lib/joinCodes";
 import { failure, useApp } from "../src/state";
+import { SheetHead } from "../src/ui/form";
 import { Avatar, Badge, Button, ErrorText, FITTED, Panel, Row, T, TextLink } from "../src/ui/kit";
 import { WhatsAppMark } from "../src/ui/whatsappMark";
 import { haptic, PressScale, useCalm } from "../src/ui/motion";
-import { photoOf } from "../src/ui/chrome";
+import { useCovers } from "../src/ui/faces";
 import { QrCode as QrImage } from "../src/ui/qr";
 import { Sheet } from "../src/ui/sheet";
 import { useConfirm } from "../src/ui/confirm";
@@ -61,6 +62,7 @@ function InviteBody({ close }: { close: () => void }) {
   const confirm = useConfirm();
   const calm = useCalm();
   const { backend, current, user, joinOf, makeJoinCode, revokeJoinCode, setJoinMode } = useApp();
+  const coverOf = useCovers();
   const input = useRef<RNTextInput>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -351,14 +353,9 @@ function InviteBody({ close }: { close: () => void }) {
 
   return <Animated.View entering={step === "start" && (made || shown) ? fade : undefined} style={FITTED}>
     <ScrollView keyboardShouldPersistTaps="handled" style={FITTED} contentContainerStyle={{ padding: 20, paddingTop: 12, gap: 18 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        {current ? <Image source={{ uri: photoOf(current.commune.kind) }} accessibilityIgnoresInvertColors
-          style={{ width: 52, height: 52, borderRadius: 13, backgroundColor: c.recessed }} /> : null}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="title" accessibilityRole="header">Invite to {name}</T>
-          <T kind="label" muted>{members.length === 1 ? "Just you so far" : `${members.length} people`}</T>
-        </View>
-      </View>
+      <SheetHead title={`Invite to ${name}`} sub={members.length === 1 ? "Just you so far" : `${members.length} people`} onClose={close}
+        left={current ? <Image source={coverOf(current.commune)} accessibilityIgnoresInvertColors
+          style={{ width: 52, height: 52, borderRadius: 13, backgroundColor: c.recessed }} /> : null} />
 
       {admin ? <View style={{ gap: 8 }}>
         <T kind="label" style={{ fontWeight: "600", paddingHorizontal: 4 }}>No email needed</T>

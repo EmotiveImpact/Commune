@@ -14,3 +14,7 @@ fb1d3c8dd0cea11791c140db10159592bbddcb66:apps/web/.env.example:generic-api-key:7
 # A made-up 32-character join code in a phone app test (not a secret), in the
 # commit that added it; the file now builds it with repeat().
 d0457042feb2569154a09eb0a7fd56dfc04a562a:apps/native/tests/join-codes.test.ts:generic-api-key:6
+# Made-up 32-character join codes in two tests (not secrets), in the commit
+# that added them; both files now build them with repeat().
+1392fb20c6c20b435ef50414413bf0583af6c9c9:apps/native/tests/neon.test.ts:generic-api-key:249
+1392fb20c6c20b435ef50414413bf0583af6c9c9:apps/web/tests/onboard-join.test.tsx:generic-api-key:17

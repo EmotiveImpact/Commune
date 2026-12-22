@@ -1,33 +1,34 @@
-import { InPlaceCard, TickRing, useInPlace } from "../../src/ui/settled";
+import { InPlaceRow, useInPlace } from "../../src/ui/settled";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { ImageBackground, Linking, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, Linking, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../src/ui/text";
 import { useRouter, type Href } from "expo-router";
 import { BlurView } from "expo-blur";
 import * as Clipboard from "expo-clipboard";
 import Animated, { interpolate, useAnimatedRef, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, Extrapolation, type SharedValue } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Files, Phone, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
+import { Megaphone, CalendarDays, Check, ChevronDown, ChevronRight, Files, Plus, ReceiptText, Repeat2, ShoppingBag, UsersRound } from "lucide-react-native";
 import {
-  activeMembers, essentials, hubMoneyLine, oweTotals, owedTotals, people, week, weekSentence,
-  type Essential, type WeekItem,
+  activeMembers, essentials, midSentence, needsYou, oweTotals, owedTotals, payLinksOf, people, statusFor, week,
+  type Essential, type ShareNeed, type WeekItem,
 } from "../../src/lib/derive";
 import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/format";
+import { FEATURES } from "../../src/lib/features";
 import { usePrefs } from "../../src/prefs";
-import { failure, useApp } from "../../src/state";
-import { Body, Ground, Pad, PULL_SHOWN, TopBar, photoOf, usePull } from "../../src/ui/chrome";
-import { Avatar, Button, Cal, Empty, Faces, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
+import { useApp } from "../../src/state";
+import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
+import { Avatar, Button, Empty, Faces, Group, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
 import { haptic, PressScale, springs, useCalm } from "../../src/ui/motion";
-import { NeedsList, TaskCheck, WaitingList } from "../../src/ui/parts";
+import { NeedsYouList, TaskCheck, WaitingList } from "../../src/ui/parts";
 import { JoinWaitingCard } from "../../src/ui/joins";
 import { HOLD, useRemind } from "../../src/ui/remind";
 import { SwipeRow } from "../../src/ui/swipe";
-import { PayPrimary } from "../../src/ui/pay";
 import { HERO_HEIGHT, heroHidden, heroReveal, hubHooks } from "../../src/ui/hero";
 import { Rolling } from "../../src/ui/rolling";
 import { useToast } from "../../src/ui/toast";
-import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
+import { useCovers } from "../../src/ui/faces";
+import { KIND_NAME, useTheme } from "../../src/ui/theme";
 
 type HubTab = "overview" | "money" | "chores" | "notes";
 const HUB_TABS: Array<{ id: HubTab; label: string }> = [
@@ -104,23 +105,33 @@ export default function Hub() {
     if (to !== i) { at.value = to; runOnJS(landed)(to); }
   });
   const track = useAnimatedStyle(() => ({ transform: [{ translateX: pager.value }] }));
+  // The tabs sit over the scroll view, not in it: under the photo, then held
+  // under the top bar once the photo has gone. Pulled down, they follow the
+  // photo's bottom edge exactly (the content moves PULL_SHOWN of the pull),
+  // including while the refresh spinner holds the page down. The scroll
+  // view's own sticky header dropped out of step with the photo on a pull.
+  const [tabsHeight, setTabsHeight] = useState(61);
+  const tabsAt = useAnimatedStyle(() => {
+    const y = pull.y.value;
+    return { transform: [{ translateY: y < 0 ? HERO_HEIGHT - y * PULL_SHOWN : Math.max(0, HERO_HEIGHT - y) }] };
+  });
 
   if (!current) return <View style={{ flex: 1 }}><TopBar title="Hub" /><Body><Pad><T kind="body" muted>You’re not in a commune yet.</T></Pad></Body></View>;
   const pills = <HubPills tab={tab} onPick={(next) => choose(next)} left={left} right={right} floating={hubTabsAt === "bottom"} scrollY={pull.y} />;
   const pages: Record<HubTab, ReactNode[]> = {
-    overview: [<JoinWaitingCard key="joins" communeId={current.commune.id} />, <Notice key="notice" />, <YourPart key="part" onMore={() => choose("money")} />, <WeekPanel key="week" onAll={() => choose("chores")} />, <PeoplePanel key="people" />],
+    overview: [<JoinWaitingCard key="joins" communeId={current.commune.id} />, <Notice key="notice" />, <MoneyHere key="money" onOpen={() => choose("money")} />, <WeekPanel key="week" onAll={() => choose("chores")} />, <PeoplePanel key="people" />],
     money: moneySections(),
     chores: [<ChoresPage key="chores" />],
-    notes: [<Essentials key="essentials" />, <NotesList key="notes" />],
+    notes: [<Essentials key="essentials" />],
   };
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <TopBar title="Hub" />
+    <View style={{ flex: 1 }}>
     <Animated.ScrollView ref={scroller} onScroll={pull.onScroll} scrollEventThrottle={16} style={{ flex: 1 }}
       refreshControl={<RefreshControl refreshing={pulling} tintColor="#ffffff" onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />}
-      stickyHeaderIndices={hubTabsAt === "top" ? [1] : undefined}
       contentContainerStyle={{ paddingBottom: hubTabsAt === "bottom" ? 96 : 32 }}>
       <Animated.View style={pull.damp}><Hero scrollY={pull.y} /></Animated.View>
-      {hubTabsAt === "top" ? <Animated.View style={pull.damp}>{pills}</Animated.View> : null}
+      {hubTabsAt === "top" ? <View style={{ height: tabsHeight }} /> : null}
       <Animated.View style={pull.damp}><GestureDetector gesture={swipe}>
         <View style={{ overflow: "hidden", height: heights[tab] }}>
           <Animated.View style={[{ flexDirection: "row", width: width * HUB_TABS.length, alignItems: "flex-start" }, track]}>
@@ -133,6 +144,9 @@ export default function Hub() {
         </View>
       </GestureDetector></Animated.View>
     </Animated.ScrollView>
+    {hubTabsAt === "top" ? <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 2 }, tabsAt]}
+      onLayout={(event) => { const h = Math.ceil(event.nativeEvent.layout.height); if (h && h !== tabsHeight) setTabsHeight(h); }}>{pills}</Animated.View> : null}
+    </View>
     {hubTabsAt === "bottom" ? pills : null}
   </View>;
 }
@@ -142,7 +156,7 @@ function moneySections(): ReactNode[] {
 }
 
 /** The photo, its place and people, and the week's pulse, with Change and Invite on glass. */
-const HERO_GROUND = "#262b3a";
+const HERO_GROUND = "#1f3350";
 
 function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
   const router = useRouter();
@@ -158,12 +172,12 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     const k = Math.max(0, Math.min(1, heroReveal.value * 1.25 - 0.25));
     return { opacity: k, transform: [{ translateY: 10 * (1 - k) }] };
   });
-  const { current, communes, user, today } = useApp();
+  const { current, communes } = useApp();
+  const coverOf = useCovers();
   if (!current) return null;
   const { commune } = current;
   const members = activeMembers(current);
   const place = commune.address || commune.destination || "";
-  const sentence = weekSentence(week(current, user?.id ?? "", today));
   // v7's glass buttons: dark frosted glass with a soft light edge.
   const glass = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 18, overflow: "hidden" as const, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" };
   const glassIn = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, zIndex: 1 };
@@ -173,8 +187,10 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
   </View>;
   return <View style={{ height: HERO_HEIGHT, backgroundColor: HERO_GROUND }}>
     <Ground color={HERO_GROUND} />
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, stretch]}>
-    <ImageBackground source={{ uri: photoOf(commune.kind) }} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill} />
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }, stretch]}>
+    {/* A bundled photo carries its own size, so the size is given here or it
+        spills past the hero. */}
+    <Image source={coverOf(commune)} resizeMode="cover" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }} />
     {/* A smooth scrim, clear at the top and dark under the name, drawn with
         react-native-svg so it needs no extra native module. */}
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
@@ -182,8 +198,9 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
         <LinearGradient id="heroScrim" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#0e1018" stopOpacity={0.42} />
           <Stop offset="0.28" stopColor="#0e1018" stopOpacity={0} />
-          <Stop offset="0.48" stopColor="#0e1018" stopOpacity={0.12} />
-          <Stop offset="1" stopColor="#0e1018" stopOpacity={0.86} />
+          <Stop offset="0.42" stopColor="#0e1018" stopOpacity={0.14} />
+          <Stop offset="0.66" stopColor="#0e1018" stopOpacity={0.62} />
+          <Stop offset="1" stopColor="#0e1018" stopOpacity={0.9} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroScrim)" />
@@ -203,14 +220,11 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
     </Animated.View>
     <View style={{ flex: 1 }} />
     <Animated.View style={[{ paddingHorizontal: 18, paddingBottom: 18, gap: 4 }, revealLate]}>
-      <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, lineHeight: 17, fontWeight: "500" }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
-      <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.6 }}>{commune.name}</Text>
+      <Text style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, lineHeight: 17, fontWeight: "500", textShadowColor: "rgba(8,10,16,0.55)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }}>{KIND_NAME[commune.kind]}{place ? ` · ${place}` : ""}</Text>
+      <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.6, textShadowColor: "rgba(8,10,16,0.5)", textShadowRadius: 10, textShadowOffset: { width: 0, height: 1 } }}>{commune.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
         <Faces names={members.map((member) => member.name)} size={24} ring="rgba(255,255,255,0.9)" />
         <Text style={{ color: "#fff", fontSize: 12.5 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
-      </View>
-      <View style={{ alignSelf: "flex-start", marginTop: 8, backgroundColor: "rgba(250,248,244,0.94)", borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <Text style={{ color: "#1a1e2b", fontSize: 13, lineHeight: 17, fontWeight: "500" }}>{sentence}</Text>
       </View>
     </Animated.View>
   </View>;
@@ -269,91 +283,121 @@ function HubPills({ tab, onPick, left, right, floating, scrollY }: {
   </Animated.View>;
 }
 
-/** Where you stand here, and the one payment to record next. */
-function YourPart({ onMore }: { onMore(): void }) {
+/**
+ * Money here (Edem, 21 Dec, card A): what you owe on the left and what is
+ * owed to you on the right, a bar under them weighing one against the other,
+ * then the money things that need you here, each with its button on the right.
+ */
+function MoneyHere({ onOpen }: { onOpen(): void }) {
   const { c } = useTheme();
-  const router = useRouter();
-  const { current, needs, waiting, resolveReport } = useApp();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const remindFor = useRemind();
-  // Paying or confirming here ends here: the white box turns into All square, as in the opening flow.
-  const place = useInPlace();
+  const { current, needs, waiting } = useApp();
   if (!current) return null;
   const { commune } = current;
-  const owe = oweTotals(needs, commune.id)[commune.currency] ?? 0;
-  const owed = owedTotals(waiting, commune.id)[commune.currency] ?? 0;
-  const shares = needs.filter((need) => need.communeId === commune.id && need.kind === "share");
-  const first = shares[0]?.kind === "share" ? shares[0] : undefined;
-  const confirms = waiting.filter((entry) => entry.communeId === commune.id).flatMap((entry) => entry.debtors.filter((debtor) => debtor.pending).map((debtor) => ({ entry, debtor })));
-  const toConfirm = !first ? confirms[0] : undefined;
-  async function confirm() {
-    if (!toConfirm?.debtor.pending) return;
-    setBusy(true);
-    try {
-      const { debtor } = toConfirm;
-      const pending = debtor.pending!;
-      await resolveReport(commune.id, pending.id, "confirm");
-      tap("success");
-      const name = firstName(debtor.name);
-      const rest = debtor.amountMinor - pending.amountMinor;
-      place.show(rest > 0
-        ? { id: pending.id, title: "Confirmed.", body: `${name}’s ${money(pending.amountMinor, commune.currency)} is recorded. They still owe you ${money(rest, commune.currency)} for ${toConfirm.entry.title}.` }
-        : { id: pending.id, title: `${name} paid.`, body: `${name}’s ${money(pending.amountMinor, commune.currency)} for ${toConfirm.entry.title} is recorded.` });
-    } catch (cause) {
-      toast(failure(cause, "Couldn’t confirm it. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const big = { color: c.ink, fontSize: 25, lineHeight: 30, fontWeight: "500" as const, letterSpacing: -0.5 };
-  // The amount sits in its own small white chip with rounded corners, as in v7.
-  const chip = (amount: number) => <View style={{ backgroundColor: c.surface, borderRadius: 8, paddingHorizontal: 6, marginHorizontal: 6 }}><Rolling text={money(amount, commune.currency)} style={big} /></View>;
-  return <View accessibilityLabel="Your part" style={{ backgroundColor: mix(c.settled, c.canvas, 0.55), borderRadius: 15, borderWidth: 1, borderColor: c.outline2, padding: 16, gap: 8 }}>
-    <T kind="note" muted style={{ fontSize: 12.5, fontWeight: "600" }}>Your part in {commune.name}</T>
-    <View accessibilityRole="header" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-      {owe > 0 ? <><Text style={big}>You owe</Text>{chip(owe)}<Text style={big}>here.</Text></>
-        : owed > 0 ? <><Text style={big}>You’re owed</Text>{chip(owed)}<Text style={big}>here.</Text></>
-        : <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><TickRing size={34} /><Text style={big}>You’re all square here.</Text></View>}
-    </View>
-    <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{hubMoneyLine(owe, owed, commune.currency)}</T>
-    {place.done ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12 }}><InPlaceCard done={place.done} /></View>
-    : first ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
-      <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityHint="Hold for a reminder" onLongPress={remindFor(first.key)} delayLongPress={HOLD}
-        onPress={() => router.push(`/expense/${first.expenseId}`)} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T kind="body" style={{ fontSize: 14, fontWeight: "500" }}>{first.title}</T>
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <T kind="label" muted>You owe {firstName(first.payerName)}</T>
-            <State text={first.status.text} tone={first.status.tone} />
-          </View>
+  const currency = commune.currency;
+  const owe = oweTotals(needs, commune.id)[currency] ?? 0;
+  const owed = owedTotals(waiting, commune.id)[currency] ?? 0;
+  const count = needsYou(needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id), waiting.filter((entry) => entry.communeId === commune.id)).items.length;
+  const head = <SectionHead title="Money here" right={<TextLink label={count > 3 ? `See all ${count}` : "Open Money"} onPress={onOpen} />} />;
+  return <View style={{ gap: 12 }}>
+    {head}
+    <View style={{ borderRadius: 18, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline2 }}>
+      <PressScale scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`You owe ${money(owe, currency)}. Owed to you ${money(owed, currency)}.`} onPress={onOpen}
+        pressedStyle={{ backgroundColor: c.press }} style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 16, gap: 12 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <MoneyKey label="You owe" amount={money(owe, currency)} dot={c.ink} />
+          <MoneyKey right label="Owed to you" amount={money(owed, currency)} dot={c.action} />
         </View>
-        <T kind="amount" style={{ fontSize: 19, lineHeight: 24 }}>{money(first.amountMinor, first.currency)}</T>
+        <MoneyBar owe={owe} owed={owed} />
       </PressScale>
-      <PayPrimary size="md" onStart={() => place.claim(first.shareId)} target={{ shareId: first.shareId, communeId: first.communeId, payerId: first.payerId, payerName: first.payerName, amountMinor: first.amountMinor, currency: first.currency, title: first.title }} />
-      {shares.length > 1 ? <TextLink centred label={`${shares.length - 1} more to settle`} onPress={onMore} /> : null}
-    </View> : toConfirm?.debtor.pending ? <View style={{ backgroundColor: c.surface, borderRadius: 12, padding: 12, gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <T kind="body" style={{ fontSize: 15, fontWeight: "500" }}>{toConfirm.entry.title}</T>
-          <T kind="label" muted>{firstName(toConfirm.debtor.name)} says they sent it</T>
-        </View>
-        <T kind="amount" style={{ fontSize: 19, lineHeight: 24 }}>{money(toConfirm.debtor.pending.amountMinor, commune.currency)}</T>
-      </View>
-      <Button block busy={busy} label={`Confirm ${money(toConfirm.debtor.pending.amountMinor, commune.currency)} received`} onPress={() => void confirm()} />
-      <TextLink label="Not received" onPress={() => router.push("/settle")} />
-    </View> : null}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-      <Button variant="secondary" label="Add expense" icon={<Plus size={15} color={c.ink} />} onPress={() => router.push("/add-expense")} />
-      <View style={{ height: 42, justifyContent: "center" }}><TextLink label="View settlement" onPress={() => router.push("/settle")} /></View>
-      {first && confirms.length ? <T kind="label" muted>{confirms.length} to confirm</T> : null}
+      <MoneyTodos onOpen={onOpen} />
     </View>
   </View>;
 }
 
+/** Owe against owed as one bar: coral for what you owe, green for what is coming to you. */
+function MoneyBar({ owe, owed }: { owe: number; owed: number }) {
+  const { c } = useTheme();
+  if (!owe && !owed) return <View style={{ height: 8, borderRadius: 4, backgroundColor: c.recessed }} />;
+  return <View style={{ flexDirection: "row", gap: owe && owed ? 3 : 0, height: 8 }}>
+    {owe ? <View style={{ flex: owe, borderRadius: 4, backgroundColor: c.ink }} /> : null}
+    {owed ? <View style={{ flex: owed, borderRadius: 4, backgroundColor: c.action }} /> : null}
+  </View>;
+}
+
+/** One side of the money card: its colour dot and label, then the amount. */
+function MoneyKey({ label, amount, dot, right }: { label: string; amount: string; dot: string; right?: boolean }) {
+  const { c } = useTheme();
+  return <View style={{ alignItems: right ? "flex-end" : "flex-start", gap: 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+      <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", color: c.ink2 }}>{label}</Text>
+    </View>
+    <Rolling text={amount} style={{ fontSize: 24, lineHeight: 30, fontWeight: "600", letterSpacing: -0.6, color: c.ink, fontVariant: ["tabular-nums"] }} />
+  </View>;
+}
+
 /**
- * v7's week: a strip of day buttons (Late, then the next seven days) with dots
- * for what is on, and the chosen day's chores and bills as chips below.
+ * The money things that need you here, most urgent first: a bill to pay or a
+ * payment to confirm, each with its button on the right. Three at most; the
+ * rest are in the Money tab.
+ */
+function MoneyTodos({ onOpen }: { onOpen(): void }) {
+  const { c } = useTheme();
+  const router = useRouter();
+  const { current, needs, waiting } = useApp();
+  // Paid or confirmed from here: the row says so in place, as on Home, then the next one comes up.
+  const place = useInPlace(3400);
+  if (!current) return null;
+  const { commune } = current;
+  const shares = needs.filter((need): need is ShareNeed => need.kind === "share" && need.communeId === commune.id);
+  const here = waiting.filter((entry) => entry.communeId === commune.id);
+  const all = needsYou(shares, here).items;
+  const shown = all.slice(0, 3);
+  const payable = (payerId: string) => payLinksOf(current, payerId).length > 0;
+  const rows: ReactNode[] = shown.map((item, index) => {
+    const first = index === 0 && !place.done;
+    if (item.kind === "need" && item.need.kind === "share") {
+      const need = item.need;
+      const amount = money(need.amountMinor, need.currency);
+      const pay = () => { place.claim(need.shareId); router.push(payable(need.payerId) ? `/pay/${need.shareId}` : `/record/${need.shareId}`); };
+      return <Row key={item.key} first={first} onPress={() => router.push(`/expense/${need.expenseId}`)} accessibilityLabel={`${need.title}. You owe ${firstName(need.payerName)} ${amount}. ${need.status.text}.`}
+        left={<Avatar name={need.payerName} size={36} />}
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{need.title}</T>}
+        meta={<State lines={1} text={`${firstName(need.payerName)} · ${need.status.text}`} tone={need.band === "Overdue" ? "late" : "plain"} />}
+        right={payable(need.payerId)
+          ? <Button size="sm" variant={index > 0 ? "secondary" : "primary"} label={`Pay ${amount}`} accessibilityLabel={`Pay ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />
+          : <Button size="sm" variant="secondary" label="I’ve paid" accessibilityLabel={`I’ve paid ${firstName(need.payerName)} ${amount} for ${need.title}`} onPress={pay} />} />;
+    }
+    if (item.kind === "confirm") {
+      const entry = item.entry;
+      const sent = entry.debtors.find((debtor) => debtor.pending);
+      if (!sent?.pending) return null;
+      const report = sent.pending;
+      const amount = money(report.amountMinor, entry.currency);
+      return <Row key={item.key} first={first} onPress={() => router.push(`/expense/${entry.expenseId}`)}
+        left={<Avatar name={sent.name} size={36} />}
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{entry.title}</T>}
+        meta={<State lines={1} text={`Sent by ${firstName(sent.name)}`} tone="attention" />}
+        right={<Button size="sm" variant={index > 0 ? "secondary" : "primary"} label={`Confirm ${amount}`} accessibilityLabel={`Confirm ${firstName(sent.name)} paid ${amount} for ${entry.title}`}
+          onPress={() => { place.claim(report.id); router.push(`/confirm/${report.id}`); }} />} />;
+    }
+    return null;
+  });
+  return <View style={{ borderTopWidth: 1, borderTopColor: c.outline2 }}>
+    {place.done ? <InPlaceRow first done={place.done} /> : null}
+    {rows}
+    {!all.length && !place.done ? <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Check size={18} color={c.onSettled} /></View>
+      <T kind="body" muted style={{ flex: 1 }}>Nothing needs you here</T>
+    </View> : null}
+  </View>;
+}
+
+/**
+ * v7's week: a strip of seven day buttons with dots for what is on, and the
+ * chosen day's chores and bills as chips below. Something missed takes the
+ * first place as a red Late card and the seventh day waits until it is
+ * cleared, so the strip is always seven wide (Edem, 21 Dec).
  */
 function WeekPanel({ onAll }: { onAll(): void }) {
   const { c } = useTheme();
@@ -371,7 +415,7 @@ function WeekPanel({ onAll }: { onAll(): void }) {
     {empty ? <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing planned for this week" body="Tasks, events and bills due will show here." /></Panel> : <>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 2 }}>
         {value.late.length ? <WeekDay late on={chosen === "late"} top="Late" big={String(value.late.length)} bottom="to do" dots={Math.min(3, value.late.length)} onPress={() => setPicked("late")} /> : null}
-        {value.days.map((day) => {
+        {(value.late.length ? value.days.slice(0, 6) : value.days).map((day) => {
           const parts = calParts(day.date, today);
           return <WeekDay key={day.date} today={day.date === today} on={chosen === day.date} top={parts.dow} big={parts.day} bottom={parts.mon} dots={Math.min(3, day.items.length)} onPress={() => setPicked(day.date)} />;
         })}
@@ -469,7 +513,7 @@ function PeoplePanel() {
   return <View style={{ gap: 12 }}>
     <SectionHead title="People" right={<TextLink label="Members" onPress={() => router.push("/members")} />} />
     <Panel>{lines.map((line, index) => <PressScale scaleTo={0.985} key={line.userId} accessibilityRole="button" accessibilityLabel={`${line.name}. ${line.balance}. ${line.job}.`}
-      onPress={() => router.push("/settle")}
+      onPress={() => router.push(`/member/${line.userId}`)}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, paddingHorizontal: 16, borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: c.outline, backgroundColor: pressed ? c.press : "transparent" })}>
       <Avatar name={line.isYou ? user?.name ?? "You" : line.name} size={36} />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -483,42 +527,34 @@ function PeoplePanel() {
 
 /** The details people look up, with the facts in place. Passwords and codes stay hidden until asked for. */
 function Essentials() {
+  const router = useRouter();
   const { current } = useApp();
   if (!current) return null;
   const items = essentials(current, 8);
+  const notes = current.notes?.length ?? 0;
   return <View style={{ gap: 12 }}>
     <SectionHead title="Shared essentials" count={items.length} />
     {items.length ? items.map((item) => <EssentialCard key={item.id} item={item} />)
       : <Panel pad><T kind="body" muted>Nothing written down in {current.commune.name} yet.</T></Panel>}
     <T kind="label" muted style={{ paddingHorizontal: 4 }}>Only people in {current.commune.name} can see these. Passwords and codes stay hidden until you tap Show.</T>
-    <AddButton label="Add a note" href="/add-note" />
+    <View style={{ gap: 10 }}>
+      <AddButton label="Add a note" href="/add-note" />
+      {notes ? <TextLink centred label={`All ${notes} ${notes === 1 ? "note" : "notes"}`} onPress={() => router.push("/notes")} /> : null}
+    </View>
   </View>;
 }
 
-/** Every note, in full, under the essentials. */
-function NotesList() {
-  const router = useRouter();
-  const { current } = useApp();
-  const notes = current?.notes ?? [];
-  if (!notes.length) return null;
-  return <View style={{ gap: 12 }}>
-    <SectionHead title="All notes" count={notes.length} right={<TextLink label="Open" onPress={() => router.push("/notes")} />} />
-    <Panel>{notes.map((note, index) => <Row key={note.id} first={index === 0} onPress={() => router.push("/notes")} title={note.title}
-      meta={note.lede || note.body ? <T kind="label" muted lines={1}>{note.lede || note.body}</T> : undefined} />)}</Panel>
-  </View>;
-}
-
-/** What you owe in this commune, oldest first, each with its way to pay. */
+/** What you owe in this commune, oldest first, in the same rows as Home: tap one for the Pay sheet. */
 function OweHere() {
   const { c } = useTheme();
   const { current, needs } = useApp();
   if (!current) return null;
-  const mine = needs.filter((need) => need.communeId === current.commune.id && need.kind === "share");
+  const mine = needs.filter((need): need is ShareNeed => need.communeId === current.commune.id && need.kind === "share");
   const total = oweTotals(mine, current.commune.id)[current.commune.currency] ?? 0;
   return <View style={{ gap: 12 }}>
-    <SectionHead title="You owe here" right={mine.length ? <T kind="label" muted>{mine.length} · {money(total, current.commune.currency)}</T> : undefined} />
-    <Panel>{mine.length ? <NeedsList items={mine} />
-      : <Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing to pay here" body={`Every bill you share in ${current.commune.name} is recorded.`} />}</Panel>
+    <SectionHead title="You owe here" countText={mine.length ? `${mine.length} · ${money(total, current.commune.currency)}` : undefined} />
+    {mine.length ? <NeedsYouList here items={mine.map((need) => ({ kind: "need" as const, key: need.key, need }))} undated={[]} initial={mine.length} />
+      : <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="Nothing to pay here" body={`Every bill you share in ${current.commune.name} is recorded.`} /></Panel>}
   </View>;
 }
 
@@ -530,23 +566,26 @@ function OwedHere() {
   const mine = waiting.filter((entry) => entry.communeId === current.commune.id);
   const total = owedTotals(mine, current.commune.id)[current.commune.currency] ?? 0;
   return <View style={{ gap: 12 }}>
-    <SectionHead title="Owed to you here" right={mine.length ? <T kind="label" muted>{money(total, current.commune.currency)}</T> : undefined} />
+    <SectionHead title="Owed to you here" countText={mine.length ? money(total, current.commune.currency) : undefined} />
     <Panel>{mine.length ? <WaitingList items={mine} />
       : <Empty icon={<Check size={18} color={c.onSettled} />} title="Nobody owes you here" />}</Panel>
   </View>;
 }
 
+/** One outlined Add expense, as Add a chore and Add a note, with the two money pages as quiet links under it. */
 function MoneyActions() {
-  const { c } = useTheme();
   const router = useRouter();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-    <Button label="Add expense" icon={<Plus size={15} color={c.onAction} />} onPress={() => router.push("/add-expense")} />
-    <TextLink label="All expenses" onPress={() => router.navigate("/expenses")} />
-    <TextLink label="Settlement" onPress={() => router.navigate("/settle")} />
+  return <View style={{ gap: 10 }}>
+    <AddButton label="Add expense" href="/add-expense" />
+    <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 }}>
+      <TextLink label="All expenses" onPress={() => router.navigate("/expenses")} />
+      <T kind="label" muted>·</T>
+      <TextLink label="Settlement" onPress={() => router.navigate("/settle")} />
+    </View>
   </View>;
 }
 
-/** Recurring bills, saved splits and shared pots, a tap away. */
+/** Recurring bills, saved splits and shared pots, a tap away (splits and pots only while switched on). */
 function MoneyMore() {
   const { c } = useTheme();
   const router = useRouter();
@@ -555,12 +594,12 @@ function MoneyMore() {
   const bills = current.recurringBills ?? [];
   const templates = (current.splitTemplates ?? []).filter((item) => !item.archivedAt);
   const funds = current.funds.filter((fund) => !fund.archivedAt);
-  const rows: Array<{ icon: typeof Repeat2; label: string; sub: string; href: Href }> = [
-    { icon: Repeat2, label: "Recurring", href: "/recurring", sub: bills.length ? joinAnd(bills.slice(0, 3).map((bill) => bill.title)) : "Nothing repeats here" },
-    { icon: Files, label: "Templates", href: "/templates", sub: templates.length ? `${templates.length} saved ${templates.length === 1 ? "split" : "splits"}` : "None saved yet" },
-    { icon: ShoppingBag, label: "Funds", href: "/funds", sub: funds.length ? `${funds.length} shared ${funds.length === 1 ? "pot" : "pots"}` : "No shared pots yet" },
+  const rows: Array<{ icon: typeof Repeat2; label: string; sub: string; href: Href; on: boolean }> = [
+    { on: true, icon: Repeat2, label: "Recurring", href: "/recurring", sub: bills.length ? joinAnd(bills.slice(0, 3).map((bill) => bill.title)) : "Nothing repeats here" },
+    { on: FEATURES.templates, icon: Files, label: "Templates", href: "/templates", sub: templates.length ? `${templates.length} saved ${templates.length === 1 ? "split" : "splits"}` : "None saved yet" },
+    { on: FEATURES.funds, icon: ShoppingBag, label: "Funds", href: "/funds", sub: funds.length ? `${funds.length} shared ${funds.length === 1 ? "pot" : "pots"}` : "No shared pots yet" },
   ];
-  return <Panel>{rows.map((row, index) => <Row key={row.label} first={index === 0} onPress={() => router.push(row.href)}
+  return <Panel>{rows.filter((row) => row.on).map((row, index) => <Row key={row.label} first={index === 0} onPress={() => router.push(row.href)}
     left={<View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}><row.icon size={17} color={c.ink} /></View>}
     title={row.label} meta={<T kind="label" muted lines={1}>{row.sub}</T>} right={<ChevronRight size={17} color={c.ink2} />} />)}</Panel>;
 }
@@ -590,8 +629,8 @@ function Notice() {
 }
 
 /**
- * v7's Chores tab: each day as a row, its calendar on the left and that day's
- * chores stacked as chips on the right, late ones first. Then the rota, and
+ * The Chores tab as one list, grouped by day (Late, Today, Tomorrow, then
+ * the date), each chore a row with its tick, as on Home. Then the rota, and
  * a button to add a chore.
  */
 function ChoresPage() {
@@ -600,25 +639,29 @@ function ChoresPage() {
   const { current, user, today } = useApp();
   if (!current) return null;
   const value = week(current, user?.id ?? "", today);
-  const late = value.late;
-  const days = value.days.map((day) => ({ ...day, items: day.items.filter((item) => item.kind === "task") })).filter((day) => day.items.length);
-  const count = late.length + days.reduce((sum, day) => sum + day.items.length, 0);
+  const tasks = (items: WeekItem[]) => items.filter((item) => item.kind === "task" && item.operation);
+  const groups = [
+    ...(tasks(value.late).length ? [{ key: "late", label: "Late", late: true, items: tasks(value.late) }] : []),
+    ...value.days.map((day) => ({ key: day.date, label: dayLabel(day.date, today), late: false, items: tasks(day.items) })).filter((group) => group.items.length),
+  ];
+  const count = groups.reduce((sum, group) => sum + group.items.length, 0);
   const rotas = (current.operations ?? []).filter((item) => item.kind === "task" && item.status === "open" && (item.rotationIds?.length ?? 0) > 1);
   const nameOf = (id: string) => (id === user?.id ? "you" : firstName(current.members.find((member) => member.userId === id)?.name ?? "someone"));
+  const fullName = (id: string | null, fallback: string) => (id === user?.id ? user?.name ?? "You" : current.members.find((member) => member.userId === id)?.name ?? fallback);
   return <View style={{ gap: 22 }}>
     <View style={{ gap: 12 }}>
       <SectionHead title="This week" count={count} right={<TextLink label="All tasks" onPress={() => router.push("/tasks")} />} />
-      {!count ? <Panel><Empty icon={<Check size={18} color={c.onSettled} />} title="No chores left this week" /></Panel> : <View style={{ gap: 6 }}>
-        {late.length ? <DayRow left={<View accessibilityLabel={`Late, ${late.length}`} style={{ width: 46, height: 52, borderRadius: 10, borderWidth: 1, borderColor: c.calEdge, backgroundColor: c.calFace, alignItems: "center", overflow: "hidden" }}>
-          <View style={{ alignSelf: "stretch", height: 15, borderTopLeftRadius: 9, borderTopRightRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.late }}><Text maxFontSizeMultiplier={1} style={{ fontSize: 9, fontWeight: "800", letterSpacing: 0.7, color: "#fff" }}>LATE</Text></View>
-          <Text maxFontSizeMultiplier={1} style={{ fontSize: 18, lineHeight: 22, fontWeight: "800", color: c.late }}>{late.length}</Text>
-          <Text maxFontSizeMultiplier={1} style={{ fontSize: 9.5, lineHeight: 12, fontWeight: "700", color: c.late }}>to do</Text></View>}>
-          {late.map((item) => <WeekChip key={item.key} item={item} late />)}
-        </DayRow> : null}
-        {days.map((day) => <DayRow key={day.date} left={<Cal iso={day.date} today={today} small />}>
-          {day.items.map((item) => <WeekChip key={item.key} item={item} />)}
-        </DayRow>)}
-      </View>}
+      <Panel>{!count ? <Empty icon={<Check size={18} color={c.onSettled} />} title="No chores left this week" />
+        : groups.map((group, index) => <View key={group.key}>
+          <Group label={group.label} count={group.items.length} late={group.late} first={index === 0} />
+          {group.items.map((item) => {
+            const who = item.mine ? "You" : item.assigneeId ? item.who : "Nobody yet";
+            const operation = item.operation!;
+            return <TaskCheck key={item.key} plain communeId={current.commune.id} operationId={operation.id} date={operation.date} title={item.title}
+              assigneeId={item.assigneeId} assigneeName={fullName(item.assigneeId, item.who)} late={group.late}
+              meta={group.late ? `${who} · ${midSentence(statusFor(operation.date, today, "task").text)}` : who} />;
+          })}
+        </View>)}</Panel>
     </View>
     {rotas.length ? <View style={{ gap: 12 }}>
       <SectionHead title="Rota" />
@@ -628,58 +671,46 @@ function ChoresPage() {
         const next = [ids[at], ids[(at + 1) % ids.length]].map(nameOf);
         return <Row key={item.id} first={index === 0} title={item.title}
           meta={<T kind="label" muted>{item.repeat === "monthly" ? "Monthly" : item.repeat === "weekly" ? "Weekly" : "Once"} · next: {next[0]}, then {next[1]}</T>}
-          right={<Faces names={ids.map((id) => (id === user?.id ? user?.name ?? "You" : current.members.find((member) => member.userId === id)?.name ?? "?"))} size={24} />} />;
+          right={<Faces names={ids.map((id) => fullName(id, "?"))} size={24} />} />;
       })}</Panel>
     </View> : null}
     <AddButton label="Add a chore" href="/add-chore" />
   </View>;
 }
 
-function DayRow({ left, children }: { left: ReactNode; children: ReactNode }) {
-  return <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 4 }}>
-    {left}
-    <View style={{ flex: 1, minWidth: 0, gap: 6 }}>{children}</View>
-  </View>;
+/** "Today", "Tomorrow", or the day as "Wed 23 Dec". */
+function dayLabel(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  const parts = calParts(date, today);
+  return `${parts.dow} ${parts.day} ${parts.mon}`;
 }
 
 function EssentialCard({ item }: { item: Essential }) {
   const { c } = useTheme();
   const toast = useToast();
   const [shown, setShown] = useState(false);
-  const secrets = item.facts.filter((fact) => fact.secret);
-  const phone = item.facts.find((fact) => fact.phone);
-  async function copy() {
-    const text = (secrets[0] ?? item.facts[0])?.value ?? "";
-    if (!text) return;
-    await Clipboard.setStringAsync(text);
+  async function copy(label: string, value: string) {
+    if (!value) return;
+    await Clipboard.setStringAsync(value);
     tap();
-    toast(`Copied ${(secrets[0] ?? item.facts[0])?.label.toLowerCase()}.`);
+    toast(`Copied ${label.toLowerCase()}.`);
   }
   // v7's note card: title, then a grid of labels (84 px) and values; secrets
-  // show as dots until asked for, then in a fixed-width face.
+  // show as dots until asked for, then in a fixed-width face. What you can do
+  // with a line (Call, Show, Copy) sits at its end as quiet words, not buttons.
   const mono = Platform.OS === "ios" ? "Menlo" : "monospace";
   return <View style={{ backgroundColor: c.surface, borderRadius: 15, borderWidth: 1, borderColor: c.outline2, paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
     <T kind="strong" style={{ fontSize: 16, fontWeight: "600" }}>{item.title}</T>
-    {item.facts.length ? <View style={{ gap: 6 }}>{item.facts.map((fact) => <View key={fact.label} style={{ flexDirection: "row", gap: 10 }}>
+    {item.facts.length ? <View style={{ gap: 6 }}>{item.facts.map((fact) => <View key={fact.label} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24 }}>
       <Text style={{ width: 84, fontSize: 14, lineHeight: 20, color: c.ink2 }}>{fact.label}</Text>
       <Text style={fact.secret && shown ? { flex: 1, fontFamily: mono, fontSize: 13.5, lineHeight: 20, color: c.ink } : { flex: 1, fontSize: 14, lineHeight: 20, color: c.ink, letterSpacing: fact.secret ? 1.1 : 0 }}>{fact.secret && !shown ? "••••••••" : fact.value}</Text>
+      {fact.phone ? <TextLink label="Call" accessibilityLabel={`Call ${item.title} ${fact.label.toLowerCase()}`}
+        onPress={() => void Linking.openURL(`tel:${fact.value.replace(/[^\d+]/g, "")}`)} /> : null}
+      {fact.secret ? <View style={{ flexDirection: "row", gap: 14 }}>
+        <TextLink label={shown ? "Hide" : "Show"} accessibilityLabel={`${shown ? "Hide" : "Show"} ${item.title} ${fact.label.toLowerCase()}`} onPress={() => setShown(!shown)} />
+        <TextLink label="Copy" accessibilityLabel={`Copy ${item.title} ${fact.label.toLowerCase()}`} onPress={() => void copy(fact.label, fact.value)} />
+      </View> : null}
     </View>)}</View> : <T kind="label" muted style={{ fontSize: 14, lineHeight: 20 }}>{item.summary}</T>}
-    {secrets.length || phone ? <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
-      {secrets.length ? <>
-        <Button size="sm" variant="secondary" label={shown ? "Hide" : "Show"} accessibilityLabel={`${shown ? "Hide" : "Show"} ${item.title} ${secrets[0].label.toLowerCase()}`}
-          icon={shown ? <EyeOff size={14} color={c.ink} /> : <Eye size={14} color={c.ink} />} onPress={() => setShown(!shown)} />
-        <Button size="sm" variant="secondary" label="Copy" accessibilityLabel={`Copy ${item.title} ${secrets[0].label.toLowerCase()}`} icon={<Copy size={14} color={c.ink} />} onPress={() => void copy()} />
-      </> : null}
-      {phone ? <Button size="sm" variant="secondary" label={`Call ${phone.label.toLowerCase()}`} icon={<Phone size={14} color={c.ink} />}
-        onPress={() => void Linking.openURL(`tel:${phone.value.replace(/[^\d+]/g, "")}`)} /> : null}
-    </View> : null}
   </View>;
-}
-
-/** Mixes two #rrggbb colours: `amount` of the first, the rest of the second. */
-function mix(a: string, b: string, amount: number): string {
-  const parse = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
-  const [x, y] = [parse(a), parse(b)];
-  return `#${x.map((v, i) => Math.round(v * amount + y[i] * (1 - amount)).toString(16).padStart(2, "0")).join("")}`;
 }

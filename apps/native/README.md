@@ -27,8 +27,9 @@ experiments.
 - **Confirm or "Not received"**, **Nudge**, **Mark done**, **Add an expense**
   (split equally), **How people pay you** (add, change, remove), notifications.
 
-Uneven splits, receipts, corrections, invitations, new communes and adding chores or notes stay on the web
-app for now.
+Adding and editing bills (split equally or by amount), invitations, new
+communes, chores and notes all work on the phone too. A receipt can be scanned
+to fill in the bill, and its photo is kept with the bill (see Receipts below).
 
 ## Motion
 
@@ -36,6 +37,20 @@ app for now.
 and bouncy), the press scale and the rise-in with its stagger. It uses
 Reanimated and Gesture Handler at the versions Expo SDK 54 expects. With
 Reduce Motion on, moves become fades. Form sheets keep the native iOS drag.
+
+## Sheets and amounts
+
+Every sheet opens with the same top, `SheetHead` in `src/ui/form.tsx`: a title,
+a line on what it is about, and a close button. A sheet whose subject has gone
+(paid, removed, another commune) uses `SheetGone`, the same top with one line
+on why. Sheets are only as tall as what is on them; `Steps` takes `fit` for
+steps that are short.
+
+Amounts are typed on the phone's own number keyboard, never a drawn keypad.
+`AmountField` shows the amount as a big figure with an unseen decimal-pad box
+over it; tap the figure to type. Every amount box reads what was typed with
+`typedAmount` (`src/lib/keypad.ts`): two decimals at most, and a comma works as
+the point. Add a bill and Edit bill share one slip, `src/ui/billslip.tsx`.
 
 ## Where its data comes from
 
@@ -48,6 +63,51 @@ validated database functions with a request id.
 | not set | Maya's demo communes, kept on the phone. Nothing leaves the device. |
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
+
+Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
+and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
+HTTP for sign-in, the Data API with the short-lived token for everything else,
+the session kept in the phone's keychain (`src/lib/sessionStore.ts`). The
+other values it reads: `EXPO_PUBLIC_NEON_DATA_API_URL` (worked out from the
+auth address when not set), `EXPO_PUBLIC_COMMUNE_SITE` (the trusted site sent
+as `Origin` and used in invite and join links, default
+`https://app.ourcommune.io`), `EXPO_PUBLIC_COMMUNE_EMAIL_URL` (the email
+sender; without it invitation emails say to share the link), and
+`EXPO_PUBLIC_APPLE_SIGN_IN` / `EXPO_PUBLIC_GOOGLE_SIGN_IN` (`true` to show
+those buttons; both need the bounce page that is not built yet). Tested
+against a stand-in (`tests/neon.test.ts`) and, on 21 December 2026, once
+against the live service from the container (sign-in by emailed code, name,
+new commune, invite, sign out; everything it made was then deleted). Not yet
+tried from a real iPhone.
+
+Sign-up on a server is by emailed six-digit code (`/auth/email-code` then
+`/auth/email-code/verify`), then a name, then "Start a commune or join one"
+(`src/opening/screensJoin.tsx`). The local API sends no email; it returns the
+code as `devCode`, which the app shows as "Local test code".
+
+## The table (picking items from your own phone)
+
+When a receipt's lines are read, "Who had what" can offer "Let the table
+pick": a QR code everyone at the meal scans to tick what they had on their own
+phone, friends on a web page and housemates in the app (`commune://table/<id>`,
+`app/table/[id].tsx`). The ticks arrive on the payer's list as they are made.
+It is off unless `EXPO_PUBLIC_TABLE_URL` names the table service
+(`apps/table`, a Cloudflare Worker), for example `http://127.0.0.1:8787` with
+`npx wrangler dev` running there. TestFlight builds use the deployed one,
+`https://commune-table.ourcommune.workers.dev`, set in `eas.json`.
+
+## Faces and photos
+
+`src/ui/faces.ts` decides whose face an avatar shows: your own photo if you
+chose one, the opening cast's portraits on the demo account, and initials
+otherwise. Commune covers are pictures bundled with the app (`assets/opening`),
+so nothing loads from the network. A photo you choose in Edit profile and a
+cover you choose in Commune settings are kept on the phone only; storing them
+with the account comes with real sign-in.
+
+A bundled image carries its own width and height. Give it both in its style
+(`width: "100%", height: "100%"` to fill a frame), or it spills out of the
+frame.
 
 ## Address search
 
@@ -62,8 +122,66 @@ The commune address box (New commune and Commune settings) suggests addresses as
   `GOOGLE_PLACES_KEY` repository secret through, so adding that secret switches it on.
   Restrict the key in Google Cloud to the Places API (New) and the app's bundle id.
 
-The hosted app (Neon Auth and the Data API) is not connected yet. That needs
-Neon Auth sign-in to work from a phone, which is the next piece of work.
+## Receipts
+
+Add a bill can be filled in from a receipt. Everything happens on the device and is free; no photo or text is sent anywhere.
+Each kind of device has its own reader, and every one hands over the same thing: each piece of text with where it sits.
+`src/lib/receiptText.ts` then finds the total, the shop, the date, a likely category and each line bought, the same way
+for all three.
+
+| | Scanner | Reader |
+| --- | --- | --- |
+| iPhone | Apple's document scanner (VisionKit) | Apple's text reader (Vision), `modules/receipt-text/ios` |
+| Android | Google's document scanner (ML Kit, through Google Play services) | Google's text reader (ML Kit, Latin model inside the app), `modules/receipt-text/android` |
+| Web | none: the camera or a photo | PP-OCRv6 tiny (PaddleOCR.js, Apache 2.0) in a worker, `web-reader/` |
+
+- **Scan a receipt** opens the phone's document scanner, which squares the receipt up and crops the table away; a long
+  receipt can be scanned in up to six parts, each its own photo. **Choose a photo** takes one from the library, or up to
+  six parts of a long one in the order they're tapped. Where there is no scanner (the simulator, an Android phone without
+  Google Play services, a browser), the ordinary camera opens.
+- A long receipt's parts are read one by one and joined where their lines repeat (`readReceiptParts`), so a line caught
+  in two photos counts once and the order they were taken in doesn't matter. When the lines come to less than the total,
+  the slip says how much is missing and offers **Add a photo**. `tests/fixtures/receipt-seen-long.json` holds the browser
+  reader's reads of a made-up 46-item receipt, whole and in parts.
+- `tests/receipt.test.ts` covers the reading with whole receipts, and with what Apple's reader and the browser reader
+  really gave for six sample photos (`tests/fixtures/receipt-seen.json`, `receipt-seen-web.json`): both give the same
+  total, shop, date and lines. The person checks the slip before adding.
+- A receipt printed in other money (euros in a pounds commune) keeps its figure and says so; nothing is converted.
+- The photo is kept with the bill, every part of a long one: copied into the app's own folder when the bill is added
+  (`src/receipts.tsx`), shown on the bill page and opened full screen from there, parts top to bottom. Like your own
+  photo and commune covers, they stay on this phone until Commune's server stores photos, so the people you share the
+  bill with don't see them yet.
+- The phones need a development, TestFlight or Play build (a native module, so not an over-the-air update). Expo Go
+  attaches the photo and leaves the details to be typed.
+- The web build reads with `web-reader/`: `pnpm run build:web-reader` (run by `export:web`) builds the worker, ONNX
+  Runtime's WebAssembly and the two model files (checked against pinned sums) into `public/receipt-reader`, which is not
+  committed. The first reading fetches about 13 MB, which the browser then keeps. A page served cross-origin isolated
+  (COOP and COEP headers) reads on several threads, about twice as fast. Without the files the bill is typed in as before.
+- A small picture (a receipt saved from a web page, or a screenshot) is drawn 2000 pixels long before it is read, on all
+  three readers: at a few pixels a line, the readers run the lines together and only one item is left.
+- Tills print prices in different ways, and the reading allows for the common ones: one figure after the point ("39.0")
+  when the whole receipt prints its prices that way, a tax code after a price ("8.99 T", "£1.35 A"), sales tax added
+  before the total (kept as an extra only when it makes the bill add up, so British VAT lines stay out), a time with a
+  dot ("07.22 PM"), and a "Subtotal" the reader misspelt. `tests/fixtures/receipt-seen-small.json` and
+  `receipt-seen-small-apple.json` hold two such receipts as the browser reader and Apple's reader gave them.
+- A reader can still misread a figure (96.0 as 98.0, or 85.0 as 850). The adding-up check says by how much the lines
+  miss the total, and splitting by item stays off until they agree.
+- Apple's scanner squares up what it takes to be the page, which can twist a receipt photographed at an angle or on a
+  screen. Tapping the page thumbnail before Save lets the person drag its corners onto the receipt's corners.
+- `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
+  makes of them without building the app.
+
+TestFlight builds set none of the `EXPO_PUBLIC_NEON_*` values yet, so they run
+on the demo communes: sign-up and joining by code or QR work there against
+demo data, no email is sent (the code to type, 482913, shows on the code
+screen), and nothing reaches the hosted database. Pointing
+a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
+
+A TestFlight build starts from a push whose commit message contains
+`[testflight]` and that changes something under `apps/native`. GitHub's Mac
+runners are sometimes all busy: the run is then cancelled before it starts
+("The job was not acquired by Runner"), and nothing is wrong with the code.
+Push again, or press "Re-run all jobs" on GitHub.
 
 ## Inviting from contacts
 

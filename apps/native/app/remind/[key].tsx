@@ -8,6 +8,7 @@ import { remindMe } from "../../src/lib/reminders";
 import { usePrefs } from "../../src/prefs";
 import { useApp } from "../../src/state";
 import { FITTED, Panel, Row, T, tap } from "../../src/ui/kit";
+import { SheetHead } from "../../src/ui/form";
 import { Sheet } from "../../src/ui/sheet";
 import { useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
@@ -35,7 +36,7 @@ function RemindBody({ close }: { close: (then?: () => void) => void }) {
   const { c } = useTheme();
   const router = useRouter();
   const toast = useToast();
-  const { key } = useLocalSearchParams<{ key: string }>();
+  const { key, here } = useLocalSearchParams<{ key: string; here?: string }>();
   const { needs, snapshots, user } = useApp();
   const { remindHour } = usePrefs();
   // Worked out once, so the drawer keeps its words while it closes.
@@ -58,17 +59,14 @@ function RemindBody({ close }: { close: (then?: () => void) => void }) {
   }
   const open = () => close(() => router.push(target.open as never));
   const icon = (node: React.ReactNode) => <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>{node}</View>;
-  return <View style={[FITTED, { padding: 20, paddingTop: 12, gap: 14 }]}>
-    <View>
-      <T kind="title" accessibilityRole="header">{target.title}</T>
-      <T kind="body" muted>{target.what}</T>
-    </View>
+  // The same head as the other sheets, one line per time, and no "Open" when you're already on it.
+  return <View style={[FITTED, { padding: 20, paddingTop: 18, gap: 14 }]}>
+    <SheetHead title="Remind me" sub={`${target.title} · ${target.what[0].toLowerCase()}${target.what.slice(1)}`} onClose={() => close()} />
     <Panel>
       {choices.map((choice, index) => <Row key={choice.id} first={index === 0} onPress={() => void pick(index)}
-        left={icon(<Clock3 size={17} color={c.ink} />)} title={choice.label}
-        meta={<T kind="label" muted>{choice.words[0].toUpperCase() + choice.words.slice(1)}</T>} />)}
-      <Row onPress={open} left={icon(<ArrowRight size={17} color={c.ink} />)} title="Open" />
+        left={icon(<Clock3 size={17} color={c.ink} />)} title={choice.words[0].toUpperCase() + choice.words.slice(1)} />)}
+      {here ? null : <Row onPress={open} left={icon(<ArrowRight size={17} color={c.ink} />)} title={`Open ${target.title} now`} />}
     </Panel>
-    <T kind="label" muted style={{ paddingHorizontal: 4 }}>Reminders stay on this phone. Nobody else is told.</T>
+    <T kind="label" muted style={{ paddingHorizontal: 4 }}>Only on this phone. Nobody else is told.</T>
   </View>;
 }

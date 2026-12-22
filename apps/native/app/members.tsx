@@ -4,7 +4,7 @@ import { useApp } from "../src/state";
 import { useTheme } from "../src/ui/theme";
 import { Body, Pad } from "../src/ui/chrome";
 import { Avatar, Button, Drop, Panel, Row, T, useNewKeys } from "../src/ui/kit";
-import { UserPlus } from "lucide-react-native";
+import { ChevronRight, UserPlus } from "lucide-react-native";
 import { JoinRequests } from "../src/ui/joins";
 
 export default function Members() {
@@ -19,7 +19,9 @@ export default function Members() {
   return <Body>
     <Pad>
       {current ? <JoinRequests communeId={current.commune.id} /> : null}
-      <Panel>{people.map((member, index) => <Drop key={member.userId} drop={isNew(member.userId)} style={member.userId === focus ? { backgroundColor: c.settled } : null}><Row first={index === 0} left={<Avatar name={member.name} size={40} />}
+      <Panel>{people.map((member, index) => <Drop key={member.userId} drop={isNew(member.userId)} style={member.userId === focus ? { backgroundColor: c.settled } : null}><Row first={index === 0} left={<Avatar name={member.name} size={44} />}
+        onPress={() => router.push(`/member/${member.userId}`)} accessibilityLabel={`${member.name}. Open`}
+        right={<ChevronRight size={17} color={c.ink2} />}
         title={member.userId === user?.id ? "You" : member.name}
         meta={<T kind="label" muted>{member.role === "admin" ? "Admin" : "Member"}{member.email ? ` · ${member.email}` : ""}</T>} /></Drop>)}</Panel>
       <Button block size="lg" label="Invite someone" icon={<UserPlus size={17} color={c.onAction} />} onPress={() => router.push("/invite")} />

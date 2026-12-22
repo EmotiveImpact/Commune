@@ -2,9 +2,9 @@ import { useEffect, type ReactNode } from "react";
 import { Linking, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { Bell, Check, ChevronRight, CircleHelp, Coins, HandCoins, Info, LayoutPanelTop, Lock, LogOut, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
-import { faceIdReady, unlock } from "../src/lib/faceId";
-import { APPEARANCE_LABEL, hourWords, notifySummary } from "../src/lib/prefsStore";
+import { Bell, Check, ChevronRight, CircleHelp, Coins, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
+import { unlock, unlockWith, useUnlockWith } from "../src/lib/faceId";
+import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/lib/prefsStore";
 import { joinAnd } from "../src/lib/format";
 import { PAY_PROVIDER_NAME } from "../src/lib/payLinks";
 import { usePrefs, type HubTabsAt } from "../src/prefs";
@@ -33,9 +33,11 @@ export default function Account() {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
-  const { hubTabsAt, setHubTabsAt, appearance, faceId, setFaceId, notify, remindHour } = usePrefs();
+  const { hubTabsAt, setHubTabsAt, appearance, faceId, setFaceId, lockAfter, setLockAfter, notify, remindHour } = usePrefs();
   const { user, myPayLinks, loadMyPayLinks, backend } = useApp();
   const signOut = useSignOut();
+  const lockWith = useUnlockWith();
+  const lockName = `Unlock with ${lockWith ?? "Face ID"}`;
   useEffect(() => { loadMyPayLinks().catch(() => undefined); }, [loadMyPayLinks]);
 
   async function askSignOut() {
@@ -43,13 +45,12 @@ export default function Account() {
     void signOut();
   }
   async function toggleFaceId(on: boolean) {
-    if (!on) { setFaceId(false); toast("Commune opens without Face ID now."); return; }
-    const ready = await faceIdReady();
-    if (ready === "no-hardware") { toast("This phone can’t unlock with Face ID."); return; }
-    if (ready === "not-enrolled") { toast("Set up Face ID in your phone’s Settings first."); return; }
-    if (!(await unlock("Turn on Face ID for Commune"))) return;
+    if (!on) { setFaceId(false); toast(`Commune opens without ${lockWith ?? "Face ID"} now.`); return; }
+    const found = await unlockWith();
+    if (!found) { toast("Set a passcode on your phone first, in your phone’s Settings."); return; }
+    if (!(await unlock("Turn on the lock for Commune"))) return;
     setFaceId(true);
-    toast("Commune will ask for Face ID when it opens.");
+    toast(`Commune will ask for ${found} when it opens.`);
   }
 
   const icon = (node: ReactNode, tone?: string) => <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: tone ?? c.recessed, alignItems: "center", justifyContent: "center" }}>{node}</View>;
@@ -75,7 +76,7 @@ export default function Account() {
             title={user?.name ?? "You"} meta={sub(user?.email ?? "")}
             right={backend.mode === "demo" ? chevron : <Badge text="Synced" tone="settled" icon={<Check size={12} color={c.onSettled} />} />} />
           <Row onPress={() => router.push("/edit-profile")} left={icon(<UserRound size={17} color={c.ink} />)} title="Profile details"
-            meta={sub("Your name on this phone")} right={chevron} />
+            meta={sub("Your photo and name")} right={chevron} />
         </Panel>)}
 
         {group(1, "Notifications", <Panel>
@@ -84,9 +85,15 @@ export default function Account() {
         </Panel>)}
 
         {group(2, "Security", <Panel>
-          <Row first left={icon(<ScanFace size={17} color={c.ink} />)} title="Unlock with Face ID" meta={sub("Asked when the app opens")}
-            right={toggle("Unlock with Face ID", faceId, (on) => void toggleFaceId(on))} />
-        </Panel>)}
+          <Row first left={icon(lockWith === "your passcode" ? <LockKeyhole size={17} color={c.ink} /> : lockWith === "Touch ID" || lockWith === "your fingerprint" ? <Fingerprint size={17} color={c.ink} /> : <ScanFace size={17} color={c.ink} />)} title={lockName}
+            meta={sub(lockWith ? "Asked when the app opens, so nobody else can look" : "Set a passcode on your phone to use this")}
+            right={toggle(lockName, faceId, (on) => void toggleFaceId(on))} />
+          {faceId ? <View style={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, gap: 10 }}>
+            <T kind="label" muted>Ask again when you come back</T>
+            <Segmented tone="frame" label="Ask again" options={LOCK_AFTER.map((choice) => ({ value: String(choice.value), label: choice.label }))} value={String(lockAfter)}
+              onChange={(picked) => { const next = LOCK_AFTER.find((choice) => String(choice.value) === picked)?.value ?? 60; setLockAfter(next); toast(next === 0 ? `Commune asks for ${lockWith ?? "Face ID"} every time you come back.` : `Commune asks again after ${next === 60 ? "a minute" : "five minutes"} away.`); }} />
+          </View> : null}
+        </Panel>, faceId ? "Your bills stay hidden in the app switcher too." : undefined)}
 
         {group(3, "Appearance", <Panel>
           <Row first onPress={() => router.push("/appearance")} left={icon(dark ? <Moon size={17} color={c.ink} /> : <Sun size={17} color={c.ink} />)}
@@ -122,7 +129,7 @@ export default function Account() {
           <Row first onPress={() => void askSignOut()} left={icon(<LogOut size={17} color={c.late} />, c.lateSoft)}
             title={<T kind="body" color={c.late} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>Sign out</T>} />
         </Panel></Rise>
-        {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>You’re looking at demo data kept on this phone. Nothing you do here reaches anyone.</T> : null}
+        {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>This is the sample account. Nothing you do here reaches anyone.</T> : null}
       </Pad>
     </Body>
   </View>;

@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, type Href } from "expo-router";
 import { FileText, Receipt, Search as Glass, SquareCheck, UsersRound, X } from "lucide-react-native";
 import { search, type SearchHit } from "../lib/search";
+import { firstName, money } from "../lib/format";
+import { Avatar } from "./kit";
 import { useApp } from "../state";
 import { useCalm } from "./motion";
 import { BAR_HEIGHT, useTheme } from "./theme";
@@ -38,6 +40,13 @@ export function SearchScreen({ visible, onClose }: { visible: boolean; onClose: 
   const input = useRef<React.ElementRef<typeof TextInput>>(null);
   const hits = useMemo(() => search(snapshots, query, user?.id), [snapshots, query, user?.id]);
   const typed = query.trim();
+  // What the empty page offers: everyone you share with, and the five newest bills.
+  const others = useMemo(() => [...new Set(snapshots.flatMap((snapshot) => snapshot.members
+    .filter((member) => member.active !== false && member.userId !== user?.id).map((member) => member.name)))].slice(0, 12), [snapshots, user?.id]);
+  const recent = useMemo(() => snapshots.flatMap((snapshot) => snapshot.expenses.filter((expense) => !expense.voidedAt).map((expense) => ({
+    kind: "expense" as const, id: expense.id, communeId: snapshot.commune.id, title: expense.title, at: expense.createdAt ?? "",
+    meta: `${money(expense.amountMinor, snapshot.commune.currency)} · ${snapshot.commune.name}`,
+  }))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5), [snapshots]);
 
   useEffect(() => { if (!visible) setQuery(""); }, [visible]);
 
@@ -72,9 +81,33 @@ export function SearchScreen({ visible, onClose }: { visible: boolean; onClose: 
           </Pressable>
         </View>
       </View>
-      {!typed ? <Pressable accessibilityRole="button" accessibilityLabel="Close search" onPress={close} style={{ flex: 1, paddingHorizontal: 12, paddingTop: 8 }}>
+      {!typed ? <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 24 }}>
         <Text style={{ color: c.ink2, fontSize: 15, padding: 12 }}>Find bills, chores, notes and people. Try a name, an amount or who paid.</Text>
-      </Pressable> : <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 24 }}>
+        {/* Before anything is typed: the people you share with and the latest bills, one tap away. */}
+        {others.length ? <>
+          <Text accessibilityRole="header" style={{ color: c.ink2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8 }}>People</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, gap: 16 }}>
+            {others.map((name) => <Pressable key={name} accessibilityRole="button" accessibilityLabel={`Search for ${name}`} onPress={() => setQuery(firstName(name))}
+              style={({ pressed }) => ({ alignItems: "center", gap: 6, width: 60, opacity: pressed ? 0.6 : 1 })}>
+              <Avatar name={name} size={52} />
+              <Text numberOfLines={1} style={{ color: c.ink, fontSize: 12.5, fontWeight: "500" }}>{firstName(name)}</Text>
+            </Pressable>)}
+          </ScrollView>
+        </> : null}
+        {recent.length ? <>
+          <Text accessibilityRole="header" style={{ color: c.ink2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingTop: 22, paddingBottom: 4 }}>Latest bills</Text>
+          {recent.map((hit) => <Pressable key={`${hit.communeId}-${hit.id}`} accessibilityRole="button" accessibilityLabel={`${hit.title}. ${hit.meta}`} onPress={() => open(hit)}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 58, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.press : "transparent" })}>
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+              <Receipt size={18} color={c.ink} strokeWidth={1.7} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: c.ink, fontSize: 16, fontWeight: "500" }}>{hit.title}</Text>
+              <Text numberOfLines={1} style={{ color: c.ink2, fontSize: 13.5, marginTop: 1 }}>{hit.meta}</Text>
+            </View>
+          </Pressable>)}
+        </> : null}
+      </ScrollView> : <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 24 }}>
         {typed.length < 2
           ? <Text style={{ color: c.ink2, fontSize: 15, padding: 12 }}>Find bills, chores, notes and people. Try a name, an amount or who paid.</Text>
           : hits.length === 0
@@ -87,9 +120,9 @@ export function SearchScreen({ visible, onClose }: { visible: boolean; onClose: 
                 {heading ? <Text accessibilityRole="header" style={{ color: c.ink2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingTop: index ? 18 : 6, paddingBottom: 4 }}>{heading}</Text> : null}
                 <Pressable accessibilityRole="button" accessibilityLabel={`${hit.title}. ${hit.meta}`} onPress={() => open(hit)}
                   style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 58, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.press : "transparent" })}>
-                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
+                  {hit.kind === "person" ? <Avatar name={hit.title} size={36} /> : <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.recessed, alignItems: "center", justifyContent: "center" }}>
                     <I size={18} color={c.ink} strokeWidth={1.7} />
-                  </View>
+                  </View>}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={1} style={{ color: c.ink, fontSize: 16, fontWeight: "500" }}>{hit.title}</Text>
                     <Text numberOfLines={1} style={{ color: c.ink2, fontSize: 13.5, marginTop: 1 }}>{hit.meta}</Text>

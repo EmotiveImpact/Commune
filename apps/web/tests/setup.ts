@@ -1,4 +1,13 @@
 import { beforeEach } from "vitest";
+import { FEATURES } from "../src/features";
+
+// Funds and Templates are switched off in the app for now (src/features.ts).
+// Their tests keep running with both on, so the code stays sound for when
+// they come back; tests/features-off.test.tsx checks the app with them off.
+beforeEach(() => {
+  FEATURES.funds = true;
+  FEATURES.templates = true;
+});
 
 // Preferences are kept in this browser's local storage (src/live/preferences.ts),
 // which jsdom keeps for every test in a file. Each test starts from a browser

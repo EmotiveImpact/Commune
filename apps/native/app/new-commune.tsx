@@ -10,7 +10,8 @@ import { PressScale } from "../src/ui/motion";
 import { Sheet } from "../src/ui/sheet";
 import { CheckLine, Steps } from "../src/ui/steps";
 import { useToast } from "../src/ui/toast";
-import { KIND_NAME, KIND_PHOTO, radius, useTheme } from "../src/ui/theme";
+import { KIND_COVER } from "../src/ui/faces";
+import { KIND_NAME, radius, useTheme } from "../src/ui/theme";
 
 type Kind = "household" | "workspace" | "trip";
 type Currency = "GBP" | "EUR" | "USD";
@@ -90,7 +91,7 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
       <T kind="body" muted>You’ll be its admin. You can change this later.</T>
       {KINDS.map(([value, line]) => card(value, kind === value, () => setKind(value), `${KIND_NAME[value]}. ${line}`,
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Image source={{ uri: KIND_PHOTO[value] }} style={{ width: 104, height: 92, backgroundColor: c.recessed }} />
+          <Image source={KIND_COVER[value]} style={{ width: 104, height: 92, backgroundColor: c.recessed }} />
           <View style={{ flex: 1, paddingHorizontal: 14, paddingVertical: 10, gap: 2 }}>
             <T kind="strong" style={{ fontSize: 16 }}>{KIND_NAME[value]}</T>
             <T kind="label" muted>{line}</T>
@@ -99,7 +100,7 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
         </View>))}
     </View>,
     <View key="name" style={{ gap: 18 }}>
-      <Image source={{ uri: KIND_PHOTO[k] }} style={{ height: 120, borderRadius: radius.surface, backgroundColor: c.recessed }} />
+      <Image source={KIND_COVER[k]} resizeMode="cover" style={{ width: "100%", height: 120, borderRadius: radius.surface, backgroundColor: c.recessed }} />
       <Field label="Name" value={name} onChange={setName} max={48} placeholder={PLACEHOLDER[k][0]} />
       {kind === "trip" ? <Field label={PLACEHOLDER[k][1]} value={place} onChange={setPlace} max={160} placeholder={PLACEHOLDER[k][2]} />
         : <AddressField label={PLACEHOLDER[k][1]} value={place} onChange={setPlace} placeholder={PLACEHOLDER[k][2]} />}
@@ -122,7 +123,7 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
     </View>,
     <View key="check" style={{ gap: 14 }}>
       <View style={{ borderRadius: radius.surface, overflow: "hidden" }}>
-        <Image source={{ uri: KIND_PHOTO[k] }} style={{ height: 132, backgroundColor: c.recessed }} />
+        <Image source={KIND_COVER[k]} resizeMode="cover" style={{ width: "100%", height: 132, backgroundColor: c.recessed }} />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: "rgba(10,12,18,0.42)" }}>
           <T kind="label" color="#fff">{KIND_NAME[k]}{place.trim() ? ` · ${place.trim()}` : ""}</T>
           <T kind="title" color="#fff" lines={1}>{name.trim() || "No name yet"}</T>
@@ -156,5 +157,5 @@ function Body({ close }: { close(next?: "hub" | "invite"): void }) {
         <Button size="lg" block label="Invite people" icon={<UserPlus size={18} color={c.onAction} />} onPress={() => close("invite")} />
         <Button size="lg" block variant="quiet" label="Not now" onPress={() => { toast(`${made} is ready. Invite people from the menu.`); close("hub"); }} />
       </View>;
-  return <Steps step={step} title={STEPS[step]} count={4} locked={step === 4} onBack={() => setStep(step - 1)} onCancel={() => close()} pages={pages} footer={footer} />;
+  return <Steps step={step} title={STEPS[step]} count={4} locked={step === 4} onBack={() => setStep(step - 1)} onCancel={() => close()} pages={pages} footer={footer} fit />;
 }

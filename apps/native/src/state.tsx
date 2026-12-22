@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
-import { type Backend, serverBackend } from "./lib/backend";
+import { type Backend, routedBackend, serverBackend } from "./lib/backend";
+import { dataUrlFromAuth, neonCall } from "./lib/neon";
+import { sessionStore } from "./lib/sessionStore";
 import { demoBackend } from "./lib/demo";
 import {
   feed, needs, oweTotals, owedTotals, recorded, settle, waiting,
@@ -10,17 +12,37 @@ import {
 } from "./lib/derive";
 import { requestId, todayIso } from "./lib/format";
 import { usePrefs } from "./prefs";
-import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, type Queued } from "./lib/outbox";
+import { useReceipts } from "./receipts";
+import { parseBillItems, type BillItems } from "./lib/billItems";
+import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "./lib/outbox";
 import type { PayLink, PayLinkInput, PayProvider } from "./lib/payLinks";
 import { EMPTY_JOIN, type JoinCode, type JoinCodeKind, type JoinMode, type JoinState } from "./lib/joinCodes";
 import type { Commune, Snapshot, User } from "./lib/types";
 
 /**
- * Where the app gets its data. EXPO_PUBLIC_COMMUNE_API names a server that
- * speaks the local API's routes ("same-origin" for a web build served next
- * to it). Without one the app runs on Maya's demo data, on the phone only.
+ * Where the app gets its data.
+ * - EXPO_PUBLIC_NEON_AUTH_URL: Commune's real accounts on hosted Neon. The
+ *   Data API address is worked out from it unless EXPO_PUBLIC_NEON_DATA_API_URL
+ *   says otherwise. EXPO_PUBLIC_COMMUNE_SITE is the website Neon Auth trusts
+ *   (https://app.ourcommune.io unless set). These are addresses, never secrets.
+ * - EXPO_PUBLIC_COMMUNE_API: a server that speaks the local API's routes
+ *   ("same-origin" for a web build served next to it), for development.
+ * - Neither: Maya's demo data, on the phone only.
  */
 export function chooseBackend(): Backend {
+  const authUrl = process.env.EXPO_PUBLIC_NEON_AUTH_URL?.trim();
+  if (authUrl) {
+    const dataUrl = process.env.EXPO_PUBLIC_NEON_DATA_API_URL?.trim() || dataUrlFromAuth(authUrl);
+    if (!dataUrl) throw new Error("EXPO_PUBLIC_NEON_AUTH_URL is not a Neon Auth address");
+    return routedBackend(neonCall({
+      authUrl, dataUrl, site: process.env.EXPO_PUBLIC_COMMUNE_SITE?.trim() || "https://app.ourcommune.io",
+      store: sessionStore, ownCookies: Platform.OS !== "web", emailUrl: process.env.EXPO_PUBLIC_COMMUNE_EMAIL_URL?.trim() || undefined,
+    }), {
+      code: true, password: true, number: false,
+      // Each needs its keys in Neon Auth and a return page on the website first.
+      apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "true", google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === "true",
+    });
+  }
   const base = process.env.EXPO_PUBLIC_COMMUNE_API?.trim();
   return base ? serverBackend(base) : demoBackend();
 }
@@ -57,7 +79,8 @@ type App = {
   undoCompletion(communeId: string, occurrenceId: string): Promise<void>;
   /** "I'll do it" on a chore nobody has yet. */
   claimTask(communeId: string, operationId: string, expectedDate: string): Promise<void>;
-  addExpense(communeId: string, input: Parameters<Backend["addExpense"]>[1]): Promise<"sent" | "queued">;
+  /** Adds a bill. Receipt photos, given by their addresses on this phone (every part of a long receipt), are kept with it, and so is who had what for a bill split by item. */
+  addExpense(communeId: string, input: Parameters<Backend["addExpense"]>[1], receiptUris?: string[] | null, items?: BillItems | null): Promise<"sent" | "queued">;
   /** False with no signal. */
   online: boolean;
   /** Records made offline, waiting to send. */
@@ -73,7 +96,7 @@ type App = {
   removePayLink(provider: PayProvider): Promise<void>;
   setPreferredPayLink(provider: PayProvider | null): Promise<void>;
   /**
-   * Opens one of their apps to pay a share, remembering it, so that coming
+   * Opens one of their apps to pay a share (or several, ids joined by commas), remembering it, so that coming
    * back to Commune asks whether the payment went (see PayReturn).
    */
   openPayLink(shareId: string, provider: string, href: string): void;
@@ -99,6 +122,10 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const { displayName } = usePrefs();
+  // Read through a ref: keeping a photo redraws the receipts list, which must not restart the effects below.
+  const receiptsNow = useReceipts();
+  const receiptsRef = useRef(receiptsNow);
+  receiptsRef.current = receiptsNow;
   const [communes, setCommunes] = useState<Commune[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -176,7 +203,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     setSending(true);
     void flush(outboxRef.current, (item) => item.kind === "report"
       ? backend.reportPayment(item.shareId, item.input)
-      : backend.addExpense(item.communeId, item.input)).then(async (result) => {
+      : backend.addExpense(item.communeId, item.input).then((expenseId) => { const photos = queuedPhotos(item); if (photos.length) receiptsRef.current.attach(expenseId, photos); const kept = parseBillItems(item.items); if (kept) receiptsRef.current.attachItems(expenseId, kept); })).then(async (result) => {
+      // A bill the server refused leaves no photo behind.
+      for (const { item } of result.failed) if (queuedPhotos(item).length) receiptsRef.current.drop(queuedPhotos(item));
       const done = new Set([...result.sent, ...result.failed.map((entry) => entry.item)].map((item) => item.id));
       keepOutbox(outboxRef.current.filter((item) => !done.has(item.id)));
       if (result.sent.length || result.failed.length) await refresh();
@@ -255,11 +284,21 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         await backend.undoCompletion(occurrenceId);
         await reload(communeId);
       },
-      async addExpense(communeId, given) {
+      async addExpense(communeId, given, receiptUris, items) {
         const input = { ...given, requestId: given.requestId ?? requestId() };
-        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "expense", communeId, input, label: input.title })); return "queued" as const; };
+        // The photos are copied into the app's own folder first, so they are still there if the bill has to wait for a signal.
+        const receipts = receiptsRef.current;
+        const receipt = receiptUris?.length ? receipts.keep(receiptUris, input.requestId) : null;
+        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
         if (!online) return save();
-        try { await backend.addExpense(communeId, input); } catch (cause) { if (isNetworkError(cause)) return save(); throw cause; }
+        let expenseId: string;
+        try { expenseId = await backend.addExpense(communeId, input); } catch (cause) {
+          if (isNetworkError(cause)) return save();
+          if (receipt) receipts.drop(receipt);
+          throw cause;
+        }
+        if (receipt) receipts.attach(expenseId, receipt);
+        if (items) receipts.attachItems(expenseId, items);
         await reload(communeId);
         return "sent";
       },

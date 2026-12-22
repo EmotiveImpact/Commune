@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { hiddenButton, lastPress } from "./origin";
-import { ActivityIndicator, Image, View, type GestureResponderEvent, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Image, View, type GestureResponderEvent, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Text } from "./text";
 import * as Haptics from "expo-haptics";
 import { calParts, initials } from "../lib/format";
 import type { Tone } from "../lib/derive";
 import { radius, useTheme, type Palette } from "./theme";
 import { PressScale, useCalm } from "./motion";
+import { useFace } from "./faces";
 
 /** Root style for a page sheet screen: it fills the page sheet it opens in. */
 export function useSheetFill(): ViewStyle {
@@ -57,6 +58,8 @@ export function Button({ label, onPress, variant = "primary", size = "md", block
 }) {
   const { c } = useTheme();
   const height = size === "lg" ? 48 : size === "sm" ? 34 : 42;
+  // The buttons keep their size on screen; the area that answers a finger reaches 44.
+  const slop = size === "sm" ? { top: 5, bottom: 5, left: 3, right: 3 } : size === "md" ? { top: 1, bottom: 1 } : undefined;
   const bg = variant === "primary" ? c.action : variant === "quiet" ? "transparent" : c.surface;
   const fg = variant === "primary" ? c.onAction : variant === "danger" ? c.late : onFrame ? c.onFrame : c.ink;
   // Remember where this button is when pressed, so a sheet it opens can grow out of it.
@@ -78,7 +81,7 @@ export function Button({ label, onPress, variant = "primary", size = "md", block
   };
   return <PressScale pressRef={ref} onPressIn={mark} onLayout={(e) => { box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}
     accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
-    disabled={disabled || busy}
+    disabled={disabled || busy} hitSlop={slop}
     onPress={() => { tap(); onPress?.(); }}
     pressedStyle={{ opacity: 0.88 }}
     style={[{
@@ -94,8 +97,10 @@ export function Panel({ children, pad, style }: { children: ReactNode; pad?: boo
   return <View style={[{ backgroundColor: c.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: c.outline2, overflow: "hidden" }, pad ? { padding: 20, gap: 12 } : null, style]}>{children}</View>;
 }
 
-export function Row({ left, title, meta, right, onPress, onLongPress, first, accessibilityLabel }: {
+export function Row({ left, title, meta, right, onPress, onLongPress, first, accessibilityLabel, top }: {
   left?: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode; onPress?: () => void; onLongPress?: () => void; first?: boolean; accessibilityLabel?: string;
+  /** For rows several lines tall: the picture and the right side sit on the first line. */
+  top?: boolean;
 }) {
   const { c } = useTheme();
   const body = <>
@@ -104,9 +109,11 @@ export function Row({ left, title, meta, right, onPress, onLongPress, first, acc
       {typeof title === "string" ? <T kind="body" style={{ fontSize: 15, lineHeight: 21, fontWeight: "500" }}>{title}</T> : title}
       {meta ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, marginTop: 2 }}>{meta}</View> : null}
     </View>
-    {right}
+    {/* Buttons hold themselves to the start of a column, so the right side is
+        centred here: on a row three lines tall it sits in the middle (Edem, 21 Dec). */}
+    {right ? <View style={{ alignSelf: top ? "flex-start" : "center" }}>{right}</View> : null}
   </>;
-  const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 };
+  const style = { flexDirection: "row" as const, alignItems: top ? "flex-start" as const : "center" as const, gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.outline2 };
   return onPress || onLongPress
     ? <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={onLongPress ? "Hold for a reminder" : undefined} onPress={onPress} onLongPress={onLongPress} delayLongPress={450} style={style} scaleTo={0.985} pressedStyle={{ backgroundColor: c.press }}>{body}</PressScale>
     : <View style={style}>{body}</View>;
@@ -139,13 +146,13 @@ export function Cal({ iso, today }: { iso: string | null; today: string; small?:
   </View>;
 }
 
-export function State({ text, tone = "plain" }: { text: string; tone?: Tone | "settled" }) {
+export function State({ text, tone = "plain", lines }: { text: string; tone?: Tone | "settled"; lines?: number }) {
   const { c } = useTheme();
   const color = tone === "late" ? c.late : tone === "attention" ? c.attention : tone === "settled" ? c.onSettled : c.ink2;
   // The dot sits on the first line, so it stays put when the words wrap.
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, flexShrink: 1 }}>
     {tone === "settled" ? null : <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 5, backgroundColor: tone === "plain" ? c.outline : color }} />}
-    <Text style={{ fontSize: 12.5, lineHeight: 16, fontWeight: "500", color, flexShrink: 1 }}>{text}</Text>
+    <Text numberOfLines={lines} style={{ fontSize: 12.5, lineHeight: 16, fontWeight: "500", color, flexShrink: 1 }}>{text}</Text>
   </View>;
 }
 
@@ -166,6 +173,12 @@ function toneOf(name: string, c: Palette): [string, string] {
 export function Avatar({ name, size = 32, ring }: { name: string; size?: number; ring?: string }) {
   const { c } = useTheme();
   const [bg, fg] = toneOf(name, c);
+  // A photo where there is one (the sample people, or your own); initials otherwise.
+  const face = useFace(name, size);
+  if (face) {
+    return <Image source={face} accessibilityLabel={name} accessibilityIgnoresInvertColors
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, borderWidth: ring ? 2 : 0, borderColor: ring }} />;
+  }
   return <View accessibilityLabel={name} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: "center", justifyContent: "center", borderWidth: ring ? 2 : 0, borderColor: ring }}>
     <Text style={{ color: fg, fontSize: Math.round(size * 0.36), fontWeight: "600" }}>{initials(name)}</Text>
   </View>;
@@ -207,11 +220,11 @@ export function Drop({ drop, style, children }: { drop: boolean; style?: StylePr
 }
 
 /** A person with the commune's photo at their shoulder. */
-export function Who({ name, photo, size = 40 }: { name: string; photo: string; size?: number }) {
+export function Who({ name, photo, size = 40 }: { name: string; photo?: ImageSourcePropType; size?: number }) {
   const { c } = useTheme();
   return <View style={{ width: size, height: size }}>
     <Avatar name={name} size={size} />
-    <Image source={{ uri: photo }} accessibilityIgnoresInvertColors style={{ position: "absolute", right: -4, bottom: -4, width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: c.surface }} />
+    {photo ? <Image source={photo} accessibilityIgnoresInvertColors style={{ position: "absolute", right: -4, bottom: -4, width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: c.surface }} /> : null}
   </View>;
 }
 
@@ -275,12 +288,13 @@ export function List({ children }: { children: ReactNode }) {
  * A photo that sits on a quiet placeholder and fades in once it has loaded,
  * so tiles never flash empty and then pop.
  */
-export function FadeImage({ uri, style, placeholder }: { uri: string; style: StyleProp<ImageStyle>; placeholder?: string }) {
+export function FadeImage({ source, style, placeholder }: { source?: ImageSourcePropType; style: StyleProp<ImageStyle>; placeholder?: string }) {
   const { c } = useTheme();
   const shown = useSharedValue(0);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return <View style={[style as StyleProp<ViewStyle>, { backgroundColor: placeholder ?? c.recessed, overflow: "hidden" }]}>
-    <Animated.Image source={{ uri }} onLoad={() => { shown.value = withTiming(1, { duration: 200 }); }}
-      style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, fade]} />
+    <Animated.Image source={source} onLoad={() => { shown.value = withTiming(1, { duration: 200 }); }}
+      resizeMode="cover"
+      style={[{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }, fade]} />
   </View>;
 }

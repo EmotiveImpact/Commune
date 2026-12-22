@@ -15,16 +15,17 @@ import {
 } from "./engine";
 import { STORIES, type GroupKey, type Invite, type Kind, type Story } from "./stories";
 import { useOpening } from "./store";
+import type { SignInWays } from "../lib/backend";
 
 export type ScreenId =
   | "launch" | "pick" | "invited" | "intro" | "demo-split" | "demo-maths" | "demo-settle"
-  | "signup" | "phone" | "code" | "name" | "signin"
+  | "signup" | "email" | "phone" | "code" | "name" | "signin" | "start" | "join"
   | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "plans" | "trial" | "welcome" | "loading";
 
 const FADES: ScreenId[] = ["launch", "loading", "welcome"];
 const LIGHT_BAR: ScreenId[] = ["launch", "pick", "invited", "intro", "demo-settle", "signup", "signin", "welcome", "loading"];
 /** Invited people skip set-up and the plan: whoever invited them already pays. */
-const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { kind: "reminders" }, reminders: { plans: "loading" } };
+const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { plans: "loading" } };
 
 export const MONEY_CHIPS: Array<[string, string, boolean]> = [["Rent", "home", true], ["Energy", "bolt", true], ["Water", "drop", false], ["Internet", "wifi", true], ["Council tax", "bank", true], ["Food shop", "cart", false], ["Takeaways", "bag", false], ["Streaming", "tv", false]];
 export const CHORE_CHIPS: Array<[string, string, boolean]> = [["Bins", "bin", true], ["Cleaning", "spray", true], ["Plants", "leaf", false], ["Laundry", "sock", false]];
@@ -45,6 +46,17 @@ export type FlowData = {
   sel: boolean[];
   name: string;
   phone: string;
+  email: string;
+  /** Where the six-digit code went. */
+  codeVia: "email" | "number";
+  /** A code the build can fill in itself: the sample build's, or the local development API's. Real codes only ever arrive by email. */
+  devCode: string | null;
+  /** "Use a password instead": the end opens the email and password sign-in. */
+  usePassword: boolean;
+  /** Joined, or asked to join, a commune that already exists, in place of starting one. */
+  joining: { token: string; communeName: string; status: "joined" | "pending"; communeId: string | null } | null;
+  /** On a real server the commune is made when its join code is first shown, so the code is a real one. */
+  communeId: string | null;
   kind: Kind;
   /** The story the set-up was last filled from, so going back keeps edits. */
   kindSetFor: string;
@@ -60,6 +72,10 @@ type Flow = FlowData & {
   cur: ScreenId;
   /** The demo build fills in codes and signs in with Face ID; a live server uses the real sign-in. */
   backendMode: "demo" | "server";
+  /** The ways of signing in this build offers. */
+  ways: SignInWays;
+  /** Makes the commune now, once, and gives its id. The end of the flow then keeps it up to date. */
+  ensureCommune(): Promise<string>;
   ctx: Ctx;
   inv: Invite;
   seen: string[];
@@ -89,7 +105,10 @@ export const useActive = () => useContext(ActiveContext);
 
 type Layer = { id: ScreenId; k: number; role: "enter" | "exit" | "still"; fade: boolean; back: boolean };
 
-export function OpeningFlow({ arrived, screens, onFinish, backendMode }: { arrived: Arrival; screens: Record<ScreenId, ComponentType>; onFinish(flow: FlowData): Promise<void>; backendMode: "demo" | "server" }) {
+export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, makeCommune }: {
+  arrived: Arrival; screens: Record<ScreenId, ComponentType>; onFinish(flow: FlowData): Promise<void>; backendMode: "demo" | "server"; ways: SignInWays;
+  makeCommune(flow: FlowData): Promise<string>;
+}) {
   const opening = useOpening();
   const ctx = useMemo(() => ctxFrom(new Date(), arrived), [arrived]);
   const seenRef = useRef<string[]>(opening.seen);
@@ -104,7 +123,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode }: { arriv
       mode: arrived.startsWith("invite-") ? "invite" : "new", returning: false,
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
-      name: "", phone: "", kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
+      name: "", phone: "", email: "", codeVia: "number", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
       money: MONEY_CHIPS.map((m) => m[2]), chores: CHORE_CHIPS.map((m) => m[2]), plan: PLANS[0],
     };
   });
@@ -139,6 +158,8 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode }: { arriv
     const from = curRef.current;
     let id = target;
     if (!opt.back && dataRef.current.mode === "invite") id = INVITE_ROUTE[from]?.[target] ?? target;
+    // Someone joining an existing commune picks no plan: that commune already has one.
+    if (!opt.back && dataRef.current.joining && from === "reminders" && target === "plans") id = "loading";
     if (id === from) return;
     if (!opt.back && !opt.noStack) history.current.push(from);
     const fade = opt.fade ?? (FADES.includes(id) || from === "launch" || from === "loading");
@@ -163,11 +184,18 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode }: { arriv
     await onFinish(dataRef.current);
   }, [onFinish]);
 
+  const making = useRef<Promise<string> | null>(null);
+  const ensureCommune = useCallback(() => {
+    if (dataRef.current.communeId) return Promise.resolve(dataRef.current.communeId);
+    making.current ??= makeCommune(dataRef.current).then((id) => { set({ communeId: id }); return id; }, (cause) => { making.current = null; throw cause; });
+    return making.current;
+  }, [makeCommune, set]);
+
   const first = data.name.trim() || "there";
   const value = useMemo<Flow>(() => ({
-    ...data, cur, backendMode, ctx, inv, seen: seenRef.current, set, go, back, backTo, applyStory, choose, finish, first,
+    ...data, cur, backendMode, ways, ensureCommune, ctx, inv, seen: seenRef.current, set, go, back, backTo, applyStory, choose, finish, first,
     communeOrDefault: data.communeName.trim() || "Our commune",
-  }), [data, cur, backendMode, ctx, inv, set, go, back, backTo, applyStory, choose, finish, first]);
+  }), [data, cur, backendMode, ways, ensureCommune, ctx, inv, set, go, back, backTo, applyStory, choose, finish, first]);
 
   return <FlowContext.Provider value={value}>
     <StatusBar style={LIGHT_BAR.includes(cur) ? "light" : "dark"} />

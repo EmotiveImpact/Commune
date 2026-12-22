@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, View } from "react-native";
+import { Image, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { failure, useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
@@ -8,7 +8,13 @@ import { Chips, Field } from "../src/ui/form";
 import { Button, ErrorText, Panel, Row, T, tap } from "../src/ui/kit";
 import { useConfirm } from "../src/ui/confirm";
 import { useToast } from "../src/ui/toast";
-import { KIND_NAME, KIND_PHOTO, radius, useTheme } from "../src/ui/theme";
+import { KIND_NAME, radius, useTheme } from "../src/ui/theme";
+import { COVER_CHOICES, KIND_COVER, useCoverChoice } from "../src/ui/faces";
+import { IMAGES } from "../src/opening/images";
+import { pickPhoto } from "../src/ui/pickPhoto";
+import { usePrefs } from "../src/prefs";
+import { PressScale } from "../src/ui/motion";
+import { ImagePlus } from "lucide-react-native";
 
 type Kind = "household" | "workspace" | "trip";
 type Currency = "GBP" | "EUR" | "USD";
@@ -40,11 +46,22 @@ function Settings() {
   const [currency, setCurrency] = useState<Currency>((commune?.currency as Currency) ?? "GBP");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { setCover } = usePrefs();
+  const chosen = useCoverChoice(commune?.id ?? "");
   if (!current || !commune) return <Body><Pad><T kind="body" muted>Choose a commune first.</T></Pad></Body>;
   const admin = commune.role === "admin";
   const locked = current.expenses.length > 0;
   const before = (commune.kind === "trip" ? commune.destination : commune.address) ?? "";
   const dirty = name.trim() !== commune.name || kind !== commune.kind || place.trim() !== before || currency !== commune.currency;
+
+  // A chosen cover wins; otherwise the photo follows the kind picked above.
+  const cover = chosen ? (chosen in IMAGES ? IMAGES[chosen as keyof typeof IMAGES] : { uri: chosen }) : KIND_COVER[kind];
+  async function ownCover() {
+    setError("");
+    const picked = await pickPhoto(false).catch(() => null);
+    if (picked === "denied") { setError("Allow photos for Commune in Settings to choose a cover."); return; }
+    if (picked) { setCover(commune!.id, picked); tap("success"); }
+  }
 
   async function save() {
     if (!name.trim()) { setError("Give it a name."); return; }
@@ -86,11 +103,28 @@ function Settings() {
   return <Body>
     <Pad gap={18}>
       <View style={{ borderRadius: radius.surface, overflow: "hidden" }}>
-        <Image source={{ uri: KIND_PHOTO[kind] }} style={{ height: 120, backgroundColor: c.recessed }} />
+        <Image source={cover} style={{ height: 150, width: "100%", backgroundColor: c.recessed }} />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: "rgba(10,12,18,0.42)" }}>
           <T kind="label" color="#fff">{KIND_NAME[kind]}{place.trim() ? ` · ${place.trim()}` : ""}</T>
           <T kind="title" color="#fff" lines={1}>{name.trim() || commune.name}</T>
         </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <T kind="label" style={{ fontWeight: "600" }}>Cover photo</T>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ marginHorizontal: -16, paddingHorizontal: 16 }}>
+          <PressScale accessibilityRole="button" accessibilityLabel="Choose a cover from your photos" onPress={() => void ownCover()}
+            style={{ width: 64, height: 64, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: c.outline, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+            <ImagePlus size={22} color={c.ink} strokeWidth={1.7} />
+          </PressScale>
+          {COVER_CHOICES.map((key, index) => {
+            const on = chosen === key || (!chosen && IMAGES[key] === KIND_COVER[kind]);
+            return <PressScale key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`Cover photo ${index + 1}`}
+              onPress={() => { tap("select"); setCover(commune.id, key); }}
+              style={{ width: 64, height: 64, borderRadius: 14, borderWidth: 2, borderColor: on ? c.action : "transparent", padding: 2 }}>
+              <Image source={IMAGES[key]} style={{ width: 56, height: 56, borderRadius: 10, backgroundColor: c.recessed }} />
+            </PressScale>;
+          })}
+        </ScrollView>
       </View>
       {admin ? <>
         <Field label="Name" value={name} onChange={setName} max={48} />

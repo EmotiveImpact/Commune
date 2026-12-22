@@ -46,16 +46,16 @@ describe("join code wording", () => {
 });
 
 describe("joining by QR code (demo)", () => {
-  it("has Priya waiting to join Park Street, and approving makes her a member", async () => {
+  it("has Ama waiting to join Park Street, and approving makes her a member", async () => {
     const backend = demoBackend();
     const park = (await backend.communes()).find((commune) => commune.name === "14 Park Street")!;
     const state = await backend.joinState(park.id);
     expect(state.joinMode).toBe("approve");
-    expect(state.requests.map((request) => request.name)).toEqual(["Priya Shah"]);
+    expect(state.requests.map((request) => request.name)).toEqual(["Ama"]);
     const after = await backend.decideJoinRequest(state.requests[0].id, "approve");
     expect(after.requests).toHaveLength(0);
     const snapshot = await backend.snapshot(park);
-    expect(snapshot.members.find((member) => member.name === "Priya Shah")?.role).toBe("member");
+    expect(snapshot.members.find((member) => member.name === "Ama")?.role).toBe("member");
   });
 
   it("previews the Elm Road sticker and asks to join", async () => {

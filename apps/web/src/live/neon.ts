@@ -663,6 +663,10 @@ async function route<T>(path: string, init: RequestInit): Promise<T> {
     response = { preview: result ? { communeName: str(result.commune_name), communeKind: str(result.commune_kind),
       memberCount: Number(result.member_count), joinMode: str(result.join_mode),
       alreadyMember: result.already_member === true, waiting: result.waiting === true } : null };
+  } else if (method === "POST" && path === "/join-code-lookups") {
+    // A short code someone typed (0048). The database allows ten misses an hour.
+    const token = unwrap(await db().rpc("find_join_code", { p_code: typeof body.code === "string" ? body.code : "" }));
+    response = { token: typeof token === "string" && token ? token : null };
   } else if (method === "POST" && pathId(path, /^\/join\/([0-9a-f]{32})$/)) {
     response = unwrap(await db().rpc("request_to_join", {
       p_token: pathId(path, /^\/join\/([0-9a-f]{32})$/), p_request_id: body.requestId ?? null,

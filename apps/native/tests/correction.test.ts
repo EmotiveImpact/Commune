@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { changed, correctedShares, wasEven } from "../src/lib/correction";
+import { changed, correctedShares, sameShares, wasEven } from "../src/lib/correction";
 import type { Expense } from "../src/lib/types";
 
 const bill: Expense = {
@@ -25,6 +25,11 @@ describe("correcting a bill", () => {
     expect(changed(bill, draft)).toBe(false);
     expect(changed(bill, { ...draft, dueOn: null })).toBe(true);
     expect(changed(bill, { ...draft, title: " Council tax " })).toBe(false);
+  });
+  it("tells the bill's own shares from changed ones", () => {
+    expect(sameShares(bill, [{ userId: "b", amountMinor: 300 }, { userId: "a", amountMinor: 700 }])).toBe(true);
+    expect(sameShares(bill, [{ userId: "a", amountMinor: 600 }, { userId: "b", amountMinor: 400 }])).toBe(false);
+    expect(sameShares(bill, [{ userId: "a", amountMinor: 1000 }])).toBe(false);
   });
   it("tells an even split from an uneven one", () => {
     expect(wasEven(bill)).toBe(false);

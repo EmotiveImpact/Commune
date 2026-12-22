@@ -70,6 +70,12 @@ export function longDate(iso: string): string {
   const date = dateFromIso(iso);
   return `${DAY_LONG[date.getDay()]} ${date.getDate()} ${MON_LONG[date.getMonth()]}`;
 }
+/** "December", or "December 2025" outside the current year. */
+export function monthLabel(iso: string, today: string): string {
+  const date = dateFromIso(iso);
+  const name = MON_LONG[date.getMonth()];
+  return iso.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${iso.slice(0, 4)}`;
+}
 /** 11 Oct */
 export function shortDate(iso: string): string {
   const date = dateFromIso(iso);
@@ -93,14 +99,18 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
 }
+/** Given names written as two words, which "first name" must keep whole. */
+const TWO_WORD_GIVEN = /^(jean[ -]phil)\b/i;
 export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
+  const clean = name.trim().replace(/\s+/g, " ");
+  const whole = TWO_WORD_GIVEN.exec(clean);
+  return whole ? clean.slice(0, whole[0].length) : clean.split(" ")[0] || name;
 }
 
 /** A request id so a retried command cannot be recorded twice. */
 export function requestId(): string {
   const native = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto?.randomUUID;
-  if (native) return native.call((globalThis as { crypto: object }).crypto);
+  if (native) return native.call((globalThis as unknown as { crypto: object }).crypto);
   const hex = "0123456789abcdef";
   let out = "";
   for (let i = 0; i < 36; i += 1) {
@@ -121,6 +131,19 @@ export function equalShares(amountMinor: number, userIds: string[]): Array<{ use
   const base = Math.floor(amountMinor / userIds.length);
   const remainder = amountMinor % userIds.length;
   return userIds.map((userId, index) => ({ userId, amountMinor: base + (index < remainder ? 1 : 0) }));
+}
+
+/**
+ * A split by amount: each person's own typed amount, and anyone left blank or
+ * at nothing is not on the bill. `leftMinor` is what is still to share (below
+ * zero when the amounts come to more than the total); `shares` is set only once
+ * they add up.
+ */
+export function amountShares(totalMinor: number, userIds: string[], typed: Record<string, string>): { shares: Array<{ userId: string; amountMinor: number }> | null; leftMinor: number } {
+  const parts = userIds.map((userId) => ({ userId, amountMinor: parseAmount(typed[userId] ?? "") ?? 0 })).filter((part) => part.amountMinor > 0);
+  const leftMinor = totalMinor - parts.reduce((sum, part) => sum + part.amountMinor, 0);
+  const ok = totalMinor > 0 && parts.length > 0 && leftMinor === 0;
+  return { shares: ok ? parts : null, leftMinor };
 }
 
 /** "12.5" or "£12.50" to 1250 pence; null when it is not a usable amount. */

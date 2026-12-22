@@ -1,3 +1,5 @@
+import type { BillItems } from "./billItems";
+
 /**
  * Records made with no signal wait here and send once the phone is back
  * online. Each carries the request id it was made with, so sending it again
@@ -11,9 +13,23 @@ export type ReportCommand = { amountMinor: number; sentOn: string; reference: st
 
 export type Queued =
   | { id: string; kind: "report"; communeId: string; shareId: string; input: ReportCommand; label: string }
-  | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string };
+  | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string;
+    /**
+     * Receipt photos already kept on this phone, to tie to the bill once it is
+     * sent: every part of a long one. Records queued before receipts came in
+     * parts hold one name.
+     */
+    receipt?: string | string[];
+    /** Who had what, for a bill split by item, to keep with the bill once it is sent. */
+    items?: BillItems };
 
 export const OUTBOX_STORE = "commune.outbox.v1";
+
+/** The receipt photos a queued bill carries, as a list. */
+export function queuedPhotos(item: Queued): string[] {
+  if (item.kind !== "expense" || !item.receipt) return [];
+  return typeof item.receipt === "string" ? [item.receipt] : item.receipt;
+}
 
 /** Adds a record once; the same request id is never queued twice. */
 export function enqueue(list: Queued[], item: Queued): Queued[] {
