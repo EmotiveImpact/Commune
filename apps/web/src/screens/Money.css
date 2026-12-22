@@ -250,3 +250,40 @@
   .c-commune-bar-change { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; }
 }
 }
+@layer screens {
+/* Pay someone: who and how much, ways to pay as tiles, one button. */
+.c-pay-sheet { display: grid; gap: 10px; }
+.c-pay-sheet:not([open]) { display: none; }
+.c-pay-sheet > * { min-width: 0; }
+.c-pay-sheet > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.c-pay-where { margin: 0; padding-right: 48px; min-height: 32px; font: 500 13px/32px var(--font); color: var(--r-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-pay-who { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; color: var(--r-ink); }
+.c-pay-who > span:nth-child(2) { display: grid; min-width: 0; }
+.c-pay-who small { font: 500 13px/18px var(--font); color: var(--r-ink-2); }
+.c-pay-who strong { overflow-wrap: anywhere; font: 600 19px/24px var(--font); letter-spacing: -0.01em; }
+.c-pay-who b { font: 500 34px/40px var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.035em; }
+.c-pay-parts { margin-top: 6px; font-size: 14px; line-height: 20px; }
+.c-pay-parts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+.c-pay-parts li + li { box-shadow: inset 0 1px 0 var(--r-line); }
+.c-pay-parts li > span:last-child { color: var(--r-ink-2); font-variant-numeric: tabular-nums; }
+.c-pay-ways { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; margin: 8px 0 4px; padding: 0; border: 0; }
+.c-pay-way { position: relative; display: flex; align-items: center; gap: 10px; flex: 1 1 40%; min-width: 0; min-height: 62px; padding: 0 12px; border-radius: 16px; background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line-strong); color: var(--r-ink); cursor: pointer; }
+.c-pay-way:has(input:checked) { box-shadow: inset 0 0 0 2px var(--action); }
+.c-pay-way:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.c-pay-way input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.c-pay-way .c-pay-mark { width: 32px; height: 32px; }
+.c-pay-way > span:not(.c-pay-mark) { display: grid; min-width: 0; }
+.c-pay-way strong { font: 500 15px/20px var(--font); }
+.c-pay-way small { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 16px; color: var(--r-ink-2); }
+.c-pay-way small svg { fill: #e9b949; color: #c99a2e; }
+.c-pay-way > i { position: absolute; top: -7px; right: -7px; display: none; place-items: center; width: 21px; height: 21px; border: 2px solid var(--c-window); border-radius: 50%; background: var(--action); color: var(--on-action); }
+.c-pay-way:has(input:checked) > i { display: grid; }
+.c-pay-bank { display: flex; }
+.c-pay-bank > div { flex: 1; min-width: 0; padding: 11px 13px; }
+.c-pay-bank > div + div { box-shadow: inset 1px 0 0 var(--r-line); }
+.c-pay-bank dt { font-size: 12px; line-height: 16px; color: var(--r-ink-2); }
+.c-pay-bank dd { margin: 2px 0 0; overflow-wrap: anywhere; font: 600 15px/21px var(--font); font-variant-numeric: tabular-nums; }
+.c-pay-already { justify-self: center; margin-top: 6px; }
+.c-pay-unsaid { margin: 8px 0 4px; font-size: 14px; line-height: 20px; color: var(--r-ink-2); text-align: center; }
+.c-pay-tell { color: var(--r-ink-2); font-size: 14px; font-weight: 500; text-decoration-color: var(--r-line-strong); }
+}

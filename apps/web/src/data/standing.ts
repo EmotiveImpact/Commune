@@ -505,7 +505,7 @@ export type BillPerson = {
  * Everyone who shares a bill apart from whoever paid it, you first, with how
  * far each has got paying it back, and how much has come back so far.
  */
-export function billPeople(expense: Expense, snapshot: Snapshot, viewerId: string, today: string): {
+export function billPeople(expense: Pick<Expense, "shares" | "paidByUserId" | "dueOn">, snapshot: Snapshot, viewerId: string, today: string): {
   payerName: string; people: BillPerson[]; backCount: number; backMinor: number; dueMinor: number;
 } {
   const people = expense.shares

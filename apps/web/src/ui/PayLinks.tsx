@@ -1,13 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Check, Star } from "lucide-react";
 import { useApp } from "../state";
 import { money, type CurrencyCode } from "../live/model";
 import { commandFailure } from "../data/commands";
-import { firstName } from "../data/words";
+import { firstName, joinAnd } from "../data/words";
 import {
   bankDetailsText, formatSortCode, payLinkHref, payLinkLabel, PAY_PROVIDER_NAME, PAY_PROVIDERS,
   type PayLink, type PayLinkInput, type PayProvider,
 } from "../data/payLinks";
 import { PayMark } from "./PayMark";
+import { Face } from "./rows";
 import { Button, Dialog, Feedback, Field } from "./components";
 // Styles sit with the other money surfaces.
 import "../screens/Money.css";
@@ -156,25 +158,75 @@ function PayTakes({ first, links }: { first: string; links: PayLink[] }) {
   </p>;
 }
 
+/** Under each way to pay: their favourite, or what it does for you. */
+function wayWords(link: PayLink, amount: string, amountMinor: number, currency: CurrencyCode): string {
+  if (link.preferred) return "Favourite";
+  if (link.provider === "bank") return "Account details";
+  return payLinkHref(link, amountMinor, currency)?.amountFilled ? `${amount} filled in` : "Opens profile";
+}
+
 /**
- * "Pay Tom £5.90": every way they take money, each opening their own app
- * with the amount filled in where it can, and a way to say you already paid.
+ * "Pay Jean Phil £42.00", as the phone app has it (apps/native/app/pay): who
+ * and how much, each way they take money as a tile with their favourite
+ * chosen, and one button that says what it does. Commune moves no money: the
+ * button opens the payer's own app, or copies their bank details.
  */
 export function PaySheet({ target, onClose, onTell, onOpened }: {
-  target: PayeeTarget; onClose: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
+  target: PayeeTarget & { parts?: Array<{ shareId: string; expenseName: string; outstandingMinor: number; communeId?: string }> };
+  onClose: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
 }) {
+  const { places } = useApp();
   const links = usePayeeLinks(target.payerId, target.communeId);
+  const [picked, setPicked] = useState<PayProvider | null>(null);
+  const [copied, setCopied] = useState(false);
+  const name = useId();
   const amount = money(target.outstandingMinor, target.currency);
   const first = firstOf(target.payerName);
-  return <Dialog title={`Pay ${first} ${amount}`} onClose={onClose} className="c-receipt-dialog c-pay-sheet">
-    <p className="c-receipt-context">{target.expenseName}</p>
-    {links?.length ? <p className="c-pay-intro">{first} takes these. Pick one and it opens in your own app.</p> : null}
-    <PayeeLinks userId={target.payerId} communeId={target.communeId} name={target.payerName}
-      amountMinor={target.outstandingMinor} currency={target.currency} note={target.expenseName} onOpen={onOpened} />
-    <p className="c-receipt-note">The money moves in your own app. Commune never sees it.</p>
-    <div className="a-field-row">
-      <Button variant="secondary" onClick={onTell}>I’ve already paid, tell {first}</Button>
+  const parts = target.parts && target.parts.length > 1 ? target.parts : null;
+  const communes = [...new Set((parts ?? [target]).map((part) => part.communeId ?? target.communeId))];
+  const where = joinAnd(communes.map((id) => places.find((place) => place.id === id)?.name ?? "").filter(Boolean));
+  const chosen = links?.find((link) => link.provider === picked) ?? links?.find((link) => link.preferred) ?? links?.[0];
+  const provider = chosen ? PAY_PROVIDER_NAME[chosen.provider] : "";
+  const href = chosen ? payLinkHref(chosen, target.outstandingMinor, target.currency, target.expenseName) : null;
+  async function copy(link: PayLink) {
+    try { await navigator.clipboard.writeText(bankDetailsText(link)); setCopied(true); } catch { setCopied(false); }
+  }
+  return <Dialog title={`Pay ${first} ${amount}`} onClose={onClose} className="c-pay-sheet">
+    <p className="c-pay-where">{where}</p>
+    <div className="c-pay-who">
+      <Face userId={target.payerId} name={target.payerName} size={52} communeId={target.communeId} />
+      <span><small>Pay {first}</small><strong>{parts ? parts.length === 2 ? "Both bills" : `All ${parts.length} bills` : target.expenseName}</strong></span>
+      <b>{amount}</b>
     </div>
+    {parts ? <ul className="r-panel c-pay-parts">{parts.map((part) => <li key={part.shareId}><span>{part.expenseName}</span><span>{money(part.outstandingMinor, target.currency)}</span></li>)}</ul> : null}
+    {links?.length && chosen ? <>
+      <fieldset className="c-pay-ways">
+        <legend className="c-visually-hidden">How {first} takes money</legend>
+        {links.map((link) => <label className="c-pay-way" key={link.provider}>
+          <input type="radio" name={name} checked={link.provider === chosen.provider} onChange={() => { setPicked(link.provider); setCopied(false); }} />
+          <PayMark provider={link.provider} />
+          <span><strong>{link.provider === "bank" ? "Bank transfer" : PAY_PROVIDER_NAME[link.provider]}</strong>
+            <small>{link.preferred ? <Star size={11} aria-hidden="true" /> : null}{wayWords(link, amount, target.outstandingMinor, target.currency)}</small></span>
+          <i aria-hidden="true"><Check size={11} strokeWidth={3.4} /></i>
+        </label>)}
+      </fieldset>
+      {href ? <>
+        <a className="r-btn is-primary is-lg is-block" href={href.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpened(chosen)}>Pay {amount} with {provider}</a>
+        <p className="r-note is-centred">{href.amountFilled ? `Opens ${provider} with ${amount} filled in.` : `Opens ${first}’s ${provider}. Enter ${amount}.`}</p>
+      </> : <>
+        <dl className="r-panel c-pay-bank">
+          <div><dt>Name</dt><dd>{chosen.accountName ?? target.payerName}</dd></div>
+          <div><dt>Sort code</dt><dd>{formatSortCode(chosen.sortCode)}</dd></div>
+          <div><dt>Account</dt><dd>{chosen.accountNumber}</dd></div>
+        </dl>
+        <button className="r-btn is-primary is-lg is-block" type="button" onClick={() => void copy(chosen)}>{copied ? "Copied" : "Copy details"}</button>
+        <p className="r-note is-centred" role="status">Paste them into your bank and send {amount}.</p>
+      </>}
+      <button className="r-link c-pay-already" type="button" onClick={onTell}>Already paid? Tell {first}</button>
+    </> : <>
+      <p className="c-pay-unsaid">{links ? `${first} hasn’t said how they like to be paid. Pay them however you usually do, then tell them here.` : `Pay ${first} however you usually do, then tell them here.`}</p>
+      <button className="r-btn is-primary is-lg is-block" type="button" onClick={onTell}>I’ve paid, tell {first}</button>
+    </>}
   </Dialog>;
 }
 

@@ -1,5 +1,6 @@
-import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { NOTE_BODY_HINT, initialsOf, type NoteCard } from "../data/household";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronLeft } from "lucide-react";
+import { NOTE_BODY_HINT, type NoteCard } from "../data/household";
 import { LIMITS } from "../data/limits";
 import { useApp } from "../state";
 import { Icon } from "../ui/Icon";
@@ -7,14 +8,9 @@ import { Avatar, Pill } from "../ui/widgets";
 import { ImagePick } from "../ui/photos";
 import { cx } from "../ui/cx";
 import { CommuneLocationFields, EMPTY_COMMUNE_LOCATION } from "../ui/CommuneLocationFields";
-import { RecipientReminderCount, ReminderAllowanceNotice, ReminderUsageMeter } from "../ui/ReminderUsage";
-import { ReminderFlowDialog, useReminderFlow } from "../ui/ReminderConfirm";
-import { reminderEligibility } from "../data/reminders";
-import { LatestReportAnswer, PendingReport, ReceiptHistory, pendingReport, useReceiptActions } from "../ui/Receipts";
-import { ExpenseHistory, useExpenseChange } from "../ui/ExpenseChange";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
-import { formatReminderDay, formatTimestampDay } from "../data/reminders";
+import { formatReminderDay } from "../data/reminders";
 import { isNotePinned } from "../data/notePresentation";
 import { buildStatement, statementCsv } from "../data/statement";
 import { NoteHistory } from "../ui/NoteHistory";
@@ -27,11 +23,10 @@ import { allocateExpense, formatMoney, netBalances, type SplitMethod } from "@co
 import "./ExpenseEditor.css";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
-import type { Notification, UnreadNotice } from "../live/model";
 import { lazyComponent } from "../shell/lazyComponent";
-import { PayeeLinks, PayLinksEditor, PayPrimary } from "../ui/PayLinks";
-import { CalendarDate } from "../ui/CalendarDate";
-import { noticeOn } from "../features";
+import { PayeeLinks, PayLinksEditor } from "../ui/PayLinks";
+import { Bill } from "./Bill";
+import { Notifications } from "./Notifications";
 
 // Schedule items and announcements open less often: their windows load when
 // first opened (or once the browser is idle), behind the record skeleton.
@@ -49,6 +44,9 @@ const NOTE_TYPES = [
   ["rules", "House rules"],
   ["other", "Other"],
 ] as const;
+
+/** Windows that are a page of their own on a phone, with Back at the left of the bar. */
+const PAGES = new Set(["expense", "notices"]);
 
 export function Windows() {
   const {
@@ -133,21 +131,22 @@ export function Windows() {
       : window === "operation" || window === "operation-edit"
         ? selectedOperation?.title ?? "Schedule item"
         : titleFor(window);
-  const barLabel = window === "expense" && selectedExpense ? "Expense"
+  const barLabel = window === "expense" && selectedExpense ? "Bill"
     : window === "operation" && selectedOperation ? (selectedOperation.kind === "task" ? "Task" : "Event") : "";
 
   return (
     <div className="a-windows">
       <LeaveWithParent />
       <button className="a-window-back" data-leave="scrim" type="button" tabIndex={-1} aria-hidden="true" onClick={() => { frameRef.current?.focus(); dismiss(); }} />
-      <div ref={frameRef} data-leave="surface" tabIndex={-1} className={cx("a-window-frame", window === "add-expense" && "c-expense-frame")} role="dialog" aria-modal="true" aria-labelledby="commune-window-title" onInput={typed.onInput}>
+      <div ref={frameRef} data-leave="surface" tabIndex={-1} className={cx("a-window-frame", window === "add-expense" && "c-expense-frame", PAGES.has(window) && "is-page")} role="dialog" aria-modal="true" aria-labelledby="commune-window-title" onInput={typed.onInput}>
         <header className="a-window-bar">
           {/* A record's window says what it is, as the phone app's screens do; its name leads the page below. */}
           {/* Left of the bar: a record's own quiet action, such as a task's Remove, placed here by the record. */}
-          {barLabel ? <div className="a-window-lead" id="commune-window-lead" /> : null}
+          {window === "operation" && barLabel ? <div className="a-window-lead" id="commune-window-lead" /> : null}
           {barLabel ? <h2 id="commune-window-title"><span className="c-visually-hidden">{title}</span><span aria-hidden="true">{barLabel}</span></h2>
             : <h2 id="commune-window-title">{title}</h2>}
           <button className="a-window-x" type="button" aria-label="Close" disabled={mutationPending} onClick={dismiss}>
+            {PAGES.has(window) ? <ChevronLeft className="a-window-chevron" size={24} aria-hidden="true" /> : null}
             <Icon name="close" size={16} />
           </button>
         </header>
@@ -159,10 +158,10 @@ export function Windows() {
           <RecoveryBoundary resetKey={`${window} ${selectedExpense?.id ?? ""} ${noteKey} ${selectedOperation?.id ?? ""}`}
             fallback={(retry) => <WindowRecovery retry={retry} />}>
           <Suspense fallback={<div className="c-window-record-loading" role="status" aria-label="Loading"><span /><span /><span /></div>}>
-          {window === "notices" && <Notices />}
+          {window === "notices" && <Notifications />}
           {window === "reminder-preview" && <ReminderPreview />}
           {window === "add-expense" && <AddExpense />}
-          {window === "expense" && <Expense />}
+          {window === "expense" && <Bill />}
           {window === "expense-paid" && <ExpensePaid />}
           {window === "commune-new" && <CommuneNew />}
           {window === "member-invite" && <MemberInvite />}
@@ -201,7 +200,7 @@ function MotionScope() {
 
 function titleFor(id: string): string {
   const map: Record<string, string> = {
-    notices: "Notices",
+    notices: "Notifications",
     "reminder-preview": "Reminders",
     "add-expense": "Add expense",
     expense: "Expense",
@@ -236,128 +235,6 @@ function ReminderPreview() {
         <button className="a-btn ghost" type="button" onClick={closeWindow}>Got it</button>
         <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
       </div>
-    </section>
-  );
-}
-
-const NOTICE_COPY: Record<string, { pill: string; title: string }> = {
-  nudge: { pill: "Nudge", title: "Expense share reminder" },
-  chase: { pill: "Chase", title: "Fund pledge reminder" },
-  "receipt-reversed": { pill: "Reversed", title: "Repayment reversed" },
-  "expense-corrected": { pill: "Corrected", title: "Expense corrected" },
-  "expense-voided": { pill: "Voided", title: "Expense voided" },
-  "payment-reported": { pill: "Sent", title: "Payment reported" },
-  "payment-confirmed": { pill: "Confirmed", title: "Payment confirmed" },
-  "payment-declined": { pill: "Not received", title: "Payment not received" },
-  "pledge-changed": { pill: "Changed", title: "Pledge changed" },
-  "pledge-cancelled": { pill: "Cancelled", title: "Pledge cancelled" },
-};
-
-/** One plain sentence for a ledger notice: what changed, by whom, for you. */
-function ledgerNoticeLine(kind: string, amount: string, actor: string): string {
-  if (kind === "receipt-reversed") return `${amount ? `${amount} ` : ""}repayment reversed by ${actor}`;
-  if (kind === "payment-reported") return `${actor} says they sent ${amount || "a payment"}`;
-  if (kind === "payment-confirmed") return `${actor} confirmed ${amount || "your payment"} received`;
-  if (kind === "payment-declined") return `${actor} has not received ${amount || "your payment"}`;
-  if (kind === "expense-voided") return `Voided by ${actor}${amount ? ` · your ${amount} share no longer counts` : ""}`;
-  // The notice's detail says what changed, from and to.
-  if (kind === "pledge-changed") return `Your pledge was changed by ${actor}`;
-  if (kind === "pledge-cancelled") return `Your ${amount ? `${amount} ` : ""}pledge was cancelled by ${actor}`;
-  return `Corrected by ${actor}${amount ? ` · your share is now ${amount}` : ""}`;
-}
-
-/** One notice: what changed, by whom, for the reader, and when. */
-function NoticeRow({ notice, currency, actor, onOpen }: {
-  notice: Notification; currency: string; actor: string; onOpen: () => void;
-}) {
-  const copy = NOTICE_COPY[notice.kind] ?? { pill: "Notice", title: "Update" };
-  const ledger = notice.kind !== "nudge" && notice.kind !== "chase";
-  const amount = notice.amountMinor != null ? formatMoney(notice.amountMinor, currency) : "";
-  const date = formatTimestampDay(notice.createdAt);
-  return (
-    <button className="a-notice" type="button" onClick={onOpen}>
-      <Pill tone={notice.readAt ? undefined : "open"}>{copy.pill}</Pill>
-      <div className="grow">
-        <strong>{notice.readAt ? null : <span className="c-notice-new">New<span className="sr-only">:</span> </span>}{ledger ? notice.title ?? copy.title : copy.title}</strong>
-        <div className="when">
-          {ledger
-            ? `${ledgerNoticeLine(notice.kind, amount, actor)} · ${date}${notice.detail ? ` · ${notice.detail}` : ""}`
-            : `${amount ? `${amount} · ` : ""}${date}`}
-        </div>
-      </div>
-    </button>
-  );
-}
-
-/**
- * The bell: this commune's notices first, then the unread ones from the
- * reader's other communes, each under its commune's name. Opening a notice
- * from another commune switches to that commune.
- */
-function Notices() {
-  const { go, hub, places, funds, notifications: allNotices, noticeCounts, markNotificationRead, loadUnreadNotices, personName } = useApp();
-  const notifications = allNotices.filter((notice) => noticeOn(notice.kind));
-  const [error, setError] = useState("");
-  const others = places.filter((place) => place.id !== hub.id && (noticeCounts[place.id] ?? 0) > 0);
-  // Read again whenever another commune's count changes while this is open.
-  const othersKey = others.map((place) => `${place.id}:${noticeCounts[place.id]}`).join(",");
-  const [elsewhere, setElsewhere] = useState<UnreadNotice[] | null>(null);
-  const [elsewhereError, setElsewhereError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!othersKey) return;
-    let live = true;
-    setElsewhereError("");
-    loadUnreadNotices()
-      .then((notices) => { if (live) setElsewhere(notices); })
-      .catch((cause: unknown) => {
-        if (live) setElsewhereError(cause instanceof Error ? cause.message : "Could not load notices from your other communes.");
-      });
-    return () => { live = false; };
-  }, [othersKey, attempt, loadUnreadNotices]);
-  const headingId = useId();
-  const read = (notice: Notification, communeId: string | undefined, open: () => void) => () => void markNotificationRead(notice.id, communeId)
-    .then(open)
-    .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not mark the notice read."));
-  return (
-    <section className="a-window">
-      <p className="a-window-kicker">Bell</p>
-      {error ? <p className="a-form-error" role="alert">{error}</p> : null}
-      <section className="c-notice-group" aria-labelledby={`${headingId}-here`}>
-        <h3 id={`${headingId}-here`}>{hub.name}</h3>
-        {notifications.length ? notifications.map((notice) => {
-          const actor = personName(notice.senderUserId, "a former member");
-          const ledger = notice.kind !== "nudge" && notice.kind !== "chase";
-          // A pledge notice opens the fund that holds the pledge.
-          const pledge = notice.kind === "pledge-changed" || notice.kind === "pledge-cancelled";
-          const fund = pledge ? funds.find((item) => !item.archivedAt && item.commitments.some((entry) => entry.id === notice.sourceId)) : undefined;
-          return <NoticeRow key={notice.id} notice={notice} currency={hub.currency} actor={actor} onOpen={read(notice, undefined, () =>
-            ledger && notice.expenseId ? go("expense", { expense: notice.expenseId })
-              : pledge ? go("funds", fund ? { record: { kind: "fund", id: fund.id } } : undefined)
-                : go(notice.kind === "chase" ? "funds" : "settle"))} />;
-        }) : <p className="a-window-note">No notices for you in this commune.</p>}
-      </section>
-      {others.map((place, index) => {
-        const notices = elsewhere?.filter((notice) => notice.communeId === place.id && noticeOn(notice.kind)) ?? [];
-        return (
-          <section className="c-notice-group" aria-labelledby={`${headingId}-${index}`} key={place.id}>
-            <h3 id={`${headingId}-${index}`}>{place.name}</h3>
-            {notices.length ? notices.map((notice) => {
-              const ledger = notice.kind !== "nudge" && notice.kind !== "chase";
-              const pledge = notice.kind === "pledge-changed" || notice.kind === "pledge-cancelled";
-              return <NoticeRow key={notice.id} notice={notice} currency={place.currency} actor={notice.senderName ?? "a former member"}
-                onOpen={read(notice, place.id, () =>
-                  ledger && notice.expenseId ? go("expense", { hub: place.id, expense: notice.expenseId })
-                    : pledge && notice.fundId ? go("funds", { hub: place.id, record: { kind: "fund", id: notice.fundId } })
-                      : go(pledge || notice.kind === "chase" ? "funds" : "settle", { hub: place.id }))} />;
-            }) : elsewhereError ? (
-              <div role="alert"><p className="a-window-note">{elsewhereError}</p>
-                <button className="a-btn ghost" type="button" onClick={() => setAttempt((count) => count + 1)}>Try again</button></div>
-            ) : !elsewhere ? <p className="a-window-note" role="status">Loading notices…</p>
-              : <p className="a-window-note">No unread notices here now.</p>}
-          </section>
-        );
-      })}
     </section>
   );
 }
@@ -515,132 +392,6 @@ function AddExpense() {
           {saving ? "Saving…" : "Save expense"}
         </button>
       </div></div>
-  );
-}
-
-function Expense() {
-  const {
-    go, closeWindow, hub, selectedExpense, session,
-    reminderTargets, reminderUsage, sentReminders, sendReminder, personName,
-  } = useApp();
-  const reminder = useReminderFlow(sendReminder);
-  const [message, setMessage] = useState("");
-  // Opened from this expense: the toast needs no View.
-  const receipts = useReceiptActions(setMessage, { view: false });
-  const fullName = (userId: string) => personName(userId, "A former member");
-  const change = useExpenseChange(fullName, setMessage);
-  if (!selectedExpense) {
-    return (
-      <section className="a-window">
-        <p className="a-window-note">That expense isn’t in this hub.</p>
-      </section>
-    );
-  }
-  const isPayer = session?.userId === selectedExpense.paidByUserId;
-  const remaining = selectedExpense.shares.reduce(
-    (total, share) => total + Math.max(0, share.amountMinor - share.settledMinor), 0,
-  );
-  const nameOf = (userId: string) => userId === session?.userId ? "you" : personName(userId, "a former member");
-  const voided = !!selectedExpense.voidedAt;
-  const canChange = !voided && (isPayer || hub.role === "admin");
-
-  return (
-    <section className="a-window">
-      <p className="a-window-kicker">Expense</p>
-      <div className="a-fund-hero c-expense-hero">
-        {selectedExpense.dueOn ? <CalendarDate className="c-expense-hero-date" date={selectedExpense.dueOn} /> : null}
-        <div>
-          <strong>{selectedExpense.name}</strong>
-          <p>{hub.name} · {hub.type}{selectedExpense.category ? ` · ${selectedExpense.category}` : ""}</p>
-        </div>
-        <Pill tone={voided ? undefined : selectedExpense.status}>{selectedExpense.statusLabel}</Pill>
-      </div>
-      {voided ? <p className="c-expense-voided" role="note">Voided by {fullName(selectedExpense.voidedBy ?? "")} on {formatTimestampDay(selectedExpense.voidedAt)}: {selectedExpense.voidReason}</p> : null}
-      {/* Your part first, as the phone app's expense screen opens. */}
-      {(() => {
-        const mine = selectedExpense.shares.find((share) => share.userId === session?.userId);
-        const owed = mine && !isPayer && !voided ? mine.amountMinor - mine.settledMinor : 0;
-        const payerName = personName(selectedExpense.paidByUserId, selectedExpense.paidBy, { left: true });
-        const paidOn = selectedExpense.createdAt ? ` on ${formatTimestampDay(selectedExpense.createdAt)}` : "";
-        const target = owed > 0 && mine && !pendingReport(mine)
-          ? { shareId: mine.id, payerName: personName(selectedExpense.paidByUserId, "the bill payer"), payerId: selectedExpense.paidByUserId, expenseName: selectedExpense.name, outstandingMinor: owed, currency: hub.currency, communeId: hub.id, expenseId: selectedExpense.id }
-          : null;
-        return <div className="c-expense-yours">
-          <span className="c-expense-yours-label">{isPayer ? "You paid" : mine ? "Your share" : "Total"}</span>
-          <strong className="c-expense-yours-amount">{formatMoney(isPayer || !mine ? selectedExpense.amountMinor : mine.amountMinor, hub.currency)}</strong>
-          <p>{voided ? "This expense is voided and no longer counts towards any balance."
-            : isPayer ? (remaining ? `${formatMoney(remaining, hub.currency)} still to come in from the others.` : "Everyone has paid you back.")
-            : `${payerName} paid ${formatMoney(selectedExpense.amountMinor, hub.currency)}${paidOn}.${mine ? owed ? "" : " Your share is settled." : " You’re not in this one."}`}</p>
-          {selectedExpense.dueOn && !voided ? <p className="c-expense-yours-due">Due {selectedExpense.due}</p> : null}
-          {target ? <div className="c-expense-yours-pay"><PayPrimary target={target} busy={receipts.busy}
-            onPay={() => { setMessage(""); receipts.pay(target); }}
-            onTell={() => { setMessage(""); receipts.report(target); }}
-            onOpened={(link) => receipts.opened(target, link)} /></div> : null}
-        </div>;
-      })()}
-      {isPayer && !voided ? <ReminderUsageMeter usage={reminderUsage} /> : null}
-      {isPayer && !voided && selectedExpense.shares.some((share) => share.userId !== selectedExpense.paidByUserId &&
-        share.amountMinor > share.settledMinor && !pendingReport(share)) ? <ReminderAllowanceNotice usage={reminderUsage} /> : null}
-      <h3 className="c-expense-split-title">Shares</h3>
-      <div className="a-split">
-        {selectedExpense.shares.map((share) => {
-          const member = hub.members.find((item) => item.userId === share.userId);
-          const memberName = personName(share.userId, "this member");
-          const outstanding = voided ? 0 : share.amountMinor - share.settledMinor;
-          const isOwnPayerShare = share.userId === selectedExpense.paidByUserId;
-          const partPaid = !isOwnPayerShare && share.settledMinor > 0 && outstanding > 0;
-          const target = isPayer && !isOwnPayerShare
-            ? reminderTargets.find((item) => item.kind === "nudge" && item.sourceId === share.id)
-            : undefined;
-          const eligibility = reminderEligibility({ kind: "nudge", recipientId: share.userId, target, usage: reminderUsage, sent: sentReminders, dueOn: selectedExpense.dueOn });
-          const report = voided ? undefined : pendingReport(share);
-          const ownDebt = share.userId === session?.userId && !isOwnPayerShare && outstanding > 0;
-          return (
-            <div className="c-share-block" key={share.id} data-row="" data-flip="" data-answer="wash">
-            <div className="a-split-row">
-              <Avatar tone={member?.cls ?? "house"} initials={member?.ini ?? initialsOf(personName(share.userId, ""))} />
-              <div className="grow">
-                <strong>{personName(share.userId, "Former member", { left: true })}{share.userId === session?.userId ? " (you)" : ""}</strong>
-                <div className="when">{formatMoney(share.amountMinor, hub.currency)} share · {voided ? "not counted" : outstanding ? `${formatMoney(outstanding, hub.currency)} outstanding` : isOwnPayerShare ? "paid the bill" : "settled"}</div>
-                {isPayer && (target || (reminderUsage?.recipientUsage[share.userId] ?? 0) > 0) ? (
-                  <RecipientReminderCount usage={reminderUsage} recipientId={share.userId} />
-                ) : null}
-              </div>
-              <Pill tone={voided ? undefined : outstanding ? "open" : "settled"}>{voided ? "Voided" : outstanding ? partPaid ? "Part paid" : "Open" : "Settled"}</Pill>
-              {isPayer && !isOwnPayerShare && outstanding && !report ? (
-                <div className="a-row-actions">
-                  <button className="a-btn ghost" type="button" disabled={!eligibility.canSend} title={eligibility.reason || undefined}
-                    onClick={() => { setMessage(""); reminder.open({ kind: "nudge", sourceId: share.id, recipientId: share.userId, name: personName(share.userId, "your housemate"), subject: selectedExpense.name, amount: formatMoney(outstanding, hub.currency), dueOn: selectedExpense.dueOn }); }}>Nudge{" "}<span className="c-visually-hidden">{memberName}</span></button>
-                  <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); receipts.record({ shareId: share.id, debtorName: memberName, expenseName: selectedExpense.name, shareMinor: share.amountMinor, outstandingMinor: outstanding, currency: hub.currency }); }}>Confirm received{" "}<span className="c-visually-hidden">from {memberName}</span></button>
-                  {eligibility.reason && <p className="c-action-hint">{eligibility.reason}</p>}
-                </div>
-              ) : null}
-            </div>
-            {report ? <PendingReport share={share} currency={hub.currency} viewerId={session?.userId} payerId={selectedExpense.paidByUserId}
-              names={fullName} disabled={receipts.busy}
-              onAnswer={(item, decision) => { setMessage(""); receipts.answer({ report: item, debtorName: memberName, expenseName: selectedExpense.name, currency: hub.currency, decision }); }}
-              onWithdraw={(item) => { setMessage(""); void receipts.withdraw(item); }} /> : null}
-            {ownDebt ? <LatestReportAnswer share={share} currency={hub.currency} viewerId={session?.userId} names={fullName} /> : null}
-            {!isOwnPayerShare && <ReceiptHistory share={share} currency={hub.currency} names={nameOf}
-              onReverse={isPayer && !voided ? (receipt) => { setMessage(""); receipts.reverse({ receipt, debtorName: memberName, expenseName: selectedExpense.name, currency: hub.currency }); } : undefined} />}
-            </div>
-          );
-        })}
-      </div>
-      <ExpenseHistory revisions={selectedExpense.revisions} names={fullName} currency={hub.currency} />
-      {message ? <p className="a-window-note" role="status">{message}</p> : null}
-      <div className="a-field-row">
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Close
-        </button>
-        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.void(selectedExpense.id); }}>Void</button> : null}
-        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.correct(selectedExpense.id); }}>Correct</button> : null}
-        <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
-      </div>
-      <ReminderFlowDialog flow={reminder} usage={reminderUsage} />
-      {receipts.dialogs}
-      {change.dialogs}
-    </section>
   );
 }
 
