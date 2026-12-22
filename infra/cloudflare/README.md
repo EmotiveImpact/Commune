@@ -63,7 +63,7 @@ requests a day, five timers) are Commune's alone.
   DKIM, SPF and MX records for `notify.ourcommune.io` and the root. DNSSEC is
   off. "Always use HTTPS" is on, and Cloudflare's automatic analytics script
   is off because the app's content security policy refuses it.
-- Email sender: not deployed (see "What the email sender still needs"). KV
+- Email sender: deployed (see "The email sender"). KV
   namespace `commune-email-flags` exists and is named in its config.
 
 ## Deploying
@@ -139,12 +139,19 @@ account ("Edit Cloudflare Workers" plus Hyperdrive edit), at
   generator so nobody has seen it.
 - The timer, every 15 minutes, gated as `src/timer.ts` describes.
 
-Resend (21 December 2026, Commune's own Resend account, where
-`notify.ourcommune.io` is verified):
+Resend (Commune's own Resend account). Since 22 December 2026 email comes from
+`ourcommune.io`, which is verified there; `notify.ourcommune.io` was the
+sender before that:
 
-- `RESEND_API_KEY` is a send-only key for `notify.ourcommune.io`, made for
-  this Worker and passed straight into `wrangler secret put`.
-- `RESEND_FROM` is `Commune <reminders@notify.ourcommune.io>`.
+- `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
+  Worker and passed straight into `wrangler secret`.
+- `RESEND_FROM` is `Commune <hello@ourcommune.io>`, for reminders and nudges.
+- `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.
+  It is set on the Worker, but the code on this branch does not read it yet and
+  sends invitations from `RESEND_FROM`. The invitation redesign adds that.
+- DNS: Resend's DKIM (`resend._domainkey`), the `send` MX and SPF, the `rsend`
+  CNAME, and `_dmarc` with `p=none`, which blocks nothing. The root MX and SPF
+  belong to Spaceship's email forwarding and must stay.
 - `RESEND_WEBHOOK_SECRET` belongs to a Resend webhook for `email.bounced` and
   `email.complained` at `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
 
