@@ -25,7 +25,7 @@
 .c-expense-list > .c-money-empty { grid-column: 1 / -1; }
 @media(max-width:760px) { .c-expense-list { grid-template-columns: 1fr; } }
 .c-money-empty { padding: 28px 0; color: var(--ink-soft); }
-#expenses .a-btn, #expenses-empty .a-btn, #notes .a-btn, #funds .a-btn, #settle .a-btn { border-radius: var(--radius-control); font-weight: 500; gap: 7px; }
+#expenses .a-btn, #expenses-empty .a-btn, #notes .a-btn, #funds .a-btn, #settle .a-btn { font-weight: 500; gap: 7px; }
 #settle .a-card { box-shadow: none; border-radius: var(--radius-surface); }
 #settle .a-move { gap: 16px; }
 #settle .a-move .names { font-weight: 500; }
@@ -39,7 +39,7 @@
 .c-reminder-dialog h2 { font-size: 21px; font-weight: 550; line-height: 1.4; padding-right: 20px; }
 .c-reminder-message { padding: 18px 0 14px; font-size: 14px; line-height: 1.7; }
 .c-reminder-help { font-size: 12px; line-height: 1.6; color: var(--ink-soft); margin-bottom: 16px; }
-.c-reminder-close { float: right; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; padding: 6px; cursor: pointer; }
+.c-reminder-close { float: right; border: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; padding: 6px; cursor: pointer; }
 .c-reminder-close:disabled { opacity: .4; cursor: default; }
 .c-reminder-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin: 0 0 14px; padding: 4px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .c-reminder-facts div { padding: 10px 0; min-width: 0; }
@@ -233,12 +233,12 @@
 /* Ways to pay someone, beside a payment you owe them. */
 /* Paying: the main button (their favourite way, or "Pay Tom"), what else
    there is, and the way to say it was already paid. */
-.c-pay-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 20px; border: 0; border-radius: var(--radius-control); background: var(--action); color: var(--on-action); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.c-pay-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 20px; border: 0; border-radius: var(--radius-pill); background: var(--action); color: var(--on-action); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .c-pay-primary:hover { background: var(--action-hover); }
 .c-pay-primary:focus-visible, .c-pay-secondary:focus-visible, .c-pay-tell:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
 .c-pay-primary:disabled, .c-pay-primary[aria-disabled="true"], .c-pay-secondary:disabled, .c-pay-tell:disabled { opacity: .45; cursor: not-allowed; }
 .c-pay-more { display: inline-flex; flex-wrap: wrap; gap: 8px; }
-.c-pay-secondary { min-height: 46px; padding: 0 18px; border: 1px solid var(--border); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.c-pay-secondary { min-height: 46px; padding: 0 18px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
 .c-pay-hint { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-soft); }
 .c-pay-tell { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--action); font: inherit; font-size: 14.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .c-pay-intro { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }

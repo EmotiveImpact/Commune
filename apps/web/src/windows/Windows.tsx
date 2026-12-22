@@ -577,7 +577,7 @@ function Expense() {
               <Pill tone={voided ? undefined : outstanding ? "open" : "settled"}>{voided ? "Voided" : outstanding ? partPaid ? "Part paid" : "Open" : "Settled"}</Pill>
               {isPayer && !isOwnPayerShare && outstanding && !report ? (
                 <div className="a-row-actions">
-                  <button className="a-btn nudge" type="button" disabled={!eligibility.canSend} title={eligibility.reason || undefined}
+                  <button className="a-btn ghost" type="button" disabled={!eligibility.canSend} title={eligibility.reason || undefined}
                     onClick={() => { setMessage(""); reminder.open({ kind: "nudge", sourceId: share.id, recipientId: share.userId, name: personName(share.userId, "your housemate"), subject: selectedExpense.name, amount: formatMoney(outstanding, hub.currency), dueOn: selectedExpense.dueOn }); }}>Nudge{" "}<span className="c-visually-hidden">{memberName}</span></button>
                   <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); receipts.record({ shareId: share.id, debtorName: memberName, expenseName: selectedExpense.name, shareMinor: share.amountMinor, outstandingMinor: outstanding, currency: hub.currency }); }}>Confirm received{" "}<span className="c-visually-hidden">from {memberName}</span></button>
                   {eligibility.reason && <p className="c-action-hint">{eligibility.reason}</p>}

@@ -78,18 +78,16 @@
   text-transform: uppercase;
 }
 
-/* Buttons: the website's round shape, in the app's green. */
-.a-body :is(.a-btn, .c-home-btn, .ops-add, .c-hub-button, .c-pay-primary, .c-pay-secondary) {
-  border-radius: var(--radius-pill);
-}
-.a-body .a-btn:not(.ghost, .danger, .nudge),
+/* Buttons: the website's round shape (set with each button, through
+   --radius-pill), in the app's green. */
+.a-body .a-btn:not(.ghost, .danger),
 .a-body .ops-add,
 .a-body :is(.a-seg, .a-note-types) button.is-on,
 .a-body .c-split-methods button[aria-pressed=true] {
   background: var(--action);
   color: var(--on-action);
 }
-.a-body .a-btn:not(.ghost, .danger, .nudge):hover:not(:disabled),
+.a-body .a-btn:not(.ghost, .danger):hover:not(:disabled),
 .a-body .ops-add:hover:not(:disabled) {
   background: var(--action-hover);
 }

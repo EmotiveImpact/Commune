@@ -34,7 +34,7 @@ date ranges and user-written content. Keep the wording plain and concise.
 | Spacing | 4/8/12/16/24/32 rhythm; retain established desktop 22px page gutter and 22px grid gap |
 | Sidebar | 248px; compact 37px-ish desktop rows with 3px gaps; original switcher and account/avatar remain |
 | Header | Existing 60px desktop header; content aligned to the page gutter |
-| Corners | One shared token family: controls/search/icon actions 9px; cards/hero/dialogs 15px. Pills only for statuses, filter tracks and avatars; inset segments follow their track geometry |
+| Corners | One shared token family: fields you type in 9px; cards/hero/dialogs 24px. Everything you press is round: text buttons, icon buttons, search, tabs and filters, as are statuses and avatars (owner, 22 December 2026) |
 | Elevation | No default card shadows. Overlay elevation only when it communicates layering |
 | Cover tones | `--cover-household` #3d5a4c, `--cover-workspace` #3f4b5a, `--cover-trip` #6a4b3c: behind a commune's cover photo while it loads, and in its place if it cannot load |
 | Focus and green text | `--focus-ring` and `--text-green`: today's sage in light mode, the Hub's #649578 in dark mode and on navy surfaces |
@@ -44,7 +44,7 @@ date ranges and user-written content. Keep the wording plain and concise.
 
 Use semantic tokens with explicit dark-mode counterparts when consolidating CSS. Do not flatten dark mode with hard-coded light overrides. Normal text must reach 4.5:1 contrast; control boundaries/focus must remain discernible. Small metadata must not rely on very low opacity.
 
-Corner authority lives in `apps/web/src/styles/shared.css`: `--radius-control`, `--radius-surface` and `--radius-pill`. Legacy `--radius` / `--radius-sm` are aliases, not a second scale. Search, bell/menu icon actions, primary/secondary buttons, form inputs, close controls and auth controls use the control token. Cards, the Hub photo hero and both dialog families use the surface token. Avatars and informational badges keep their intentionally rounded identity. Do not use a blanket `button` override: a clickable expense/note card is a surface, not an action button. Keep the approved Operations calendar geometry intact.
+Corner authority lives in `apps/web/src/styles/shared.css`: `--radius-control`, `--radius-surface` and `--radius-pill`. Legacy `--radius` / `--radius-sm` are aliases, not a second scale. Buttons, icon actions, close controls, search and tabs use the pill token, signed in or out. Form inputs and menu rows use the control token. Cards, the Hub photo hero and both dialog families use the surface token. Avatars and informational badges keep their intentionally rounded identity. Do not use a blanket `button` override: a clickable expense/note card is a surface, not an action button. Keep the approved Operations calendar geometry intact.
 
 ## Component families
 
@@ -56,8 +56,8 @@ These are system responsibilities, not a demand to rename every existing compone
 | PageHeader | Title, optional useful context, global controls. No duplicate in-content title unless it serves a different hierarchy |
 | QuickFinder | One header search button and native modal, Cmd/Ctrl-K or slash; scoped grouped results with exact-record navigation. Expenses and Notes retain independent in-page filters. No copying another app's styling or credentials |
 | SectionHeader | Heading, optional muted 17–18px line icon, count or one quiet action. Same treatment for populated and empty sections |
-| Button | Primary sage, secondary outline, quiet text, danger. 40px standard; 44px touch target on mobile. Loading/error states retain the action label |
-| SegmentedControl | Shared light track, navy selected state, clear keyboard focus. Operations retains its established placement and behaviour |
+| Button | Round. Primary sage, secondary white with a thin outline (a nudge is a secondary), quiet text, danger. The same on sign-in, sign-up and the error pages. 40px standard; 44px touch target on mobile. Loading/error states retain the action label |
+| SegmentedControl | Shared light round track, sage selected state, clear keyboard focus. A switch that is on is sage too. Operations retains its established placement and behaviour |
 | Panel | White bordered container with consistent padding. Not every list needs a separate nested panel |
 | SummaryAmount | Label, real amount, concise meaning, optional primary action. Money hierarchy through size rather than excessive boldness |
 | ListRow | Leading identity/icon if informative, primary text, secondary metadata, trailing value/status. No nested conflicting click targets |

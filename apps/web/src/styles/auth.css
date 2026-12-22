@@ -202,6 +202,10 @@
   margin-top: 15px;
 }
 
+.commune-auth-solo + .commune-auth-btn {
+  margin-top: 14px;
+}
+
 .commune-auth-solo .commune-auth-link {
   min-height: 24px;
   padding-top: 9px;
@@ -213,12 +217,12 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  height: 42px;
+  height: 44px;
   padding: 0 18px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   border: 0;
-  background: var(--navy);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
@@ -226,7 +230,7 @@
 }
 
 .commune-auth-btn:hover {
-  background: #12151e;
+  background: var(--action-hover);
 }
 
 .commune-auth-btn:disabled {
@@ -240,14 +244,13 @@ a.commune-auth-btn {
 }
 
 .commune-auth-btn-google {
-  background: #f8f5f0;
-  color: #3c4043;
-  border: 1px solid #dadce0;
-  font-weight: 500;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
 }
 
 .commune-auth-btn-google:hover {
-  background: #fff;
+  background: var(--paper-2);
 }
 
 .commune-auth-or {
@@ -375,6 +378,21 @@ a.commune-auth-btn {
   }
 }
 
+/* Naming a first commune uses the app's fields; its labels and button match
+   the sign-in and sign-up forms around it. */
+.commune-auth-panel .a-field label {
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #171b24;
+}
+.commune-auth-panel .a-field-row .a-btn {
+  width: 100%;
+  height: 44px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 /* The invitation page: one white card, like the phone app's cards. The
    buttons sit on the right of the bottom row, the green one last. */
 .commune-auth-panel.c-invite-card {
@@ -447,12 +465,7 @@ a.commune-auth-btn {
   margin-left: auto;
 }
 .c-invite-buttons .a-btn {
-  border-radius: 999px;
   padding: 0 18px;
   height: 40px;
   font-size: 14px;
-}
-.c-invite-buttons .a-btn.ghost {
-  border: 1.5px solid var(--sage);
-  color: var(--sage);
 }

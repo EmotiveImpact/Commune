@@ -53,20 +53,33 @@ describe("shared corner contracts", () => {
   });
 
   it.each([
-    ["app", ".a-search"],
-    ["app", ".a-icon-btn"],
-    ["app", ".a-btn"],
-    ["app", ".a-window-x"],
     ["app", ".a-field textarea"],
+    ["auth", ".commune-auth-field input"],
+  ] as const)("uses the control token for a field to type in: %s %s", (sheet, selector) => {
+    expect(declarations(sheet, selector)).toContain("border-radius: var(--radius-control);");
+  });
+
+  it.each([
+    ["app", ".a-btn"],
+    ["app", ".a-icon-btn"],
+    ["app", ".a-window-x"],
+    ["app", ".a-search"],
     ["primitives", ".c-dialog-close"],
     ["hub", ".c-hub-button"],
     ["hub", ".c-hub-settings"],
     ["notes", ".notes-toolbar select"],
     ["notes", ".note-icon-button"],
-    ["auth", ".commune-auth-field input"],
     ["auth", ".commune-auth-btn"],
-  ] as const)("uses the control token for %s %s", (sheet, selector) => {
-    expect(declarations(sheet, selector)).toContain("border-radius: var(--radius-control);");
+  ] as const)("makes buttons and search round: %s %s", (sheet, selector) => {
+    expect(declarations(sheet, selector)).toContain("border-radius: var(--radius-pill);");
+  });
+
+  it("gives the main button and whatever is switched on the one green", () => {
+    for (const [sheet, selector] of [
+      ["auth", ".commune-auth-btn"],
+      ["app", ".ops-cuts button.is-on"],
+      ["app", '.a-switch[aria-checked="true"]'],
+    ] as const) expect(declarations(sheet, selector)).toContain("background: var(--action);");
   });
 
   it.each([
