@@ -136,15 +136,15 @@ export const STORIES: Story[] = [
 /** "Who are you sharing with?": each answer opens one of its stories. */
 export const GROUPS: Record<GroupKey, Group> = {
   home: {t:"Housemates",s:"Rent, bills, the food shop",img:"t-home",ids:["crisps","rent","roast","christmas","movein"],kind:"A home"},
-  trip: {t:"Friends away",s:"Holidays, festivals, road trips",img:"villa-a",ids:["villa","festival","roadtrip"],kind:"A trip"},
+  trip: {t:"Friends away",s:"Holidays and festivals",img:"villa-a",ids:["villa","festival","roadtrip"],kind:"A trip"},
   night: {t:"Nights out",s:"Taxis, rounds, birthdays",img:"taxi-a",ids:["taxi","birthday","football"],kind:"Something else"},
-  work: {t:"Workmates",s:"Lunches, coffee, the studio",img:"work-a",ids:["lunch"],kind:"A workspace"},
+  work: {t:"Workmates",s:"Lunches and coffee",img:"work-a",ids:["lunch"],kind:"A workspace"},
 };
 
 /** Sample invitations, for trying an invited arrival. A real invitation brings its own commune. */
 export const INVITES: Record<InviteKind, Invite> = {
-  home: {by:"Priya",commune:"Flat 3, Elm Road",short:"Flat 3",img:"inv-home",kind:"A home",people:["Priya","Dan","Kemi"],facts:["3 bills this month","Bins on Thursdays","Rent split four ways"],owe:{amt:"£38.50",what:"broadband and the food shop"},rem:[["Bins go out tonight","Your turn, {name}. Dan did it last week.","18:00"],["Priya confirmed your £38.50","Broadband and the food shop. All square.","now"],["Rent goes out on Friday","Everyone's share is in. Nothing to do.","Wed"]],lines:["Finding your key on the hook","Adding you to the bins rota","Splitting the broadband four ways"]},
-  trip: {by:"Hannah",commune:"Ibiza in August",short:"Ibiza",img:"inv-trip",kind:"A trip",people:["Hannah","Josh","Ola","Ruth"],facts:["Villa booked","4 bills so far","Flights on the 12th"],owe:{amt:"£212.00",what:"your share of the villa deposit"},rem:[["Flights are on the 12th","Hannah added the airport taxi. £9.50 each.","09:00"],["Josh paid you £24.00","Paella on the first night. Tap to confirm.","now"],["The villa balance is due Friday","Your share is in. Nothing to do.","Wed"]],lines:["Checking the villa has a pool","Counting the beach towels","Adding you to the boat trip"]},
+  home: {by:"Priya",commune:"Flat 3, Elm Road",short:"Flat 3",img:"inv-home",kind:"A home",people:["Priya","Dan","Kemi"],facts:["3 bills this month","Bins on Thursdays","Rent split four ways"],owe:{amt:"£38.50",what:"broadband and the food shop"},rem:[["Bins go out tonight","Your turn this week, {name}.","18:00"],["Priya confirmed your £38.50","You two are all square.","now"],["Rent goes out on Friday","Everyone's share is in. Nothing to do.","Wed"]],lines:["Finding your key on the hook","Adding you to the bins rota","Splitting the broadband four ways"]},
+  trip: {by:"Hannah",commune:"Ibiza in August",short:"Ibiza",img:"inv-trip",kind:"A trip",people:["Hannah","Josh","Ola","Ruth"],facts:["Villa booked","4 bills so far","Flights on the 12th"],owe:{amt:"£212.00",what:"the villa deposit"},rem:[["Flights are on the 12th","Hannah added the airport taxi. £9.50 each.","09:00"],["Josh paid you £24.00","Paella on the first night. Tap to confirm.","now"],["The villa balance is due Friday","Your share is in. Nothing to do.","Wed"]],lines:["Checking the villa has a pool","Counting the beach towels","Adding you to the boat trip"]},
   work: {by:"Sid",commune:"Northside Studio",short:"Northside",img:"inv-work",kind:"A workspace",people:["Sid","Lou","Marco"],facts:["Coffee kitty","Friday lunch","Cleaning rota"],owe:{amt:"£6.00",what:"the coffee kitty"},rem:[["Friday lunch is at 1pm","Sid booked the table for four.","11:00"],["Lou paid you £4.20","Oat milk for the kitchen. Tap to confirm.","now"],["Your turn on the dishwasher","Marco did it last week.","Thu"]],lines:["Topping up the coffee kitty","Finding you a desk","Adding you to Friday lunch"]},
 };
 

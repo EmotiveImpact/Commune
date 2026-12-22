@@ -85,7 +85,7 @@ export function DemoSplit() {
     </St>
     <St i={1}>
       <View style={{ marginTop: 20, marginHorizontal: 24, backgroundColor: O.surface, borderRadius: 24, padding: 16, flexDirection: "row", gap: 14, alignItems: "center",
-        shadowColor: O.ink, shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 12 } }}>
+        shadowColor: O.shadow, shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 12 } }}>
         <Image source={img(b.img)} resizeMode="cover" style={{ width: 62, height: 62, borderRadius: 14 }} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ fontSize: 17, lineHeight: 20.5, fontWeight: "600", color: O.ink }}>{b.n}</Text>
@@ -183,7 +183,7 @@ export function DemoMaths() {
         const done = i < stage - 1;
         return <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => to(i + 1)}
           style={{ flexGrow: 1, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 999, alignItems: "center", backgroundColor: on ? O.action : done ? O.settled : O.recessed }}>
-          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: on ? "#fff" : done ? O.onSettled : O.ink2 }}>{s}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: on ? O.onAction : done ? O.onSettled : O.ink2 }}>{s}</Text>
         </Pressable>;
       })}
     </St>
@@ -272,16 +272,16 @@ export function DemoSettle() {
       </Text>
     </View>
     <St i={0}>
-      <View style={{ marginTop: -52, marginHorizontal: 16, backgroundColor: O.surface, borderRadius: 24, padding: 18, shadowColor: O.ink, shadowOpacity: 0.16, shadowRadius: 25, shadowOffset: { width: 0, height: 20 } }}>
+      <View style={{ marginTop: -52, marginHorizontal: 16, backgroundColor: O.surface, borderRadius: 24, padding: 18, shadowColor: O.shadow, shadowOpacity: 0.16, shadowRadius: 25, shadowOffset: { width: 0, height: 20 } }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <Text style={{ fontSize: 13.5, color: O.ink2 }}>Your next step</Text>
-          <Text style={{ fontSize: 13.5, color: O.ink2 }}>{`1 of ${Math.max(1, W.mine.length)}`}</Text>
+          {W.mine.length > 1 ? <Text style={{ fontSize: 13.5, color: O.ink2 }}>{`1 of ${W.mine.length}`}</Text> : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14, marginBottom: 16 }}>
           <Image source={img(p.av)} style={{ width: 44, height: 44, borderRadius: 22 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ fontSize: 18, lineHeight: 21.6, fontWeight: "600", color: O.ink }}>This week, all three bills</Text>
-            <Text style={{ fontSize: 13.5, color: O.ink2, marginTop: 3 }}>{`${p.n} · 3 bills in one payment`}</Text>
+            <Text style={{ fontSize: 18, lineHeight: 21.6, fontWeight: "600", color: O.ink }}>This week</Text>
+            <Text style={{ fontSize: 13.5, color: O.ink2, marginTop: 3 }}>{`3 bills, all to ${p.n}`}</Text>
           </View>
           <Text style={[type.num, { fontSize: 26, fontWeight: "600", letterSpacing: -0.5, color: O.ink }]}>{amt}</Text>
         </View>
