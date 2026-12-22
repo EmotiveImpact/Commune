@@ -200,7 +200,7 @@ Invite > From your contacts opens the phone's own contact picker
 Android the app asks once to read contacts, and if the person says no they
 type the name instead. The app reads only the person picked, and only to
 write the message and open WhatsApp or Messages on that chat. The server gets
-the name and how it was sent (migration 0046), never the number. The
+the name and how it was sent (migration 0046), and the number as below. The
 number-reading rules are in `src/lib/contactInvite.ts`, a copy of
 `packages/core/src/contactInvite.ts` kept identical by a web test. Adding
 `expo-contacts` needs a new build: an over-the-air update is not enough.
