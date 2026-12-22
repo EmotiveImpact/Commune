@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Check, Plus, QrCode } from "lucide-react-native";
-import { activeMembers, standing } from "../src/lib/derive";
+import { standing } from "../src/lib/derive";
 import { useApp } from "../src/state";
 import { useCovers } from "../src/ui/faces";
 import { SheetHead } from "../src/ui/form";
@@ -31,12 +31,11 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
     <SheetHead title="Your communes" onClose={() => close()} />
     <Panel>{snapshots.map((snapshot, index) => {
       const on = snapshot.commune.id === current?.commune.id;
-      const people = activeMembers(snapshot).length;
       return <Row key={snapshot.commune.id} first={index === 0} accessibilityLabel={`${snapshot.commune.name}${on ? ", selected" : ""}`}
         onPress={() => { setCurrent(snapshot.commune.id); close(); }}
         left={<Image source={coverOf(snapshot.commune)} style={{ width: 40, height: 40, borderRadius: 9 }} />}
         title={snapshot.commune.name}
-        meta={<T kind="label" muted>{KIND_NAME[snapshot.commune.kind]} · {people} {people === 1 ? "person" : "people"} · {standing(snapshot, needs, waiting, recorded).line}</T>}
+        meta={<T kind="label" muted>{KIND_NAME[snapshot.commune.kind]} · {standing(snapshot, needs, waiting, recorded).line}</T>}
         right={on ? <Check size={18} color={c.action} /> : null} />;
     })}
       <Row onPress={() => close(() => router.push("/new-commune"))}
