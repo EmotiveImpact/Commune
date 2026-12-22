@@ -13,6 +13,7 @@ import { usePrefs } from "../../src/prefs";
 import { failure, useApp } from "../../src/state";
 import { Avatar, Button, Cal, ErrorText, Panel, Row, T, TextLink } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
+import { PhotoPage } from "../../src/ui/chrome";
 import { PressScale, Rise } from "../../src/ui/motion";
 import { Text, TextInput } from "../../src/ui/text";
 import { KIND_COVER } from "../../src/ui/faces";
@@ -88,8 +89,8 @@ export default function Join() {
 
   if (step === "welcome") {
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
-        <ImageBackground source={KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 340 + insets.top, paddingTop: insets.top + 4, justifyContent: "space-between", backgroundColor: c.frame }}>
+      <PhotoPage top={invite === null ? null : <View style={{ paddingTop: 4 }}>{top(true)}</View>} contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 20 }}>
+        <ImageBackground source={KIND_COVER[kind]} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 340 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
             <Defs><LinearGradient id="joinScrim" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#0e1018" stopOpacity={0.5} /><Stop offset="0.3" stopColor="#0e1018" stopOpacity={0} />
@@ -97,7 +98,6 @@ export default function Join() {
             </LinearGradient></Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#joinScrim)" />
           </Svg>
-          {invite === null ? <View /> : top(true)}
           <Rise index={0} style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 4 }}>
             <Text style={{ color: "rgba(255,255,255,0.86)", fontSize: 12.5, fontWeight: "500" }}>{invite === null ? "Invitation" : KIND_NAME[kind]}</Text>
             <Text accessibilityRole="header" style={{ color: "#fff", fontSize: 28, lineHeight: 34, fontWeight: "600", letterSpacing: -0.5 }}>{invite === undefined ? " " : invite === null ? "This invitation has ended" : name}</Text>
@@ -129,7 +129,7 @@ export default function Join() {
             </>}
           </Rise>
         </View>
-      </ScrollView>
+      </PhotoPage>
     </View>;
   }
 
