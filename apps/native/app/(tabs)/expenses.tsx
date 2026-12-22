@@ -8,6 +8,7 @@ import { firstName, money, shortDate } from "../../src/lib/format";
 import type { Expense } from "../../src/lib/types";
 import { useApp } from "../../src/state";
 import { Body, Pad, ScopeRow, TopBar } from "../../src/ui/chrome";
+import { NoCommunePage } from "../../src/ui/nocommune";
 import { Avatar, Button, Panel, Row, State, T } from "../../src/ui/kit";
 import { PressScale, Still } from "../../src/ui/motion";
 import { radius, useTheme } from "../../src/ui/theme";
@@ -31,7 +32,7 @@ export default function Expenses() {
   const { current, user, today } = useApp();
   const [filter, setFilter] = useState<Filter>("all");
   const remindFor = useRemind();
-  if (!current) return <View style={{ flex: 1 }}><TopBar title="Expenses" /></View>;
+  if (!current) return <NoCommunePage tab="Expenses" title="No bills yet" body="They show here once you’re in a commune." />;
   const currency = current.commune.currency;
   const viewerId = user?.id ?? "";
   const isOpen = (expense: Expense) => expense.shares.some((share) => outstanding(share) > 0);
