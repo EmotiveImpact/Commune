@@ -23,12 +23,12 @@ import type { SignInWays, WhatsAppPurpose } from "../lib/backend";
 export type ScreenId =
   | "launch" | "pick" | "invited" | "intro" | "demo-split" | "demo-maths" | "demo-settle"
   | "signup" | "email" | "phone" | "code" | "whatsapp" | "confirm-number" | "name" | "signin" | "start" | "join"
-  | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "plans" | "trial" | "welcome" | "loading";
+  | "kind" | "name-commune" | "shares" | "invite" | "reminders" | "time" | "plans" | "trial" | "welcome" | "loading";
 
 const FADES: ScreenId[] = ["launch", "loading", "welcome"];
 const LIGHT_BAR: ScreenId[] = ["launch", "pick", "invited", "intro", "demo-settle", "signup", "signin", "welcome", "loading"];
 /** Invited people skip set-up and the plan: whoever invited them already pays. */
-const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { plans: "loading" } };
+const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { time: "loading" } };
 
 export { nextAccountStep } from "./engine";
 
@@ -76,6 +76,8 @@ export type FlowData = {
   currency: Currency;
   money: boolean[];
   chores: boolean[];
+  /** How many people share the commune, you included, for the time-back estimate. */
+  household: number;
   plan: (typeof PLANS)[number];
 };
 
@@ -140,7 +142,7 @@ export function OpeningFlow({ arrived, link = null, signingIn = false, screens, 
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
       name: "", phone: "", email: "", codeVia: "number", startedWith: null, phoneConfirmed: null, waFor: "signup", devCode: null, usePassword: false, joining: null, link, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
-      ...startingPicks(initialStory.kind), plan: PLANS[0],
+      ...startingPicks(initialStory.kind), household: 4, plan: PLANS[0],
     };
   });
   const dataRef = useRef(data);
@@ -175,7 +177,9 @@ export function OpeningFlow({ arrived, link = null, signingIn = false, screens, 
     let id = target;
     if (!opt.back && dataRef.current.mode === "invite") id = INVITE_ROUTE[from]?.[target] ?? target;
     // Someone joining an existing commune picks no plan: that commune already has one.
-    if (!opt.back && dataRef.current.joining && from === "reminders" && target === "plans") id = "loading";
+    if (!opt.back && dataRef.current.joining && from === "reminders" && target === "time") id = "loading";
+    // Hours saved over a year say nothing about a week away, so a trip goes on to the plans.
+    if (!opt.back && id === "time" && dataRef.current.kind === "A trip") id = "plans";
     // Someone who came by a join link has already chosen to join. A scanned code is looked up for
     // them, with "start or join" one step back; an invitation finishes on its own screen.
     const link = opt.back || id !== "start" ? null : dataRef.current.link;

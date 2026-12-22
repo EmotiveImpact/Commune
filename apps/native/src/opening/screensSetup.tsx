@@ -285,7 +285,7 @@ export function Reminders() {
   const fill = (t: string) => t.replace("{name}", flow.first === "there" ? "you" : flow.first);
   const turnOn = async () => {
     if (Platform.OS !== "web") await Notifications.requestPermissionsAsync().catch(() => undefined);
-    flow.go("plans");
+    flow.go("time");
   };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={flow.joining ? undefined : [6, 6]} />
@@ -311,7 +311,7 @@ export function Reminders() {
     <View style={{ flex: 1 }} />
     <Foot>
       <Pill label="Turn on reminders" onPress={() => void turnOn()} />
-      <LinkBtn text="Not now" onPress={() => flow.go("plans")} />
+      <LinkBtn text="Not now" onPress={() => flow.go("time")} />
     </Foot>
   </View>;
 }

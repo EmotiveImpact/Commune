@@ -13,6 +13,7 @@ import { Code, Email, Name, Phone, Signin, Signup } from "../src/opening/screens
 import { Join, Start } from "../src/opening/screensJoin";
 import { ConfirmNumber, WhatsApp } from "../src/opening/screensNumber";
 import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Shares, Trial, Welcome } from "../src/opening/screensSetup";
+import { TimeBackScreen } from "../src/opening/screensTime";
 import { COMMUNE_KINDS } from "../src/opening/stories";
 import { SHARES, picked, startChores } from "../src/opening/shares";
 import { coverKey } from "../src/opening/screensSetup";
@@ -22,7 +23,7 @@ const SCREENS: Record<ScreenId, React.ComponentType> = {
   "demo-split": DemoSplit, "demo-maths": DemoMaths, "demo-settle": DemoSettle,
   signup: Signup, email: Email, phone: Phone, code: Code, whatsapp: WhatsApp, "confirm-number": ConfirmNumber, name: Name, signin: Signin, start: Start, join: Join,
   kind: KindScreen, "name-commune": NameCommune, shares: Shares, invite: InviteScreen, reminders: Reminders,
-  plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
+  time: TimeBackScreen, plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
 };
 
 /**
