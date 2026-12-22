@@ -1,7 +1,63 @@
 # Bugs and fixes
 
-Last updated: 2 October 2026. This register distinguishes verified fixes
-from unfinished work; it is not a full product release sign-off.
+Last updated: 21 December 2026 (phone app receipts); the sections after it
+date from 2 October 2026. This register distinguishes verified fixes from
+unfinished work; it is not a full product release sign-off. The phone app's
+changes by TestFlight build are in
+[apps/native/CHANGELOG.md](../../apps/native/CHANGELOG.md).
+
+## Phone app: reading receipts (20 to 21 December 2026)
+
+**Only one item read off a small receipt.** Reported from TestFlight on a
+real iPhone with two receipts saved from the web, 270 and 183 pixels wide. At
+a few pixels a line the readers ran most lines together: Apple's reader gave
+4 items of the Trader Joe's receipt's 14, and the browser's reader boxed a
+whole column of prices as one piece, which pulled the lines around it into a
+single row. All three readers now draw a picture whose longest side is under
+2000 pixels up to 2000 before reading it (`modules/receipt-text/ios`,
+`modules/receipt-text/android`, `web-reader/src/reader.ts`), and `rowsOf`
+measures a piece no taller than twice the usual height when grouping rows.
+
+**Prices with one figure after the point were never prices.** The Black Hide
+receipt prints "39.0" and "334.0"; only "39.00" was read, so nothing on it
+was a price, and the time "07.22 PM" was taken for £7.22. One-place figures
+are now read in pence when most priced rows end that way, a point read as a
+colon ("39:0") counts, and a time with a dot or after "Time" is never a price.
+
+**Tax.** The code an American or British till prints after a price ("8.99 T",
+"£1.35 A") ended up in item names. It is dropped, never a unit such as kg or
+ea. Sales tax printed between the subtotal and the total was missing, so the
+items never added up; it is now kept as an extra, only when it brings the
+lines to the total, so a VAT line on a British receipt stays out.
+
+**A misspelt Subtotal counted as an item.** "Subtotw 334.0" was read as a
+thing bought. A priced row whose first word is within two letters of
+"subtotal" (or one of "total") now ends the list.
+
+Verified: 200 tests, with both receipts as the browser's reader and Apple's
+reader gave them (`apps/native/tests/fixtures/receipt-seen-small*.json`,
+private codes removed), the six sample photos unchanged; Apple's reader run on
+a Mac with the phone's own Swift code before and after (both compile);
+Android's Kotlin compiles. Not yet tried on a phone: it needs a TestFlight
+build. Readers still misread figures (96.0 as 98.0, 85.0 as 850); the
+adding-up check reports the difference and splitting by item stays off.
+Setting Vision's `minimumTextHeight` to 0 made no difference in these tests.
+
+**Not a bug: the scanner twists the picture.** Apple's document scanner
+squares up what it takes to be the page. On a receipt held at an angle or
+shown on a screen it can choose the wrong corners; tapping the page thumbnail
+before Save lets the person drag them.
+
+**The receipt reader was missing from builds (fixed before build 49).**
+`.easignore` listed `ios/` without a leading slash, which also dropped
+`modules/receipt-text/ios` from EAS builds. It now reads `/ios/` and
+`/android/`.
+
+**A long receipt glued into one picture (fixed in build 50).** The scanner
+used to stack a long receipt's pages into one tall picture: the print shrank
+below what a reader can see, and lines caught on two pages counted twice.
+Each page is now read on its own and the pages are joined where their lines
+repeat (`readReceiptParts`).
 
 ## Local search consistency and cross-commune record opening
 

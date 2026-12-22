@@ -72,6 +72,9 @@ export function rowsOf(seen: Seen): Row[] {
   const slopes = lines.filter((line) => Math.hypot(line.right[0] - line.left[0], line.right[1] - line.left[1]) > line.height * 3)
     .map((line) => Math.atan2(line.right[1] - line.left[1], line.right[0] - line.left[0]));
   const tilt = median(slopes);
+  // A reader sometimes boxes several lines as one tall piece; measured by its own height, it would swallow every row it overlaps.
+  const most = median(lines.map((line) => line.height)) * 2;
+  const tall = (h: number) => (most > 0 ? Math.min(h, most) : h);
   const cos = Math.cos(-tilt), sin = Math.sin(-tilt);
   const level = ([x, y]: [number, number]): [number, number] => [x * cos - y * sin, x * sin + y * cos];
   const pieces = lines.map((line): Piece => {
@@ -81,11 +84,11 @@ export function rowsOf(seen: Seen): Row[] {
   const rows: Row[] = [];
   for (const piece of pieces) {
     const row = rows[rows.length - 1];
-    if (row && Math.abs(piece.y - row.y) < Math.max(piece.h, row.h) * 0.5) {
+    if (row && Math.abs(piece.y - row.y) < Math.max(tall(piece.h), row.h) * 0.5) {
       row.pieces.push(piece);
       row.y = row.pieces.reduce((sum, item) => sum + item.y, 0) / row.pieces.length;
-      row.h = Math.max(row.h, piece.h);
-    } else rows.push({ pieces: [piece], text: "", y: piece.y, h: piece.h });
+      row.h = Math.max(row.h, tall(piece.h));
+    } else rows.push({ pieces: [piece], text: "", y: piece.y, h: tall(piece.h) });
   }
   for (const row of rows) {
     row.pieces.sort((a, b) => a.x0 - b.x0);
@@ -104,7 +107,8 @@ const DATE_SHAPES: Array<[RegExp, "dmy" | "ymd" | "dMy" | "Mdy"]> = [
   [new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-/]*${MONTH}[\\s\\-/,']*(\\d{4}|\\d{2})(?!\\d)`, "gi"), "dMy"],
   [new RegExp(`\\b${MONTH}\\s*(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{4})(?!\\d)`, "gi"), "Mdy"],
 ];
-const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]m)?/gi;
+// 13:07, 1:07PM, and "07.22 PM" or "Time: 07.22" as some tills print it, which is never a price.
+const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\b\.?)?|(?<![\d.,])\d{1,2}\.\d{2}\s?[ap]\.?m\b\.?|(?<=\btime\b\W{0,3})\d{1,2}[.:]\d{2}(?![\d.,])/gi;
 
 function iso(year: number, month: number, day: number): string | null {
   const y = year < 100 ? 2000 + year : year;
@@ -291,13 +295,49 @@ export function readReceiptText(seen: Seen, options: ReadOptions): ReceiptReadin
   return readRows(rowsOf(seen), options);
 }
 
-function readRows(rows: Row[], options: ReadOptions): ReceiptReading {
-  if (!rows.length) return NOTHING_READ;
+function readRows(read: Row[], options: ReadOptions): ReceiptReading {
+  if (!read.length) return NOTHING_READ;
+  const rows = tidyRows(read);
   const total = totalOf(rows);
   const shop = shopOf(rows);
+  const currency = currencyOf(rows);
+  // A receipt in dollars writes its dates month first, whatever the commune counts in.
+  const monthFirst = !!options.monthFirst || currency === "USD";
   const earliest = addDays(options.today, -366);
-  const date = rows.flatMap((row) => datesIn(row.text, !!options.monthFirst)).find((value) => value <= options.today && value >= earliest) ?? null;
-  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency: currencyOf(rows), items: itemsOf(rows) };
+  const date = rows.flatMap((row) => datesIn(row.text, monthFirst)).find((value) => value <= options.today && value >= earliest) ?? null;
+  return { amountMinor: total.amountMinor, amountSure: total.sure, title: shop.title, date, category: shop.category, currency, items: itemsOf(rows, total.amountMinor) };
+}
+
+// "39.0": a price with one figure after the point, as some tills print every price.
+const ONE_PLACE = /(?<![\d.,])(\d{1,6}[.,]\d)(?![\d.,%])(?!\s?(?:kg|g|l|ml|lb|oz|cl)\b)/gi;
+const ENDS_ONE_PLACE = /(?<![\d.,])\d{1,6}[.,]\d\s*$/;
+const ENDS_TWO_PLACES = /\d[.,]\s?\d{2}\s*$/;
+// "39:0" at the end of a row: the point read as a colon. A time always has two figures after its colon.
+const COLON_PLACE = /(?<![\d.,:])(\d{1,6}):(\d)\s*$/;
+// A letter or two printed after a price: the tax code ("8.99 T", "2.50 A", "1.99 F"), never a unit. A reader can take a T for an arrow.
+const CODE_AFTER_PRICE = /(\d[.,]\s?\d{1,2})\s?(?:(?!(?:kg|lb|oz|ml|cl|ea|pc|pk|ct|am|pm|g|l)\b)[a-z]{1,2}\b|\*{1,2}|[↑†])\s*$/i;
+
+/**
+ * The rows as the rest of the reading wants them: a code after a price
+ * dropped, and a receipt that prints every price with one figure after the
+ * point ("39.0") read in pence ("39.00"). One-place figures are only read as
+ * prices when most priced rows end that way, so "2.5" elsewhere stays a
+ * number.
+ */
+function tidyRows(rows: Row[]): Row[] {
+  const coded = rows.map((row) => ({ ...row, text: row.text.replace(CODE_AFTER_PRICE, "$1") }));
+  const onePlace = coded.filter((row) => ENDS_ONE_PLACE.test(row.text)).length;
+  const twoPlaces = coded.filter((row) => ENDS_TWO_PLACES.test(row.text)).length;
+  if (onePlace < 2 || onePlace <= twoPlaces) return coded;
+  return coded.map((row) => ({ ...row, text: oneToTwo(row.text.replace(COLON_PLACE, "$1.$2")) }));
+}
+
+/** Two places for every one-place figure in a row, leaving its dates and times as they were. */
+function oneToTwo(text: string): string {
+  const kept: string[] = [];
+  const hidden = DATE_SHAPES.reduce((left, [shape]) => left.replace(shape, (found) => `\u0000${kept.push(found) - 1}\u0000`), text)
+    .replace(TIME, (found) => `\u0000${kept.push(found) - 1}\u0000`);
+  return hidden.replace(ONE_PLACE, (figure) => `${figure}0`).replace(/\u0000(\d+)\u0000/g, (_, index) => kept[Number(index)]);
 }
 
 // ---- A long receipt in parts ----
@@ -445,11 +485,20 @@ function joinParts(all: Row[][]): { rows: Row[]; unjoined: number } {
 
 // Where the list of things ends: the first line that sums them up.
 const LIST_ENDS = /sub\s?-?\s?total|\btotal\b|\bbalance\b|amount\s+(due|to\s+pay|payable)|\bto\s+pay\b/;
+
+/** A priced row that starts with "Subtotal" or "Total" as a reader misspells it: "Subtotw", "T0tai". */
+function sumsUp(row: Row): boolean {
+  const first = letters(row.text).match(/^[^a-z]*([a-z]+(?:\s?-?\s?[a-z]+)?)/)?.[1]?.replace(/[\s-]/g, "") ?? "";
+  if (amountsIn(row.text).length === 0) return false;
+  return (first.length >= 6 && editDistance(first.slice(0, 8), "subtotal") <= 2) || (first.length === 5 && editDistance(first, "total") <= 1);
+}
 const SERVICE = /\bservice\b|gratuity|\btips?\b/;
 const FEE = /\bdelivery\b|\bfee\b|\bsurcharge\b|\bcarrier\s+bag|\bbag\s+charge|\bcorkage\b|\bcover\s+charge\b/;
+// Tax added on top of the prices, as receipts in America, Canada and Australia print it before the total.
+const TAX = /\btax\b|\b(gst|hst|pst|qst|vat)\b/;
 const DISCOUNT = /discount|\bsavings?\b|\bsaved\b|\bpromo|\bvoucher|\bcoupon|\boffer\b|reduction|\bdeal\b|clubcard\s+price|nectar\s+price|member\s+price|\boff\b/;
 // "2 x Fish and chips", "2x Fish", "2 Fish and chips" at the start; "Croissant x4" at the end; "2 @ 1.50" anywhere.
-const LEADING_QTY = /^\s*(\d{1,2})\s*[x×*]\s+|^\s*([2-9])\s+(?!(?:pack|pk|pcs|pieces|rolls?|kg|g|l|ml|litres?|for)\b)(?=[a-z])/i;
+const LEADING_QTY = /^\s*(\d{1,2})\s*[x×*]\s+|^\s*([1-9])\s+(?!(?:pack|pk|pcs|pieces|rolls?|kg|g|l|ml|litres?|for)\b)(?=[a-z])/i;
 const TRAILING_QTY = /\s+[x×*]\s?(\d{1,2})\s*$/i;
 const AT_QTY = /(?<![\d.,])(\d{1,2})\s?@/;
 // A weight and its price a kilo, printed under the thing weighed.
@@ -502,13 +551,24 @@ function itemName(words: string, trailing: boolean): string {
  * up, and what the end of the receipt adds or takes off (service, a tip, a
  * fee, a discount) before the total. A discount printed under a thing comes
  * off that thing. Whether it all adds up is for `addsUp` to say.
+ *
+ * Tax is kept only when the total shows it was added on top ("Subtotal
+ * 44.33, State tax 1.26, Total 45.59"): where prices already include it, as
+ * in Britain, the line only says how much of the total was tax.
  */
-export function itemsOf(rows: Row[]): ReceiptItems | null {
-  const end = rows.findIndex((row) => LIST_ENDS.test(letters(row.text)) && !SERVICE.test(letters(row.text)));
+export function itemsOf(rows: Row[], totalMinor: number | null = null): ReceiptItems | null {
+  const end = rows.findIndex((row) => (LIST_ENDS.test(letters(row.text)) || sumsUp(row)) && !SERVICE.test(letters(row.text)));
   const listEnd = end < 0 ? rows.length : end;
   type Found = { name: string; minor: number; qty: number };
   const found: Found[] = [];
   const extras: ReceiptExtra[] = [];
+  const taxes: ReceiptExtra[] = [];
+  const taxOf = (row: Row, minor: number) => {
+    if (!TAX.test(letters(row.text)) || SERVICE.test(letters(row.text))) return;
+    // "STATE TAX I $1.26" is "State tax".
+    const name = itemName(bare(row.text), false).replace(/^(.*?\b(tax|gst|hst|pst|qst|vat))\b.*$/i, "$1");
+    taxes.push({ kind: "fee", name: name || "Tax", minor });
+  };
   const extraOf = (row: Row, minor: number): ReceiptExtra | null => {
     const text = letters(row.text);
     const name = itemName(bare(row.text), false) || "Extra";
@@ -541,7 +601,7 @@ export function itemsOf(rows: Row[]): ReceiptItems | null {
       if (last.minor > minor) { last.minor -= minor; continue; }
     }
     if (extra) { extras.push(extra); continue; }
-    if (rankOf(row) !== "other") continue;
+    if (rankOf(row) !== "other") { taxOf(row, minor); continue; }
     const words = bare(row.text);
     const counted = quantityOf(words, minor);
     const name = itemName(words, counted.trailing);
@@ -558,6 +618,7 @@ export function itemsOf(rows: Row[]): ReceiptItems | null {
     if (minor === null) continue;
     const extra = extraOf(row, minor);
     if (extra) extras.push(extra);
+    else taxOf(row, minor);
   }
   if (!found.length) return null;
   const lines: ItemLine[] = [];
@@ -565,6 +626,11 @@ export function itemsOf(rows: Row[]): ReceiptItems | null {
     const base = Math.floor(item.minor / item.qty), over = item.minor - base * item.qty;
     for (let unit = 0; unit < item.qty; unit++) lines.push({ name: item.name, minor: base + (unit < over ? 1 : 0), group, unit, units: item.qty });
   });
+  if (taxes.length && totalMinor !== null) {
+    const without = Math.abs(addsUp({ lines, extras }, totalMinor).offByMinor);
+    const withTax = Math.abs(addsUp({ lines, extras: [...extras, ...taxes] }, totalMinor).offByMinor);
+    if (withTax < without) extras.push(...taxes);
+  }
   return { lines, extras };
 }
 

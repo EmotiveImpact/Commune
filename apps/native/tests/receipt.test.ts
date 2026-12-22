@@ -5,6 +5,8 @@ import { addReceipt, ownerOf, parseReceipts, receiptName, removeReceipt } from "
 import sampleReads from "./fixtures/receipt-seen.json";
 import browserReads from "./fixtures/receipt-seen-web.json";
 import longReads from "./fixtures/receipt-seen-long.json";
+import smallReads from "./fixtures/receipt-seen-small.json";
+import smallApple from "./fixtures/receipt-seen-small-apple.json";
 
 type Line = string | [label: string, price: string] | { text: string; big: true };
 
@@ -370,5 +372,82 @@ describe("a long receipt in parts", () => {
   it("knows a weighed line when the reader misses its @", () => {
     const shop = read([{ text: "MARKET", big: true }, ["BANANAS LOOSE", "£0.92"], "0.440 kg £2.10/kg", ["BREAD", "£1.35"], ["TOTAL", "£2.27"]]);
     expect(shop.items!.lines.map((line) => [line.name, line.minor])).toEqual([["Bananas loose", 92], ["Bread", 135]]);
+  });
+});
+
+describe("small pictures and other tills", () => {
+  // Two receipts saved from web pages, each a few hundred pixels tall, read by
+  // the browser's reader after drawing them 2000 pixels long, and the American
+  // one as it was read before, at its own size. Private codes were left out.
+  const small = smallReads as unknown as Record<string, { width: number; height: number; boxes: CorneredText[] }>;
+  const seen = (name: string) => seenFromCorners(small[name].width, small[name].height, small[name].boxes);
+  const today = { today: "2026-12-20" };
+  const named = (lines: ItemLine[]) => lines.map((line) => [line.name, line.minor]);
+
+  it("reads every item on an American receipt, without the tax code after each price, and the sales tax added on top", () => {
+    const shop = readReceiptText(seen("trader-joes.png"), today);
+    expect(shop.amountMinor).toBe(4559);
+    expect(shop.currency).toBe("USD");
+    expect(shop.items!.lines).toHaveLength(14);
+    expect(named(shop.items!.lines).slice(0, 3)).toEqual([["Jasmine bush 6\"", 899], ["Recycled bath tissue 2PLY", 499], ["Milk half gallon lon fat 2%", 249]]);
+    expect(shop.items!.extras).toEqual([{ kind: "fee", name: "State tax", minor: 126 }]);
+    expect(addsUp(shop.items!, 4559).offByMinor).toBe(0);
+  });
+
+  it("reads the same two receipts from Apple's reader, enlarged the same way", () => {
+    // Read on a Mac with the phone's own Swift code (modules/receipt-text/tests/run.sh).
+    const apple = smallApple as unknown as Record<string, Seen>;
+    const shop = readReceiptText(apple["trader-joes.png"], today);
+    expect(shop.amountMinor).toBe(4559);
+    expect(shop.items!.lines).toHaveLength(14);
+    // It read the tax as $1.25, so the check finds a cent missing.
+    expect(shop.items!.extras).toEqual([{ kind: "fee", name: "State tax", minor: 125 }]);
+    expect(addsUp(shop.items!, 4559).offByMinor).toBe(1);
+    const steak = readReceiptText(apple["black-hide.png"], today);
+    expect(steak.amountMinor).toBe(33400);
+    // "39:0" is read as 39.0; "85.0" came out as "850" with no point, so the eye fillet is missing and the check says £83.
+    expect(named(steak.items!.lines)).toEqual([["Entrée platter", 3900], ["Striploin 300G", 7800], ["Rib eye 350G", 9800], ["Cheddar mash", 1050], ["Cheddar mash", 1050], ["Red wine", 1500]]);
+    expect(addsUp(steak.items!, 33400).offByMinor).toBe(8300);
+  });
+
+  it("keeps the lines apart when the reader boxes several lines as one", () => {
+    const rows = rowsOf(seen("trader-joes-small.png"));
+    expect(rows.some((row) => /SLICED BLACK OLIVES/.test(row.text) && /SUBTOTAL/.test(row.text))).toBe(false);
+    expect(rows.find((row) => /SUBTOTAL/.test(row.text))!.text.length).toBeLessThan(80);
+  });
+
+  it("reads prices printed with one figure after the point, and a time with a dot is never one", () => {
+    const steak = readReceiptText(seen("black-hide.png"), today);
+    expect(steak.amountMinor).toBe(33400);
+    expect(steak.title).toBe("Black Hide");
+    // The reader took a 96.0 for 98.0, so it comes out £2 over: the adding-up check says so.
+    expect(named(steak.items!.lines)).toEqual([["Entrée platter", 3900], ["Striploin 300G", 7800], ["Eyefillet 270G", 8500], ["Ib eye 350G", 9800], ["Cheooar mash", 1050], ["Cheooar mash", 1050], ["Red wne", 1500]]);
+    expect(addsUp(steak.items!, 33400).offByMinor).toBe(-200);
+  });
+
+  it("only reads one-place figures as prices when the receipt prints its prices that way", () => {
+    const mixed = read([{ text: "DELI", big: true }, ["HAM 0.5 KG", "£4.50"], ["SPRITZ 12.5", "£6.00"], ["TOTAL", "£10.50"]]);
+    expect(named(mixed.items!.lines)).toEqual([["Ham 0.5 kg", 450], ["Spritz 12.5", 600]]);
+    const tenths = read([{ text: "GRILL", big: true }, "Time: 19.05", ["1 BURGER", "16.5"], ["2 CHIPS", "9.0"], ["1 COLA", "4:5"], ["TOTAL", "30.0"]]);
+    expect(tenths.amountMinor).toBe(3000);
+    // Apple's reader took the point of "4.5" for a colon.
+    expect(named(tenths.items!.lines)).toEqual([["Burger", 1650], ["Chips", 450], ["Chips", 450], ["Cola", 450]]);
+  });
+
+  it("drops the code a till prints after a price, but not a weight", () => {
+    const codes = read([{ text: "MARKET", big: true }, ["BREAD", "£1.35 A"], ["MILK", "0.95 B"], ["APPLES", "1.20 kg"], ["TOTAL", "£2.30"]]);
+    expect(named(codes.items!.lines)).toEqual([["Bread", 135], ["Milk", 95]]);
+  });
+
+  it("leaves VAT out where prices already include it", () => {
+    const pub = read([{ text: "THE CROWN", big: true }, ["2 PINTS", "£11.00"], ["CRISPS", "£1.50"], ["TOTAL", "£12.50"], ["VAT 20%", "£2.08"]]);
+    expect(pub.items!.extras).toEqual([]);
+    const shop = read([{ text: "CORNER STORE", big: true }, ["SODA", "$2.00"], ["CHIPS", "$3.00"], ["SUBTOTAL", "$5.00"], ["TAX", "$0.44"], ["TOTAL", "$5.44"]]);
+    expect(shop.items!.extras).toEqual([{ kind: "fee", name: "Tax", minor: 44 }]);
+  });
+
+  it("ends the list at a Subtotal the reader misspelt", () => {
+    const misread = read([{ text: "CAFE", big: true }, ["TEA", "£2.00"], ["SCONE", "£3.00"], ["Subtotw", "£5.00"], ["TOTAL", "£5.00"]]);
+    expect(named(misread.items!.lines)).toEqual([["Tea", 200], ["Scone", 300]]);
   });
 });
