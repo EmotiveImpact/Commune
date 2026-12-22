@@ -121,7 +121,7 @@ try {
   const sentId = (await pool.query("SELECT id FROM public.commune_invites WHERE token_hash=$1", [tokenHash(token)])).rows[0].id;
   assert.equal(sent.subject, "Admin invited you to join “Invitation test” on Commune");
   assert.equal(sent.from, '"Admin via Commune" <test@example.test>');
-  assert.equal(sent.reply_to, "hello@ourcommune.io");
+  assert.equal("reply_to" in sent, false, "replies go back to the address the invitation came from");
   assert.ok(sent.html.includes("Admin is already in"), "the commune's only member is the inviter");
   assert.ok(sent.text.startsWith("Admin has invited you to join “Invitation test” as a member."));
   assert.ok(sent.text.includes(`mailto:support@ourcommune.io?subject=Report%20invitation%20${sentId}`));

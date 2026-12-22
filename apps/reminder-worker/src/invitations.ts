@@ -7,11 +7,12 @@ export class InvitationEmailError extends Error {
 }
 
 type Config = { apiKey: string; from: string; appUrl: string; invitesFrom?: string };
+// reply_to appears only in payloads frozen before 22 Dec 2026, and a retry
+// must send exactly what was frozen. New invitations have none, so a reply
+// goes back to the address the invitation came from.
 type Payload = { from: string; to: string[]; reply_to?: string; subject: string; html: string; text: string };
 const TOKEN_PLACEHOLDER = "COMMUNE_INVITATION_TOKEN";
 const REPORT_ADDRESS = "support@ourcommune.io";
-// Replies to an invitation reach a person at Commune.
-export const INVITATION_REPLY_TO = "hello@ourcommune.io";
 const INVITER_FALLBACK = "A Commune member";
 // Names come from people. Keep each on one line, and drop the marks that
 // reorder text on screen, so a reader sees the characters that were checked.
@@ -239,7 +240,7 @@ export async function sendInvitationEmail(pool: Pool, actor: string, token: stri
           WHERE x.commune_id=$1 AND x.active AND x.user_id<>$2 ORDER BY x.joined_at LIMIT 6)) u ON u.id=m.user_id::text
         WHERE m.commune_id=$1 AND m.active AND m.user_id<>$2 ORDER BY m.joined_at`, [invite.commune_id, actor])).rows
         .map((row) => inviterName(row.name)).filter((name) => name !== INVITER_FALLBACK);
-      payload = { from: invitationFrom(config.invitesFrom ?? config.from, inviter), to: [invite.email], reply_to: INVITATION_REPLY_TO, ...renderInvitationEmail({
+      payload = { from: invitationFrom(config.invitesFrom ?? config.from, inviter), to: [invite.email], ...renderInvitationEmail({
         commune: invite.commune_name, inviter, role: invite.role, appUrl: config.appUrl, inviteId,
         kind: invite.commune_kind, members,
         expires: new Date(invite.expires_at).toISOString().slice(0, 10),
