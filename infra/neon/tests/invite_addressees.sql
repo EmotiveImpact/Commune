@@ -7,6 +7,7 @@ DECLARE
   v_commune uuid;
   v_token text;
   v_id uuid;
+  v_new uuid;
   v_count integer;
   v_a jsonb;
   v_b jsonb;
@@ -52,6 +53,57 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', 'ia-maya', 'role', 'authenticated')::text, true);
   SELECT count(*) INTO v_count FROM public.my_invites();
   IF v_count <> 0 THEN RAISE EXCEPTION 'A declined invitation came straight back'; END IF;
+
+  -- The no is kept for them, as one row, and can be undone. Nobody else can.
+  SELECT count(*), max(d.id::text)::uuid INTO v_count, v_new FROM public.my_declined_invites() d WHERE d.commune_name = 'Elm Road' AND d.invited_by_name = 'Jean Phil' AND d.keep_until = d.declined_at + interval '30 days';
+  IF v_count <> 1 THEN RAISE EXCEPTION 'The declined invitation was not kept'; END IF;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'ia-theo', 'role', 'authenticated')::text, true);
+  SELECT count(*) INTO v_count FROM public.my_declined_invites();
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Someone else sees the no'; END IF;
+  PERFORM public.restore_my_invite(v_id);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'ia-maya', 'role', 'authenticated')::text, true);
+  SELECT count(*) INTO v_count FROM public.my_invites();
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Someone else took the no back'; END IF;
+  PERFORM public.restore_my_invite(v_id);
+  SELECT count(*) INTO v_count FROM public.my_invites();
+  IF v_count <> 1 OR EXISTS (SELECT 1 FROM public.my_declined_invites()) THEN RAISE EXCEPTION 'Undo did not bring it back'; END IF;
+  PERFORM public.decline_my_invite(v_id);
+
+  -- They can still join after the link's seven days, until the 30 days are up
+  -- or the admin withdraws it. Tried in a block that is rolled back.
+  UPDATE public.commune_invites SET created_at = now() - interval '20 days', expires_at = now() - interval '13 days' WHERE commune_id = v_commune;
+  SELECT d.id INTO v_new FROM public.my_declined_invites() d;
+  IF v_new IS DISTINCT FROM v_id THEN RAISE EXCEPTION 'The kept invitation went with its link'; END IF;
+  BEGIN
+    PERFORM public.accept_my_invite(v_id);
+    IF NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id = 'ia-maya' AND active) THEN RAISE EXCEPTION 'Did not join after a no'; END IF;
+    IF EXISTS (SELECT 1 FROM commune_private.invite_addressees WHERE user_id = 'ia-maya' AND declined_at IS NOT NULL) THEN RAISE EXCEPTION 'The no outlived joining'; END IF;
+    RAISE EXCEPTION 'undo' USING ERRCODE = 'ZZ001';
+  EXCEPTION WHEN SQLSTATE 'ZZ001' THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.commune_invites SET revoked_at = now() WHERE id = v_id;
+    IF EXISTS (SELECT 1 FROM public.my_declined_invites()) THEN RAISE EXCEPTION 'A withdrawn invitation was kept'; END IF;
+    BEGIN
+      PERFORM public.accept_my_invite(v_id);
+      RAISE EXCEPTION 'Joined from a withdrawn invitation';
+    EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+    END;
+    RAISE EXCEPTION 'undo' USING ERRCODE = 'ZZ001';
+  EXCEPTION WHEN SQLSTATE 'ZZ001' THEN NULL;
+  END;
+  BEGIN
+    UPDATE commune_private.invite_addressees SET declined_at = now() - interval '31 days' WHERE declined_at IS NOT NULL;
+    IF EXISTS (SELECT 1 FROM public.my_declined_invites()) THEN RAISE EXCEPTION 'Kept for more than 30 days'; END IF;
+    BEGIN
+      PERFORM public.accept_my_invite(v_id);
+      RAISE EXCEPTION 'Joined after the 30 days';
+    EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+    END;
+    RAISE EXCEPTION 'undo' USING ERRCODE = 'ZZ001';
+  EXCEPTION WHEN SQLSTATE 'ZZ001' THEN NULL;
+  END;
+  UPDATE public.commune_invites SET created_at = now(), expires_at = now() + interval '7 days' WHERE commune_id = v_commune;
 
   -- After 30 days a new one shows, and joining from the app works once.
   UPDATE commune_private.invite_addressees SET declined_at = now() - interval '31 days' WHERE declined_at IS NOT NULL;

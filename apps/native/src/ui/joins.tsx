@@ -3,10 +3,10 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { Plus, X } from "lucide-react-native";
 import { firstName, joinAnd } from "../lib/format";
-import type { MyInvite } from "../lib/backend";
-import { askedWords } from "../lib/joinCodes";
+import type { DeclinedInvite, MyInvite } from "../lib/backend";
+import { askedWords, daysLeft } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
-import { Avatar, Button, ErrorText, Faces, Panel, Row, T } from "./kit";
+import { Avatar, Button, ErrorText, Faces, Kicker, Panel, Row, T } from "./kit";
 import { haptic, PressScale } from "./motion";
 import { useToast } from "./toast";
 import { useTheme } from "./theme";
@@ -69,20 +69,27 @@ export function JoinWaitingCard({ communeId }: { communeId?: string }) {
 
 /**
  * Someone who has your number invited you to their commune. Shown on Home,
- * one card for each, with Join and a small ✕ to say no.
+ * one card for each, with Join and a small ✕ to say no. A no can be undone
+ * from the toast, and waits in Notifications for 30 days (Edem, 22 Dec).
  */
 export function MyInviteCards() {
   const { c } = useTheme();
   const toast = useToast();
-  const { myInvites, acceptMyInvite, declineMyInvite } = useApp();
+  const { myInvites, acceptMyInvite, declineMyInvite, restoreMyInvite } = useApp();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; words: string } | null>(null);
   if (!myInvites.length) return null;
   async function decide(invite: MyInvite, decision: "approve" | "decline") {
     setBusy(invite.id + decision); setError(null);
     try {
-      if (decision === "approve") { await acceptMyInvite(invite); haptic.success(); } else await declineMyInvite(invite);
-      toast(decision === "approve" ? `You’re in ${invite.communeName}.` : "Invitation removed.");
+      if (decision === "approve") {
+        await acceptMyInvite(invite); haptic.success();
+        toast(`You’re in ${invite.communeName}.`);
+      } else {
+        await declineMyInvite(invite);
+        toast("Kept in Notifications for 30 days.", { label: "Undo", onPress: () => void restoreMyInvite(invite)
+          .catch((cause) => toast(failure(cause, "Couldn’t undo that. Try again."))) });
+      }
     } catch (cause) {
       setError({ id: invite.id, words: failure(cause, "Couldn’t save that. Try again.") });
     } finally { setBusy(null); }
@@ -102,6 +109,39 @@ export function MyInviteCards() {
       {error && error.id === invite.id ? <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}><ErrorText>{error.words}</ErrorText></View> : null}
     </View>;
   })}</View>;
+}
+
+/** Invitations you said no to, in Notifications: Join after all, for 30 days. */
+export function DeclinedInvites() {
+  const toast = useToast();
+  const { declinedInvites, acceptMyInvite } = useApp();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  if (!declinedInvites.length) return null;
+  async function join(invite: DeclinedInvite) {
+    setBusy(invite.id); setError("");
+    try {
+      await acceptMyInvite(invite);
+      haptic.success();
+      toast(`You’re in ${invite.communeName}.`);
+    } catch (cause) {
+      setError(failure(cause, "Couldn’t join. Try again."));
+    } finally { setBusy(null); }
+  }
+  return <View style={{ gap: 8 }}>
+    <Kicker>You said no</Kicker>
+    <Panel>{declinedInvites.map((invite, index) => {
+      const from = invite.invitedByName ? firstName(invite.invitedByName) : "Someone";
+      const left = daysLeft(invite.keepUntil);
+      return <Row key={invite.id} first={index === 0}
+        accessibilityLabel={`You said no to ${from}’s invitation to ${invite.communeName}. ${left} to change your mind.`}
+        left={<Avatar name={invite.invitedByName ?? "?"} size={40} />}
+        title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: "500" }}>{invite.communeName}</T>}
+        meta={<T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>From {from} · {left}</T>}
+        right={<Button size="sm" variant="secondary" label="Join" accessibilityLabel={`Join ${invite.communeName} after all`} busy={busy === invite.id} disabled={!!busy} onPress={() => void join(invite)} />} />;
+    })}</Panel>
+    {error ? <ErrorText>{error}</ErrorText> : null}
+  </View>;
 }
 
 /** A small round ✕ to decline and Approve beside it, on the right of a request (Edem, 21 Dec). */

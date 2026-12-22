@@ -8,7 +8,7 @@ import type { Notification, Snapshot } from "../src/lib/types";
 import { useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
 import { Avatar, Button, Empty, Kicker, Panel, Row, State, T } from "../src/ui/kit";
-import { JoinWaitingCard } from "../src/ui/joins";
+import { DeclinedInvites, JoinWaitingCard, MyInviteCards } from "../src/ui/joins";
 import { PressScale } from "../src/ui/motion";
 import { useTheme } from "../src/ui/theme";
 import { FEATURES } from "../src/lib/features";
@@ -45,7 +45,7 @@ type Item = { snapshot: Snapshot; item: Notification };
 export default function Notifications() {
   const { c } = useTheme();
   const router = useRouter();
-  const { snapshots, today, waiting, markAllRead, joinWaiting } = useApp();
+  const { snapshots, today, waiting, markAllRead, joinWaiting, myInvites, declinedInvites } = useApp();
   // What was new when the page opened keeps its dot until you leave.
   const [fresh] = useState(() => new Set(snapshots.flatMap((snapshot) => snapshot.notifications.filter((item) => !item.readAt).map((item) => item.id))));
   // Seeing the list counts as reading it.
@@ -105,13 +105,14 @@ export default function Notifications() {
         right={next ? <View style={{ alignSelf: "center" }}>{next}</View> : undefined} />;
     })}</Panel>;
   }
-  const nothing = !items.length && !toConfirm.length && !joinWaiting.length;
+  const nothing = !items.length && !toConfirm.length && !joinWaiting.length && !myInvites.length && !declinedInvites.length;
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <Stack.Screen options={{ headerRight: gear }} />
     <Body>
       <Pad gap={18}>
-        {toConfirm.length || joinWaiting.length ? <View style={{ gap: 8 }}>
+        {toConfirm.length || joinWaiting.length || myInvites.length ? <View style={{ gap: 8 }}>
           <Kicker>Needs you</Kicker>
+          <MyInviteCards />
           <JoinWaitingCard />
           {toConfirm.length ? <Panel>{toConfirm.map(({ entry, debtor }, index) => {
             const amount = money(debtor.pending!.amountMinor, entry.currency);
@@ -123,13 +124,14 @@ export default function Notifications() {
                 <State lines={1} text={`Sent by ${firstName(debtor.name)}`} tone="attention" />
                 <T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshots.find((s) => s.commune.id === entry.communeId)?.commune.name}</T>
               </View>}
-              right={<Button size="sm" variant={index > 0 || joinWaiting.length ? "secondary" : "primary"} label={`Confirm ${amount}`}
+              right={<Button size="sm" variant={index > 0 || joinWaiting.length || myInvites.length ? "secondary" : "primary"} label={`Confirm ${amount}`}
                 accessibilityLabel={`Confirm ${firstName(debtor.name)} paid ${amount} for ${entry.title}`}
                 onPress={() => router.push(`/confirm/${debtor.pending!.id}`)} />} />;
           })}</Panel> : null}
         </View> : null}
         {todays.length ? <View style={{ gap: 8 }}><Kicker>Today</Kicker>{list(todays)}</View> : null}
         {earlier.length ? <View style={{ gap: 8 }}><Kicker>Earlier</Kicker>{list(earlier)}</View> : null}
+        <DeclinedInvites />
         {nothing ? <Panel><Empty icon={<BellOff size={18} color={c.onSettled} />} title="You’re all caught up"
           body="Payments to confirm, nudges and changes to your expenses show up here." /></Panel> : null}
         <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>Choose what you’re told about with the gear at the top.</T>

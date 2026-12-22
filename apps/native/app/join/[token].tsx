@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import * as Notifications from "expo-notifications";
@@ -14,16 +14,16 @@ import { failure, useApp } from "../../src/state";
 import { Avatar, Button, Cal, ErrorText, Panel, Row, T, TextLink } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
 import { PressScale, Rise } from "../../src/ui/motion";
-import { Text, TextInput } from "../../src/ui/text";
+import { Text } from "../../src/ui/text";
 import { KIND_COVER } from "../../src/ui/faces";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
 
-type Step = "welcome" | "signin" | "part" | "pay" | "notify";
-const ORDER: Step[] = ["welcome", "signin", "part", "pay", "notify"];
+type Step = "welcome" | "part" | "pay" | "notify";
+const ORDER: Step[] = ["welcome", "part", "pay", "notify"];
 
 /**
  * Joining a commune from an invitation, as in v7: welcome over the commune's
- * photo, sign in if needed, your part, how people pay you, notifications.
+ * photo, your part, how people pay you, notifications.
  * Each step's lines rise in 70 ms apart; there is no bounce and no morph.
  * Opened by commune://join/<token>, or from Help's "Preview joining" (demo).
  */
@@ -37,13 +37,15 @@ export default function Join() {
   const opening = useOpening();
   const [step, setStep] = useState<Step>("welcome");
   const [invite, setInvite] = useState<InvitePreview | null | undefined>(undefined);
+  // The server shows an invitation only to someone signed in, so failing to read one signed out doesn't mean it has ended.
+  const [unread, setUnread] = useState(false);
   const [communeId, setCommuneId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    app.backend.previewInvite(token).then((found) => { if (live) setInvite(found); }).catch(() => { if (live) setInvite(null); });
+    app.backend.previewInvite(token).then((found) => { if (live) setInvite(found); }).catch(() => { if (live) { setInvite(null); setUnread(true); } });
     return () => { live = false; };
   }, [app.backend, token]);
 
@@ -60,7 +62,8 @@ export default function Join() {
       setError(failure(cause, "Couldn’t join. The invitation may have expired; ask for a new one."));
     } finally { setBusy(false); }
   };
-  const join = () => (app.status === "signed-out" ? setStep("signin") : void accept());
+  // Signed out: an account first, through the opening, which comes back here.
+  const join = () => (app.status === "signed-out" ? router.replace({ pathname: "/opening", params: { invite: token } }) : void accept());
   const finish = (notifications: boolean) => {
     const name = (communeId && app.snapshotOf(communeId)?.commune.name) || invite?.communeName || "your commune";
     if (communeId) setFirstDay({ communeId, communeName: name, partSeen: true, notifications, dismissed: false });
@@ -70,16 +73,18 @@ export default function Join() {
     router.replace("/");
   };
 
+  if (unread && app.status === "signed-out") return <Redirect href={{ pathname: "/opening", params: { invite: token } }} />;
+
   const name = invite?.communeName ?? "a commune";
   const kind = invite?.kind ?? "household";
   const at = ORDER.indexOf(step);
-  const progress = (light?: boolean) => <View accessibilityLabel={`Step ${at + 1} of 5`} style={{ flexDirection: "row", gap: 5 }}>
+  const progress = (light?: boolean) => <View accessibilityLabel={`Step ${at + 1} of ${ORDER.length}`} style={{ flexDirection: "row", gap: 5 }}>
     {ORDER.map((item, index) => <View key={item} style={{ width: 22, height: 4, borderRadius: 2,
       backgroundColor: index <= at ? (light ? "#fff" : c.ink) : light ? "rgba(255,255,255,0.42)" : c.outline }} />)}
   </View>;
   const top = (light: boolean, right?: ReactNode) => <View style={{ flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8 }}>
     <View style={{ flex: 1, alignItems: "flex-start" }}>
-      {at > 0 && step !== "part" ? <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Back" onPress={() => setStep(ORDER[at - 1] === "signin" && app.status !== "signed-out" ? "welcome" : ORDER[at - 1])}
+      {at > 0 && step !== "part" ? <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Back" onPress={() => setStep(ORDER[at - 1])}
         style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><ChevronLeft size={22} color={light ? "#fff" : c.ink} /></PressScale> : null}
     </View>
     {progress(light)}
@@ -136,7 +141,6 @@ export default function Join() {
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
     {top(false, step === "pay" ? <TextLink label="Skip" onPress={() => setStep("notify")} /> : undefined)}
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: insets.bottom + 24, gap: 18 }}>
-      {step === "signin" ? <SignInStep name={name} error={error} busy={busy} onSignedIn={() => void accept()} /> : null}
       {step === "part" && communeId ? <PartStep communeId={communeId} inviter={invite?.inviterName} onNext={() => setStep("pay")} /> : null}
       {step === "pay" ? <PayStep onNext={() => setStep("notify")} /> : null}
       {step === "notify" ? <NotifyStep name={name} onDone={finish} /> : null}
@@ -150,29 +154,6 @@ export function Head({ over, title, body }: { over: string; title: string; body:
     <T kind="display" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 33 }}>{title}</T>
     <T kind="bodyL" muted>{body}</T>
   </Rise>;
-}
-
-export function SignInStep({ name, error, busy, onSignedIn }: { name: string; error: string; busy: boolean; onSignedIn(): void }) {
-  const { c } = useTheme();
-  const { signIn, backend } = useApp();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [working, setWorking] = useState(false);
-  const [problem, setProblem] = useState("");
-  async function go() {
-    setWorking(true); setProblem("");
-    try { await signIn(email.trim(), password); onSignedIn(); } catch (cause) { setProblem(failure(cause, "Couldn’t sign in.")); } finally { setWorking(false); }
-  }
-  const input = { height: 48, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline, paddingHorizontal: 14, fontSize: 16, color: c.ink };
-  return <>
-    <Head over="Sign in" title={`Sign in to join ${name}`} body={backend.mode === "demo" ? "This is the sample account. Nothing you do here reaches anyone." : "Use your Commune account, or create one on the web app first."} />
-    {backend.mode === "demo" ? <Rise index={1}><Button size="lg" block label="Open the demo" busy={working || busy} onPress={() => void go()} /></Rise> : <Rise index={1} style={{ gap: 12 }}>
-      <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={c.ink2} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={input} />
-      <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={c.ink2} secureTextEntry autoComplete="current-password" textContentType="password" style={input} onSubmitEditing={() => void go()} />
-      <Button size="lg" block label="Sign in and join" busy={working || busy} disabled={!email || !password} onPress={() => void go()} />
-    </Rise>}
-    <ErrorText>{problem || error}</ErrorText>
-  </>;
 }
 
 function PartStep({ communeId, inviter, onNext }: { communeId: string; inviter?: string; onNext(): void }) {

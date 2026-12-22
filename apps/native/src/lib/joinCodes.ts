@@ -92,3 +92,9 @@ export function askedWords(createdAt: string, now = new Date()): string {
   const days = Math.round(hours / 24);
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
+
+/** "12 days left", and "Last day" when there is less than one to go. */
+export function daysLeft(until: string, now = Date.now()): string {
+  const days = Math.ceil((Date.parse(until) - now) / 86400000);
+  return days > 1 ? `${days} days left` : "Last day";
+}

@@ -422,6 +422,17 @@ export function neonCall(config: NeonConfig): Call {
         invitedByName: row.invited_by_name == null ? null : str(row.invited_by_name), createdAt: str(row.created_at), expiresAt: str(row.expires_at),
       })) };
     }
+    if (path === "/my-invites/declined" && method === "GET") {
+      const list = await rpc("my_declined_invites");
+      return { invites: (Array.isArray(list) ? list : []).map(asObject).map((row) => ({
+        id: str(row.id), communeId: str(row.commune_id), communeName: str(row.commune_name),
+        invitedByName: row.invited_by_name == null ? null : str(row.invited_by_name), declinedAt: str(row.declined_at), keepUntil: str(row.keep_until),
+      })) };
+    }
+    if (method === "POST" && (m = at(/^\/my-invites\/([^/]+)\/restore$/))) {
+      await rpc("restore_my_invite", { p_invite_id: m[1] });
+      return { ok: true };
+    }
     if (method === "POST" && (m = at(/^\/my-invites\/([^/]+)\/accept$/))) return { communeId: await rpc("accept_my_invite", { p_invite_id: m[1] }) };
     if (method === "POST" && (m = at(/^\/my-invites\/([^/]+)\/decline$/))) {
       await rpc("decline_my_invite", { p_invite_id: m[1] });

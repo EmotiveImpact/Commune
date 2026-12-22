@@ -1065,6 +1065,21 @@ route("GET", /^\/api\/my-invites$/, async (req, res) => {
   })) });
 });
 
+// The ones they said no to in the last 30 days, which they can still join.
+route("GET", /^\/api\/my-invites\/declined$/, async (req, res) => {
+  const result = await userAction(req, async (client) => client.query("SELECT * FROM public.my_declined_invites()"));
+  send(res, { invites: result.rows.map((row) => ({
+    id: row.id, communeId: row.commune_id, communeName: row.commune_name, invitedByName: row.invited_by_name,
+    declinedAt: row.declined_at, keepUntil: row.keep_until,
+  })) });
+});
+
+route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/restore$/, async (req, res, match) => {
+  await body(req);
+  await userAction(req, async (client) => client.query("SELECT public.restore_my_invite($1)", [uuid(match[1])]));
+  send(res, { ok: true });
+});
+
 route("POST", /^\/api\/my-invites\/([0-9a-f-]{36})\/accept$/, async (req, res, match) => {
   await body(req);
   const result = await userAction(req, async (client) => client.query("SELECT public.accept_my_invite($1) AS commune_id", [uuid(match[1])]));

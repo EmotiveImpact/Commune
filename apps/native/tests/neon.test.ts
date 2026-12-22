@@ -286,7 +286,11 @@ describe("reading and changing records", () => {
     expect(await backend.myInvites()).toEqual([{ id: "i1", communeId: "c9", communeName: "Elm Road", invitedByName: "Sam", createdAt: "2026-12-22T09:00:00Z", expiresAt: "2026-12-29T09:00:00Z" }]);
     expect(await backend.acceptMyInvite("i1")).toBe("c9");
     await backend.declineMyInvite("i2");
-    expect(said).toEqual(["yes i1", "no i2"]);
+    svc.state.rpc.set("my_declined_invites", () => [{ id: "i2", commune_id: "c8", commune_name: "Oak Lane", invited_by_name: null, declined_at: "2026-12-22T09:00:00Z", keep_until: "2027-01-21T09:00:00Z" }]);
+    svc.state.rpc.set("restore_my_invite", (args) => { said.push(`undo ${args.p_invite_id}`); return null; });
+    expect(await backend.declinedInvites()).toEqual([{ id: "i2", communeId: "c8", communeName: "Oak Lane", invitedByName: null, declinedAt: "2026-12-22T09:00:00Z", keepUntil: "2027-01-21T09:00:00Z" }]);
+    await backend.restoreMyInvite("i2");
+    expect(said).toEqual(["yes i1", "no i2", "undo i2"]);
   });
   it("is honest that the phone cannot email an invitation yet", async () => {
     const { backend } = await signedIn();

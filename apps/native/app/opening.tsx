@@ -5,6 +5,7 @@ import { useApp } from "../src/state";
 import { todayIso } from "../src/lib/format";
 import { arrivalFrom } from "../src/opening/engine";
 import { OpeningFlow, type FlowData, type ScreenId } from "../src/opening/flow";
+import { joinLinkFrom, joinLinkParams, joinLinkRoute } from "../src/opening/joinLink";
 import { useOpening } from "../src/opening/store";
 import { Intro, Invited, Launch, Pick } from "../src/opening/screensStart";
 import { DemoMaths, DemoSettle, DemoSplit } from "../src/opening/screensDemo";
@@ -28,10 +29,12 @@ const SCREENS: Record<ScreenId, React.ComponentType> = {
  * The opening flow, shown the first time Commune opens and from Help.
  * ?from= says how someone arrived: invite-home|trip|work for an invitation,
  * link-<story> for an ad or website link. Anything else is the App Store.
+ * ?code= and ?invite= carry the join link a signed-out person opened, and
+ * ?at=signin opens on "Welcome back".
  */
 export default function Opening() {
   const router = useRouter();
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from, at, code, invite } = useLocalSearchParams<{ from?: string; at?: string; code?: string; invite?: string }>();
   const { backend, status, refresh, setCurrent, signIn } = useApp();
   const { setDisplayName, setCover } = usePrefs();
   const opening = useOpening();
@@ -42,14 +45,14 @@ export default function Opening() {
     // "Use a password instead": the account already exists, made on the web.
     if (d.usePassword) {
       opening.save({ done: true, signedOut: false });
-      router.replace("/sign-in");
+      router.replace({ pathname: "/sign-in", params: joinLinkParams(d.link) });
       return;
     }
     // A live server signs in during the flow, with the emailed code. Anyone
     // who reaches the end without doing so gets the sign-in screen.
     if (backend.mode === "server" && status === "signed-out" && !(await backend.me().catch(() => null))) {
       opening.save({ done: true, signedOut: false });
-      router.replace("/sign-in");
+      router.replace({ pathname: "/sign-in", params: joinLinkParams(d.link) });
       return;
     }
     // The demo: a new person, on a first run or after signing out, gets an
@@ -68,6 +71,13 @@ export default function Opening() {
       if (d.joining.status === "pending") { router.replace(`/join-code/${d.joining.token}`); return; }
       if (d.joining.communeId) setCurrent(d.joining.communeId);
       router.replace("/(tabs)");
+      return;
+    }
+    // Signed in to follow a link: on to that commune's own screen, where they join it.
+    if (d.link && (d.returning || d.link.kind === "invite")) {
+      opening.save({ done: true, signedOut: false });
+      await refresh();
+      router.replace(joinLinkRoute(d.link));
       return;
     }
     if (d.mode === "new" && !d.returning) {
@@ -91,5 +101,5 @@ export default function Opening() {
   }, [backend, status, refresh, setCurrent, setDisplayName, setCover, opening, router, signIn, makeCommune]);
 
   if (!opening.loaded) return null;
-  return <OpeningFlow arrived={arrivalFrom(typeof from === "string" ? from : null)} screens={SCREENS} onFinish={onFinish} backendMode={backend.mode} ways={backend.ways} makeCommune={makeCommune} />;
+  return <OpeningFlow arrived={arrivalFrom(typeof from === "string" ? from : null)} link={joinLinkFrom({ code, invite })} signingIn={at === "signin"} screens={SCREENS} onFinish={onFinish} backendMode={backend.mode} ways={backend.ways} makeCommune={makeCommune} />;
 }

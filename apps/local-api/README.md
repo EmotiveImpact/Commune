@@ -54,6 +54,8 @@ browser code sends same-origin `/api` requests. Non-2xx errors are
 | GET | `/api/invites/:token` | matching signed-in email, or any signed-in account for a personal invitation | `{invite}` or `{invite:null}` |
 | POST | `/api/invites/:token/accept` | `{}` matching signed-in email, or any signed-in account for a personal invitation, which is then used up | `{communeId}` |
 | GET | `/api/my-invites` | signed in | `{invites:[...]}` that reached you by your confirmed number (0051) |
+| GET | `/api/my-invites/declined` | signed in | `{invites:[...]}` you said no to in the last 30 days, each with `keepUntil` |
+| POST | `/api/my-invites/:id/restore` | `{}` the person it reached | `{ok:true}`; takes a no back |
 | POST | `/api/my-invites/:id/accept`, `/decline` | `{}` the person it reached | `{communeId}`, or `{ok:true}`; the sender is not told of a decline |
 | POST | `/api/invites/:id/revoke` | `{}` admin | `{ok:true}` |
 | GET/PUT | `/api/preferences` | PUT `{emailReminders:boolean}` | `{emailReminders}` |

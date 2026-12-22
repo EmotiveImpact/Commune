@@ -169,6 +169,8 @@ export function demoBackend(now: () => string = todayIso): Backend {
   const demoInvites = new Map<string, WaitingInvite[]>();
   // Sam has Maya's number and invited her to 22 Elm Road.
   let samAsked = true;
+  // When you said no to Sam, or null.
+  let samNoAt: number | null = null;
   let fresh = false;
   // A new person's empty account carries the name they typed.
   let name: string | null = null;
@@ -196,9 +198,10 @@ export function demoBackend(now: () => string = todayIso): Backend {
     { id: "jr-priya", communeId: "demo-park", userId: "demo-priya", name: "Ama", email: "ama@example.com",
       createdAt: new Date(Date.now() - 40 * 60000).toISOString(), codeKind: "sticker" },
   ];
-  let elmWaiting = false;
   // The WhatsApp check sends nothing here: the message "arrives" a moment after the screen starts looking for it.
   let whatsApp: { code: string; purpose: "signup" | "signin" | "confirm"; firstLook: number | null } | null = null;
+  // When you asked to join 22 Elm Road. Someone there says yes twenty seconds later.
+  let elmAsked: number | null = null;
   const joinStateOf = (communeId: string): JoinState => {
     const snapshot = data.find((candidate) => candidate.commune.id === communeId);
     if (!snapshot) throw new ApiError("Not a commune member", 403);
@@ -416,11 +419,17 @@ export function demoBackend(now: () => string = todayIso): Backend {
         createdAt: new Date(at - 2 * 3600000).toISOString(), expiresAt: new Date(at + 6 * 86400000).toISOString() }];
     },
     async acceptMyInvite(inviteId) {
-      if (inviteId !== "mi-elm" || !samAsked) throw new ApiError("This invitation is no longer open", 403);
-      samAsked = false;
+      if (inviteId !== "mi-elm" || (!samAsked && samNoAt === null)) throw new ApiError("This invitation is no longer open", 403);
+      samAsked = false; samNoAt = null;
       return await this.acceptInvite("demo");
     },
-    async declineMyInvite() { samAsked = false; },
+    async declineMyInvite() { samAsked = false; samNoAt = Date.now(); },
+    async declinedInvites() {
+      if (samNoAt === null || data.some((item) => item.commune.id === "demo-elm")) return [];
+      return [{ id: "mi-elm", communeId: "demo-elm", communeName: "22 Elm Road", invitedByName: "Sam",
+        declinedAt: new Date(samNoAt).toISOString(), keepUntil: new Date(samNoAt + 30 * 86400000).toISOString() }];
+    },
+    async restoreMyInvite() { if (samNoAt !== null) { samAsked = true; samNoAt = null; } },
     async waitingInvites(communeId) { return [...(demoInvites.get(communeId) ?? [])]; },
     async emailInvitation(token) {
       // The demo sends nothing; it only checks the invitation came from here.
@@ -478,7 +487,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
         commune: { id: "demo-elm", name: "22 Elm Road", kind: "household", currency: "GBP", role: "member", memberCount: 4 },
         members: [
           { ...PEOPLE.sam, role: "admin", active: true }, { ...PEOPLE.jordan, role: "member", active: true },
-          { ...PEOPLE.alex, role: "member", active: true }, { ...PEOPLE.maya, role: "member", active: true },
+          { ...PEOPLE.alex, role: "member", active: true }, { ...PEOPLE.maya, name: viewer().name, role: "member", active: true },
         ],
         expenses: [{
           id: "exp-elm-1", title: "Broadband", category: "Bills", amountMinor: 4000, paidByUserId: "demo-sam",
@@ -522,10 +531,11 @@ export function demoBackend(now: () => string = todayIso): Backend {
     },
     async previewJoinCode(token) {
       if (token === DEMO_ELM_STICKER) {
+        if (elmAsked && Date.now() - elmAsked > 20_000) await this.acceptInvite("demo");
         if (data.some((snapshot) => snapshot.commune.id === "demo-elm")) {
           return { communeName: "22 Elm Road", communeKind: "household", memberCount: 4, joinMode: "approve", alreadyMember: true, waiting: false };
         }
-        return { communeName: "22 Elm Road", communeKind: "household", memberCount: 3, joinMode: "approve", alreadyMember: false, waiting: elmWaiting };
+        return { communeName: "22 Elm Road", communeKind: "household", memberCount: 3, joinMode: "approve", alreadyMember: false, waiting: elmAsked !== null };
       }
       const code = joinCodes.find((item) => item.token === token && (!item.expiresAt || new Date(item.expiresAt) > new Date()));
       const snapshot = code && data.find((item) => item.commune.id === code.communeId);
@@ -536,7 +546,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
     async requestToJoin(token) {
       if (token === DEMO_ELM_STICKER) {
         if (data.some((snapshot) => snapshot.commune.id === "demo-elm")) return { status: "already_member", communeId: "demo-elm" };
-        elmWaiting = true;
+        elmAsked ??= Date.now();
         return { status: "pending", requestId: "jr-maya-elm" };
       }
       const code = joinCodes.find((item) => item.token === token);

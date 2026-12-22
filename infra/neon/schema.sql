@@ -1587,8 +1587,9 @@ BEGIN
   SELECT * INTO v_invite FROM public.commune_invites WHERE id = p_invite_id FOR UPDATE;
   IF v_actor IS NULL OR NOT FOUND
     OR NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor]))
-    OR NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees a WHERE a.invite_id = p_invite_id AND a.user_id = v_actor AND a.declined_at IS NULL)
-    OR v_invite.expires_at <= now() OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL
+    OR NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees a WHERE a.invite_id = p_invite_id AND a.user_id = v_actor
+      AND (a.declined_at > now() - interval '30 days' OR (a.declined_at IS NULL AND v_invite.expires_at > now())))
+    OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL
     OR NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = v_invite.commune_id AND m.user_id = v_invite.invited_by AND m.active AND m.role = 'admin') THEN
     RAISE EXCEPTION 'This invitation is no longer open' USING ERRCODE = '42501';
   END IF;
@@ -1598,6 +1599,9 @@ BEGIN
   INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (v_invite.commune_id, v_actor, v_invite.role)
     ON CONFLICT (commune_id, user_id) DO UPDATE SET role = excluded.role, active = true, left_at = NULL, joined_at = now();
   UPDATE public.commune_invites SET accepted_at = now(), accepted_by = v_actor WHERE commune_invites.id = v_invite.id;
+  -- They changed their mind, so an earlier no from them no longer counts.
+  UPDATE commune_private.invite_addressees a SET declined_at = NULL FROM public.commune_invites x
+    WHERE x.id = a.invite_id AND a.user_id = v_actor AND x.commune_id = v_invite.commune_id AND x.invited_by = v_invite.invited_by;
   RETURN v_invite.commune_id;
 END;
 $$;
@@ -2879,6 +2883,35 @@ $$;
 
 
 --
+-- Name: my_declined_invites(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_declined_invites() RETURNS TABLE(id uuid, commune_id uuid, commune_name text, invited_by_name text, declined_at timestamp with time zone, keep_until timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT DISTINCT ON (i.commune_id) i.id, i.commune_id, c.name, u.name, d.last_no, d.last_no + interval '30 days'
+  FROM commune_private.invite_addressees a
+  JOIN public.commune_invites i ON i.id = a.invite_id
+  JOIN public.communes c ON c.id = i.commune_id
+  JOIN LATERAL (SELECT max(n.declined_at) AS last_no FROM commune_private.invite_addressees n
+    JOIN public.commune_invites x ON x.id = n.invite_id
+    WHERE n.user_id = v_actor AND x.commune_id = i.commune_id AND x.invited_by = i.invited_by) d ON d.last_no > now() - interval '30 days'
+  LEFT JOIN LATERAL commune_private.accounts(ARRAY[i.invited_by]) u ON true
+  WHERE a.user_id = v_actor AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+    AND (a.declined_at > now() - interval '30 days' OR (a.declined_at IS NULL AND i.expires_at > now()))
+    AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = i.invited_by AND m.active AND m.role = 'admin')
+    AND NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = v_actor AND m.active)
+  ORDER BY i.commune_id, i.created_at DESC;
+END;
+$$;
+
+
+--
 -- Name: my_invites(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3912,6 +3945,25 @@ BEGIN
       v_expense.id, v_actor, v_report.amount_minor, v_note);
   END IF;
   RETURN commune_private.payment_report_result(v_report.id, false);
+END;
+$$;
+
+
+--
+-- Name: restore_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.restore_my_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  UPDATE commune_private.invite_addressees a SET declined_at = NULL
+    FROM public.commune_invites x, public.commune_invites mine
+    WHERE mine.id = p_invite_id AND x.id = a.invite_id AND a.user_id = v_actor
+      AND x.commune_id = mine.commune_id AND x.invited_by = mine.invited_by
+      AND EXISTS (SELECT 1 FROM commune_private.invite_addressees o WHERE o.invite_id = p_invite_id AND o.user_id = v_actor);
 END;
 $$;
 
@@ -9116,6 +9168,14 @@ GRANT ALL ON FUNCTION public.my_communes() TO authenticated;
 
 
 --
+-- Name: FUNCTION my_declined_invites(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_declined_invites() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_declined_invites() TO authenticated;
+
+
+--
 -- Name: FUNCTION my_invites(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9437,6 +9497,14 @@ GRANT ALL ON FUNCTION public.request_to_join(p_token text, p_request_id uuid) TO
 
 REVOKE ALL ON FUNCTION public.resolve_share_payment_report(p_report_id uuid, p_decision text, p_note text, p_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.resolve_share_payment_report(p_report_id uuid, p_decision text, p_note text, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION restore_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.restore_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_my_invite(p_invite_id uuid) TO authenticated;
 
 
 --

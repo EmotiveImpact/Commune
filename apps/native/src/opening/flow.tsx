@@ -17,6 +17,7 @@ import {
 } from "./engine";
 import { STORIES, type GroupKey, type Invite, type Kind, type Story } from "./stories";
 import { useOpening } from "./store";
+import type { JoinLink } from "./joinLink";
 import type { SignInWays, WhatsAppPurpose } from "../lib/backend";
 
 export type ScreenId =
@@ -63,6 +64,8 @@ export type FlowData = {
   usePassword: boolean;
   /** Joined, or asked to join, a commune that already exists, in place of starting one. */
   joining: { token: string; communeName: string; status: "joined" | "pending"; communeId: string | null } | null;
+  /** The join link this person opened while signed out, until it has been followed. */
+  link: JoinLink | null;
   /** On a real server the commune is made when its join code is first shown, so the code is a real one. */
   communeId: string | null;
   kind: Kind;
@@ -113,8 +116,11 @@ export const useActive = () => useContext(ActiveContext);
 
 type Layer = { id: ScreenId; k: number; role: "enter" | "exit" | "still"; fade: boolean; back: boolean };
 
-export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, makeCommune }: {
-  arrived: Arrival; screens: Record<ScreenId, ComponentType>; onFinish(flow: FlowData): Promise<void>; backendMode: "demo" | "server"; ways: SignInWays;
+export function OpeningFlow({ arrived, link = null, signingIn = false, screens, onFinish, backendMode, ways, makeCommune }: {
+  arrived: Arrival; link?: JoinLink | null;
+  /** Opens on "Welcome back", for someone whose sign-in on this phone has ended. */
+  signingIn?: boolean;
+  screens: Record<ScreenId, ComponentType>; onFinish(flow: FlowData): Promise<void>; backendMode: "demo" | "server"; ways: SignInWays;
   makeCommune(flow: FlowData): Promise<string>;
 }) {
   const opening = useOpening();
@@ -133,7 +139,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
       mode: arrived.startsWith("invite-") ? "invite" : "new", returning: false,
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
-      name: "", phone: "", email: "", codeVia: "number", startedWith: null, phoneConfirmed: null, waFor: "signup", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
+      name: "", phone: "", email: "", codeVia: "number", startedWith: null, phoneConfirmed: null, waFor: "signup", devCode: null, usePassword: false, joining: null, link, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
       ...startingPicks(initialStory.kind), plan: PLANS[0],
     };
   });
@@ -157,9 +163,9 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
   }, [ctx, applyStory]);
   useEffect(() => { if (arrived.startsWith("link-")) markSeen(initialStory.id); }, [arrived, initialStory, markSeen]);
 
-  const [layers, setLayers] = useState<Layer[]>([{ id: "launch", k: 0, role: "still", fade: true, back: false }]);
+  const [layers, setLayers] = useState<Layer[]>([{ id: link ? "signup" : signingIn ? "signin" : "launch", k: 0, role: "still", fade: true, back: false }]);
   const counter = useRef(1);
-  const history = useRef<ScreenId[]>([]);
+  const history = useRef<ScreenId[]>(signingIn && !link ? ["pick"] : []);
   const cur = layers[layers.length - 1].id;
   const curRef = useRef(cur);
   curRef.current = cur;
@@ -170,8 +176,13 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
     if (!opt.back && dataRef.current.mode === "invite") id = INVITE_ROUTE[from]?.[target] ?? target;
     // Someone joining an existing commune picks no plan: that commune already has one.
     if (!opt.back && dataRef.current.joining && from === "reminders" && target === "plans") id = "loading";
+    // Someone who came by a join link has already chosen to join. A scanned code is looked up for
+    // them, with "start or join" one step back; an invitation finishes on its own screen.
+    const link = opt.back || id !== "start" ? null : dataRef.current.link;
+    if (link) id = link.kind === "code" ? "join" : "loading";
     if (id === from) return;
     if (!opt.back && !opt.noStack) history.current.push(from);
+    if (link?.kind === "code") history.current.push("start");
     const fade = opt.fade ?? (FADES.includes(id) || from === "launch" || from === "loading");
     curRef.current = id;
     setLayers((ls) => {

@@ -39,7 +39,9 @@ the clients that offer it; the previous clients do not call it. Test:
 Invitations inside the app, **0051** (local only): `create_personal_invite`
 takes the one picked number (the old three-argument form is dropped), and when
 an account has confirmed it (0050) the invitation is listed for that person by
-`my_invites`, with `accept_my_invite` and `decline_my_invite`. The sender sees
+`my_invites`, with `accept_my_invite` and `decline_my_invite`. A no is kept for 30 days:
+`my_declined_invites` lists them, `restore_my_invite` takes one back, and
+`accept_my_invite` still works from one, even after the link has run out. The sender sees
 the same result either way. Who it reached is kept in
 `commune_private.invite_addressees`; the number is not stored. Apply after 0046
 and 0050. Test: `tests/invite_addressees.sql`.

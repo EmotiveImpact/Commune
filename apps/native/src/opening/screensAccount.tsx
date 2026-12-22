@@ -46,13 +46,14 @@ export function Signup() {
       <View style={{ position: "absolute", top: 64, left: 24 }}><Wordmark size={30} /></View>
     </View>
     <View style={{ paddingHorizontal: 24, paddingBottom: 30, marginTop: -6 }}>
-      <St i={0}><Text accessibilityRole="header" style={type.h2}>{invite ? `Join ${flow.inv.commune}.` : "Make your commune."}</Text></St>
+      <St i={0}><Text accessibilityRole="header" style={type.h2}>{invite ? `Join ${flow.inv.commune}.` : flow.link ? "First, your account." : "Make your commune."}</Text></St>
       <St i={1}><Text style={type.lede}>{invite
         ? `${flow.inv.by} and the others are waiting. It takes about thirty seconds, with nothing to pay.`
+        : flow.link ? "Make one or sign in, then go straight to the commune you were sent."
         : "About a minute to set up. Your free week starts when you pick a plan."}</Text></St>
       <View style={{ marginTop: 22, gap: 10 }}>
-        {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => { flow.set({ returning: false, startedWith: "apple" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
-        {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => { flow.set({ returning: false, startedWith: "google" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
+        {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => { flow.set({ returning: false, startedWith: "apple" }); flow.go(nextAccountStep({ ...flow, startedWith: "apple" }, flow.ways)); }} /></St> : null}
+        {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => { flow.set({ returning: false, startedWith: "google" }); flow.go(nextAccountStep({ ...flow, startedWith: "google" }, flow.ways)); }} /></St> : null}
         {flow.ways.whatsapp ? <>
           <St i={4}><Pill label="Continue with WhatsApp" icon={<Bubble />} onPress={() => { flow.set({ returning: false, startedWith: "whatsapp", waFor: "signup" }); flow.go("whatsapp"); }} /></St>
           <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} style={{ padding: 8 }} /></St>
@@ -104,7 +105,7 @@ export function Email() {
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{adding ? "Add your email" : "What's your email?"}</Text></St>
-      <St i={1}><Text style={type.lede}>{adding ? "So you can still get in if you lose WhatsApp, and for receipts. We'll email a link to confirm it."
+      <St i={1}><Text style={type.lede}>{adding ? "In case you lose WhatsApp. We'll email you a link to confirm it."
         : flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
       <St i={2}><Field focused={focused}>
         <TextInput value={flow.email} onChangeText={(v) => { flow.set({ email: v.replace(/\s/g, "").slice(0, 254) }); setProblem(""); }} keyboardType="email-address" textContentType="emailAddress"
@@ -117,7 +118,7 @@ export function Email() {
     <View style={{ flex: 1 }} />
     <Foot>
       <Pill label={adding ? (busy ? "Saving…" : "Continue") : busy ? "Sending…" : "Send code"} disabled={!EMAIL.test(address) || busy} onPress={() => void send()} />
-      {flow.returning && flow.ways.password && flow.backendMode === "server"
+      {(flow.returning || flow.link) && !adding && flow.ways.password && flow.backendMode === "server"
         ? <LinkBtn text="Use a password instead" onPress={() => { flow.set({ usePassword: true }); void flow.finish(); }} /> : null}
     </Foot>
   </KeyboardAvoidingView>;

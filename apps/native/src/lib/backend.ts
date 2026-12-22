@@ -7,6 +7,8 @@ import type { InviteChannel } from "./contactInvite";
 
 /** An invitation that reached you because the sender had your number. */
 export type MyInvite = { id: string; communeId: string; communeName: string; invitedByName: string | null; createdAt: string; expiresAt: string };
+/** One you said no to. You can still join until `keepUntil`, 30 days after. */
+export type DeclinedInvite = { id: string; communeId: string; communeName: string; invitedByName: string | null; declinedAt: string; keepUntil: string };
 
 /**
  * Everything the phone app asks of Commune. The database stays the authority:
@@ -85,6 +87,10 @@ export interface Backend {
   acceptMyInvite(inviteId: string): Promise<string>;
   /** Says no. The person who invited you is not told. */
   declineMyInvite(inviteId: string): Promise<void>;
+  /** The ones you said no to in the last 30 days, which you can still join. */
+  declinedInvites(): Promise<DeclinedInvite[]>;
+  /** Takes a no back, so the invitation waits for you again. */
+  restoreMyInvite(inviteId: string): Promise<void>;
   /** Admins only: invitations nobody has used yet, newest first. */
   waitingInvites(communeId: string): Promise<WaitingInvite[]>;
   /** Adds a note: a title, an optional short line, and labelled details such as a Wi-Fi password. */
@@ -303,6 +309,8 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
     async myInvites() { return (await call<{ invites: MyInvite[] }>("/my-invites")).invites; },
     async acceptMyInvite(inviteId) { return (await post<{ communeId: string }>(`/my-invites/${inviteId}/accept`)).communeId; },
     async declineMyInvite(inviteId) { await post(`/my-invites/${inviteId}/decline`); },
+    async declinedInvites() { return (await call<{ invites: DeclinedInvite[] }>("/my-invites/declined")).invites; },
+    async restoreMyInvite(inviteId) { await post(`/my-invites/${inviteId}/restore`); },
     async waitingInvites(communeId) {
       const result = await call<{ invites: Array<{ id: string; email: string | null; inviteeName?: string | null; sentVia?: string | null;
         createdAt: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null }> }>(`/communes/${communeId}/invites`);
