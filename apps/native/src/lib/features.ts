@@ -6,4 +6,12 @@
 export const FEATURES = {
   funds: false,
   templates: false,
+  /**
+   * Confirming a number, and signing in, by sending Commune one WhatsApp
+   * message (Edem, 22 Dec 2026: everyone confirms a number at sign-up). The
+   * demo build walks through it with nothing sent. A real server offers it
+   * only once Commune has a WhatsApp business number and the webhook that
+   * reads the messages, which need Edem's yes.
+   */
+  whatsappSignIn: true,
 } as const;

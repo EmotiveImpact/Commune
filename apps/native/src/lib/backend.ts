@@ -24,6 +24,16 @@ export interface Backend {
   signInWithCode(email: string, code: string): Promise<{ user: User; fresh: boolean }>;
   /** Sets the name you show up as on bills, chores and nudges. */
   setName(name: string): Promise<User>;
+  /**
+   * Starts a WhatsApp check: a one-time code the person sends Commune in a
+   * message written for them. WhatsApp tells Commune which number it came
+   * from, so nothing is typed. Only where `ways.whatsapp` is on.
+   */
+  startWhatsApp?(purpose: WhatsAppPurpose): Promise<WhatsAppStart>;
+  /** Whether that message has arrived. Signing up or in, a confirmed message also signs you in. */
+  checkWhatsApp?(code: string): Promise<WhatsAppCheck>;
+  /** Adds the email of someone who signed up by WhatsApp, so they can get back in without it. */
+  addEmail?(email: string): Promise<void>;
   signOut(): Promise<void>;
   /** Demo only: the next sign-in starts an empty account, as a new person would have, not the sample one. */
   startFresh?(name?: string): void;
@@ -121,7 +131,22 @@ export interface Backend {
  * Email codes work wherever there is a server. Apple and Google need their
  * keys and a return page first, and a texted code needs a paid text service.
  */
-export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean };
+export type SignInWays = { code: boolean; password: boolean; apple: boolean; google: boolean; number: boolean; whatsapp: boolean };
+
+/** Signing up, signing in, or confirming the number of an account made another way. */
+export type WhatsAppPurpose = "signup" | "signin" | "confirm";
+export type WhatsAppStart = { code: string; link: string; message: string; expiresAt: string };
+export type WhatsAppCheck =
+  | { status: "waiting" }
+  /** `fresh`: a new account, with no name yet. */
+  | { status: "confirmed"; phone: string; fresh: boolean }
+  /** Confirming a number that already belongs to another account. */
+  | { status: "taken"; phone: string }
+  /** Signing in from a number no account uses. */
+  | { status: "unknown"; phone: string }
+  | { status: "expired" }
+  /** Too many tries from this number: five an hour. */
+  | { status: "limited"; until: string };
 
 export type CommuneEdit = {
   name: string; kind: "household" | "workspace" | "trip"; currency: CurrencyCode;
@@ -188,7 +213,7 @@ export function serverBackend(base: string): Backend {
     }
     return body as T;
   }
-  return routedBackend(call, { code: true, password: true, apple: false, google: false, number: false });
+  return routedBackend(call, { code: true, password: true, apple: false, google: false, number: false, whatsapp: false });
 }
 
 /** Every command as one of the local API's routes, sent through `call`. */
