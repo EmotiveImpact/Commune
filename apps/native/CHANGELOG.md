@@ -10,8 +10,8 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 ## Build 55, 22 December
 
 From main at `efe59f3`, the first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65
-and the phone part of #53, joined with the web app in pull request #69. A first try at 16:15 never started, because
-GitHub had no free Mac. Sample data only. Everything in build 54, and:
+and the phone part of #53, joined with the web app in pull request #69. Three tries between 16:15 and 17:46 never
+started, because GitHub had no free Apple silicon Mac; the build then moved to GitHub's Intel Macs, with the same Xcode. Sample data only. Everything in build 54, and:
 
 - **Your time back**, a new step when setting up a commune. It estimates the hours you spend keeping shared money and
   chores straight, over one, three or five years, and says how it worked that out.
