@@ -123,4 +123,11 @@ describe("an invitation sent to another address", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(hintRequests()).toBe(0);
   });
+
+  it("offers a way on when a signed-out link has no invitation in it", async () => {
+    signedIn = null;
+    mount("/invite");
+    await screen.findByRole("heading", { name: "Ask for a fresh invite" });
+    expect(screen.getByRole("button", { name: "Go to Commune" })).toBeTruthy();
+  });
 });
