@@ -77,7 +77,7 @@ export function ProfileScreen() {
       <section className="r-section" aria-labelledby="me-pay">
         <div className="r-head">
           <h2 id="me-pay">How people pay you</h2>
-          <button className="r-link" type="button" onClick={() => go("pay-method")}>Edit<span className="c-visually-hidden"> how people pay you</span></button>
+          <button className="r-link" type="button" onClick={() => go("pay-method")}>Edit{" "}<span className="c-visually-hidden">how people pay you</span></button>
         </div>
         <RowList labelledBy="me-pay">
           {myPayLinks == null ? <Row title="Loading…" /> : null}

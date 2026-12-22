@@ -31,7 +31,7 @@ export function DoneByChoice({ holder, title, disabled, onChoose, onCancel, clas
   return (
     <div ref={group} className={cx("c-doneby", className)} role="group" aria-labelledby={`${id}-ask`} aria-describedby={`${id}-how`}>
       <p className="c-doneby-ask" id={`${id}-ask`}>
-        This is {name}’s turn. Who did it?<span className="c-visually-hidden"> ({title})</span>
+        This is {name}’s turn. Who did it?{" "}<span className="c-visually-hidden">({title})</span>
       </p>
       <p className="c-doneby-how" id={`${id}-how`}>
         Press and hold your answer. Your name goes on it either way.

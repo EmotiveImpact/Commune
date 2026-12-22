@@ -2,6 +2,8 @@
    draws them (apps/native/src/ui/theme.ts and kit.tsx). */
 @layer screens {
 .a-body {
+  /* The phone app's card corner; larger screens have the web's own (below). */
+  --r-card: 16px;
   --r-surface: var(--white);
   --r-ink: #1a1e2b;
   --r-ink-2: #59675f;
@@ -17,6 +19,7 @@
   --r-on-frame: #ffffff;
   --r-hover: rgba(26, 30, 43, 0.03);
 }
+@media (min-width: 561px) { .a-body { --r-card: var(--radius-surface); } }
 .a-body.is-dark {
   --r-surface: #1e2330;
   --r-ink: #f2ede4;
@@ -85,7 +88,7 @@
   padding: 0;
   list-style: none;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background: var(--r-surface);
   box-shadow: inset 0 0 0 1px var(--r-line);
   color: var(--r-ink);

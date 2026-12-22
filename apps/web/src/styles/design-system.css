@@ -473,7 +473,7 @@
   font-weight: 550;
 }
 /* The buttons sit on the right, the main one last. */
-:is(.c-product-dialog, .c-reminder-dialog) .a-field-row {
+.c-product-dialog .a-field-row {
   flex-wrap: wrap;
   justify-content: flex-end;
 }

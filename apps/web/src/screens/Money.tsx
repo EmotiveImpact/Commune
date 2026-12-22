@@ -28,7 +28,7 @@ const CommuneBar = memo(function CommuneBar({ name, type, photo, people, onChang
   return <button className="c-commune-bar" type="button" onClick={() => onChange(true)}>
     <span className={cx("c-commune-bar-photo", coverToneClass({ type, photo }))} aria-hidden="true">{photo ? <CoverImage hub={{ type, photo }} placement="thumb" /> : null}</span>
     <span className="c-commune-bar-copy"><strong>{name}</strong><small>{type} · {people} {people === 1 ? "person" : "people"}</small></span>
-    <span className="c-commune-bar-change">Change<span className="c-visually-hidden"> commune</span><ChevronDown size={16} aria-hidden="true" /></span>
+    <span className="c-commune-bar-change">Change{" "}<span className="c-visually-hidden">commune</span><ChevronDown size={16} aria-hidden="true" /></span>
   </button>;
 });
 
@@ -101,7 +101,7 @@ export function ExpensesScreen() {
           aria-label="Filter expenses in this commune" placeholder="Filter expenses…" maxLength={LIMITS.search}
           value={searchQuery} onChange={event => setSearchQuery(event.target.value)} /></label>
         <RowButton variant="primary" size="md" onClick={() => go("add-expense")}>
-          <Plus size={16} aria-hidden="true" /> Add<span className="c-visually-hidden"> an expense</span>
+          <Plus size={16} aria-hidden="true" /> Add{" "}<span className="c-visually-hidden">a bill</span>
         </RowButton>
       </div>
       <p className="c-expenses-sum" data-answer="fade">{showVoided ? `${bills} voided, kept for history and not counted in any balance.`

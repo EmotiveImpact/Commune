@@ -111,8 +111,8 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
   }
   const favourite = links.find((link) => link.preferred);
   const quietLinks = (others: boolean) => <span className="c-pay-quiet">
-    {others ? <><button className="r-link" type="button" disabled={busy} onClick={onPay}>Other ways<span className="c-visually-hidden"> to pay {first}</span></button><i aria-hidden="true">·</i></> : null}
-    <button className="r-link" type="button" disabled={busy} onClick={onTell}>Already paid<span className="c-visually-hidden"> {first}</span></button>
+    {others ? <><button className="r-link" type="button" disabled={busy} onClick={onPay}>Other ways{" "}<span className="c-visually-hidden">to pay {first}</span></button><i aria-hidden="true">·</i></> : null}
+    <button className="r-link" type="button" disabled={busy} onClick={onTell}>Already paid{" "}<span className="c-visually-hidden">{first}</span></button>
   </span>;
   if (favourite) {
     const provider = PAY_PROVIDER_NAME[favourite.provider];

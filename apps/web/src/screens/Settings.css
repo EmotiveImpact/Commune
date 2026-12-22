@@ -14,7 +14,7 @@
 
 .c-commune-set { display: grid; gap: 18px; max-width: 620px; }
 .c-commune-set > * { min-width: 0; }
-.c-commune-cover { position: relative; overflow: hidden; border-radius: 16px; }
+.c-commune-cover { position: relative; overflow: hidden; border-radius: var(--r-card); }
 .c-commune-cover .a-commune-photo-preview { height: 220px; margin: 0; border-radius: 0; }
 .c-commune-cover-name { position: absolute; inset: auto 0 0; padding: 14px; background: rgba(10, 12, 18, 0.5); color: #fff; }
 .c-commune-cover-name p { margin: 0; font-size: 13px; line-height: 18px; }

@@ -356,7 +356,7 @@ export function HubScreen() {
         </button>
       </div>
       {/* On a phone, Change opens the menu with your communes, as in the phone app. */}
-      <button className="c-hub-settings c-hub-change" type="button" onClick={() => setMoreOpen(true)}><ChevronDown size={15} strokeWidth={2} aria-hidden="true" />Change<span className="c-visually-hidden"> commune</span></button>
+      <button className="c-hub-settings c-hub-change" type="button" onClick={() => setMoreOpen(true)}><ChevronDown size={15} strokeWidth={2} aria-hidden="true" />Change{" "}<span className="c-visually-hidden">commune</span></button>
       <div className="c-hub-hero-actions">
         {canInvite && <button className="c-hub-settings is-round" type="button" aria-label="Announce" onClick={() => go("announcement-new")}><Megaphone size={15} strokeWidth={1.8} aria-hidden="true" /></button>}
         {canInvite && <button className="c-hub-settings" type="button" onClick={() => go("member-invite")}><UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />Invite</button>}

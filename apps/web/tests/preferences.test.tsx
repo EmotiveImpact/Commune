@@ -76,7 +76,7 @@ afterEach(() => {
 describe("Settings preferences", () => {
   it("has no currency preference, since each commune keeps its own", async () => {
     mount();
-    await screen.findByRole("heading", { name: "Preferences" });
+    await screen.findByRole("heading", { name: "Appearance" });
     expect(screen.queryByLabelText("Currency")).toBeNull();
     expect(screen.queryByText("Currency")).toBeNull();
     expect("currency" in app).toBe(false);
@@ -100,7 +100,7 @@ describe("the theme", () => {
     expect(shell().classList.contains("is-dark")).toBe(false);
     fireEvent.change(theme, { target: { value: "system" } });
     expect(shell().classList.contains("is-dark")).toBe(true);
-    expect(screen.getByRole("option", { name: "Match this device" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Match device" })).toBeTruthy();
   });
 
   it("is kept for the next tab, with the sidebar and notices", async () => {

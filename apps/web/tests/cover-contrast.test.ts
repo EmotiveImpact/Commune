@@ -110,7 +110,6 @@ function stack(padding: number, items: Array<{ name: string; line: number; gap: 
 }
 
 const light = colour("#f8f5f0");
-const withOpacity = (value: Colour, opacity: number) => ({ ...value, alpha: value.alpha * opacity });
 
 describe("text over the commune cards' photos", () => {
   const status = () => colour(property("app", ".a-place-hero p", "color"));
@@ -141,25 +140,21 @@ describe("text over the commune cards' photos", () => {
 
 describe("text over Home's all-square photo", () => {
   const soft = () => colour(property("home", ".c-home-square .c-home-over,\n.c-home-square .c-home-sub", "color"));
-  const people = () => colour(property("home", ".c-home-square-people", "color"));
 
   it.each([
     ["on a computer", 420, 40, 58, 1, 24, 1],
     ["on a tablet, with the sentence on two lines", 420, 32, 48, 2, 24, 2],
     ["on a phone", 470, 26, 39, 2, 21, 2],
-  ] as const)("keeps the date, sentence and people readable %s", (_case, cover, padding, display, displayLines, sub, subLines) => {
-    // .c-home-square-copy, from the bottom: the names (14px) centred on 32px
-    // avatars, then the line under the sentence, the sentence (large text) and
-    // the date, each the grid's gap apart (12px, 10px on a phone).
+  ] as const)("keeps the date and sentence readable %s", (_case, cover, padding, display, displayLines, sub, subLines) => {
+    // .c-home-square-copy, from the bottom: 28px faces, 6px, then the line under
+    // the sentence, the sentence (large text) and the date, each the grid's gap
+    // apart (12px, 10px on a phone).
     const gap = cover === 470 ? 10 : 12;
-    const lines = [
-      { name: "people", from: padding + (32 - 14 * 1.2) / 2, to: padding + (32 + 14 * 1.2) / 2, text: people(), target: 4.5 },
-      ...stack(padding + 32, [
-        { name: "sub", line: sub, gap, text: soft(), target: 4.5, lines: subLines },
-        { name: "sentence", line: display, gap, text: colour("#ffffff"), target: 3, lines: displayLines },
-        { name: "date", line: 18, gap, text: soft(), target: 4.5 },
-      ]),
-    ];
+    const lines = stack(padding + 28 + 6, [
+      { name: "sub", line: sub, gap, text: soft(), target: 4.5, lines: subLines },
+      { name: "sentence", line: display, gap, text: colour("#ffffff"), target: 3, lines: displayLines },
+      { name: "date", line: 18, gap, text: soft(), target: 4.5 },
+    ]);
     const result = weakest(lines, cover, shade(property("home", ".c-home-square::before", "background")));
     expect(failures(result), JSON.stringify(result)).toEqual([]);
   });
@@ -169,31 +164,29 @@ describe("text over the Hub's commune photo", () => {
   const hubWhite = colour("#ffffff");
 
   it.each([
-    ["on a computer", 300, 27, 35, 1],
-    ["on a computer, with no address", 300, 27, 35, 0],
-    ["on a computer, for a trip's area and stay", 300, 27, 35, 2],
-    ["on a phone", 280, 22, 29, 1],
-    ["on a phone, for a trip's area and stay", 280, 22, 29, 2],
-  ] as const)("keeps the title, address and people readable %s", (_case, cover, padding, title, addressLines) => {
-    // .c-hub-identity: the people link's 12px text centred on 28px avatars, 17px
-    // below the address (14px, line height 1.5), then the title (line height 1.2).
-    const people = { name: "people", from: padding + 5, to: padding + 23, text: hubWhite, target: 4.5 };
-    const above = stack(padding + 28, [
-      ...(addressLines ? [{ name: "address", line: 21, gap: 17, text: hubWhite, target: 4.5, lines: addressLines }] : []),
-      { name: "title", line: title * 1.2, gap: addressLines ? 6 : 17, text: hubWhite, target: 3 },
-    ]);
-    // A trip's "Area" and "Stay" are softer than the address after them.
-    const labels = withOpacity(hubWhite, Number(property("hub", ".c-hub-location span", "opacity")));
-    const softer = addressLines === 2 ? [{ ...above[0], name: "area and stay", text: labels }] : [];
-    const result = weakest([people, ...above, ...softer], cover, shade(property("hub", ".c-hub-identity.has-photo::after", "background")));
+    ["on a computer", 300, 24, 40, 1, 8, false],
+    ["on a computer, with a long name", 300, 24, 40, 2, 8, false],
+    ["on a computer, for a trip's stay", 300, 24, 40, 1, 8, true],
+    ["on a phone", 262, 18, 34, 1, 6, false],
+    ["on a phone, for a trip's stay", 262, 18, 34, 1, 6, true],
+  ] as const)("keeps the kind, name and people readable %s", (_case, cover, padding, title, titleLines, gap, stay) => {
+    // .c-hub-identity: the people link's 12.5px text centred on 24px faces, then
+    // where a trip stays, the name (large text) and the kind and place over it.
+    const lines = [
+      { name: "people", from: padding + 4, to: padding + 20, text: hubWhite, target: 4.5 },
+      ...stack(padding + 24, [
+        ...(stay ? [{ name: "stay", line: 18, gap, text: hubWhite, target: 4.5 }] : []),
+        { name: "name", line: title, gap: stay ? 2 : gap, text: hubWhite, target: 3, lines: titleLines },
+        { name: "kind and place", line: 17, gap: 4, text: hubWhite, target: 4.5 },
+      ]),
+    ];
+    const result = weakest(lines, cover, shade(property("hub", ".c-hub-identity.has-photo::after", "background")));
     expect(failures(result), JSON.stringify(result)).toEqual([]);
   });
 
-  it("gives the type and the buttons their own backdrop, which also stands out from the photo", () => {
-    const type = over(colour(property("hub", ".c-hub-identity.has-photo .c-hub-type", "background")), white);
-    expect(ratio(white, type)).toBeGreaterThanOrEqual(4.5);
+  it("gives the buttons their own backdrop, which also stands out from the photo", () => {
     const button = over(colour(property("hub", ".c-hub-settings", "background")), white);
-    // The 12px label in the button, and the button against the photo around it.
+    // The 13px label in the button, and the button against the photo around it.
     expect(ratio(colour(property("hub", ".c-hub-settings", "color")).rgb, button)).toBeGreaterThanOrEqual(4.5);
     expect(ratio(button, white)).toBeGreaterThanOrEqual(3);
   });

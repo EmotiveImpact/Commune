@@ -6,6 +6,9 @@ import { currentToast, hideToast } from "../src/ui/Toast";
 import { ApiError } from "../src/live/api";
 import type { ReminderResult, ReminderTarget, ReminderUsage } from "../src/live/model";
 
+// The preview names the sender and draws the recipient's face from the app.
+vi.mock("../src/state", () => ({ useApp: () => ({ you: { id: "user-1", name: "Sam Reed", initials: "SR" }, session: { userId: "user-1" }, places: [] }) }));
+
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } });
   Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); } });
@@ -21,26 +24,29 @@ describe("shared reminder preview", () => {
     const onSend = vi.fn();
     render(<ReminderConfirm {...base} onSend={onSend} onClose={vi.fn()} />);
     expect(onSend).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "A gentle reminder for Alex" })).toBeTruthy();
-    expect(screen.getByText(/£12.00 outstanding for House supplies/)).toBeTruthy();
-    expect(screen.getByText("Nudge · expense share")).toBeTruthy();
-    expect(screen.getByText(formatReminderDay("2026-01-05"))).toBeTruthy();
-    expect(screen.getByText("1 of 8 in 30 days")).toBeTruthy();
-    expect(screen.getByText("58 of 60 left")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Send reminder" }));
+    expect(screen.getByRole("dialog", { name: "Nudge Alex" })).toBeTruthy();
+    expect(screen.getByText("House supplies")).toBeTruthy();
+    expect(screen.getByText(`Owes you £12.00, due ${formatReminderDay("2026-01-05")}`)).toBeTruthy();
+    // What they will be told, word for word.
+    expect(screen.getByText("Sam reminded you about your £12.00 share for House supplies.")).toBeTruthy();
+    expect(screen.getByText("Reminder 2 of 8 to Alex in 30 days.")).toBeTruthy();
+    // Plenty left, so the allowance is not mentioned.
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Nudge Alex" }));
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
   it("labels a Chase as a fund pledge reminder", () => {
     render(<ReminderConfirm {...base} request={{ ...request, kind: "chase", subject: "Boiler fund" }} onSend={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByText("Chase · fund pledge")).toBeTruthy();
-    expect(screen.getByText(/This pledge then has a 72-hour cooldown/)).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Chase Alex" })).toBeTruthy();
+    expect(screen.getByText(/^Pledged £12\.00/)).toBeTruthy();
+    expect(screen.getByText("Sam reminded you about your £12.00 pledge for Boiler fund.")).toBeTruthy();
   });
 
   it("blocks duplicate sends and dismissal while sending", () => {
     const onSend = vi.fn(); const onClose = vi.fn();
     const { container } = render(<ReminderConfirm {...base} phase="sending" onSend={onSend} onClose={onClose} />);
-    const reminding = screen.getByRole("button", { name: "Reminding…" }) as HTMLButtonElement;
+    const reminding = screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement;
     expect(reminding.disabled).toBe(true);
     expect(reminding.getAttribute("aria-busy")).toBe("true");
     expect((screen.getByRole("button", { name: "Close reminder" }) as HTMLButtonElement).disabled).toBe(true);
@@ -52,8 +58,8 @@ describe("shared reminder preview", () => {
   it("disables sending when the allowance is used up, and still allows cancelling", () => {
     const onClose = vi.fn();
     render(<ReminderConfirm {...base} usage={{ ...usage, totalUsed: 60 }} onSend={vi.fn()} onClose={onClose} />);
-    expect((screen.getByRole("button", { name: "Send reminder" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/allowance for this period is used up/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Nudge Alex" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/You’ve used all your reminders for now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -135,7 +141,7 @@ describe("one reminder decision, one command", () => {
       .mockResolvedValueOnce({ id: "r1", duplicate: false, emailStatus: "none" } satisfies ReminderResult);
     render(<Harness send={send} />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send reminder" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Nudge Alex" })); });
     expect(screen.getByRole("alert").textContent).toContain("could not confirm");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
     expect(send).toHaveBeenCalledTimes(2);
@@ -151,7 +157,7 @@ describe("one reminder decision, one command", () => {
     const send = vi.fn(() => new Promise<ReminderResult>(yes => { resolve = yes; }));
     render(<Harness send={send} />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    const button = screen.getByRole("button", { name: "Send reminder" });
+    const button = screen.getByRole("button", { name: "Nudge Alex" });
     fireEvent.click(button); fireEvent.click(button);
     expect(send).toHaveBeenCalledTimes(1);
     await act(async () => resolve({ id: "r1", duplicate: false, emailStatus: "none" }));

@@ -59,7 +59,7 @@ export function balanceChanges(before: ExpenseState, after: ExpenseState, names:
     const earlier = was ? `was ${money(was, currency)} to ${names(before.paidByUserId)}` : "owed nothing before";
     return [now
       ? `${names(userId)} will owe ${names(after.paidByUserId)} ${money(now, currency)} (${earlier})`
-      : `${names(userId)} will owe nothing on this expense (${earlier})`];
+      : `${names(userId)} will owe nothing on this bill (${earlier})`];
   });
 }
 
@@ -156,10 +156,10 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
 
   function review(event: FormEvent) {
     event.preventDefault();
-    if (!after.title) { setError("Name the expense."); return; }
+    if (!after.title) { setError("Name the bill."); return; }
     if (proposal.error) { setError(proposal.error); return; }
     const kept = expense.shares.find(share => (share.receipts ?? []).length > 0 && !after.shares.some(item => item.userId === share.userId));
-    if (kept) { setError(`${names(kept.userId)} has repayment history on this expense and must stay in the split. Void the expense and record it again instead.`); return; }
+    if (kept) { setError(`${names(kept.userId)} has repayment history on this bill and must stay in the split. Void the bill and record it again instead.`); return; }
     if (!changes.length) { setError("Nothing has changed yet, so there is nothing to correct."); return; }
     setError("");
     // A new decision: retries of this exact review reuse the id below.
@@ -188,13 +188,13 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
       });
       onSaved(result.duplicate
         ? "This correction was already saved."
-        : `Correction saved as version ${result.version}. The earlier version stays in this expense’s history.`);
+        : `Correction saved as version ${result.version}. The earlier version stays in this bill’s history.`);
     } catch (cause) {
       const failure = commandFailure(cause, "Could not save the correction.");
       if (!failure.rejected) setUncertain(true);
       // Once an attempt may have saved, a later refusal does not mean nothing was.
       setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
-        : uncertain ? "An earlier attempt may already have saved this correction. Close this and check the expense’s history before trying again."
+        : uncertain ? "An earlier attempt may already have saved this correction. Close this and check the bill’s history before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was changed.`);
     } finally {
       setPending(false);
@@ -203,19 +203,19 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
 
   if (expense.voidedAt) {
     return <Dialog title="Edit bill" onClose={onClose} className="c-expense-change">
-      <p className="a-form-error" role="alert">This expense was voided while you were editing, so it can no longer be changed.</p>
+      <p className="a-form-error" role="alert">This bill was voided while you were editing, so it can no longer be changed.</p>
       <div className="a-field-row"><Button onClick={onClose}>Close</Button></div>
     </Dialog>;
   }
   if (ownSave) {
-    return <Dialog title="Edit bill" onClose={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this expense’s history.`)} className="c-expense-change">
-      <p className="c-receipt-context" role="status">Your correction was saved as version {expense.version}. The reply was lost on the way back, but the change is in this expense’s history.</p>
-      <div className="a-field-row"><Button onClick={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this expense’s history.`)}>Done</Button></div>
+    return <Dialog title="Edit bill" onClose={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this bill’s history.`)} className="c-expense-change">
+      <p className="c-receipt-context" role="status">Your correction was saved as version {expense.version}. The reply was lost on the way back, but the change is in this bill’s history.</p>
+      <div className="a-field-row"><Button onClick={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this bill’s history.`)}>Done</Button></div>
     </Dialog>;
   }
   return <Dialog title="Edit bill" pending={pending} onClose={onClose} className="c-expense-change">
     {conflict && <div className="c-change-conflict" role="alert">
-      <strong>This expense changed while you were editing.</strong>
+      <strong>This bill changed while you were editing.</strong>
       <p>Someone saved version {expense.version}. Your edits are still here and nothing of yours was saved.</p>
       {describeChanges(base.state, latest, names, currency).length > 0 && <ul>{describeChanges(base.state, latest, names, currency).map(line => <li key={line}>{line}</li>)}</ul>}
       <div className="a-field-row">
@@ -238,9 +238,9 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
             values={values} onValues={setValues} amountMinor={amountMinor} currency={currency} disabled={pending} paidByUserId={payer} />}
       </BillSlip>
       <Feedback error={error} />
-      <div className="a-field-row">
-        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
-        <Button type="submit" disabled={pending || conflict}>Review changes</Button>
+      <div className="c-bill-form-foot">
+        <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+        <button className="r-btn is-md is-primary" type="submit" disabled={pending || conflict}>Review changes</button>
       </div>
     </form> : <form onSubmit={event => void save(event)}>
       <section className="c-change-review" aria-label="What changes">
@@ -253,7 +253,7 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
         <textarea rows={3} maxLength={240} value={reason} disabled={pending || uncertain} required placeholder="e.g. The receipt total was wrong"
           onChange={event => setReason(event.target.value)} />
       </Field>
-      <p className="c-receipt-note">{isFinancialChange(base.state, after) ? "Everyone whose figure changes is told in Commune. " : ""}The earlier version and your reason stay in this expense’s history. No money moves.</p>
+      <p className="c-receipt-note">{isFinancialChange(base.state, after) ? "Everyone whose figure changes is told in Commune. " : ""}The earlier version and your reason stay in this bill’s history. No money moves.</p>
       <Feedback error={error} />
       <div className="a-field-row">
         <Button variant="secondary" disabled={pending || uncertain} onClick={() => { setError(""); setStep("edit"); }}>Back to editing</Button>
@@ -288,13 +288,13 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
     setPending(true); setError("");
     try {
       const result = await voidExpense(expense.id, { expectedVersion: baseVersion, reason, requestId: requestId.current });
-      onSaved(result.duplicate ? "This expense was already voided." : "Expense voided. It stays in the ledger with its history and no longer counts towards any balance.");
+      onSaved(result.duplicate ? "This bill was already voided." : "Bill voided. It stays in the ledger with its history and no longer counts towards any balance.");
     } catch (cause) {
-      const failure = commandFailure(cause, "Could not void the expense.");
+      const failure = commandFailure(cause, "Could not void the bill.");
       if (!failure.rejected) setUncertain(true);
       // Once an attempt may have saved, a later refusal does not mean nothing was.
       setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
-        : uncertain ? "An earlier attempt may already have voided this expense. Close this and check the expense before trying again."
+        : uncertain ? "An earlier attempt may already have voided this bill. Close this and check the bill before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was changed.`);
     } finally {
       setPending(false);
@@ -304,9 +304,9 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
   if (expense.voidedAt) {
     // After a lost reply, the void that landed may be this person's own.
     const own = expense.voidedBy === session?.userId && (expense.voidReason ?? "") === reason.trim();
-    const done = () => own ? onSaved("Expense voided. It stays in the ledger with its history and no longer counts towards any balance.") : onClose();
+    const done = () => own ? onSaved("Bill voided. It stays in the ledger with its history and no longer counts towards any balance.") : onClose();
     return <Dialog title="Void this bill?" onClose={done} className="c-receipt-dialog">
-      <p className="c-receipt-context" role="status">{own ? "Your void was saved. The reply was lost on the way back, but the expense is now voided." : "This expense is already voided."}</p>
+      <p className="c-receipt-context" role="status">{own ? "Your void was saved. The reply was lost on the way back, but the bill is now voided." : "This bill is already voided."}</p>
       <div className="a-field-row"><Button onClick={done}>{own ? "Done" : "Close"}</Button></div>
     </Dialog>;
   }
@@ -314,13 +314,13 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
     <form onSubmit={event => void save(event)}>
       <p className="c-receipt-context">{expense.name} · {money(expense.amountMinor, hub.currency)} · paid by {expense.paidBy}</p>
       {conflict && <div className="c-change-conflict" role="alert">
-        <strong>This expense changed while this was open.</strong>
+        <strong>This bill changed while this was open.</strong>
         <p>Someone saved version {expense.version}. Check the details above before voiding it.</p>
         <div className="a-field-row"><Button onClick={() => { setBaseVersion(expense.version); setError(""); requestId.current = newRequestId(); }}>Use the latest version</Button></div>
       </div>}
       {hasRepayments
-        ? <p className="c-change-lock" role="note">Repayments are recorded on this expense. {viewerIsPayer ? "Reverse them first" : `Ask ${expense.paidBy} to reverse them first`}, so no received money is left unexplained, then void it.</p>
-        : <p className="c-receipt-note">{open ? `${money(open, hub.currency)} of outstanding shares will stop being owed. ` : ""}{repayments.closable ? "Repayments from or to someone who has left will be closed with this void, using your reason. " : ""}The expense stays in the ledger, marked as voided, with its history. Everyone in the split is told in Commune. This cannot be undone here; record the expense again if it was voided by mistake.</p>}
+        ? <p className="c-change-lock" role="note">Repayments are recorded on this bill. {viewerIsPayer ? "Reverse them first" : `Ask ${expense.paidBy} to reverse them first`}, so no received money is left unexplained, then void it.</p>
+        : <p className="c-receipt-note">{open ? `${money(open, hub.currency)} of outstanding shares will stop being owed. ` : ""}{repayments.closable ? "Repayments from or to someone who has left will be closed with this void, using your reason. " : ""}The bill stays in the ledger, marked as voided, with its history. Everyone in the split is told in Commune. This cannot be undone here; record the bill again if it was voided by mistake.</p>}
       <Field label="Reason for voiding">
         <textarea rows={3} maxLength={240} value={reason} disabled={pending || hasRepayments || uncertain} required placeholder="e.g. Entered twice"
           onChange={event => setReason(event.target.value)} />

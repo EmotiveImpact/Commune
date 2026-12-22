@@ -492,7 +492,7 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
       if (!failure.rejected) setUncertain(true);
       setError(done > 0 ? `${done} of ${parts.length} bills were recorded before this stopped. Try again to record the rest.`
         : !failure.rejected ? UNCERTAIN_RETRY_SAFE
-        : uncertain ? "An earlier attempt may already have been reported. Close this and check the expense before trying again."
+        : uncertain ? "An earlier attempt may already have been reported. Close this and check the bill before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was reported.`);
     } finally {
       setPending(false);

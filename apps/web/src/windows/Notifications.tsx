@@ -93,7 +93,7 @@ export function Notifications() {
         const title = notice.title ?? need?.title ?? (notice.kind === "chase" ? "Your pledge" : "A bill you share");
         return <Row key={notice.id} className={notice.readAt ? undefined : "is-new"}
           left={<span className="c-note-face"><Face userId={notice.senderUserId} name={item.sender} communeId={item.communeId} />{notice.readAt ? null : <i aria-hidden="true" />}</span>}
-          title={<>{notice.readAt ? null : <span className="c-visually-hidden">New: </span>}{title}</>}
+          title={<>{notice.readAt ? null : <><span className="c-visually-hidden">New:</span>{" "}</>}{title}</>}
           onOpen={() => read(item, () => open(item))}
           meta={<><span className="c-note-words">{WORDS[notice.kind]?.(name, amount) ?? "Something changed"}</span>
             {notice.detail ? <span>{notice.detail}</span> : null}

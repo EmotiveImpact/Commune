@@ -90,16 +90,16 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
     if (!iPaid || voided || person.state === "paid") return null;
     const name = fullName(person.userId);
     if (person.state === "sent") return <div className="c-slip-more">
-      {person === sent[0] ? null : <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={answer(person, "confirm")}>Confirm {amountOf(pendingReport(shareOf(person))!.amountMinor)}<span className="c-visually-hidden"> received from {name}</span></button>}
-      <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={answer(person, "decline")}>Not received<span className="c-visually-hidden"> from {name}</span></button>
+      {person === sent[0] ? null : <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={answer(person, "confirm")}>Confirm {amountOf(pendingReport(shareOf(person))!.amountMinor)}{" "}<span className="c-visually-hidden">received from {name}</span></button>}
+      <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={answer(person, "decline")}>Not received{" "}<span className="c-visually-hidden">from {name}</span></button>
     </div>;
     const nudge = reminderEligibility({ kind: "nudge", recipientId: person.userId, usage: reminderUsage, sent: sentReminders, dueOn: bill.dueOn,
       target: reminderTargets.find((item) => item.kind === "nudge" && item.sourceId === person.shareId) });
     return <div className="c-slip-more">
       {nudge.canSend ? <button className="r-link is-quiet" type="button" onClick={act(() => reminder.open({ kind: "nudge", sourceId: person.shareId, recipientId: person.userId,
-        name: personName(person.userId, "your housemate"), subject: bill.name, amount: amountOf(person.leftMinor), dueOn: bill.dueOn }))}>Nudge<span className="c-visually-hidden"> {name}</span></button> : null}
+        name: personName(person.userId, "your housemate"), subject: bill.name, amount: amountOf(person.leftMinor), dueOn: bill.dueOn }))}>Nudge{" "}<span className="c-visually-hidden">{name}</span></button> : null}
       <button className="r-link is-quiet" type="button" onClick={act(() => receipts.record({ shareId: person.shareId, debtorName: name, expenseName: bill.name,
-        shareMinor: person.amountMinor, outstandingMinor: person.leftMinor, currency }))}>Confirm received<span className="c-visually-hidden"> from {name}</span></button>
+        shareMinor: person.amountMinor, outstandingMinor: person.leftMinor, currency }))}>Confirm received{" "}<span className="c-visually-hidden">from {name}</span></button>
       {nudge.reason ? <p>{nudge.reason}</p> : null}
     </div>;
   }
@@ -129,7 +129,7 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
       </div>
       {voided ? null : myReport ? <div className="c-slip-top">
         <State text={`Sent, waiting for ${payer}`} />
-        <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={act(() => void receipts.withdraw(myReport))}>Withdraw<span className="c-visually-hidden"> the {amountOf(myReport.amountMinor)} you said you sent</span></button>
+        <button className="r-link is-quiet" type="button" disabled={receipts.busy} onClick={act(() => void receipts.withdraw(myReport))}>Withdraw{" "}<span className="c-visually-hidden">the {amountOf(myReport.amountMinor)} you said you sent</span></button>
       </div> : iOwe ? <State text={!bill.dueOn ? status.text : status.tone === "plain" ? due : `${due} · ${status.text}`} tone={status.tone} />
         : <State text={due} />}
       {iOwe && mine && mine.settledMinor > 0 ? <p className="c-slip-label">{amountOf(mine.settledMinor)} paid, {amountOf(outstanding(mine))} still to pay</p> : null}

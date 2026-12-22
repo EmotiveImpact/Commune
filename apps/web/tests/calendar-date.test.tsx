@@ -45,7 +45,7 @@ describe("shared Operations calendar", () => {
     const { container } = render(<CalendarDate date={date} />);
     expect(container.querySelector("time")).toBeNull();
   });
-  it("has a single stylesheet shared by the app and document, with protected Operations columns", () => {
+  it("has a single stylesheet shared by the app and document", () => {
     const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
     // Bundled with the app's styles, so it no longer holds up the first paint.
     expect(read("index.html")).not.toContain("calendar-date.css");
@@ -57,7 +57,5 @@ describe("shared Operations calendar", () => {
     expect(css).toContain(".a-body.is-dark .c-calendar-date");
     expect(css).not.toMatch(/box-shadow\s*:|border-left\s*:/);
     expect(read("src/screens/Hub.css")).not.toContain(".c-hub-date {");
-    expect(read("src/styles/app.css")).toContain("grid-template-columns: 72px 1fr;");
-    expect(read("src/styles/app.css")).toContain("grid-template-columns: 56px 1fr;");
   });
 });

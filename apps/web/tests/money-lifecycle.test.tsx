@@ -83,6 +83,26 @@ function owedExpense(): Snapshot["expenses"][number] {
 function nudgeTarget(): Snapshot["reminderTargets"][number] {
   return { kind: "nudge", sourceId: "share-1", recipientUserId: "user-2", amountMinor: 1200, currency: "GBP", label: "House supplies", dueOn: "2026-01-05", lastSentAt: null };
 }
+/** The bill's page, opened from the Expenses list. */
+async function openBill(title = "House supplies") {
+  mount("/expenses");
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(title) }));
+  return screen.findByRole("dialog", { name: title });
+}
+/** Every bill between you and Housemate, opened from Settle. */
+async function openPerson() {
+  mount("/settle");
+  fireEvent.click(await screen.findByRole("button", { name: "Housemate" }));
+  return screen.findByRole("dialog", { name: "You and Housemate" });
+}
+async function recordFromSettle() {
+  fireEvent.click(within(await openPerson()).getByRole("button", { name: "Housemate has paid me" }));
+  return screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+}
+async function tellFromSettle() {
+  fireEvent.click(within(await openPerson()).getByRole("button", { name: /^I’ve paid Housemate / }));
+  return screen.getByRole("dialog", { name: "Tell Housemate you’ve paid" });
+}
 const reminderPosts = () => vi.mocked(post).mock.calls.filter(([path]) => path === "/reminders");
 
 describe("one Nudge/Chase interaction at every entry point", () => {
@@ -94,54 +114,46 @@ describe("one Nudge/Chase interaction at every entry point", () => {
   it("previews from the expense window and sends nothing until confirmed", async () => {
     vi.mocked(post).mockImplementation(async (path) => path === "/reminders"
       ? { id: "reminder-1", duplicate: false, emailStatus: "none" } : { id: "new-id", ok: true });
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
+    const windowFrame = await openBill();
     fireEvent.click(within(windowFrame).getByRole("button", { name: /^Nudge / }));
-    const preview = screen.getByRole("dialog", { name: "A gentle reminder for Housemate" });
-    expect(within(preview).getByText(/£12.00 outstanding for House supplies/)).toBeTruthy();
-    expect(within(preview).getByText("Nudge · expense share")).toBeTruthy();
+    const preview = screen.getByRole("dialog", { name: "Nudge Housemate" });
+    expect(within(preview).getByText("Test reminded you about your £12.00 share for House supplies.")).toBeTruthy();
+    expect(within(preview).getByText(/^Owes you £12\.00/)).toBeTruthy();
     expect(reminderPosts()).toHaveLength(0);
     fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "A gentle reminder for Housemate" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Nudge Housemate" })).toBeNull();
     expect(reminderPosts()).toHaveLength(0);
 
     fireEvent.click(within(windowFrame).getByRole("button", { name: /^Nudge / }));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send reminder" })); });
+    await act(async () => { fireEvent.click(within(screen.getByRole("dialog", { name: "Nudge Housemate" })).getByRole("button", { name: "Nudge Housemate" })); });
     expect(reminderPosts()).toHaveLength(1);
     expect(reminderPosts()[0][1]).toMatchObject({ kind: "nudge", sourceId: "share-1" });
     expect((reminderPosts()[0][1] as { requestId: string }).requestId).toMatch(/^[0-9a-f-]{36}$/);
     // The preview goes, and the toast says what was recorded; no Undo on a reminder.
-    expect(screen.queryByRole("dialog", { name: "A gentle reminder for Housemate" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Nudge Housemate" })).toBeNull();
     expect(toastText()).toBe("Nudge recorded for Housemate. 1 of 60 in 30 days. No email was sent this time.");
     expect(within(toastRegion()).queryByRole("button")).toBeNull();
   });
 
   it("keeps the expense window open when Escape closes only the reminder preview", async () => {
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
+    const windowFrame = await openBill();
     fireEvent.click(within(windowFrame).getByRole("button", { name: /^Nudge / }));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(app.window).toBe("expense");
   });
 
   it("uses the same preview and the same explanation from Settle", async () => {
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Nudge / }));
-    const preview = screen.getByRole("dialog", { name: "A gentle reminder for Housemate" });
-    expect(within(preview).getByText("Nudge · expense share")).toBeTruthy();
-    expect(within(preview).getByText(formatReminderDay("2026-01-05"))).toBeTruthy();
+    fireEvent.click(within(await openPerson()).getByRole("button", { name: "Nudge Housemate" }));
+    const preview = screen.getByRole("dialog", { name: "Nudge Housemate" });
+    expect(within(preview).getByText(`Owes you £12.00, due ${formatReminderDay("2026-01-05")}`)).toBeTruthy();
     expect(reminderPosts()).toHaveLength(0);
   });
 
-  it.each(["/settle", "/expenses"])("explains a cooldown and disables Nudge on %s", async (path) => {
+  it.each(["/settle", "/expenses"])("explains a cooldown in place of Nudge on %s", async (path) => {
     current.reminderTargets = [{ ...nudgeTarget(), lastSentAt: new Date(Date.now() - 60_000).toISOString() }];
-    mount(path);
-    if (path === "/expenses") fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const nudge = await screen.findByRole("button", { name: /^Nudge / }) as HTMLButtonElement;
-    expect(nudge.disabled).toBe(true);
-    expect(screen.getByText(/^Next nudge /)).toBeTruthy();
+    const dialog = path === "/settle" ? await openPerson() : await openBill();
+    expect(within(dialog).queryByRole("button", { name: /^Nudge/ })).toBeNull();
+    expect(within(dialog).getByText(/^Next nudge /)).toBeTruthy();
   });
 
   it("reports a server rejection as nothing sent, and an unknown outcome as safe to retry", async () => {
@@ -149,10 +161,9 @@ describe("one Nudge/Chase interaction at every entry point", () => {
       if (path === "/reminders") throw new ApiError("This member was already reminded in the last day", 409);
       return { ok: true };
     });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Nudge / }));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send reminder" })); });
-    const preview = screen.getByRole("dialog", { name: "A gentle reminder for Housemate" });
+    fireEvent.click(within(await openPerson()).getByRole("button", { name: "Nudge Housemate" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Nudge Housemate" })); });
+    const preview = screen.getByRole("dialog", { name: "Nudge Housemate" });
     expect(within(preview).getByRole("alert").textContent)
       .toBe("This member was already reminded in the last day. Nothing was sent and your allowance is unchanged.");
 
@@ -177,9 +188,8 @@ describe("one Nudge/Chase interaction at every entry point", () => {
       if (path.endsWith("/invites")) return { invites: [] };
       return { ok: true };
     });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Nudge / }));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send reminder" })); });
+    fireEvent.click(within(await openPerson()).getByRole("button", { name: "Nudge Housemate" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Nudge Housemate" })); });
     await waitFor(() => expect(toastText()).toBe("Nudge recorded for Housemate. 1 of 60 in 30 days."));
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -193,10 +203,10 @@ describe("one Nudge/Chase interaction at every entry point", () => {
     mount("/funds");
     fireEvent.click(await screen.findByRole("button", { name: "View fund Boiler fund" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Boiler fund" })).getByRole("button", { name: "Chase", exact: true }));
-    const preview = screen.getByRole("dialog", { name: "A gentle reminder for Housemate" });
-    expect(within(preview).getByText("Chase · fund pledge")).toBeTruthy();
+    const preview = screen.getByRole("dialog", { name: "Chase Housemate" });
+    expect(within(preview).getByText(/^Pledged £10\.00/)).toBeTruthy();
     expect(reminderPosts()).toHaveLength(0);
-    await act(async () => { fireEvent.click(within(preview).getByRole("button", { name: "Send reminder" })); });
+    await act(async () => { fireEvent.click(within(preview).getByRole("button", { name: "Chase Housemate" })); });
     expect(reminderPosts()[0][1]).toMatchObject({ kind: "chase", sourceId: "pledge-1" });
     await waitFor(() => expect(toastText()).toBe("This chase for Housemate was already recorded. Nothing was sent twice."));
     expect(preview.isConnected).toBe(false);
@@ -223,9 +233,7 @@ describe("partial repayment receipts and reversals", () => {
   it("defaults to the full outstanding amount and records a smaller part with one request id", async () => {
     vi.mocked(post).mockImplementation(async (path) => /receipts$/.test(path)
       ? { id: "receipt-1", duplicate: false, settledMinor: 500, outstandingMinor: 700 } : { ok: true });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     const amount = within(dialog).getByLabelText(/Amount received/) as HTMLInputElement;
     expect(amount.value).toBe("12.00");
     expect(within(dialog).getByText("After this entry: this share is settled.")).toBeTruthy();
@@ -245,7 +253,7 @@ describe("partial repayment receipts and reversals", () => {
     expect(within(toastRegion()).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("keeps keyboard focus in the panel when a full repayment removes its own row", async () => {
+  it("records several bills from one person, and leaves only what is still owed", async () => {
     current.expenses = [owedExpense(), { ...owedExpense(), id: "expense-2", title: "Window cleaner",
       shares: [{ id: "share-own-2", userId: user.id, amountMinor: 1200, settledMinor: 1200 }, { id: "share-2", userId: "user-2", amountMinor: 1200, settledMinor: 0 }] }];
     vi.mocked(post).mockImplementation(async (path) => {
@@ -253,20 +261,20 @@ describe("partial repayment receipts and reversals", () => {
       current.expenses[0].shares[1] = { ...current.expenses[0].shares[1], settledMinor: 1200 };
       return { id: "receipt-1", duplicate: false, settledMinor: 1200, outstandingMinor: 0 };
     });
-    mount("/settle");
-    const buttons = await screen.findAllByRole("button", { name: /^Confirm received / });
-    buttons[0].focus();
-    fireEvent.click(buttons[0]);
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
-    expect(screen.getAllByRole("button", { name: /^Confirm received / })).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "You’re owed" }).contains(document.activeElement)).toBe(true);
+    const person = await openPerson();
+    fireEvent.click(within(person).getByRole("button", { name: "Housemate has paid me" }));
+    // Both bills are ticked to begin with; leaving one out records the other alone.
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes).toHaveLength(2);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Window cleaner/ }));
+    await act(async () => { fireEvent.submit(boxes[0].closest("form")!); });
+    expect(receiptPosts().map(([path]) => path)).toEqual(["/shares/share-1/receipts"]);
+    const row = await screen.findByRole("button", { name: "Housemate" });
+    expect(row.closest("li")?.textContent).toContain("£12.00");
   });
 
   it("refuses an excess amount, a future date and an account-like reference before sending", async () => {
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     const submit = () => fireEvent.submit(dialog.querySelector("form")!);
     fireEvent.change(within(dialog).getByLabelText(/Amount received/), { target: { value: "12.01" } });
     submit();
@@ -285,9 +293,7 @@ describe("partial repayment receipts and reversals", () => {
   it("keeps the form and reuses its request id when the outcome is unknown, then succeeds", async () => {
     vi.mocked(post).mockImplementationOnce(async () => { throw new TypeError("Failed to fetch"); })
       .mockImplementation(async () => ({ id: "receipt-1", duplicate: true, settledMinor: 1200, outstandingMinor: 0 }));
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
     expect(within(dialog).getByRole("alert").textContent).toContain("Trying again will not record it twice.");
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
@@ -299,17 +305,13 @@ describe("partial repayment receipts and reversals", () => {
 
   it("reports a server rejection as nothing recorded", async () => {
     vi.mocked(post).mockImplementation(async () => { throw new ApiError("Only £3.00 is still outstanding on this share", 409); });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
     expect(within(dialog).getByRole("alert").textContent).toBe("Only £3.00 is still outstanding on this share. Nothing was recorded.");
   });
 
   it("puts an amount error under Amount, links it to the field and moves focus there", async () => {
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     const amount = within(dialog).getByLabelText(/Amount received/) as HTMLInputElement;
     fireEvent.change(amount, { target: { value: "13.00" } });
     await act(async () => { fireEvent.submit(dialog.querySelector("form")!); });
@@ -326,9 +328,7 @@ describe("partial repayment receipts and reversals", () => {
   it("never says nothing was recorded once an earlier attempt may have been", async () => {
     vi.mocked(post).mockImplementationOnce(async () => { throw new TypeError("Failed to fetch"); })
       .mockImplementation(async () => { throw new ApiError("Only £3.00 is still outstanding on this share", 409); });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
     expect(within(dialog).getByRole("alert").textContent).toContain("Trying again will not record it twice.");
     // The retry is refused: perhaps because the first attempt went through.
@@ -339,29 +339,27 @@ describe("partial repayment receipts and reversals", () => {
 
   it("shows the same part-paid balance in the expense, Settle and Hub", async () => {
     current.expenses = [partPaid()];
-    mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    expect(within(owed).getByText("£55.00", { selector: ".c-settle-total" })).toBeTruthy();
-    expect(within(owed).getByText("£25.00 of £80.00 received")).toBeTruthy();
+    const person = await openPerson();
+    expect(within(within(person).getByRole("region", { name: "Housemate owes you" })).getByText("£55.00")).toBeTruthy();
     const recent = screen.getByRole("region", { name: "Recent repayments" });
-    expect(within(recent).getByText("Recorded as received")).toBeTruthy();
-    expect(within(recent).getByText(new RegExp(`received ${formatReminderDay("2026-01-06")} · Bank transfer`))).toBeTruthy();
+    expect(within(recent).getByText("Housemate paid you back")).toBeTruthy();
+    expect(within(recent).getByText(`House supplies · ${formatReminderDay("2026-01-06")}`)).toBeTruthy();
+    expect(within(recent).getByText("£25.00")).toBeTruthy();
     expect(app.hub.oweAmount).toBe("£55.00");
     act(() => app.go("expense", { expense: "expense-1" }));
     const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    expect(within(windowFrame).getByText("£80.00 share · £55.00 outstanding")).toBeTruthy();
-    expect(within(windowFrame).getByText("Part paid")).toBeTruthy();
-    expect(within(windowFrame).getByText("£25.00 received · 1 repayment")).toBeTruthy();
+    const line = within(within(windowFrame).getByRole("list", { name: "Who shares it" })).getByText("Housemate").closest("li")!;
+    expect(line.textContent).toContain("£55.00");
+    expect(within(windowFrame).getByText("Housemate hasn’t paid you back yet")).toBeTruthy();
+    expect(within(windowFrame).getByText("£25.00 of £80.00 back")).toBeTruthy();
+    expect(within(windowFrame).getByText("Housemate paid back £25.00")).toBeTruthy();
   });
 
   it("lets only the payer reverse, requires a reason, and keeps the original entry visible", async () => {
     current.expenses = [partPaid()];
     vi.mocked(post).mockImplementation(async (path) => /reverse$/.test(path)
       ? { id: "receipt-1", duplicate: false, settledMinor: 0, outstandingMinor: 8000 } : { ok: true });
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    fireEvent.click(within(windowFrame).getByText("£25.00 received · 1 repayment"));
+    const windowFrame = await openBill();
     fireEvent.click(within(windowFrame).getByRole("button", { name: "Reverse" }));
     const dialog = screen.getByRole("dialog", { name: "Reverse this repayment?" });
     expect(within(dialog).getByText(new RegExp(`£25.00 from Housemate · House supplies · received ${formatReminderDay("2026-01-06")} · Bank transfer`))).toBeTruthy();
@@ -374,8 +372,8 @@ describe("partial repayment receipts and reversals", () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Reverse repayment" })); });
     expect(reversalPosts()).toEqual([["/receipts/receipt-1/reverse", { reason: "Transfer bounced" }]]);
     expect(toastText()).toBe("£25.00 repayment reversed. £80.00 is outstanding from Housemate. The original entry stays in the history.");
-    expect(within(windowFrame).getByText("£80.00 share · £80.00 outstanding")).toBeTruthy();
-    expect(within(windowFrame).getByText(new RegExp(`Reversed by you on ${formatTimestampDay("2026-01-07T09:00:00Z")}: Transfer bounced`))).toBeTruthy();
+    expect(within(windowFrame).getByText("£0.00 of £80.00 back")).toBeTruthy();
+    expect(within(windowFrame).getByText(new RegExp(`Reversed by You on ${formatTimestampDay("2026-01-07T09:00:00Z")}: Transfer bounced`))).toBeTruthy();
     expect(within(windowFrame).queryByRole("button", { name: "Reverse" })).toBeNull();
   });
 
@@ -388,17 +386,19 @@ describe("partial repayment receipts and reversals", () => {
     ];
     current.expenses = [expense];
     mount("/settle");
-    const owe = await screen.findByRole("region", { name: "You owe" });
-    expect(within(owe).getByText("£25.00 of £80.00 received")).toBeTruthy();
+    const row = await screen.findByRole("button", { name: "Housemate" });
+    expect(within(screen.getByRole("region", { name: "Recent repayments" })).getByText("You paid Housemate back")).toBeTruthy();
+    fireEvent.click(row);
+    const person = screen.getByRole("dialog", { name: "You and Housemate" });
     // The debtor can say they have paid; only the payer can record receipt.
-    expect(within(owe).getByRole("button", { name: /^I’ve sent it/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Confirm received / })).toBeNull();
-    expect(within(screen.getByRole("region", { name: "Recent repayments" })).getByText("You to Housemate")).toBeTruthy();
+    expect(within(person).getByRole("button", { name: /^I’ve paid Housemate £55\.00/ })).toBeTruthy();
+    expect(within(person).queryByRole("button", { name: /has paid me$/ })).toBeNull();
     act(() => app.go("expense", { expense: "expense-1" }));
     const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    expect(within(windowFrame).getByText(/recorded by Housemate/)).toBeTruthy();
+    expect(within(windowFrame).getByText("£25.00 paid, £55.00 still to pay")).toBeTruthy();
+    expect(within(windowFrame).getByText("You paid back £25.00")).toBeTruthy();
     expect(within(windowFrame).queryByRole("button", { name: "Reverse" })).toBeNull();
-    expect(within(windowFrame).queryByRole("button", { name: /^Confirm received / })).toBeNull();
+    expect(within(windowFrame).queryByRole("button", { name: /^Confirm received/ })).toBeNull();
   });
 
   it("opens the exact expense from a reversal notice", async () => {
@@ -408,10 +408,9 @@ describe("partial repayment receipts and reversals", () => {
     mount("/hub");
     await screen.findByRole("heading", { name: "People" });
     act(() => app.go("notices"));
-    const notice = within(await screen.findByRole("dialog", { name: "Notices" })).getByRole("button", { name: /House supplies/ });
-    expect(notice.textContent).toContain("Reversed");
-    expect(notice.textContent).toContain("£25.00 repayment reversed by Housemate");
-    expect(notice.textContent).toContain("Transfer bounced");
+    const notice = within(await screen.findByRole("dialog", { name: "Notifications" })).getByRole("button", { name: "New: House supplies" });
+    expect(notice.closest("li")?.textContent).toContain("Housemate reversed £25.00");
+    expect(notice.closest("li")?.textContent).toContain("Transfer bounced");
     await act(async () => { fireEvent.click(notice); });
     expect(vi.mocked(post)).toHaveBeenCalledWith("/notifications/notice-1/read", {});
     await waitFor(() => expect(app.window).toBe("expense"));
@@ -439,24 +438,24 @@ describe("I’ve sent it: a claim the bill payer answers", () => {
     vi.mocked(post).mockImplementation(async (path) => /payment-reports$/.test(path)
       ? (current.expenses = [debt([pending])], { id: "report-1", duplicate: false, status: "pending", receiptId: null, settledMinor: 0, outstandingMinor: 1200 })
       : { ok: true });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^I’ve sent it/ }));
-    const dialog = screen.getByRole("dialog", { name: "Tell Housemate you’ve paid" });
-    expect((within(dialog).getByLabelText(/Amount sent/) as HTMLInputElement).value).toBe("12.00");
-    fireEvent.change(within(dialog).getByLabelText(/Reference/), { target: { value: "Bank transfer" } });
+    const dialog = await tellFromSettle();
+    expect((within(dialog).getByLabelText(/Amount you sent/) as HTMLInputElement).value).toBe("12.00");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add a note" }));
+    fireEvent.change(within(dialog).getByLabelText(/^Note/), { target: { value: "January" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Tell Housemate" })); });
     expect(reportPosts()).toHaveLength(1);
     const [path, body] = reportPosts()[0];
     expect(path).toBe("/shares/share-mine/payment-reports");
-    expect(body).toMatchObject({ amountMinor: 1200, reference: "Bank transfer" });
+    expect(body).toMatchObject({ amountMinor: 1200, reference: "Bank transfer · January" });
     expect((body as { requestId: string }).requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(toastText()).toBe("Recorded. Housemate will confirm your £12.00.");
-    const owe = screen.getByRole("region", { name: "You owe" });
-    // Still owed in full; the row now waits for the payer and offers Withdraw.
-    expect(within(owe).getByText("£12.00", { selector: ".c-settle-total" })).toBeTruthy();
-    expect(within(owe).getByText(new RegExp(`You said you sent £12\\.00 on ${formatReminderDay("2026-01-06")}\\. Waiting for Housemate`))).toBeTruthy();
-    expect(within(owe).queryByRole("button", { name: /^I’ve sent it/ })).toBeNull();
-    await act(async () => { fireEvent.click(within(owe).getByRole("button", { name: /^Withdraw/ })); });
+    // Still owed in full; the bill now waits for the payer and offers Withdraw.
+    expect(app.hub.oweAmount).toBe("£12.00");
+    act(() => app.go("expense", { expense: "expense-1" }));
+    const bill = await screen.findByRole("dialog", { name: "House supplies" });
+    expect(within(bill).getByText("Sent, waiting for Housemate")).toBeTruthy();
+    expect(within(bill).queryByRole("button", { name: /paid/ })).toBeNull();
+    await act(async () => { fireEvent.click(within(bill).getByRole("button", { name: /^Withdraw/ })); });
     expect(reportPosts().at(-1)?.[0]).toBe("/payment-reports/report-1/withdraw");
   });
 
@@ -464,23 +463,20 @@ describe("I’ve sent it: a claim the bill payer answers", () => {
     current.expenses = [debt()];
     vi.mocked(post).mockImplementationOnce(async () => { throw new TypeError("Failed to fetch"); })
       .mockImplementation(async () => { throw new ApiError("Housemate has already been told about this payment", 409); });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^I’ve sent it/ }));
-    const dialog = screen.getByRole("dialog", { name: "Tell Housemate you’ve paid" });
+    const dialog = await tellFromSettle();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Tell Housemate" })); });
     expect(within(dialog).getByRole("alert").textContent).toContain("Trying again will not record it twice.");
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Tell Housemate" })); });
     expect(reportPosts()).toHaveLength(2);
     expect(within(dialog).getByRole("alert").textContent)
-      .toBe("An earlier attempt may already have been reported. Close this and check the expense before trying again.");
+      .toBe("An earlier attempt may already have been reported. Close this and check the bill before trying again.");
   });
 
   it("refuses card numbers in the reference before sending", async () => {
     current.expenses = [debt()];
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^I’ve sent it/ }));
-    const dialog = screen.getByRole("dialog", { name: "Tell Housemate you’ve paid" });
-    fireEvent.change(within(dialog).getByLabelText(/Reference/), { target: { value: "4111 1111 1111 1111" } });
+    const dialog = await tellFromSettle();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add a note" }));
+    fireEvent.change(within(dialog).getByLabelText(/^Note/), { target: { value: "4111 1111 1111 1111" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Tell Housemate" })); });
     expect(reportPosts()).toHaveLength(0);
     expect(within(dialog).getByRole("alert").textContent).toContain("Leave out card or account numbers");
@@ -491,12 +487,12 @@ describe("I’ve sent it: a claim the bill payer answers", () => {
     expense.shares[1].paymentReports = [{ ...pending, reportedBy: "user-2", amountMinor: 800 }];
     current.expenses = [expense];
     vi.mocked(post).mockImplementation(async () => ({ id: "report-1", duplicate: false, status: "confirmed", receiptId: "receipt-9", settledMinor: 800, outstandingMinor: 400 }));
-    mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    expect(within(owed).getByText(new RegExp(`Housemate sent £8\\.00 on ${formatReminderDay("2026-01-06")} · Bank transfer\\. Not yet confirmed\\.`))).toBeTruthy();
+    const bill = await openBill();
+    const line = within(within(bill).getByRole("list", { name: "Who shares it" })).getByText("Housemate").closest("li")!;
+    expect(line.textContent).toContain(`Sent ${formatReminderDay("2026-01-06")}, to confirm`);
     // While a report waits, the payer answers it rather than nudging.
-    expect(within(owed).queryByRole("button", { name: /^Nudge / })).toBeNull();
-    fireEvent.click(within(owed).getByRole("button", { name: /^Confirm £8\.00 from Housemate/ }));
+    expect(within(bill).queryByRole("button", { name: /^Nudge/ })).toBeNull();
+    fireEvent.click(within(bill).getByRole("button", { name: "Confirm Housemate’s £8.00" }));
     const confirm = screen.getByRole("dialog", { name: "Confirm £8.00 received?" });
     await act(async () => { fireEvent.click(within(confirm).getByRole("button", { name: "Confirm Housemate’s £8.00" })); });
     const [path, body] = reportPosts()[0];
@@ -507,7 +503,7 @@ describe("I’ve sent it: a claim the bill payer answers", () => {
 
     vi.mocked(post).mockClear();
     vi.mocked(post).mockImplementation(async () => ({ id: "report-1", duplicate: false, status: "declined", receiptId: null, settledMinor: 0, outstandingMinor: 1200 }));
-    fireEvent.click(within(owed).getByRole("button", { name: /^Not received/ }));
+    fireEvent.click(within(bill).getByRole("button", { name: /^Not received/ }));
     const decline = screen.getByRole("dialog", { name: "Not received yet?" });
     await act(async () => { fireEvent.click(within(decline).getByRole("button", { name: "Send" })); });
     expect(reportPosts()).toHaveLength(0);
@@ -521,14 +517,12 @@ describe("I’ve sent it: a claim the bill payer answers", () => {
     current.expenses = [debt([{ ...pending, status: "declined", resolvedAt: "2026-01-07T09:00:00Z", resolvedBy: "user-2", note: "Nothing has arrived" }])];
     current.notifications = [{ id: "notice-2", kind: "payment-declined", sourceId: "expense-1", amountMinor: 1200, communeId: commune.id,
       senderUserId: "user-2", expenseId: "expense-1", title: "House supplies", detail: "Nothing has arrived", createdAt: "2026-01-07T09:00:00Z", readAt: null }];
-    mount("/settle");
-    const owe = await screen.findByRole("region", { name: "You owe" });
-    expect(within(owe).getByText("Housemate has not received the £12.00 you reported: Nothing has arrived")).toBeTruthy();
-    expect(within(owe).getByRole("button", { name: /^I’ve sent it/ })).toBeTruthy();
+    const person = await openPerson();
+    expect(within(person).getByText("Housemate has not received the £12.00 you reported: Nothing has arrived")).toBeTruthy();
+    expect(within(person).getByRole("button", { name: /^I’ve paid Housemate/ })).toBeTruthy();
     act(() => app.go("notices"));
-    const notice = within(await screen.findByRole("dialog", { name: "Notices" })).getByRole("button", { name: /House supplies/ });
-    expect(notice.textContent).toContain("Not received");
-    expect(notice.textContent).toContain("Housemate has not received £12.00");
+    const notice = within(await screen.findByRole("dialog", { name: "Notifications" })).getByRole("button", { name: "New: House supplies" });
+    expect(notice.closest("li")?.textContent).toContain("Housemate hasn’t received £12.00 yet");
   });
 });
 
@@ -544,18 +538,16 @@ describe("safe expense correction and void", () => {
     });
   }
   async function openCorrection() {
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    fireEvent.click(within(windowFrame).getByRole("button", { name: "Correct" }));
-    return { windowFrame, dialog: screen.getByRole("dialog", { name: "Correct this expense" }) };
+    const windowFrame = await openBill();
+    fireEvent.click(within(windowFrame).getByRole("button", { name: "Edit bill" }));
+    return { windowFrame, dialog: screen.getByRole("dialog", { name: "Edit bill" }) };
   }
   beforeEach(() => { current.expenses = [{ ...owedExpense(), version: 1 }]; });
 
   it("previews what changes and for whom, requires a reason, and sends the version it loaded", async () => {
     mockChange(() => ({ version: 2, duplicate: false }));
     const { windowFrame, dialog } = await openCorrection();
-    fireEvent.change(within(dialog).getByLabelText("Total (GBP)"), { target: { value: "30.00" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), { target: { value: "30.00" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
     const review = within(dialog).getByRole("region", { name: "What changes" });
     expect(within(review).getByText("Total: £24.00 to £30.00")).toBeTruthy();
@@ -576,7 +568,7 @@ describe("safe expense correction and void", () => {
       shares: [{ userId: user.id, amountMinor: 1500 }, { userId: "user-2", amountMinor: 1500 }],
     });
     expect(within(windowFrame).getByRole("status").textContent)
-      .toBe("Correction saved as version 2. The earlier version stays in this expense’s history.");
+      .toBe("Correction saved as version 2. The earlier version stays in this bill’s history.");
   });
 
   it("refuses an empty correction before any request", async () => {
@@ -596,18 +588,18 @@ describe("safe expense correction and void", () => {
       return { version: (body.expectedVersion as number) + 1, duplicate: false };
     });
     const { windowFrame, dialog } = await openCorrection();
-    fireEvent.change(within(dialog).getByLabelText("Total (GBP)"), { target: { value: "30.00" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), { target: { value: "30.00" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
     fireEvent.change(within(dialog).getByLabelText("Reason for the correction"), { target: { value: "Receipt total was wrong" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save correction" })); });
     const alerts = within(dialog).getAllByRole("alert").map(item => item.textContent).join(" ");
-    expect(alerts).toContain("This expense changed while you were editing.");
+    expect(alerts).toContain("This bill changed while you were editing.");
     expect(alerts).toContain("Someone saved version 2.");
     expect(alerts).toContain("Name: “House supplies” to “House supplies (shop)”");
     expect((within(dialog).getByRole("button", { name: "Save correction" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep my edits and review again" }));
     // The editor's total survives; their untouched name no longer overwrites the newer one silently.
-    expect((within(dialog).getByLabelText("Total (GBP)") as HTMLInputElement).value).toBe("30.00");
+    expect((within(dialog).getByLabelText(/^Amount \(GBP\)/) as HTMLInputElement).value).toBe("30.00");
     fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
     expect(within(dialog).getByText("Name: “House supplies (shop)” to “House supplies”")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Back to editing" }));
@@ -626,7 +618,7 @@ describe("safe expense correction and void", () => {
       { id: "receipt-1", amountMinor: 500, receivedOn: "2026-01-06", reference: null, recordedBy: user.id, recordedAt: "2026-01-06T09:00:00Z", reversedAt: null, reversedBy: null, reversalReason: null }] };
     mockChange(() => ({ version: 2, duplicate: false }));
     const { dialog } = await openCorrection();
-    expect((within(dialog).getByLabelText("Total (GBP)") as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByLabelText(/^Amount \(GBP\)/) as HTMLInputElement).disabled).toBe(true);
     expect((within(dialog).getByLabelText("Paid by") as HTMLSelectElement).disabled).toBe(true);
     expect(within(dialog).getByRole("note").textContent).toContain("Reverse those repayments first");
     expect(within(dialog).queryByRole("group", { name: "Split method" })).toBeNull();
@@ -642,23 +634,21 @@ describe("safe expense correction and void", () => {
   it("voids with a reason and a version, and reports a rejection as nothing changed", async () => {
     let reject = true;
     mockChange(() => { if (reject) { reject = false; throw new ApiError("Repayments are recorded on this expense. Reverse them before voiding it.", 409); } return { version: 2, duplicate: false }; });
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    fireEvent.click(within(windowFrame).getByRole("button", { name: "Void" }));
-    const dialog = screen.getByRole("dialog", { name: "Void this expense?" });
+    const windowFrame = await openBill();
+    fireEvent.click(within(windowFrame).getByRole("button", { name: "Void bill" }));
+    const dialog = screen.getByRole("dialog", { name: "Void this bill?" });
     expect(within(dialog).getByText(/£12.00 of outstanding shares will stop being owed/)).toBeTruthy();
     fireEvent.submit(dialog.querySelector("form")!);
     expect(within(dialog).getByRole("alert").textContent).toContain("Give a short reason");
     fireEvent.change(within(dialog).getByLabelText("Reason for voiding"), { target: { value: "Entered twice" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void bill" })); });
     expect(within(dialog).getByRole("alert").textContent).toBe("Repayments are recorded on this expense. Reverse them before voiding it. Nothing was changed.");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void bill" })); });
     const bodies = changeCalls().map(([path, init]) => [path, JSON.parse(String(init?.body))]);
     expect(bodies[1][0]).toBe("/expenses/expense-1/void");
     expect(bodies[1][1]).toMatchObject({ expectedVersion: 1, reason: "Entered twice" });
     expect(bodies[1][1].requestId).toBe(bodies[0][1].requestId);
-    expect(within(windowFrame).getByRole("status").textContent).toContain("Expense voided.");
+    expect(within(windowFrame).getByRole("status").textContent).toContain("Bill voided.");
   });
 
   it("never says nothing was changed once an earlier correction may have saved", async () => {
@@ -668,7 +658,7 @@ describe("safe expense correction and void", () => {
       throw new ApiError("This expense was changed by someone else. Review the latest version.", 409);
     });
     const { dialog } = await openCorrection();
-    fireEvent.change(within(dialog).getByLabelText("Total (GBP)"), { target: { value: "30.00" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), { target: { value: "30.00" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
     fireEvent.change(within(dialog).getByLabelText("Reason for the correction"), { target: { value: "Receipt total was wrong" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save correction" })); });
@@ -676,7 +666,7 @@ describe("safe expense correction and void", () => {
     // The retry is refused: perhaps because the first attempt went through.
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save correction" })); });
     expect(within(dialog).getByRole("alert").textContent)
-      .toBe("An earlier attempt may already have saved this correction. Close this and check the expense’s history before trying again.");
+      .toBe("An earlier attempt may already have saved this correction. Close this and check the bill’s history before trying again.");
   });
 
   it("never says nothing was changed once an earlier void may have saved", async () => {
@@ -687,14 +677,14 @@ describe("safe expense correction and void", () => {
     });
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Void" }));
-    const dialog = screen.getByRole("dialog", { name: "Void this expense?" });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Void bill" }));
+    const dialog = screen.getByRole("dialog", { name: "Void this bill?" });
     fireEvent.change(within(dialog).getByLabelText("Reason for voiding"), { target: { value: "Entered twice" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void bill" })); });
     expect(within(dialog).getByRole("alert").textContent).toContain("Trying again will not record it twice.");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Void bill" })); });
     expect(within(dialog).getByRole("alert").textContent)
-      .toBe("An earlier attempt may already have voided this expense. Close this and check the expense before trying again.");
+      .toBe("An earlier attempt may already have voided this bill. Close this and check the bill before trying again.");
   });
 
   it("keeps a voided expense as history that never counts towards a balance", async () => {
@@ -703,23 +693,23 @@ describe("safe expense correction and void", () => {
         before: { title: "House supplies", amountMinor: 2400, paidByUserId: user.id, category: "Other", dueOn: "2026-01-05", shares: [] },
         after: { title: "House supplies", amountMinor: 2400, paidByUserId: user.id, category: "Other", dueOn: "2026-01-05", shares: [], voided: true } }] },
       { ...owedExpense(), id: "expense-2", title: "Window cleaner", version: 1 }];
-    mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    expect(within(owed).getByText("£12.00", { selector: ".c-settle-total" })).toBeTruthy();
-    expect(within(owed).queryByText(/House supplies/)).toBeNull();
+    const person = await openPerson();
+    expect(within(person).getByText("Window cleaner")).toBeTruthy();
+    expect(within(person).queryByText(/House supplies/)).toBeNull();
     expect(app.hub.oweAmount).toBe("£12.00");
     expect(app.expenses.map(row => row.id)).toEqual(["expense-2"]);
     act(() => app.go("expenses"));
-    expect(await screen.findByText("1 expense · £24.00 total recorded in this view")).toBeTruthy();
+    expect(await screen.findByText("1 bill, £24.00 in all.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
     // It was recorded in January; earlier months show on request.
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    expect(await screen.findByText("1 voided expense · kept for history, not counted in any balance")).toBeTruthy();
+    expect(await screen.findByText("1 bill voided, kept for history and not counted in any balance.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /House supplies/ }));
     const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    expect(within(windowFrame).getByText(`Voided by Test Person on ${formatTimestampDay("2026-01-08T09:00:00Z")}: Entered twice`)).toBeTruthy();
-    expect(within(windowFrame).getByText("1 change to this expense")).toBeTruthy();
-    for (const name of ["Correct", "Void", "Nudge", "Confirm received"]) {
+    expect(within(windowFrame).getByRole("note").textContent)
+      .toBe(`Voided by Test Person on ${formatTimestampDay("2026-01-08T09:00:00Z")}: Entered twice. It no longer counts towards what anyone owes.`);
+    expect(within(windowFrame).getByText("You voided it")).toBeTruthy();
+    for (const name of [/^Edit bill/, /^Void bill/, /^Nudge/, /^Confirm received/]) {
       expect(within(windowFrame).queryByRole("button", { name })).toBeNull();
     }
   });
@@ -730,11 +720,9 @@ describe("safe expense correction and void", () => {
     current.expenses = [{ ...owedExpense(), version: 1, paidByUserId: "user-2", shares: [
       { id: "share-own", userId: "user-2", amountMinor: 1200, settledMinor: 1200 }, { id: "share-1", userId: user.id, amountMinor: 1200, settledMinor: 0 }] }];
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [{ ...commune, role: "member" }] });
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    expect(within(windowFrame).queryByRole("button", { name: "Correct" })).toBeNull();
-    expect(within(windowFrame).queryByRole("button", { name: "Void" })).toBeNull();
+    const windowFrame = await openBill();
+    expect(within(windowFrame).queryByRole("button", { name: "Edit bill" })).toBeNull();
+    expect(within(windowFrame).queryByRole("button", { name: "Void bill" })).toBeNull();
   });
 });
 
@@ -757,15 +745,13 @@ describe("review fixes: voided ledger, lost replies, locks and Escape", () => {
     expense.shares = [{ id: "share-own", userId: "user-2", amountMinor: 1200, settledMinor: 1200 },
       { id: "share-1", userId: user.id, amountMinor: 1200, settledMinor: 500, receipts: [repayment] }];
     current.expenses = [{ ...expense, version: 1 }];
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    fireEvent.click(within(windowFrame).getByRole("button", { name: "Correct" }));
-    expect(within(screen.getByRole("dialog", { name: "Correct this expense" })).getByRole("note").textContent)
+    const windowFrame = await openBill();
+    fireEvent.click(within(windowFrame).getByRole("button", { name: "Edit bill" }));
+    expect(within(screen.getByRole("dialog", { name: "Edit bill" })).getByRole("note").textContent)
       .toContain("Ask Housemate to reverse those repayments first");
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Correct this expense" })).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(within(windowFrame).getByRole("button", { name: "Void" }));
-    expect(within(screen.getByRole("dialog", { name: "Void this expense?" })).getByRole("note").textContent)
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Edit bill" })).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(windowFrame).getByRole("button", { name: "Void bill" }));
+    expect(within(screen.getByRole("dialog", { name: "Void this bill?" })).getByRole("note").textContent)
       .toContain("Ask Housemate to reverse them first");
   });
 
@@ -776,19 +762,17 @@ describe("review fixes: voided ledger, lost replies, locks and Escape", () => {
     current.expenses = [{ ...expense, version: 1 }];
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Void" }));
-    const dialog = screen.getByRole("dialog", { name: "Void this expense?" });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Void bill" }));
+    const dialog = screen.getByRole("dialog", { name: "Void this bill?" });
     expect(within(dialog).queryByRole("note")).toBeNull();
     expect(within(dialog).getByText(/someone who has left will be closed with this void/)).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "Void expense" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Void bill" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("locks the repayment form after an unconfirmed attempt so a retry is the same repayment", async () => {
     current.expenses = [owedExpense()];
     vi.mocked(post).mockImplementation(async () => { throw new TypeError("Failed to fetch"); });
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
-    const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
+    const dialog = await recordFromSettle();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £12.00 received" })); });
     expect((within(dialog).getByLabelText(/Amount received/) as HTMLInputElement).disabled).toBe(true);
     expect((within(dialog).getByLabelText("Date received") as HTMLInputElement).disabled).toBe(true);
@@ -816,9 +800,9 @@ describe("review fixes: voided ledger, lost replies, locks and Escape", () => {
     };
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Correct" }));
-    const dialog = screen.getByRole("dialog", { name: "Correct this expense" });
-    fireEvent.change(within(dialog).getByLabelText("Total (GBP)"), { target: { value: "30.00" } });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "House supplies" })).getByRole("button", { name: "Edit bill" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit bill" });
+    fireEvent.change(within(dialog).getByLabelText(/^Amount \(GBP\)/), { target: { value: "30.00" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
     fireEvent.change(within(dialog).getByLabelText("Reason for the correction"), { target: { value: "Receipt total was wrong" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save correction" })); });
@@ -826,21 +810,17 @@ describe("review fixes: voided ledger, lost replies, locks and Escape", () => {
     expect((within(dialog).getByLabelText("Reason for the correction") as HTMLTextAreaElement).disabled).toBe(true);
     saveOnServer();
     await act(async () => { await app.refresh(); });
-    const settled = screen.getByRole("dialog", { name: "Correct this expense" });
+    const settled = screen.getByRole("dialog", { name: "Edit bill" });
     expect(within(settled).getByRole("status").textContent).toContain("Your correction was saved as version 2.");
     expect(within(settled).queryByText(/Someone saved version/)).toBeNull();
   });
 
-  it("closes only the allowance popover on Escape, not the expense window", async () => {
-    current.expenses = [owedExpense()];
-    current.reminderTargets = [nudgeTarget()];
-    mount("/expenses");
-    fireEvent.click(await screen.findByRole("button", { name: /House supplies/ }));
-    const windowFrame = await screen.findByRole("dialog", { name: "House supplies" });
-    const details = windowFrame.querySelector("details.a-reminder-usage") as HTMLDetailsElement;
+  it("closes the reminder allowance's details on Escape", async () => {
+    mount("/settings");
+    await screen.findByText("Reminders you’ve sent");
+    const details = document.querySelector("details.a-reminder-usage") as HTMLDetailsElement;
     details.open = true;
     fireEvent.keyDown(details, { key: "Escape" });
     expect(details.open).toBe(false);
-    expect(app.window).toBe("expense");
   });
 });
