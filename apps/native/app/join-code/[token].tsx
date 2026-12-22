@@ -6,6 +6,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Clock, ShieldCheck } from "lucide-react-native";
 import type { JoinCodePreview } from "../../src/lib/joinCodes";
 import { requestId } from "../../src/lib/format";
+import { useOpening } from "../../src/opening/store";
 import { failure, useApp } from "../../src/state";
 import { Button, ErrorText, T, TextLink } from "../../src/ui/kit";
 import { Rise } from "../../src/ui/motion";
@@ -28,6 +29,7 @@ export default function JoinCode() {
   const insets = useSafeAreaInsets();
   const { token } = useLocalSearchParams<{ token: string }>();
   const app = useApp();
+  const { asked, save } = useOpening();
   const [preview, setPreview] = useState<JoinCodePreview | null | undefined>(undefined);
   const [step, setStep] = useState<Step>(app.status === "signed-out" ? "signin" : "preview");
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,16 @@ export default function JoinCode() {
     if (app.status === "ready") void look();
   }, [app.status, look]);
 
+  // Kept on this phone, so Home can say who they are waiting for.
+  const askedIn = step === "waiting" && !preview?.alreadyMember ? preview?.communeName : undefined;
+  const account = app.user?.email;
+  useEffect(() => {
+    if (!askedIn || !account || (asked?.token === token && asked.account === account && !asked.refused)) return;
+    save({ asked: { token, communeName: askedIn, at: new Date().toISOString(), account } });
+  }, [askedIn, account, token, asked, save]);
+
   async function open(communeId?: string | null) {
+    if (asked?.token === token) save({ asked: null });
     await app.refresh();
     if (communeId) app.setCurrent(communeId);
     router.replace("/hub");
