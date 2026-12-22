@@ -111,6 +111,13 @@ sends nothing.
   every file.
 - With Workers Builds, use `pnpm run release` as the deploy command.
 
+First used live on 22 December 2026 (17:23 to 17:33 UTC), with `/login` and
+every file it names loaded about every two seconds: 367 loads, no missing
+file, although old and new pages alternated for about 20 seconds during step
+2. Cloudflare rate-limited the second upload and wrangler waited 3 minutes and
+carried on by itself; the step 1 version was live meanwhile. `releases.json`
+is there now, so `--previous` is no longer needed.
+
 Simulated on 22 December 2026 with two real builds on local Workers, each
 request going to either version at random: a plain deploy missed files on 23 of
 24 page loads and 5 never opened; both steps of this one missed none in 24
