@@ -7,10 +7,11 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Build 55, 22 December
+## Build 55, 22 December, 17:10
 
-The first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65 and the phone part of
-#53, joined with the web app in pull request #69. Sample data only. Everything in build 54, and:
+From main at `18593f1`, the first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65
+and the phone part of #53, joined with the web app in pull request #69. A first try at 16:15 never started, because
+GitHub had no free Mac. Sample data only. Everything in build 54, and:
 
 - **Your time back**, a new step when setting up a commune. It estimates the hours you spend keeping shared money and
   chores straight, over one, three or five years, and says how it worked that out.
