@@ -25,6 +25,8 @@ import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { lazyComponent } from "../shell/lazyComponent";
+import { PillChoice } from "../ui/PillChoice";
+import { SheetField, SheetFoot } from "../ui/SheetForm";
 import { PayeeLinks, PayLinksEditor } from "../ui/PayLinks";
 import { Bill } from "./Bill";
 import { Notifications } from "./Notifications";
@@ -37,9 +39,9 @@ const OperationEdit = lazyComponent(() => import("./OperationsWindows").then((m)
 const AnnouncementNew = lazyComponent(() => import("./AnnouncementWindows").then((m) => m.AnnouncementNew));
 
 /** Windows that are a page of their own on a phone, with Back at the left of the bar. */
-const PAGES = new Set(["expense", "notices"]);
+const PAGES = new Set(["expense", "notices", "pay-method"]);
 /** Forms the phone app opens as a sheet: a title, where it goes, the fields and one button. */
-const SHEETS = new Set(["note-new", "note-edit", "operation-new", "operation-edit", "profile"]);
+const SHEETS = new Set(["note-new", "note-edit", "operation-new", "operation-edit", "profile", "commune-new", "member-invite", "announcement-new"]);
 
 export function Windows() {
   const {
@@ -129,9 +131,11 @@ export function Windows() {
       : window === "operation"
         ? selectedOperation?.title ?? "Schedule item"
         : window === "operation-edit" ? selectedOperation?.kind === "event" ? "Edit event" : "Edit chore"
+        : window === "member-invite" ? `Invite to ${hub.name}`
         : window === "operation-new" && adding === "event" ? "Add an event"
         : titleFor(window);
-  const sheetLine = window === "note-new" || window === "note-edit" ? `Everyone in ${hub.name} can see it.` : window === "profile" ? you.email : hub.name;
+  const sheetLine = window === "note-new" || window === "note-edit" ? `Everyone in ${hub.name} can see it.` : window === "profile" ? you.email
+    : window === "commune-new" ? "You’ll be its admin." : window === "member-invite" ? `${hub.members.length} ${hub.members.length === 1 ? "person" : "people"}` : hub.name;
   const barLabel = window === "expense" && selectedExpense ? "Bill"
     : window === "operation" && selectedOperation ? (selectedOperation.kind === "task" ? "Task" : "Event") : "";
 
@@ -442,6 +446,12 @@ function ExpensePaid() {
   );
 }
 
+const COMMUNE_KINDS = [
+  ["Household", "A home you share: bills, rent and the chores rota."],
+  ["Workspace", "A studio or team: shared costs, supplies and jobs."],
+  ["Trip", "A holiday or weekend away: who paid for what."],
+] as const;
+
 function CommuneNew() {
   const { closeWindow, createHub } = useApp();
   const [name, setName] = useState("");
@@ -468,55 +478,27 @@ function CommuneNew() {
   }
 
   return (
-    <section className="a-window">
-      <p className="a-window-kicker">Places</p>
-      <div className="a-field">
-        <label htmlFor="new-name">Name</label>
-        <input id="new-name" type="text" maxLength={LIMITS.communeName} value={name} onChange={(e) => setName(e.target.value)} {...invalid("new-name")} />
-        <span className="a-field-limit">{name.length}/{LIMITS.communeName}</span>
-        {message("new-name")}
-      </div>
-      <div className="a-field half">
-        <label htmlFor="new-type">Type</label>
-        <select
-          id="new-type"
-          value={type}
-          onChange={(e) => setType(e.target.value as "Household" | "Workspace" | "Trip")}
-        >
-          <option>Household</option>
-          <option>Workspace</option>
-          <option>Trip</option>
-        </select>
-      </div>
-      <div className="a-field half">
-        <label htmlFor="new-cur">Currency</label>
-        <select id="new-cur" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          <option value="GBP">£ GBP</option>
-          <option value="USD">$ USD</option>
-          <option value="EUR">€ EUR</option>
-        </select>
-      </div>
+    <form className="c-sheet-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!saving) void create(); }}>
+      <fieldset className="c-kinds" disabled={saving}>
+        <legend>What kind?</legend>
+        {COMMUNE_KINDS.map(([kind, about]) => <label className="r-panel c-kind" key={kind}>
+          <input type="radio" name="new-type" checked={type === kind} onChange={() => setType(kind)} />
+          <span><strong>{kind}</strong><small>{about}</small></span><i aria-hidden="true" />
+        </label>)}
+      </fieldset>
+      <SheetField id="new-name" label="Name" problem={message("new-name")}>
+        <input id="new-name" type="text" maxLength={LIMITS.communeName} value={name} placeholder={type === "Trip" ? "Lisbon in September" : type === "Workspace" ? "Studio East" : "14 Park Street"} onChange={(e) => setName(e.target.value)} {...invalid("new-name")} />
+      </SheetField>
+      <PillChoice label="Currency" value={currency} onChange={setCurrency} options={[["GBP", "£ Pounds"], ["EUR", "€ Euros"], ["USD", "$ Dollars"]]} />
       <CommuneLocationFields type={type} value={location} onChange={setLocation} disabled={saving} idPrefix="new-commune" />
-      <div className="a-field-row">
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Cancel
-        </button>
-        <button
-          className="a-btn"
-          type="button"
-          onClick={() => void create()}
-          disabled={saving}
-        >
-          {saving ? "Creating…" : "Create"}
-        </button>
-      </div>
       {message()}
-    </section>
+      <SheetFoot label="Create" busyLabel="Creating…" busy={saving} onCancel={closeWindow} />
+    </form>
   );
 }
 
 function MemberInvite() {
-  const { closeWindow, createInvite, sendInviteEmail, hub } = useApp();
+  const { createInvite, sendInviteEmail, hub } = useApp();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
   const [url, setUrl] = useState("");
@@ -565,42 +547,26 @@ function MemberInvite() {
   }
 
   return (
-    <form className="a-window" onSubmit={(event) => { event.preventDefault(); void create(true); }}>
-      <p className="a-window-note">Invite someone to {hub.name}. Send an email invitation or create a link to share yourself.</p>
-      <div className="a-field">
-        <label htmlFor="inv-email">Email</label>
+    <form className="c-sheet-form" onSubmit={(event) => { event.preventDefault(); void create(true); }}>
+      <SheetField id="inv-email" label="Email" problem={message("inv-email")} hint="For one person. It works for 7 days, once they sign in with this email.">
         <input id="inv-email" type="email" required placeholder="name@example.com" maxLength={LIMITS.email} value={email} disabled={Boolean(url) || saving} onChange={(event) => setEmail(event.target.value)} {...invalid("inv-email")} />
-        {message("inv-email")}
-      </div>
-      <div className="a-field">
-        <label htmlFor="inv-role">Role</label>
-        <select id="inv-role" value={role} disabled={Boolean(url) || saving} onChange={(event) => setRole(event.target.value as "member" | "admin")}>
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </select>
-        <p className="a-window-note">{role === "admin" ? "Admins can manage commune settings, members and invitations." : "Members can take part in shared expenses and commune activity."}</p>
-      </div>
-      {sent ? <p role="status" className="a-window-note">Invitation email sent to {email.trim()}. Delivery to their inbox may take a moment.</p> : null}
+      </SheetField>
+      <PillChoice label="They join as" value={role} onChange={setRole} disabled={Boolean(url) || saving} options={[["member", "Member"], ["admin", "Admin"]]}
+        hint={role === "admin" ? "Admins can also change settings, members and invitations." : "Members share bills, chores and notes."} />
+      {sent ? <p role="status" className="r-note">Invitation email sent to {email.trim()}. It may take a moment to arrive.</p> : null}
       {url ? (
-        <div className="a-field">
-          <label htmlFor="inv-link">Invitation link</label>
+        <SheetField id="inv-link" label="Invitation link" hint={`${sent ? "You can also share this link yourself." : "The link is ready to share. No email has been sent."} Only ${email.trim()} can use it.`}>
           <input id="inv-link" value={url} readOnly onFocus={(event) => event.target.select()} />
-          <p className="a-window-note">{sent ? "You can also share this link directly." : "The invitation link is ready. Email sending has not been confirmed."} Only {email.trim()} can accept it after verifying their email. The link expires in seven days.</p>
-        </div>
+        </SheetField>
       ) : null}
       {message()}
-      <div className="a-field-row">
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Close
-        </button>
-        <button className="a-btn ghost" type="button" disabled={saving || hub.role !== "admin"} onClick={() => void (url ? copy() : create(false))}>
-          {saving && !sendingEmail ? "Creating…" : url ? (copied ? "Copied" : "Copy link") : "Create link only"}
-        </button>
-        <button className="a-btn" type="submit" disabled={saving || sent || hub.role !== "admin"}>
-          {saving && sendingEmail ? "Sending…" : sent ? "Email sent" : error && token ? "Retry email" : "Send invitation"}
-        </button>
-      </div>
-      {hub.role !== "admin" ? <p className="a-window-note">Only a commune admin can invite people.</p> : null}
+      {hub.role !== "admin" ? <p className="r-note">Only an admin can invite people.</p> : null}
+      <button className="r-btn is-primary is-lg is-block" type="submit" disabled={saving || sent || hub.role !== "admin"}>
+        {saving && sendingEmail ? "Sending…" : sent ? "Email sent" : error && token ? "Try the email again" : "Email the invitation"}
+      </button>
+      <button className={url ? "r-btn is-secondary is-lg is-block" : "r-link c-sheet-centred"} type="button" disabled={saving || hub.role !== "admin"} onClick={() => void (url ? copy() : create(false))}>
+        {saving && !sendingEmail ? "Creating…" : url ? (copied ? "Copied" : "Copy link") : "Create a link to share instead"}
+      </button>
     </form>
   );
 }
@@ -756,17 +722,12 @@ function Pay() {
 }
 
 function PayMethod() {
-  const { closeWindow } = useApp();
   return (
-    <section className="a-window">
-      <p className="a-window-kicker">You</p>
-      <p className="a-window-note">When someone owes you, they see these with the amount filled in where the app allows it. Only people in your communes can see them, and leaving a commune stops sharing them there.</p>
+    <div className="c-sheet-form">
+      <p className="c-sheet-intro">When someone owes you, they see these with the amount filled in. Only people in your communes can see them. Star one to make it your favourite.</p>
       <PayLinksEditor />
-      <p className="a-window-note">Commune never moves money and never sees your bank login. These are only the details you choose to share.</p>
-      <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={closeWindow}>Done</button>
-      </div>
-    </section>
+      <p className="r-note">Commune never moves money and never sees your bank login. These are only links and details you choose to share.</p>
+    </div>
   );
 }
 

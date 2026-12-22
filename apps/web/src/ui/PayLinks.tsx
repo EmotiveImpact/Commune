@@ -10,7 +10,7 @@ import {
 } from "../data/payLinks";
 import { PayMark } from "./PayMark";
 import { Face } from "./rows";
-import { Button, Dialog, Feedback, Field } from "./components";
+import { Dialog, Feedback, Field } from "./components";
 // Styles sit with the other money surfaces.
 import "../screens/Money.css";
 
@@ -309,8 +309,8 @@ export function PayLinksEditor() {
 
   if (loadError) return <Feedback error={loadError} />;
   if (!myPayLinks) return <p className="a-window-note" role="status">Loading your pay links…</p>;
-  return <div className="c-pay-editor">
-    {PAY_PROVIDERS.map((provider) => {
+  return <>
+    <div className="r-panel c-pay-editor">{PAY_PROVIDERS.map((provider) => {
       const link = myPayLinks.find((item) => item.provider === provider);
       if (editing === provider) {
         return <form className="c-pay-form" key={provider} onSubmit={(event) => void save(event)}>
@@ -333,27 +333,26 @@ export function PayLinksEditor() {
               onChange={(event) => setDraft({ handle: event.target.value })} />
           </Field>}
           <Feedback error={error} />
-          <div className="a-field-row">
-            <Button variant="secondary" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Cancel</Button>
-            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+          <div className="c-pay-form-foot">
+            {myPayLinks.some((item) => item.provider === provider) ? <button className="r-btn is-danger" type="button" aria-label={`Remove ${PAY_PROVIDER_NAME[provider]}`} disabled={pending}
+              onClick={() => { setEditing(null); void remove(provider); }}>Remove</button> : null}
+            <button className="r-btn is-secondary" type="button" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Cancel</button>
+            <button className="r-btn is-primary" type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
           </div>
         </form>;
       }
-      return <div className="c-pay-link" key={provider}>
-        <PayMark provider={provider} />
-        <span className="c-pay-copy">
-          <strong>{PAY_PROVIDER_NAME[provider]}</strong>
-          <span>{link ? payLinkLabel(link) : "Not added"}</span>
-          {link?.preferred ? <small className="c-pay-favourite">Your favourite</small> : null}
+      return <div className="r-row" key={provider}>
+        <span className="r-row-left"><PayMark provider={provider} /></span>
+        <span className="r-row-main"><strong className="r-row-title">{PAY_PROVIDER_NAME[provider]}</strong>
+          <span className="r-row-meta">{link ? `${link.preferred ? "Your favourite · " : ""}${payLinkLabel(link)}` : "Not added"}</span></span>
+        <span className="r-row-right">
+          {link ? <button className="c-pay-star" type="button" aria-pressed={link.preferred} aria-label={`${PAY_PROVIDER_NAME[provider]} is your favourite`} disabled={pending || editing !== null}
+            onClick={() => void favourite(provider, !link.preferred)}><Star size={20} aria-hidden="true" /></button> : null}
+          <button className="r-btn is-sm is-secondary" type="button" aria-label={`${link ? "Change" : "Add"} ${PAY_PROVIDER_NAME[provider]}`} disabled={pending || editing !== null} onClick={() => start(provider)}>{link ? "Change" : "Add"}</button>
         </span>
-        {link ? <button className="a-btn ghost" type="button" aria-pressed={link.preferred} disabled={pending || editing !== null}
-          onClick={() => void favourite(provider, !link.preferred)}>
-          {link.preferred ? "Unfavourite" : "Make favourite"}{" "}<span className="c-visually-hidden">{PAY_PROVIDER_NAME[provider]}</span>
-        </button> : null}
-        <button className="a-btn ghost" type="button" disabled={pending || editing !== null} onClick={() => start(provider)}>{link ? "Change" : "Add"}</button>
-        {link ? <button className="a-btn ghost" type="button" disabled={pending || editing !== null} onClick={() => void remove(provider)}>Remove</button> : null}
       </div>;
-    })}
-    {message ? <p className="a-window-note" role="status">{message}</p> : null}
-  </div>;
+    })}</div>
+    {!editing && error ? <Feedback error={error} /> : null}
+    {message ? <p className="r-note" role="status">{message}</p> : null}
+  </>;
 }

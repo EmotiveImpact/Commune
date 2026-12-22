@@ -374,6 +374,11 @@
     font: 600 16px/22px var(--font);
     cursor: pointer;
   }
+  .note-back svg {
+    position: absolute;
+    bottom: 15px;
+    left: 14px;
+  }
   .note-close {
     display: none;
   }

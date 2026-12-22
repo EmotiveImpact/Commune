@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
+  ChevronLeft,
   Copy,
   Eye,
   EyeOff,
@@ -255,7 +255,7 @@ function NoteReader({ note, id }: { note: NoteCard; id: string }) {
       aria-labelledby="note-reader-title"
     >
       <button className="note-back" onClick={closeWindow}>
-        <ArrowLeft size={22} aria-hidden="true" />
+        <ChevronLeft size={24} aria-hidden="true" />
         Notes
       </button>
       <div className="note-reader-content">

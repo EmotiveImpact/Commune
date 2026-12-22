@@ -2,14 +2,18 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../state";
 import { money, type CurrencyCode, type PaymentReport, type Receipt, type Share } from "../live/model";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
-import { todayIso } from "../data/operations";
+import { addDays, todayIso } from "../data/operations";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
 import { formatReminderDay, formatTimestampDay } from "../data/reminders";
 import { LIMITS } from "../data/limits";
 import { Button, Dialog, Feedback, Field, useFormError } from "./components";
 import { firstWord, showToast, type Toast } from "./Toast";
-import { PayeeLinks, PaySheet } from "./PayLinks";
+import { PaySheet } from "./PayLinks";
+import { AmountField, PillSelect } from "./BillSlip";
+import { Face } from "./rows";
+import { Slip } from "./Slip";
+import { HOW_LABEL, joinReference, noteRoom, type How } from "../data/paymentReference";
 import { PAY_PROVIDER_NAME, type PayLink } from "../data/payLinks";
 
 export const RECEIPT_REFERENCE_MAX = 80;
@@ -171,6 +175,9 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
   const [amount, setAmount] = useState((target.outstandingMinor / 100).toFixed(2));
   const [sentOn, setSentOn] = useState(todayIso());
   const [reference, setReference] = useState("");
+  const [how, setHow] = useState<How>("bank");
+  const [picking, setPicking] = useState(false);
+  const [noting, setNoting] = useState(false);
   const [pending, setPending] = useState(false);
   const { setError, invalid, message } = useFormError();
   const ids = useFieldIds();
@@ -187,7 +194,7 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
     if (unsafeReference(reference)) { setError("Leave out card or account numbers. A short note such as “bank transfer” is enough.", ids.reference); return; }
     setPending(true); setError("");
     try {
-      const result = await reportSharePayment(target.shareId, { amountMinor: minor, sentOn, reference, requestId: requestId.current }, target.communeId);
+      const result = await reportSharePayment(target.shareId, { amountMinor: minor, sentOn, reference: joinReference(how, reference), requestId: requestId.current }, target.communeId);
       // Recorded, and they know: the line names who confirms it next.
       onReported({ text: result.duplicate
         ? `Already recorded. ${firstWord(target.payerName)} will confirm your ${money(minor, target.currency)}.`
@@ -198,39 +205,52 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
       // Once an attempt may have saved, a later refusal does not mean nothing was.
       setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
         : uncertain || /already used for a different/i.test(failure.message)
-          ? "An earlier attempt may already have been reported. Close this and check the expense before trying again."
+          ? "An earlier attempt may already have been reported. Close this and check the bill before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was reported.`);
     } finally {
       setPending(false);
     }
   }
 
-  return <Dialog title={`Tell ${target.payerName} you’ve paid`} pending={pending} onClose={onClose} className="c-receipt-dialog">
-    <form onSubmit={event => void save(event)}>
-      <p className="c-receipt-context">{target.expenseName} · {money(target.outstandingMinor, target.currency)} outstanding</p>
-      {target.payerId ? <PayeeLinks userId={target.payerId} communeId={target.communeId} name={target.payerName}
-        amountMinor={target.outstandingMinor} currency={target.currency} note={target.expenseName} /> : null}
-      <Field label={`Amount sent (${target.currency})`} hint="Change this if you paid part of it.">
-        <input id={ids.amount} type="text" inputMode="decimal" maxLength={LIMITS.money} value={amount} disabled={pending || uncertain} required
-          onChange={event => setAmount(event.target.value)} {...invalid(ids.amount)} />
-      </Field>
-      {message(ids.amount)}
-      <Field label="Date sent">
-        <input id={ids.date} type="date" value={sentOn} max={todayIso()} disabled={pending || uncertain} required
-          onChange={event => setSentOn(event.target.value)} {...invalid(ids.date)} />
-      </Field>
-      {message(ids.date)}
-      <Field label="Reference (optional)" hint="Everyone in this commune can see it. Leave out card or account numbers.">
-        <input id={ids.reference} type="text" maxLength={RECEIPT_REFERENCE_MAX} value={reference} disabled={pending || uncertain} placeholder="e.g. Bank transfer"
-          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} />
-      </Field>
-      {message(ids.reference)}
+  const today = todayIso();
+  const yesterday = addDays(today, -1);
+  const name = firstWord(target.payerName);
+  const over = minor !== null && minor > target.outstandingMinor;
+  const left = minor === null ? 0 : target.outstandingMinor - minor;
+  const locked = pending || uncertain;
+  return <Dialog title={`Tell ${name} you’ve paid`} pending={pending} onClose={onClose} className="c-receipt-dialog c-tell">
+    <form className="c-bill-form" noValidate onSubmit={event => void save(event)}>
+      <p className="c-tell-about">{target.expenseName}</p>
+      <Slip className="c-bill-slip">
+        <p className="c-tell-to"><Face userId={target.payerId} name={target.payerName} size={32} communeId={target.communeId} /><strong>To {target.payerName}</strong></p>
+        <AmountField id={ids.amount} label="Amount you sent" value={amount} onChange={setAmount} currency={target.currency} disabled={locked} {...invalid(ids.amount)}
+          hint={<span className={over ? "is-late" : undefined}>{minor === null ? "Type what you sent" : over ? `More than the ${money(target.outstandingMinor, target.currency)} left on your share`
+            : left ? `${money(left, target.currency)} still left after this` : "Your whole share"}</span>} />
+        {message(ids.amount)}
+        <hr />
+        <div className="c-slip-pills">
+          <PillSelect label="How you paid" text={how === "other" ? "Another way" : HOW_LABEL[how]} value={how} onChange={(next) => setHow(next as How)} disabled={locked}>
+            <option value="bank">{HOW_LABEL.bank}</option><option value="cash">{HOW_LABEL.cash}</option><option value="other">Another way</option>
+          </PillSelect>
+          <PillSelect label="When you sent it" text={sentOn === today ? "Today" : sentOn === yesterday ? "Yesterday" : sentOn ? formatReminderDay(sentOn) : "Choose a date"} disabled={locked}
+            value={picking ? "pick" : sentOn} onChange={(next) => { setPicking(next === "pick"); if (next !== "pick") setSentOn(next); }}>
+            <option value={today}>Today</option><option value={yesterday}>Yesterday, {formatReminderDay(yesterday)}</option><option value="pick">Another day</option>
+          </PillSelect>
+          {noting ? null : <button className="c-pill-select" type="button" disabled={locked} onClick={() => setNoting(true)}>Add a note</button>}
+        </div>
+        {picking ? <label className="c-slip-date">Date you sent it<input id={ids.date} type="date" value={sentOn} max={today} disabled={locked} onChange={event => setSentOn(event.target.value)} {...invalid(ids.date)} /></label> : null}
+        {message(ids.date)}
+        {noting ? <label className="c-slip-date">Note<input id={ids.reference} type="text" autoFocus maxLength={noteRoom(how)} value={reference} disabled={locked} placeholder="What you put on the payment"
+          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} /><small>Everyone in the commune can see it.</small></label> : null}
+        {message(ids.reference)}
+        <hr />
+        <p className="c-slip-label">{name} confirms it before anything changes.</p>
+      </Slip>
       {message()}
-      <div className="a-field-row">
-        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
-        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Tell ${target.payerName}`}</Button>
+      <div className="c-bill-form-foot">
+        <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+        <button className="r-btn is-md is-primary" type="submit" disabled={pending} aria-busy={pending || undefined}>{pending ? "Telling…" : `Tell ${name}`}</button>
       </div>
-      <p className="c-receipt-note">This tells {target.payerName} in Commune. It does not move money, and your share stays open until they confirm they received it.</p>
     </form>
   </Dialog>;
 }

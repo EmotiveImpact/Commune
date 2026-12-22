@@ -49,6 +49,22 @@
 .c-split-hint.is-late { color: var(--r-late); }
 .c-split-more { display: flex; gap: 14px; margin: 0; }
 
+/* Telling someone you've paid them: the same slip. */
+.c-product-dialog.c-tell { background: var(--c-window); }
+.c-tell-about { margin: -12px 0 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+.c-tell-to { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.c-tell-to strong { overflow-wrap: anywhere; font: 600 15px/21px var(--font); }
+.a-body .c-reminder-dialog { display: none; background: var(--c-window); }
+.a-body .c-reminder-dialog[open] { display: grid; gap: 14px; }
+.c-reminder-dialog .c-bill-form-foot { margin-top: 2px; }
+.c-nudge-preview { display: grid; gap: 2px; margin: 8px 0 12px; padding: 12px; border-radius: 12px; background: var(--c-window); }
+.c-nudge-preview strong { font: 600 14px/20px var(--font); }
+.c-nudge-preview p { margin: 0; font-size: 13px; line-height: 18px; }
+.c-amount-field .is-late { color: var(--r-late); }
+button.c-pill-select { padding-right: 11px; cursor: pointer; }
+.a-body .c-slip-date input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--r-line-strong); border-radius: 10px; background: var(--c-window); color: var(--r-ink); font: 400 15px/21px var(--font); }
+.c-slip-date small { font: 400 12.5px/17px var(--font); color: var(--r-ink-2); }
+
 /* On phones the bill is the phone app's sheet: Cancel on the left, the title in the middle. */
 .a-window-x .c-window-cancel { display: none; }
 @media (max-width: 560px) {

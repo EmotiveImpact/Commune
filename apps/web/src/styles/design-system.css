@@ -35,7 +35,7 @@
   letter-spacing: normal;
   font-weight: 500;
 }
-.a-body :is(button, a, input, select, textarea, summary):focus-visible {
+.a-body :is(button, a, input:not(.is-large), select, textarea, summary):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }

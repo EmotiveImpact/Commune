@@ -328,7 +328,7 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
       <Feedback error={error} />
       <div className="a-field-row">
         <Button variant="secondary" disabled={pending} onClick={onClose}>Keep it</Button>
-        <Button type="submit" className="danger" disabled={pending || conflict || hasRepayments}>{pending ? "Voiding…" : "Void expense"}</Button>
+        <Button type="submit" className="danger" disabled={pending || conflict || hasRepayments}>{pending ? "Voiding…" : "Void bill"}</Button>
       </div>
     </form>
   </Dialog>;

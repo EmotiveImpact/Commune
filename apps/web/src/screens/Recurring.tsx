@@ -17,6 +17,7 @@ import {
 import { DayPage, Row, RowButton, RowList, State } from "../ui/rows";
 import { cx } from "../ui/cx";
 import { firstName } from "../data/words";
+import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { LIMITS } from "../data/limits";
@@ -256,7 +257,7 @@ function RecurringEditor({
       setValidation(cause instanceof Error ? cause.message : "Check the bill.");
     }
   }
-  const heading = bill ? "Edit recurring bill" : "Add recurring bill";
+  const heading = bill ? "Edit repeating bill" : "Add a repeating bill";
   if (bill?.archivedAt) {
     return (
       <Dialog title={heading} onClose={onClose}>
@@ -276,6 +277,7 @@ function RecurringEditor({
   const changes = conflict && base ? recurringChanges(base.bill, bill!, name, hub.currency) : [];
   return (
     <Dialog
+      className="c-expense-change"
       title={heading}
       pending={pending}
       onClose={onClose}
@@ -296,89 +298,20 @@ function RecurringEditor({
       {notices.map((notice) => (
         <p className="c-receipt-context" role="status" key={notice}>{notice}</p>
       ))}
-      <form onSubmit={submit}>
-        <fieldset className="c-form-fields" disabled={pending}>
-          <Field label="Bill name">
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={80}
-              required
-            />
-          </Field>
-          <div className="c-form-grid">
-            <Field label={`Amount (${hub.currency})`}>
-              <input
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                inputMode="decimal"
-                maxLength={LIMITS.money}
-                required
-              />
-            </Field>
-            <Field label="Paid by">
-              <select
-                value={payer}
-                onChange={(event) => setPayer(event.target.value)}
-                disabled={hub.role !== "admin"}
-              >
-                {!payer && <option value="" disabled>Choose who pays</option>}
-                {hub.members.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="c-form-grid">
-            <Field label="Repeat">
-              <select
-                value={frequency}
-                onChange={(event) =>
-                  setFrequency(event.target.value as "weekly" | "monthly")
-                }
-              >
-                <option value="monthly">Monthly</option>
-                <option value="weekly">Weekly</option>
-              </select>
-            </Field>
-            <Field label="Next due date">
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                required
-              />
-            </Field>
-          </div>
-        </fieldset>
-        <div className="r-panel c-split-card">
-          <SplitEditor
-            members={hub.members}
-            includedIds={included}
-            onIncludedIds={setIncluded}
-            method={method}
-            onMethod={setMethod}
-            values={values}
-            onValues={setValues}
-            amountMinor={parseMoneyInput(amount, hub.currency)}
-            currency={hub.currency}
-            disabled={pending}
-          />
-        </div>
-        <p className="c-form-help">
-          Nothing is charged or added to the ledger until the payer or an admin
-          confirms the bill was paid.
+      <form className="c-bill-form" onSubmit={submit}>
+        <AmountField label="Amount each time" value={amount} onChange={setAmount} currency={hub.currency} disabled={pending} hint={hub.name} />
+        <BillSlip title={title} onTitle={setTitle} payer={payer} onPayer={setPayer} payerFixed={hub.role !== "admin"} people={hub.members} youId={session?.userId}
+          repeat={frequency} onRepeat={setFrequency} due={date} onDue={setDate} disabled={pending}>
+          <SplitEditor members={hub.members} includedIds={included} onIncludedIds={setIncluded} method={method} onMethod={setMethod} values={values} onValues={setValues}
+            amountMinor={parseMoneyInput(amount, hub.currency)} currency={hub.currency} disabled={pending} paidByUserId={payer} />
+        </BillSlip>
+        <p className="r-note">
+          Nothing is added to what people owe until the payer or an admin says the bill was paid.
         </p>
         <Feedback error={conflict ? "" : validation || error} />
-        <div className="a-field-row">
-          <Button variant="secondary" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={pending || conflict}>
-            {pending ? "Saving…" : resuming ? "Save and resume" : "Save recurring bill"}
-          </Button>
+        <div className="c-bill-form-foot">
+          <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+          <button className="r-btn is-md is-primary" type="submit" disabled={pending || conflict}>{pending ? "Saving…" : resuming ? "Save and resume" : bill ? "Save changes" : "Add repeating bill"}</button>
         </div>
       </form>
     </Dialog>
