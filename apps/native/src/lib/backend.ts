@@ -83,6 +83,8 @@ export interface Backend {
   removePayLink(provider: PayProvider): Promise<PayLink[]>;
   /** Mark one of your links as your favourite, or none (null). */
   setPreferredPayLink(provider: PayProvider | null): Promise<PayLink[]>;
+  /** An admin links the commune's WhatsApp group, or removes it with "". Returns the link as stored. */
+  setChatLink(communeId: string, link: string): Promise<string>;
   /** Creates an invitation for that email address and returns the link to send them. */
   invite(communeId: string, email: string, role?: "member" | "admin"): Promise<{ url: string }>;
   /** Emails that invitation to its address from Commune, with a Join button and a QR code to scan from a computer. */
@@ -354,6 +356,9 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
     },
     async setPreferredPayLink(provider) {
       return parsePayLinks((await call<{ links: unknown }>("/pay-links-preferred", { method: "PUT", body: JSON.stringify({ provider }) })).links);
+    },
+    async setChatLink(communeId, link) {
+      return (await call<{ link: string }>(`/communes/${encodeURIComponent(communeId)}/chat-link`, { method: "PUT", body: JSON.stringify({ link }) })).link;
     },
     async previewInvite(token) {
       const result = await call<{ invite: { communeName: string } | null }>(`/invites/${encodeURIComponent(token)}`);

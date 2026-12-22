@@ -11,6 +11,8 @@ import { haptic } from "../../src/ui/motion";
 import { swapSheet } from "../../src/ui/origin";
 import { Sent } from "../../src/ui/settled";
 import { Sheet } from "../../src/ui/sheet";
+import { appLink, nudgeMessage } from "../../src/lib/share";
+import { WhatsAppButton } from "../../src/ui/whatsapp";
 import { useToast } from "../../src/ui/toast";
 import { useTheme } from "../../src/ui/theme";
 
@@ -36,6 +38,8 @@ function SettleWithBody({ close }: { close: (href?: string) => void }) {
   const payHref = (shareId: string, communeId: string) => payLinksOf(snapshotOf(communeId), person.userId).length ? `/pay/${shareId}` : `/record/${shareId}`;
   const firstOwe = person.owe[0];
   const confirm = person.toConfirm[0]?.debtor.pending;
+  // What they still owe, leaving out anything they say they have already sent.
+  const open = person.owed.filter((item) => !item.debtor.pending);
   const nudgeable = person.owed.filter((item) => item.debtor.canNudge && !item.debtor.nudgedToday && !item.debtor.pending);
 
   async function sendNudge() {
@@ -85,7 +89,12 @@ function SettleWithBody({ close }: { close: (href?: string) => void }) {
       </Panel>
     </View> : null}
     {person.owed.length ? <View style={{ gap: 8 }}>
-      <Kicker>{name} owes you</Kicker>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <Kicker>{name} owes you</Kicker>
+        {open.length ? <WhatsAppButton size={34} accessibilityLabel={`Message ${name} about it on WhatsApp`} text={nudgeMessage({ name: person.name,
+          amount: money(open.reduce((sum, item) => sum + item.debtor.amountMinor, 0), person.currency), subject: joinAnd(open.map((item) => item.waiting.title)),
+          link: appLink("/settle", { commune: open[0].waiting.communeId }) })} /> : null}
+      </View>
       <Panel>{person.owed.map(({ waiting, debtor }, index) => <Row key={`${waiting.key}-${debtor.shareId}`} first={index === 0}
         onPress={() => close(debtor.pending ? `/confirm/${debtor.pending.id}` : `/expense/${waiting.expenseId}`)}
         title={waiting.title}

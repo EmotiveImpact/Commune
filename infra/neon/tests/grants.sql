@@ -81,6 +81,7 @@ BEGIN
     'public.commune_expense_page(uuid,date,integer)',
     'public.commune_expense_records(uuid,uuid[])',
     'public.my_unread_notices()',
+    'public.set_commune_chat_link(uuid,text)',
     'public.commune_join_state(uuid)',
     'public.set_commune_join_mode(uuid,text,uuid)',
     'public.create_join_code(uuid,text,uuid)',

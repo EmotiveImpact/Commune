@@ -106,6 +106,7 @@ function Screens() {
       <Stack.Screen name="notification-settings" options={{ ...pushed, title: "Notification settings" }} />
       <Stack.Screen name="help" options={{ ...pushed, title: "Help and feedback" }} />
       <Stack.Screen name="pay-links" options={{ ...pushed, title: "How people pay you" }} />
+      <Stack.Screen name="group-chat" options={{ ...pushed, title: "Group chat" }} />
       <Stack.Screen name="plan" options={{ ...pushed, title: "Your plan" }} />
       <Stack.Screen name="tasks" options={{ ...pushed, title: "Chores and tasks" }} />
       <Stack.Screen name="notes" options={{ ...pushed, title: "Notes" }} />

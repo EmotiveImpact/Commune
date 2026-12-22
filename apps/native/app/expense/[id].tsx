@@ -20,6 +20,8 @@ import { useCovers } from "../../src/ui/faces";
 import { ItemsKept } from "../../src/ui/whohad";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight } from "lucide-react-native";
+import { appLink, billMessage } from "../../src/lib/share";
+import { WhatsAppButton } from "../../src/ui/whatsapp";
 
 export default function ExpenseDetail() {
   const { c } = useTheme();
@@ -129,6 +131,13 @@ export default function ExpenseDetail() {
               <T kind="label" muted lines={1}>{snapshot.commune.name} · {expense.category ?? "Other"}</T>
             </View>
           </View>
+          {!expense.voidedAt ? <WhatsAppButton accessibilityLabel={`Share ${expense.title} to WhatsApp`} text={billMessage({
+            title: expense.title, amount: money(expense.amountMinor, currency), communeName: snapshot.commune.name,
+            payerName: memberName(snapshot, expense.paidByUserId),
+            due: expense.dueOn ? shortDate(expense.dueOn) : undefined,
+            shareAmount: expense.shares.length > 1 && expense.shares.every((share) => share.amountMinor === expense.shares[0].amountMinor) ? money(expense.shares[0].amountMinor, currency) : undefined,
+            link: appLink(`/expenses/${expense.id}`, { commune: snapshot.commune.id }),
+          })} /> : null}
         </View>
         {expense.voidedAt ? <Badge text="Voided" /> : null}
         <Receipt style={{ paddingHorizontal: 22, paddingTop: 22 }}>

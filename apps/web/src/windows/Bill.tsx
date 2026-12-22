@@ -13,6 +13,9 @@ import { PayPrimary } from "../ui/PayLinks";
 import { ReminderAllowanceNotice } from "../ui/ReminderUsage";
 import { ReminderFlowDialog, useReminderFlow } from "../ui/ReminderConfirm";
 import { LatestReportAnswer, useReceiptActions } from "../ui/Receipts";
+import { WhatsAppShare } from "../ui/WhatsAppShare";
+import { appLink, billMessage } from "../data/whatsapp";
+import { addressOf } from "../nav";
 import { describeChanges, useExpenseChange } from "../ui/ExpenseChange";
 import "./Bill.css";
 
@@ -118,6 +121,13 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
         <h3>{bill.name}</h3>
         <p>{hub.name}{bill.category ? ` · ${bill.category}` : ""}</p>
       </div>
+      {voided ? null : <WhatsAppShare label={`Share ${bill.name} to WhatsApp`} text={billMessage({
+        title: bill.name, amount: amountOf(bill.amountMinor), payerName: personName(bill.paidByUserId, bill.paidBy), communeName: hub.name,
+        due: bill.dueOn ? formatDay(bill.dueOn, today) : undefined,
+        // Each share is said only when everyone's is the same.
+        shareAmount: bill.shares.length > 1 && bill.shares.every((share) => share.amountMinor === bill.shares[0].amountMinor) ? amountOf(bill.shares[0].amountMinor) : undefined,
+        link: appLink(addressOf("expenses", { window: "expense", record: bill.id, commune: hub.id })),
+      })} />}
     </header>
     {voided ? <p className="r-note c-bill-voided" role="note">Voided by {fullName(bill.voidedBy ?? "")} on {formatDay(dayOf(bill.voidedAt!), today)}: {bill.voidReason}. It no longer counts towards what anyone owes.</p> : null}
 
@@ -180,7 +190,7 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
         <RowButton variant="primary" size="lg" block disabled={receipts.busy} onClick={answer(sent[0], "confirm")}>Confirm {shortName(sent[0].userId)}’s {amountOf(pendingReport(shareOf(sent[0]))!.amountMinor)}</RowButton>
       </div> : null}
 
-    <ReminderFlowDialog flow={reminder} usage={reminderUsage} />
+    <ReminderFlowDialog flow={reminder} usage={reminderUsage} link={appLink(addressOf("settle", { commune: hub.id }))} />
     {receipts.dialogs}
     {change.dialogs}
   </div>;

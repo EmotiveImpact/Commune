@@ -36,6 +36,12 @@ unaffected by the join setting. A code that no longer works raises SQLSTATE
 the clients that offer it; the previous clients do not call it. Test:
 `tests/join_codes.sql`.
 
+A group chat link, **0045** (local only), adds `chat_link` to each commune
+(a WhatsApp group invite link or empty), `set_commune_chat_link` (admins
+only) and `chatLink` in `my_communes` and the snapshot's commune. Apply it
+after 0044, then deploy the client that shows it. The previous client ignores
+the new field. Test: `tests/group_chat_link.sql`.
+
 Invitations inside the app, **0051** (local only): `create_personal_invite`
 takes the one picked number (the old three-argument form is dropped), and when
 an account has confirmed it (0050) the invitation is listed for that person by

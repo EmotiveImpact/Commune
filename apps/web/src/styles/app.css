@@ -524,6 +524,14 @@
   border: 1px solid var(--border);
 }
 
+/* Share to WhatsApp: a small round button that sits beside other actions. */
+.c-wa-icon { position: relative; display: inline-grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--ink); text-decoration: none; }
+.c-wa-icon::after { content: ""; position: absolute; inset: -4px; }
+.c-wa-icon:hover { border-color: var(--border-strong); }
+.c-wa-icon:focus-visible, .c-wa-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* A one-line text link with the mark, for places that explain the choice. */
+.c-wa-link { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
+
 .a-photo-bar {
   display: flex;
   flex-wrap: wrap;

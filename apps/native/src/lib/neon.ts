@@ -355,6 +355,9 @@ export function neonCall(config: NeonConfig): Call {
       })) ?? [] };
     }
     if (method === "DELETE" && (m = at(/^\/pay-links\/(monzo|paypal|revolut|bank)$/))) return { links: (await rpc("remove_pay_link", { p_provider: m[1] })) ?? [] };
+    if (method === "PUT" && (m = at(/^\/communes\/([^/]+)\/chat-link$/))) {
+      return { link: await rpc("set_commune_chat_link", { p_commune_id: m[1], p_link: typeof body.link === "string" ? body.link : "" }) };
+    }
     if (path === "/pay-links-preferred" && method === "PUT") return { links: (await rpc("set_preferred_pay_link", { p_provider: body.provider ?? "" })) ?? [] };
 
     // ---- Notes, chores, announcements ----

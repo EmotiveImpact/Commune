@@ -26,6 +26,8 @@ export type Commune = {
   destination?: string;
   stayName?: string | null;
   stayAddress?: string | null;
+  /** The commune's WhatsApp group invite link, or "" (0045). */
+  chatLink?: string;
 };
 
 export type Member = { userId: string; name: string; email?: string; role: MemberRole; active?: boolean };

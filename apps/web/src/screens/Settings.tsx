@@ -11,6 +11,7 @@ import { useApp, type Theme } from "../state";
 import { cx } from "../ui/cx";
 import { LIMITS } from "../data/limits";
 import { CommuneLocationFields, type CommuneLocation } from "../ui/CommuneLocationFields";
+import { tidyGroupLink } from "../data/whatsapp";
 import { MembershipDialog } from "../ui/MembershipDialog";
 import { PillChoice } from "../ui/PillChoice";
 import { Face, Row, RowList } from "../ui/rows";
@@ -235,6 +236,7 @@ export function CommuneSettingsScreen() {
         {canEdit ? <button className="r-btn is-primary is-lg is-block" type="submit" disabled={busy || !hasChanges}>{busy ? "Saving…" : "Save changes"}</button>
           : <p className="r-note">Only an admin can change these details.</p>}
       </form>
+      <GroupChatSetting key={hub.id} />
       <section className="c-set-group" aria-labelledby="commune-records">
         <h3 className="r-kicker" id="commune-records">Records</h3>
         <div className="r-panel c-commune-files">
@@ -259,4 +261,61 @@ export function CommuneSettingsScreen() {
       {leaving && me ? <MembershipDialog userId={me.userId} name={me.name} action="leave" onClose={() => setLeaving(false)} onDone={() => setLeaving(false)} /> : null}
     </div>
   );
+}
+
+/**
+ * The commune's WhatsApp group. Commune leaves the chatting to the group the
+ * house already has: an admin pastes its invite link and everyone gets one
+ * tap to it from the Hub.
+ */
+function GroupChatSetting() {
+  const { hub, setCommuneChatLink } = useApp();
+  const saved = hub.chatLink ?? "";
+  // What the admin is typing; until they type, the saved link.
+  const [draft, setDraft] = useState<string | null>(null);
+  const link = draft ?? saved;
+  const changed = link.trim() !== saved;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const canEdit = hub.role === "admin";
+
+  async function save(next: string) {
+    setError(""); setDone("");
+    const tidy = tidyGroupLink(next);
+    if (tidy === null) {
+      setError("Paste a WhatsApp group invite link. It starts with https://chat.whatsapp.com/");
+      return;
+    }
+    setBusy(true);
+    try {
+      const stored = await setCommuneChatLink(tidy);
+      setDraft(null);
+      setDone(stored ? "Group chat linked for everyone." : "Group chat link removed.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the group chat link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="c-set-group" aria-labelledby="commune-chat">
+    <h3 className="r-kicker" id="commune-chat">Group chat</h3>
+    <form className="c-commune-form is-chat" onSubmit={(event) => { event.preventDefault(); void save(link); }}>
+      {canEdit ? <div className="a-field">
+        <label htmlFor="commune-setting-chat">WhatsApp group link</label>
+        <input id="commune-setting-chat" type="url" inputMode="url" autoComplete="off" spellCheck={false}
+          placeholder="https://chat.whatsapp.com/…" value={link} maxLength={300} disabled={busy}
+          onChange={(event) => { setDraft(event.target.value); setDone(""); setError(""); }} />
+        <p className="hint">In WhatsApp, open the group, tap its name, then Invite via link, and copy the link here. Only people in this commune see it.</p>
+      </div> : <p className="r-note">{saved ? "An admin has linked this commune’s WhatsApp group." : "No group chat linked yet. An admin can add one."}</p>}
+      {error ? <p className="a-form-error" role="alert">{error}</p> : null}
+      {done ? <p className="a-form-success" role="status">{done}</p> : null}
+      <div className="c-chat-foot">
+        {canEdit && saved ? <button className="r-btn is-md is-secondary" type="button" disabled={busy} onClick={() => void save("")}>Remove link</button> : null}
+        {saved ? <a className={cx("r-btn is-md", changed ? "is-secondary" : "is-primary")} href={saved} target="_blank" rel="noopener noreferrer">Open group chat</a> : null}
+        {canEdit && (changed || !saved) ? <button className="r-btn is-md is-primary" type="submit" disabled={busy || !changed}>{busy ? "Saving…" : saved ? "Save link" : "Link group chat"}</button> : null}
+      </div>
+    </form>
+  </section>;
 }

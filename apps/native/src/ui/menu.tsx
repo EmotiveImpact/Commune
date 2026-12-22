@@ -7,7 +7,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, type Href } from "expo-router";
 import {
-  Check, CircleHelp, FileText, Files, LogOut, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
+  Check, CircleHelp, FileText, Files, LogOut, MessageCircle, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
 } from "lucide-react-native";
 import { ownEmail } from "../lib/account";
 import { standing } from "../lib/derive";
@@ -164,6 +164,7 @@ function MenuPanel() {
         {row("tasks", SquareCheck, "Chores and tasks", () => go("/tasks"), ops ? `${ops} on the list` : "Nothing on the list")}
         {row("notes", FileText, "Notes", () => go("/notes"), notes ? `${notes} written down` : "Nothing written down yet")}
         {row("members", UsersRound, "Members", () => go("/members"), current ? `${people} ${people === 1 ? "person" : "people"}` : undefined)}
+        {row("group-chat", MessageCircle, "Group chat", () => go("/group-chat"), current.commune.chatLink ? "WhatsApp group linked" : current.commune.role === "admin" ? "Link your WhatsApp group" : "No group chat linked yet")}
         {row("recurring", Repeat2, "Recurring", () => go("/recurring"), bills ? `${bills} repeating ${bills === 1 ? "bill" : "bills"}` : "Nothing repeats here")}
         {FEATURES.funds ? row("funds", ShoppingBag, "Funds", () => go("/funds"), funds ? `${funds} shared ${funds === 1 ? "pot" : "pots"}` : "No shared pots yet") : null}
         {FEATURES.templates ? row("templates", Files, "Templates", () => go("/templates"), templates ? `${templates} saved ${templates === 1 ? "split" : "splits"}` : "None saved yet") : null}

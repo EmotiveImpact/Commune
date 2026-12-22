@@ -4,7 +4,7 @@
 .c-bill > *, .c-notifications > * { min-width: 0; }
 .r-section.is-tight { gap: 8px; }
 .c-bill-head { display: flex; align-items: center; gap: 14px; }
-.c-bill-head > div { min-width: 0; }
+.c-bill-head > div { flex: 1; min-width: 0; }
 .c-bill-head h3 { margin: 0; overflow-wrap: anywhere; font: 600 21px/28px var(--font); letter-spacing: -0.02em; color: var(--r-ink); }
 .c-bill-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
 .c-bill-voided { padding: 0; }

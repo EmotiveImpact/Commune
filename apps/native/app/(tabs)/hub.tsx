@@ -29,6 +29,9 @@ import { HERO_HEIGHT, heroHidden, heroReveal, hubHooks } from "../../src/ui/hero
 import { Rolling } from "../../src/ui/rolling";
 import { useToast } from "../../src/ui/toast";
 import { useCovers } from "../../src/ui/faces";
+import { groupLink } from "../../src/lib/share";
+import { useOpenWhatsApp } from "../../src/ui/whatsapp";
+import { WhatsAppMark } from "../../src/ui/whatsappMark";
 import { KIND_NAME, useTheme } from "../../src/ui/theme";
 
 type HubTab = "overview" | "money" | "chores" | "notes";
@@ -226,9 +229,24 @@ function Hero({ scrollY }: { scrollY: SharedValue<number> }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
         <Faces names={members.map((member) => member.name)} size={24} ring="rgba(255,255,255,0.9)" />
         <Text style={{ color: "#fff", fontSize: 12.5 }}>{members.length} {members.length === 1 ? "person" : "people"}</Text>
+        <GroupChat link={groupLink(commune.chatLink)} />
       </View>
     </Animated.View>
   </View>;
+}
+
+/**
+ * The house's WhatsApp group, where the chatting happens. Commune has no chat
+ * of its own; an admin links the group from the menu. A small round glass
+ * button beside the people, so it takes no room of its own.
+ */
+function GroupChat({ link }: { link: string }) {
+  const open = useOpenWhatsApp();
+  if (!link) return null;
+  return <PressScale accessibilityRole="link" accessibilityLabel="Open the group chat on WhatsApp" hitSlop={8} onPress={() => open(link)}
+    style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(14,16,24,0.62)" }}>
+    <WhatsAppMark size={15} color="#fff" />
+  </PressScale>;
 }
 
 /** Edge of the pill at a fractional tab position, between two measured buttons. */
