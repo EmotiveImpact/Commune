@@ -2473,7 +2473,8 @@ button.a-item {
 }
 
 /* Task actions sit on one line on desktop. Remove is a quiet red link at the
-   far left, apart from the everyday actions, so it is hard to hit by mistake. */
+   top left of the window, apart from the everyday actions, so it is hard to
+   hit by mistake. */
 .a-window .a-field-row.operation-actions {
   flex-wrap: nowrap;
 }
@@ -2506,7 +2507,7 @@ button.a-item {
 }
 
 /* On a phone the buttons sit closer together so the row still fits on one
-   line. Only the narrowest screens wrap, with Remove first at the left. */
+   line. Only the narrowest screens wrap. Remove sits at the top left of the window. */
 @media (max-width: 560px) {
   .a-window .a-field-row.operation-actions {
     flex-wrap: wrap;
