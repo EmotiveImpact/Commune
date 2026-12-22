@@ -14,16 +14,13 @@
   font-weight: 400;
   letter-spacing: -0.035em;
 }
-.a-content :is(.a-btn, .c-hub-button),
+.a-content .a-btn,
 .a-windows .a-btn,
 .c-reminder-dialog .a-btn {
   min-height: 40px;
   border-radius: var(--radius-pill);
   font-weight: 500;
   gap: 7px;
-}
-.a-content :is(.a-panel, .a-card):not(.c-settle-column) {
-  box-shadow: none;
 }
 .a-content :is(.a-panel, .a-card) h2 {
   font-size: 18px;
@@ -141,9 +138,9 @@
   .a-header-home .a-header-title { order: 1; flex-basis: 100%; }
   .a-header-home .a-header-title h1 { white-space: normal; overflow-wrap: anywhere; }
   .a-header-home .c-search-trigger { margin-left: auto; }
-  .a-content :is(.a-btn, .c-hub-button),
-  .a-windows .a-btn,
-  .c-reminder-dialog .a-btn {
+  .a-content .a-btn,
+.a-windows .a-btn,
+.c-reminder-dialog .a-btn {
     min-height: 44px;
   }
 }
@@ -288,11 +285,10 @@
 /* Activity, a day at a time; Notices, a commune at a time; Home's Waiting on
    others after what needs you. Each headed like search results. */
 .c-log-day + .c-log-day,
-.c-notice-group + .c-notice-group,
 .c-needs-waiting {
   margin-top: 22px;
 }
-:is(.c-log-day, .c-notice-group, .c-needs-waiting) > h3 {
+:is(.c-log-day, .c-needs-waiting) > h3 {
   margin: 0 0 8px;
   color: var(--ink-soft);
   font-size: 11px;
@@ -398,11 +394,6 @@
   margin: 0;
   min-width: 0;
 }
-.c-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
 .c-form-help {
   color: var(--ink-soft);
   font-size: 12px;
@@ -411,13 +402,6 @@
 }
 .c-form-help svg {
   vertical-align: middle;
-}
-.c-dated-detail { display: flex; align-items: center; gap: 12px; margin: 12px 0 18px; }
-.c-dated-detail .c-form-help { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.c-toolbar-context {
-  color: var(--ink-soft);
-  font-size: 12px;
-  margin: 0;
 }
 .c-workflow-grid {
   display: grid;
@@ -485,23 +469,6 @@
 .c-contribution-history > div > span {
   overflow-wrap: anywhere;
 }
-.c-member-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.c-member-row {
-  flex-wrap: wrap;
-}
-.c-member-row .bal {
-  font-weight: 500;
-}
-.c-member-row .c-member-actions {
-  margin-left: auto;
-}
-.c-member-actions .c-action-hint {
-  text-align: right;
-}
 .ops-kicker {
   font-weight: 550;
 }
@@ -513,12 +480,6 @@
 @media (max-width: 760px) {
   .c-workflow-grid {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 460px) {
-  .c-form-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
   }
 }
 
@@ -556,7 +517,6 @@
   .a-toolbar:has(> .c-record-filter) > .a-filters { flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
   .a-toolbar > .c-record-filter { flex: 1 1 0; min-width: 0; }
 }
-.c-expense-amount strong { white-space: nowrap; }
 
 /* The wordmark beside the menu is a phone's; wider screens have it in the sidebar. */
 .a-header-wordmark { display: none; }

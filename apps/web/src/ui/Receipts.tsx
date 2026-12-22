@@ -5,7 +5,7 @@ import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { addDays, todayIso } from "../data/operations";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
-import { formatReminderDay, formatTimestampDay } from "../data/reminders";
+import { formatReminderDay } from "../data/reminders";
 import { LIMITS } from "../data/limits";
 import { Button, Dialog, Feedback, Field, useFormError } from "./components";
 import { firstWord, showToast, type Toast } from "./Toast";
@@ -351,55 +351,6 @@ export function ReverseReceiptDialog({ target, onClose, onReversed }: {
       </div>
     </form>
   </Dialog>;
-}
-
-/** Every entry for one share, newest first. Reversed entries stay listed. */
-export function ReceiptHistory({ share, currency, names, onReverse, disabled, open }: {
-  share: Share; currency: CurrencyCode; names: (userId: string) => string;
-  onReverse?: (receipt: Receipt) => void; disabled?: boolean; open?: boolean;
-}) {
-  const receipts = share.receipts ?? [];
-  if (!receipts.length) return null;
-  const active = receipts.filter(item => !item.reversedAt);
-  return <details className="c-contribution-history c-receipt-history" open={open}>
-    <summary>{money(share.settledMinor, currency)} received · {active.length} {active.length === 1 ? "repayment" : "repayments"}{receipts.length > active.length ? ` · ${receipts.length - active.length} reversed` : ""}</summary>
-    {receipts.map(entry => <div key={entry.id} className={entry.reversedAt ? "is-reversed" : undefined}>
-      <span>
-        <strong>{money(entry.amountMinor, currency)}</strong> · received {formatReminderDay(entry.receivedOn)}
-        {entry.reference ? ` · ${entry.reference}` : ""}
-        {entry.origin === "migrated" ? " · confirmed before repayment history" : ` · recorded by ${names(entry.recordedBy)}`}
-        {entry.reversedAt ? <em> · Reversed by {names(entry.reversedBy ?? "")} on {formatTimestampDay(entry.reversedAt)}: {entry.reversalReason}</em> : null}
-      </span>
-      {onReverse && !entry.reversedAt && <Button variant="secondary" disabled={disabled} onClick={() => onReverse(entry)}>Reverse</Button>}
-    </div>)}
-  </details>;
-}
-
-/**
- * A pending report, shown on the share for both sides: the reporter can take
- * it back; the bill payer confirms it or says it has not arrived.
- */
-export function PendingReport({ share, currency, viewerId, payerId, names, onAnswer, onWithdraw, disabled }: {
-  share: Share; currency: CurrencyCode; viewerId: string | undefined; payerId: string;
-  names: (userId: string) => string; disabled?: boolean;
-  onAnswer: (report: PaymentReport, decision: "confirm" | "decline") => void;
-  onWithdraw: (report: PaymentReport) => void;
-}) {
-  const report = pendingReport(share);
-  if (!report) return null;
-  const mine = report.reportedBy === viewerId;
-  return <div className="c-pending-report" role="note">
-    <p>{mine
-      ? `You said you sent ${money(report.amountMinor, currency)} on ${formatReminderDay(report.sentOn)}${report.reference ? ` · ${report.reference}` : ""}. Waiting for ${names(payerId)} to confirm.`
-      : `${reportSummary(report, currency, names(report.reportedBy))}. Not yet confirmed.`}</p>
-    <div className="a-row-actions">
-      {viewerId === payerId && <>
-        <Button variant="secondary" disabled={disabled} onClick={() => onAnswer(report, "decline")}>Not received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
-        <Button disabled={disabled} onClick={() => onAnswer(report, "confirm")}>Confirm {money(report.amountMinor, currency)} received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
-      </>}
-      {mine && <Button variant="secondary" disabled={disabled} onClick={() => onWithdraw(report)}>Withdraw</Button>}
-    </div>
-  </div>;
 }
 
 /** The last answer to the viewer's own report, while their share is open. */

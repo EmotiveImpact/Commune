@@ -11,7 +11,6 @@
 .a-body .c-sheet-field :is(input, textarea)::placeholder { color: var(--r-ink-2); opacity: 0.85; }
 .c-sheet-form .r-note { padding: 0; }
 .c-sheet-more { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.c-sheet-quiet { justify-self: start; }
 .c-sheet-centred { justify-self: center; }
 .c-sheet-intro { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
 .c-kinds { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }

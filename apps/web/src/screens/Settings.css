@@ -43,7 +43,6 @@
 /* Fields read as the phone's do: a strong label, no rule between them. */
 .c-commune-form .a-field { padding: 0; border: 0; }
 .c-commune-form .a-field label { font: 600 13px/18px var(--font); color: var(--r-ink); }
-.c-commune-form .a-field-optional { font-weight: 400; color: var(--r-ink-2); }
 .c-commune-form .a-field-limit { display: none; }
 .c-commune-photo .r-note { padding: 0; }
 @media (max-width: 560px) {

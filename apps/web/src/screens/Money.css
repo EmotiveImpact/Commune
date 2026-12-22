@@ -23,7 +23,6 @@
 .c-bill-settled { display: inline-flex; align-items: center; gap: 4px; font: 500 12.5px/18px var(--font); color: var(--text-green); }
 .c-expenses-none p { margin: 0; padding: 18px 16px; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
 @media (max-width: 560px) { .c-expenses-tools { justify-content: space-between; } .c-expenses-tools .c-record-filter { display: none; } }
-.c-money-empty { padding: 28px 0; color: var(--ink-soft); }
 #expenses .a-btn, #expenses-empty .a-btn, #notes .a-btn, #funds .a-btn, #settle .a-btn { font-weight: 500; gap: 7px; }
 #settle .a-card { box-shadow: none; border-radius: var(--radius-surface); }
 #settle .a-move { gap: 16px; }
@@ -33,22 +32,10 @@
 .c-fund-progress > div { flex: 1; height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
 .c-fund-progress > div > span { display: block; height: 100%; background: var(--sage); border-radius: inherit; }
 .c-fund-progress small { color: var(--ink-soft); font-size: 12px; }
-.c-reminder-dialog { padding: 28px; width: min(470px,calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--white); color: var(--ink); }
+.c-reminder-dialog { padding: 24px; width: min(470px,calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--white); color: var(--ink); }
 .c-reminder-dialog::backdrop { background: #111b2866; }
-.c-reminder-dialog h2 { font-size: 21px; font-weight: 550; line-height: 1.4; padding-right: 20px; }
-.c-reminder-message { padding: 18px 0 14px; font-size: 14px; line-height: 1.7; }
-.c-reminder-help { font-size: 12px; line-height: 1.6; color: var(--ink-soft); margin-bottom: 16px; }
-.c-reminder-close { float: right; border: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; padding: 6px; cursor: pointer; }
-.c-reminder-close:disabled { opacity: .4; cursor: default; }
-.c-reminder-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin: 0 0 14px; padding: 4px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.c-reminder-facts div { padding: 10px 0; min-width: 0; }
-.c-reminder-facts dt { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
-.c-reminder-facts dd { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.c-reminder-result { margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-control); border: 1px solid var(--border-strong); font-size: 13px; line-height: 1.6; }
-.c-reminder-dialog .a-form-error { margin: 0 0 16px; }
 @media (max-width: 420px) {
   .c-reminder-dialog { padding: 22px 18px; }
-  .c-reminder-facts { grid-template-columns: 1fr; }
 }
 @media(max-width:560px) { .c-fund-progress { align-items: flex-start; flex-direction: column; } .c-fund-progress > div { width: 100%; min-height: 6px; flex: none; } }
 .c-action-hint { flex-basis: 100%; font-size: 11px; color: var(--ink-soft); margin: 3px 0 0; line-height: 1.6; }
@@ -64,32 +51,14 @@
 .c-receipt-note { font-size: 12px; line-height: 1.6; color: var(--ink-soft); margin: 14px 0 0; }
 .c-receipt-dialog form > .c-receipt-note:not(:last-child) { margin: 0 0 16px; }
 .c-receipt-dialog textarea { width: 100%; resize: vertical; }
-.c-share-block { border-bottom: 1px solid rgba(23, 27, 36, 0.06); }
-.c-share-block:last-child { border-bottom: 0; }
 /* Identity and status on one line; actions get their own line so a long
    name or a reminder hint never squeezes the share's figures. */
-.c-share-block .a-split-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; border-bottom: 0; }
-.c-share-block .a-row-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-.c-share-block .c-action-hint { text-align: right; }
-.c-receipt-history strong { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-.c-receipt-history .is-reversed > span { text-decoration: none; }
-.c-receipt-history .is-reversed strong { text-decoration: line-through; color: var(--ink-soft); }
-.c-receipt-history em { font-style: normal; }
-.c-receipt-history .a-btn { padding: 0 12px; font-size: 12px; flex: none; }
 /* "I've sent it": a claim waiting for the bill payer, shown on the share. */
-.c-pending-report { margin: 0 0 14px 44px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--paper-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.c-pending-report p { margin: 0; }
-.c-pending-report .a-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.c-pending-report .a-btn { padding: 0 12px; font-size: 12px; }
 .c-report-answer { margin: 0 0 14px 44px; font-size: 12px; line-height: 1.6; color: var(--ink-soft); overflow-wrap: anywhere; }
 .r-row .c-report-answer { margin: 3px 0 0; }
-@media(max-width:560px) {
-  .c-share-block .a-row-actions { grid-column: 1 / -1; }
-}
 
 /* Expense correction, void and version history (the dialog's width is in
    the overrides layer at the end of this file). */
-.c-change-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .c-change-lock { font-size: 13px; line-height: 1.6; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); margin: 4px 0 16px; }
 .c-change-review { margin: 0 0 16px; }
 .c-change-review h3 { font-size: 14px; font-weight: 550; margin: 0 0 8px; }
@@ -102,12 +71,6 @@
 .c-change-conflict p { margin: 4px 0 8px; }
 .c-change-conflict .a-field-row { margin-top: 12px; }
 .c-expense-change textarea { width: 100%; resize: vertical; }
-.c-expense-voided { font-size: 13px; line-height: 1.6; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); margin: 0 0 16px; overflow-wrap: anywhere; }
-.c-expense-history { margin: 14px 0 16px; }
-.c-expense-history strong { font-weight: 500; color: var(--ink); }
-.c-expense-history em { font-style: normal; }
-.c-history-lines { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }
-@media(max-width:560px) { .c-change-pair { grid-template-columns: 1fr; } }
 
 /* A native dialog opened from inside a window (receipts, corrections) keeps
    the shared dialog form, not the window's sticky footer or label size. */
@@ -121,7 +84,6 @@
 :is(.c-receipt-dialog, .c-expense-change, .c-reminder-dialog) .a-form-error { color: #9b2c2c; font-size: 13px; line-height: 1.6; margin: 0 0 14px; }
 .is-dark :is(.c-receipt-dialog, .c-expense-change, .c-reminder-dialog) .a-form-error { color: #f3b4a8; }
 /* Unread notices say so in text, not only by the pill's colour. */
-.c-notice-new { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--sage-soft); color: var(--sage-strong); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
 
 /* Statement with one member (Breakdown window): date, entry, change, balance. */
 .c-statement { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
@@ -162,10 +124,7 @@
 @layer overrides {
 /* Qualified: the shared .c-product-dialog would otherwise win. */
 .c-product-dialog.c-receipt-dialog { width: min(480px, calc(100vw - 32px)); }
-.c-share-block .c-receipt-history { margin: 0 0 14px 44px; }
 /* Compact beside the history line on desktop; phones keep the 44px target. */
-@media (min-width: 561px) { .a-windows .c-receipt-history .a-btn { min-height: 32px; } }
-@media(max-width:560px) { .c-share-block .c-receipt-history { margin-left: 0; } }
 .c-product-dialog.c-expense-change { background: var(--c-window); width: min(600px, calc(100vw - 32px)); }
 /* A native dialog opened from inside a window keeps the shared dialog form,
    not the window's sticky footer. */

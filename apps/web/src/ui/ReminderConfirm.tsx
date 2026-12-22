@@ -3,11 +3,11 @@ import { X } from "lucide-react";
 import type { ReminderResult, ReminderUsage } from "../live/model";
 import { formatReminderDay, reminderFailureCopy, reminderToastCopy, reminderWord, type ReminderKind } from "../data/reminders";
 import { newRequestId } from "../data/requestId";
-// Dialog styles stay with the other money surfaces in screens/Money.css.
 import { firstName } from "../data/words";
 import { useApp } from "../state";
 import { useModalDialog } from "./components";
 import { Face } from "./rows";
+import { ReminderAllowanceNotice } from "./ReminderUsage";
 import { Slip } from "./Slip";
 import { showToast } from "./Toast";
 import "../screens/Money.css";
@@ -26,7 +26,8 @@ export type ReminderRequest = {
 type Phase = "ready" | "sending" | "error";
 
 /**
- * The single Nudge/Chase interaction: preview, then explicit confirmation.
+ * The single Nudge/Chase interaction, as the phone app's nudge sheet: who, what
+ * they owe and what they will see, then one button.
  * Nothing is sent until Send is pressed. Once the server has recorded it the
  * dialog goes, and the toast says what was recorded (no Undo: a reminder
  * someone may already have seen cannot be taken back).
@@ -47,9 +48,11 @@ export function ReminderConfirm({ request, usage, phase, error, onClose, onSend 
   const blocked = remaining === 0 || (usage !== null && toRecipient !== null && toRecipient >= usage.recipientLimit);
   return <dialog ref={ref} data-leave="surface" className="c-reminder-dialog" aria-labelledby="reminder-title" aria-busy={pending}
     onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
-    <button className="c-reminder-close" type="button" aria-label="Close reminder" disabled={pending} onClick={onClose}><X size={18} /></button>
-    <h2 id="reminder-title">{word} {first}</h2>
-    <p className="c-tell-about">{request.subject}</p>
+    <button className="c-dialog-close" type="button" aria-label="Close reminder" disabled={pending} onClick={onClose}><X size={17} /></button>
+    <header>
+      <h2 id="reminder-title">{word} {first}</h2>
+      <p>{request.subject}</p>
+    </header>
     <Slip className="c-bill-slip">
       <div className="c-slip-line">
         <Face userId={request.recipientId} name={request.name} size={36} />
@@ -61,8 +64,9 @@ export function ReminderConfirm({ request, usage, phase, error, onClose, onSend 
         <strong>A reminder from {me}</strong>
         <p>{me} reminded you about your {request.amount} {request.kind === "chase" ? "pledge" : "share"} for {request.subject}.</p>
       </div>
-      {usage ? <p className="c-slip-label">{toRecipient} of {usage.recipientLimit} to {first} in 30 days, {remaining} of {usage.totalLimit} left in all.</p> : null}
+      {usage && !blocked ? <p className="c-slip-label">Reminder {(toRecipient ?? 0) + 1} of {usage.recipientLimit} to {first} in 30 days.</p> : null}
     </Slip>
+    {blocked ? null : <ReminderAllowanceNotice usage={usage} />}
     {blocked && <p className="r-note" role="status">{remaining === 0 ? "You’ve used all your reminders for now, so this can’t be sent." : `You’ve sent ${first} all the reminders you can for now, so this can’t be sent.`}</p>}
     {error && phase === "error" && <p className="a-form-error" role="alert">{error}</p>}
     <div className="c-bill-form-foot">

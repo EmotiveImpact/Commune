@@ -54,7 +54,7 @@
 /* Buttons: the website's round shape (set with each button, through
    --radius-pill), in the app's green. */
 .a-body .a-btn:not(.ghost, .danger),
-.a-body :is(.a-seg, .a-note-types) button.is-on {
+.a-body .a-seg button.is-on {
   background: var(--action);
   color: var(--on-action);
 }

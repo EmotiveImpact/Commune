@@ -53,17 +53,7 @@ body,
   background: rgba(27, 32, 44, 0.9);
 }
 
-.a-body.is-dark :is(
-  .a-card,
-  .a-panel,
-  .a-set-card,
-  .a-set-list,
-  .a-search,
-  .a-window-frame,
-  .a-window-bar,
-  .a-note-fact,
-  .a-owe-card.a-card
-) {
+.a-body.is-dark :is(.a-card, .a-panel, .a-search, .a-window-frame, .a-window-bar, .a-note-fact, .a-owe-card.a-card) {
   background: var(--white);
   color: var(--ink);
   border-color: var(--border);

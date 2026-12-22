@@ -194,14 +194,12 @@
 /* ---------- Busy: full colour, one word, a spinner only after 400ms ---------- */
 
 .a-body .a-btn[aria-busy="true"],
-.a-body .c-home-btn[aria-busy="true"],
 .a-body .r-btn[aria-busy="true"],
 .a-body .c-toast-action[aria-busy="true"] {
   opacity: 1;
   cursor: progress;
 }
 .a-body .a-btn[aria-busy="true"]::after,
-.a-body .c-home-btn[aria-busy="true"]::after,
 .a-body .r-btn[aria-busy="true"]::after {
   /* In the button's own padding, so the label never moves or wraps for it. */
   content: "";
@@ -221,17 +219,14 @@
 @keyframes c-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) {
   .a-body .a-btn[aria-busy="true"]::after,
-  .a-body .c-home-btn[aria-busy="true"]::after,
 .a-body .r-btn[aria-busy="true"]::after { animation: c-spin-show 0s linear 400ms forwards; }
 }
 
 /* ---------- State layers: hover 8%, pressed 12%, shown at once, released over the short time ---------- */
 
 .a-body .a-btn,
-.a-body .c-home-btn,
 .a-body .r-btn { position: relative; }
 .a-body .a-btn::before,
-.a-body .c-home-btn::before,
 .a-body .r-btn::before {
   content: "";
   position: absolute;
@@ -243,9 +238,9 @@
   transition: opacity var(--motion-short) var(--ease-standard);
 }
 @media (hover: hover) {
-  .a-body :is(.a-btn, .c-home-btn, .r-btn):not(:disabled):hover::before { opacity: 0.08; }
+  .a-body :is(.a-btn, .r-btn):not(:disabled):hover::before { opacity: 0.08; }
 }
-.a-body :is(.a-btn, .c-home-btn, .r-btn):not(:disabled):active::before { opacity: 0.12; transition: none; }
+.a-body :is(.a-btn, .r-btn):not(:disabled):active::before { opacity: 0.12; transition: none; }
 
 /* ---------- Photos fade up from their tone once decoded ---------- */
 

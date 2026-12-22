@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { allocateExpense, type ExpenseAllocation, type SplitMethod } from "@commune/core";
 import { useApp } from "../state";
-import { money, type CurrencyCode, type ExpenseRevision, type ExpenseState, type LiveExpenseRow } from "../live/model";
+import { money, type CurrencyCode, type ExpenseState, type LiveExpenseRow } from "../live/model";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
-import { formatReminderDay, formatTimestampDay } from "../data/reminders";
+import { formatReminderDay } from "../data/reminders";
 import { Button, Dialog, Feedback, Field } from "./components";
 import { AmountField, BillSlip } from "./BillSlip";
 import { SplitEditor } from "./SplitEditor";
@@ -332,24 +332,6 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
       </div>
     </form>
   </Dialog>;
-}
-
-/** Who changed what, when and why. Newest first. */
-export function ExpenseHistory({ revisions, names, currency }: { revisions: ExpenseRevision[]; names: Names; currency: CurrencyCode }) {
-  if (!revisions.length) return null;
-  return <details className="c-contribution-history c-expense-history">
-    <summary>{revisions.length} {revisions.length === 1 ? "change" : "changes"} to this expense</summary>
-    {revisions.map(revision => {
-      const lines = revision.action === "voided" ? [] : describeChanges(revision.before, revision.after, names, currency);
-      return <div key={revision.id}>
-        <span>
-          <strong>{revision.action === "voided" ? "Voided" : "Corrected"}</strong> by {names(revision.actorId)} on {formatTimestampDay(revision.createdAt)} · version {revision.version}
-          <em> · {revision.reason}</em>
-          {lines.length > 0 && <span className="c-history-lines">{lines.join(" · ")}</span>}
-        </span>
-      </div>;
-    })}
-  </details>;
 }
 
 /** One place to open the correction and void dialogs. */
