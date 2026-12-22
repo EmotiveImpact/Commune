@@ -10,7 +10,7 @@ import { AuthStory, InviteScene } from "../stories/StoryParts";
 export function AuthLayout({ children, story, invite }: { children: ReactNode; story?: Story; invite?: { communeName?: string; role?: string } }) {
   const year = new Date().getFullYear();
   return (
-    <div className={invite ? "commune-auth-shell is-invite" : "commune-auth-shell"}>
+    <div className={`commune-auth-shell${invite || story ? " has-scene" : ""}${invite ? " is-invite" : ""}`}>
       <header className={invite || story ? "commune-auth-brand is-story" : "commune-auth-brand"}>
         <div className="commune-auth-brand-top">
           <span className="a-wordmark commune-auth-wordmark" role="img" aria-label="Commune">commune.</span>
