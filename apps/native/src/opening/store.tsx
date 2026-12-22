@@ -22,10 +22,35 @@ export type OpeningSaved = {
   bills: string[];
   /** Signed out on this phone: the opening shows again and its end signs in. */
   signedOut: boolean;
+  /** The commune they asked to join and haven't heard back from. */
+  asked: Asked | null;
 };
 
+/** A request to join with a code, kept so Home can say who they are waiting for. */
+export type Asked = {
+  token: string;
+  communeName: string;
+  /** When they asked, as an ISO time. */
+  at: string;
+  /** The account that asked, so nobody else signing in on this phone sees it. */
+  account: string;
+  /** An admin said no. Kept until they close it. */
+  refused?: boolean;
+};
+
+/** Where a request stands, from the code's preview and the communes they are in. */
+export function askedNow(asked: Asked, preview: { alreadyMember: boolean; waiting: boolean } | null, communeNames: string[]): "waiting" | "in" | "refused" {
+  // A code can stop working while the request still waits, so no preview is no answer.
+  if (!preview) return communeNames.includes(asked.communeName) ? "in" : "waiting";
+  return preview.alreadyMember ? "in" : preview.waiting ? "waiting" : "refused";
+}
+
 const KEY = "commune.opening.v1";
-const EMPTY: OpeningSaved = { done: false, seen: [], storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [], signedOut: false };
+const EMPTY: OpeningSaved = { done: false, seen: [], storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [], signedOut: false, asked: null };
+
+function readAsked(v: Partial<Asked> | null | undefined): Asked | null {
+  return v && [v.token, v.communeName, v.at, v.account].every((x) => typeof x === "string" && x) ? v as Asked : null;
+}
 
 export function readOpening(raw: string | null): OpeningSaved {
   if (!raw) return EMPTY;
@@ -41,6 +66,7 @@ export function readOpening(raw: string | null): OpeningSaved {
       storyCardClosed: !!v.storyCardClosed,
       bills: Array.isArray(v.bills) ? v.bills.filter((x): x is string => typeof x === "string").slice(0, 12) : [],
       signedOut: !!v.signedOut,
+      asked: readAsked(v.asked),
     };
   } catch { return EMPTY; }
 }

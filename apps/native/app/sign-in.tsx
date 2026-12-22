@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../src/ui/text";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { failure, useApp } from "../src/state";
-import { Button, ErrorText, T } from "../src/ui/kit";
+import { Button, ErrorText, T, TextLink } from "../src/ui/kit";
 import { Rise } from "../src/ui/motion";
 import { IMAGES } from "../src/opening/images";
+import { joinLinkFrom, joinLinkParams, joinLinkRoute } from "../src/opening/joinLink";
 import { radius, useTheme } from "../src/ui/theme";
 
 export default function SignIn() {
   const { c } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // A join link opened while signed out, still to be followed.
+  const link = joinLinkFrom(useLocalSearchParams<{ code?: string; invite?: string }>());
   const { signIn, backend } = useApp();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +25,7 @@ export default function SignIn() {
     setBusy(true); setError("");
     try {
       await signIn(email.trim(), password);
-      router.replace("/");
+      router.replace(link ? joinLinkRoute(link) : "/");
     } catch (cause) { setError(failure(cause, "Couldn’t sign in.")); } finally { setBusy(false); }
   }
   const input = { height: 48, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.outline, paddingHorizontal: 14, fontSize: 16, color: c.ink };
@@ -38,14 +41,14 @@ export default function SignIn() {
       <View style={{ padding: 24, gap: 14, maxWidth: 460, width: "100%", alignSelf: "center" }}>
         <Rise index={1} style={{ gap: 6 }}>
           <T kind="title">Sign in to Commune</T>
-          <T kind="body" muted>{backend.mode === "demo" ? "This is the sample account. Nothing you do here reaches anyone." : "Use the account you use on the web. Your communes and records are already there."}</T>
+          <T kind="body" muted>{backend.mode === "demo" ? "This is the sample account. Nothing you do here reaches anyone." : "Use the email and password you use on the web."}</T>
         </Rise>
         {backend.mode === "demo" ? <Rise index={2}><Button size="lg" block label="Open the demo" busy={busy} onPress={() => void go()} /></Rise> : <Rise index={2} style={{ gap: 12 }}>
           <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={c.ink2} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={input} />
           <TextInput accessibilityLabel="Password" value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={c.ink2} secureTextEntry autoComplete="current-password" textContentType="password" style={input} onSubmitEditing={() => void go()} />
           <ErrorText>{error}</ErrorText>
           <Button size="lg" block label="Sign in" busy={busy} disabled={!email || !password} onPress={() => void go()} />
-          <T kind="label" muted>New to Commune? Create your account on the web app, then sign in here.</T>
+          <TextLink label="No password? Get a code instead" centred onPress={() => router.replace({ pathname: "/opening", params: { at: "signin", ...joinLinkParams(link) } })} />
         </Rise>}
         <T kind="note" muted style={{ textAlign: "center", marginTop: 8 }}>Commune never moves money and never sees your bank login.</T>
       </View>

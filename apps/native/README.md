@@ -187,6 +187,11 @@ offers WhatsApp only once `ways.whatsapp` is on (`FEATURES.whatsappSignIn`
 and a server that reads Commune's WhatsApp business number, not built), and
 keeps confirmed numbers as migration 0050 describes.
 
+A join link opened while signed out (`/j/<code>`, `/join-code/<code>` or
+`/join/<token>`) goes through the same sign-up or sign-in with the link carried
+along (`src/opening/joinLink.ts`), and ends at that commune. `/sign-in` keeps
+the password form for accounts made with one, and offers a code instead.
+
 A TestFlight build starts from a push whose commit message contains
 `[testflight]` and that changes something under `apps/native`. GitHub's Mac
 runners are sometimes all busy: the run is then cancelled before it starts

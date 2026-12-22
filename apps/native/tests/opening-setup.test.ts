@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { billsToAdd, choresToStart, picked, SHARES, startChores, startingPicks } from "../src/opening/shares";
 import { demoBackend } from "../src/lib/demo";
-import { readOpening } from "../src/opening/store";
+import { askedNow, readOpening } from "../src/opening/store";
 
 describe("what you pick while setting up", () => {
   it("asks each kind about its own things", () => {
@@ -32,5 +32,20 @@ describe("what you pick while setting up", () => {
   it("keeps the picked bills on the phone, and reads what older versions saved", () => {
     expect(readOpening(JSON.stringify({ done: true, bills: ["Rent", 4] })).bills).toEqual(["Rent"]);
     expect(readOpening(JSON.stringify({ done: true })).bills).toEqual([]);
+  });
+  it("remembers who you asked to join, and nothing half-saved", () => {
+    const asked = { token: "e1a2", communeName: "22 Elm Road", at: "2026-12-22T09:00:00Z", account: "sam@example.com" };
+    expect(readOpening(JSON.stringify({ asked })).asked).toEqual(asked);
+    expect(readOpening(JSON.stringify({ asked: { token: "e1a2" } })).asked).toBeNull();
+    expect(readOpening(JSON.stringify({ done: true })).asked).toBeNull();
+  });
+  it("knows when you are in, still waiting, or turned down", () => {
+    const asked = { token: "e1a2", communeName: "22 Elm Road", at: "2026-12-22T09:00:00Z", account: "sam@example.com" };
+    expect(askedNow(asked, { alreadyMember: false, waiting: true }, [])).toBe("waiting");
+    expect(askedNow(asked, { alreadyMember: true, waiting: false }, [])).toBe("in");
+    expect(askedNow(asked, { alreadyMember: false, waiting: false }, [])).toBe("refused");
+    // A code for the next hour stops working long before some admins answer.
+    expect(askedNow(asked, null, [])).toBe("waiting");
+    expect(askedNow(asked, null, ["22 Elm Road"])).toBe("in");
   });
 });

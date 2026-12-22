@@ -5,6 +5,7 @@ import { moneyList, word } from "../../src/lib/format";
 import type { CurrencyCode } from "../../src/lib/types";
 import { useApp } from "../../src/state";
 import { Body, Pad, TopBar } from "../../src/ui/chrome";
+import { NoCommunePage } from "../../src/ui/nocommune";
 import { Avatar, Kicker, Panel, Row, State, T } from "../../src/ui/kit";
 import { Still } from "../../src/ui/motion";
 import { AllSquare } from "../../src/ui/settled";
@@ -21,11 +22,12 @@ const CURRENCY_WORD: Record<CurrencyCode, string> = { GBP: "Pounds", EUR: "Euros
 export default function Settle() {
   const { c } = useTheme();
   const router = useRouter();
-  const { settle, owe, owed, recorded } = useApp();
+  const { settle, owe, owed, recorded, snapshots } = useApp();
   const people = new Set(settle.youOwe.map((row) => row.userId)).size;
   const list = settlePeople(settle, recorded);
   const currencies = [...new Set(list.map((person) => person.currency))];
 
+  if (!snapshots.length) return <NoCommunePage tab="Settle" title="Nothing to settle yet" body="Who owes who shows up here." />;
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <TopBar title="Settle" />
     <Body>
