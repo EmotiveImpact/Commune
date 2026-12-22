@@ -46,6 +46,6 @@
 .c-commune-form .a-field-limit { display: none; }
 .c-commune-photo .r-note { padding: 0; }
 @media (max-width: 560px) {
-  .c-set-pick { width: 152px; height: 38px; }
+  .c-set-pick { width: 168px; height: 38px; }
 }
 }

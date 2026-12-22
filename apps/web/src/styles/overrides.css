@@ -74,6 +74,23 @@ body,
   color: var(--ink);
 }
 
+/* The big amount is typed straight on the page, so it has no field behind it. */
+.a-body.is-dark .c-amount-field input.is-large {
+  background: none;
+}
+
+/* On phones a window is a sheet or a page of its own, with a plain Cancel or
+   chevron in its bar, as in the phone app. */
+@media (max-width: 560px) {
+  .a-body.is-dark .a-window-frame:is(.is-bill, .is-page, .is-sheet) {
+    background: var(--c-window);
+  }
+
+  .a-body.is-dark .a-window-frame:is(.is-bill, .is-page) :is(.a-window-bar, .a-window-x) {
+    background: none;
+  }
+}
+
 /* A chosen filter keeps its own soft green on the dark canvas. */
 .a-body.is-dark .a-chip.is-on {
   background: var(--sage-soft);

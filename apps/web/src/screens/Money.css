@@ -5,7 +5,9 @@
 .c-expenses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .c-expenses > .c-commune-bar { margin: 0; }
 .c-expenses-tools { display: flex; align-items: center; gap: 10px; }
-.c-expenses-tools .c-record-filter { margin-left: auto; }
+.c-expenses-tools .c-record-filter { flex: 0 1 260px; min-width: 0; margin-left: auto; }
+.c-expenses-tools .c-pills { flex: none; flex-wrap: nowrap; }
+.c-expenses-tools .r-btn { flex: none; }
 .c-expenses-sum { margin: 0; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); font-variant-numeric: tabular-nums; }
 .c-expense-months { display: grid; gap: 18px; }
 .c-expense-month { display: grid; gap: 8px; min-width: 0; }

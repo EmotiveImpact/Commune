@@ -81,15 +81,15 @@ afterEach(cleanup);
 describe("the text each screen keeps", () => {
   it("keeps the Expenses filter while an expense is open over the screen, and after it closes", async () => {
     mount(`/expenses?commune=${home.id}`);
-    const filter = await screen.findByRole("searchbox", { name: "Filter expenses in this commune" });
+    const filter = await screen.findByRole("searchbox", { name: "Filter bills in this commune" });
     fireEvent.change(filter, { target: { value: "garden" } });
     expect(shownExpenses()).toEqual(["Garden hose", "Garden chairs"]);
     fireEvent.click(screen.getByRole("button", { name: /^Garden hose/ }));
     await screen.findByRole("dialog", { name: "Garden hose" });
-    expect((screen.getByLabelText("Filter expenses in this commune") as HTMLInputElement).value).toBe("garden");
+    expect((screen.getByLabelText("Filter bills in this commune") as HTMLInputElement).value).toBe("garden");
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Garden hose" })).toBeNull());
-    expect((screen.getByLabelText("Filter expenses in this commune") as HTMLInputElement).value).toBe("garden");
+    expect((screen.getByLabelText("Filter bills in this commune") as HTMLInputElement).value).toBe("garden");
     expect(shownExpenses()).toEqual(["Garden hose", "Garden chairs"]);
   });
 

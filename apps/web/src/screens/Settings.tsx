@@ -247,8 +247,8 @@ export function CommuneSettingsScreen() {
             <span><strong>Download all records</strong><small>Everything you can see here. Passwords and door codes are left out.</small></span>
           </button>
         </div>
-        {exporting === "loading" ? <p className="r-note" role="status">Loading earlier expenses for the file…</p> : null}
-        {exporting === "error" ? <p className="a-form-error" role="alert">Earlier expenses couldn’t be loaded, so no file was made. Try again.</p> : null}
+        {exporting === "loading" ? <p className="r-note" role="status">Loading earlier bills for the file…</p> : null}
+        {exporting === "error" ? <p className="a-form-error" role="alert">Earlier bills couldn’t be loaded, so no file was made. Try again.</p> : null}
         <p className="r-note">Files are made on this device. Nothing is sent anywhere.</p>
       </section>
       <button className="r-btn is-danger is-md is-block" type="button" disabled={busy || lastAdmin} aria-describedby={lastAdmin ? "commune-last-admin" : undefined}

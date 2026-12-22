@@ -49,7 +49,7 @@
 .a-body.is-dark { --c-window: var(--white); }
 @media (max-width: 560px) {
   /* A page of its own, under the same navy bar as the screens you open from the menu. */
-  .a-body { --c-window: var(--paper, #f4efe8); }
+  .a-body, .a-body.is-dark { --c-window: var(--paper, #f4efe8); }
   .has-window .a-window-frame.is-page { width: 100%; height: 100dvh; max-height: none; border-radius: 0; background: var(--c-window); }
   .a-window-frame.is-page .a-window-bar { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; min-height: 52px; padding: env(safe-area-inset-top) 0 0; border: 0; background: var(--navy); }
   .has-window .a-window-frame.is-page .a-window-bar h2 { order: 2; color: #f5f1ea; font: 600 17px/24px var(--font); letter-spacing: 0; text-align: center; }

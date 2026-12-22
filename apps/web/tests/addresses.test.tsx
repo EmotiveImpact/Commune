@@ -152,7 +152,7 @@ describe("an address for every window", () => {
     await waitFor(() => expect(location.history).toEqual(["/expenses?commune=home-1"]));
     cleanup();
     location = mount("/expenses?commune=flat-4");
-    await screen.findByRole("heading", { name: "No expenses yet." });
+    await screen.findByRole("heading", { name: "No bills yet." });
     expect(app.hub.id).toBe(flat.id);
     act(() => app.go("hub", { hub: home.id }));
     expect(location.history?.at(-1)).toBe("/hub?commune=home-1");

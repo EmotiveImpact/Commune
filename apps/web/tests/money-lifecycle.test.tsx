@@ -733,7 +733,7 @@ describe("review fixes: voided ledger, lost replies, locks and Escape", () => {
     current.expenses = [{ ...owedExpense(), version: 2, voidedAt: "2026-01-08T09:00:00Z", voidedBy: user.id, voidReason: "Entered twice", revisions: [] }];
     mount("/expenses");
     expect(await screen.findByRole("button", { name: "Voided" })).toBeTruthy();
-    expect(screen.queryByText("No expenses yet.")).toBeNull();
+    expect(screen.queryByText("No bills yet.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     expect(await screen.findByRole("button", { name: /House supplies/ })).toBeTruthy();

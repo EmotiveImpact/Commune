@@ -609,7 +609,7 @@ function emptyHub(): LiveHub {
     people: "",
     photo: "",
     switchMeta: "No commune yet",
-    status: "No expenses yet",
+    status: "No bills yet",
     youMeta: "",
     avatars: [],
     oweLabel: "You’re even",
@@ -1439,7 +1439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       await readOlder(communeId);
     }
-    throw new Error("Earlier expenses couldn’t be loaded. Try again.");
+    throw new Error("Earlier bills couldn’t be loaded. Try again.");
   }, [activeId, readOlder]);
 
   // A link to an expense older than what is loaded (from search, a notice,
@@ -2025,7 +2025,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? session?.hasHubs
         ? places.some((place) => place.activityState !== "ready")
           ? `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${places.some((place) => place.activityState === "error") ? "Some activity is unavailable" : "Shared activity is still loading"}`
-          : `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${outstandingShareCount} outstanding ${outstandingShareCount === 1 ? "share" : "shares"} involving you`
+          : `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${outstandingShareCount} ${outstandingShareCount === 1 ? "share" : "shares"} to pay back`
         : PAGE_LEDES["home-empty"]
       : screen === "expenses" || screen === "expenses-empty"
         ? `Everything ${hub.name} has shared.`

@@ -288,24 +288,24 @@ describe("older expenses", () => {
     mount("/expenses");
     await screen.findByRole("button", { name: /Groceries/ });
     expect(shownNames()).toEqual(["Groceries", "Boiler repair"]);
-    expect(screen.getByText(`Settled expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText(`Settled bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
 
     // Last month is in the snapshot already.
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    await screen.findByText(`Settled expenses before ${monthLabel(1)} aren’t shown yet.`);
+    await screen.findByText(`Settled bills before ${monthLabel(1)} aren’t shown yet.`);
     expect(shownNames()).toEqual(["Groceries", "Internet", "Boiler repair"]);
     expect(loadExpensePage).not.toHaveBeenCalled();
 
     // Two months back holds nothing, so the next month shown is three months back.
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    await screen.findByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`);
+    await screen.findByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`);
     expect(shownNames()).toEqual(["Groceries", "Internet", "Garden tools", "Boiler repair"]);
     expect(loadExpensePage).toHaveBeenCalledExactlyOnceWith(home.id, since, 1);
 
     // Voided ones page the same way, and filters apply to what is shown.
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
     expect(screen.getByText("0 bills voided, kept for history and not counted in any balance.")).toBeTruthy();
-    expect(screen.getByText(`Voided expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText(`Voided bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Duplicate rent/ });
     expect(loadExpensePage).toHaveBeenLastCalledWith(home.id, monthStart(3), 1);
@@ -318,7 +318,7 @@ describe("older expenses", () => {
     expect(loadExpensePage).toHaveBeenCalledTimes(3);
     // Everything is loaded now.
     expect(screen.queryByRole("button", { name: "Show earlier" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Filter expenses in this commune"), { target: { value: "sofa" } });
+    fireEvent.change(screen.getByLabelText("Filter bills in this commune"), { target: { value: "sofa" } });
     expect(shownNames()).toEqual(["Sofa"]);
   });
 
@@ -327,14 +327,14 @@ describe("older expenses", () => {
     mount("/expenses");
     await screen.findByRole("button", { name: /Internet/ });
     expect(shownNames()).toEqual(["Internet", "Boiler repair"]);
-    expect(screen.getByText(`Settled expenses before ${monthLabel(1)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText(`Settled bills before ${monthLabel(1)} aren’t shown yet.`)).toBeTruthy();
   });
 
   it("pages voided expenses on their own, passing over settled ones", async () => {
     mount("/expenses");
     await screen.findByRole("button", { name: /Groceries/ });
     fireEvent.click(screen.getByRole("button", { name: "Voided" }));
-    expect(screen.getByText(`Voided expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.getByText(`Voided bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Duplicate rent/ });
     expect(shownNames()).toEqual(["Duplicate rent"]);
@@ -349,7 +349,7 @@ describe("older expenses", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Internet/ });
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Earlier expenses couldn’t be loaded. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Earlier bills couldn’t be loaded. Try again.");
     fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
     await screen.findByRole("button", { name: /Garden tools/ });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -376,8 +376,8 @@ describe("older expenses", () => {
     records[home.id] = record(home, [], { olderCount: 1, olderVoidedCount: 1 });
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: "Voided" }));
-    expect(screen.getByText(`Voided expenses before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
-    expect(screen.queryByText("No expenses yet.")).toBeNull();
+    expect(screen.getByText(`Voided bills before ${monthLabel(0)} aren’t shown yet.`)).toBeTruthy();
+    expect(screen.queryByText("No bills yet.")).toBeNull();
     expect(app.emptyHub).toBe(false);
   });
 
@@ -401,12 +401,12 @@ describe("older expenses", () => {
       mount("/expenses");
       await screen.findByRole("button", { name: /Farewell dinner/ });
       expect(shownNames()).toEqual(["Farewell dinner", "Airport taxi", "Hotel"]);
-      expect(screen.getByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+      expect(screen.getByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
       expect(loadExpensePage).not.toHaveBeenCalled();
 
       // Four months back is partly in the snapshot; the rest of it is fetched first.
       fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
-      await screen.findByText(`Settled expenses before ${monthLabel(4)} aren’t shown yet.`);
+      await screen.findByText(`Settled bills before ${monthLabel(4)} aren’t shown yet.`);
       expect(shownNames()).toEqual(["Farewell dinner", "Airport taxi", "Museum tickets", "Hotel", "Ferry", "Tram passes"]);
       expect(vi.mocked(loadExpensePage).mock.calls).toEqual([[home.id, since, 1], [home.id, monthStart(3), 1]]);
 
@@ -421,7 +421,7 @@ describe("older expenses", () => {
       mount("/expenses");
       await screen.findByRole("button", { name: /Farewell dinner/ });
       expect(shownNames()).toEqual(["Farewell dinner"]);
-      expect(screen.getByText(`Settled expenses before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
+      expect(screen.getByText(`Settled bills before ${monthLabel(3)} aren’t shown yet.`)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Show earlier" }));
       await screen.findByRole("button", { name: /Museum tickets/ });
       expect(shownNames()).toEqual(["Farewell dinner", "Museum tickets"]);
@@ -486,13 +486,13 @@ describe("older expenses", () => {
     mount("/settle");
     fireEvent.click(await screen.findByRole("button", { name: "View breakdown" }));
     const dialog = await screen.findByRole("dialog", { name: "Breakdown" });
-    expect(within(dialog).getByText("Loading earlier expenses for the statement…")).toBeTruthy();
+    expect(within(dialog).getByText("Loading earlier bills for the statement…")).toBeTruthy();
     expect(within(dialog).queryByRole("region", { name: "Statement" })).toBeNull();
     expect(loadExpensePage).toHaveBeenCalledExactlyOnceWith(home.id, since, undefined);
     await act(async () => pending.resolve({ expenses: older, before: since, from: null, olderCount: 0, olderVoidedCount: 0 }));
     const statement = await within(dialog).findByRole("region", { name: "Statement" });
     for (const title of ["Sofa", "Duplicate rent", "Garden tools", "Internet"]) expect(statement.textContent).toContain(title);
-    expect(within(dialog).queryByText("Loading earlier expenses for the statement…")).toBeNull();
+    expect(within(dialog).queryByText("Loading earlier bills for the statement…")).toBeNull();
   });
 
   it("says when a statement can’t be shown because earlier expenses didn’t load", async () => {
@@ -500,7 +500,7 @@ describe("older expenses", () => {
     mount("/settle");
     fireEvent.click(await screen.findByRole("button", { name: "View breakdown" }));
     const dialog = await screen.findByRole("dialog", { name: "Breakdown" });
-    expect((await within(dialog).findByRole("alert")).textContent).toContain("Earlier expenses couldn’t be loaded, so the statement isn’t shown.");
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Earlier bills couldn’t be loaded, so the statement isn’t shown.");
     expect(within(dialog).queryByRole("region", { name: "Statement" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     expect((await within(dialog).findByRole("region", { name: "Statement" })).textContent).toContain("Sofa");
@@ -511,14 +511,14 @@ describe("older expenses", () => {
     vi.mocked(loadExpensePage).mockReturnValueOnce(pending.promise);
     mount("/commune-settings");
     fireEvent.click(await screen.findByRole("button", { name: /Download expenses/ }));
-    expect(await screen.findByText("Loading earlier expenses for the file…")).toBeTruthy();
+    expect(await screen.findByText("Loading earlier bills for the file…")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Download all records/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(downloadText).not.toHaveBeenCalled();
     await act(async () => pending.resolve({ expenses: older, before: since, from: null, olderCount: 0, olderVoidedCount: 0 }));
     await waitFor(() => expect(downloadText).toHaveBeenCalledTimes(1));
     const csv = vi.mocked(downloadText).mock.calls[0][1];
     for (const title of ["Sofa", "Duplicate rent", "Garden tools", "Groceries", "Boiler repair"]) expect(csv).toContain(title);
-    expect(screen.queryByText("Loading earlier expenses for the file…")).toBeNull();
+    expect(screen.queryByText("Loading earlier bills for the file…")).toBeNull();
 
     // The next file needs nothing more, and says nothing about a window.
     fireEvent.click(screen.getByRole("button", { name: /Download all records/ }));
@@ -534,7 +534,7 @@ describe("older expenses", () => {
     vi.mocked(loadExpensePage).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     mount("/commune-settings");
     fireEvent.click(await screen.findByRole("button", { name: /Download expenses/ }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Earlier expenses couldn’t be loaded, so no file was made. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Earlier bills couldn’t be loaded, so no file was made. Try again.");
     expect(downloadText).not.toHaveBeenCalled();
   });
 });

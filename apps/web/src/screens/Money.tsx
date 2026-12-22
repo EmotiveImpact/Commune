@@ -98,7 +98,7 @@ export function ExpensesScreen() {
             aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
         </div>
         <label className="c-record-filter"><Search size={16} aria-hidden="true" /><input type="search"
-          aria-label="Filter expenses in this commune" placeholder="Filter expenses…" maxLength={LIMITS.search}
+          aria-label="Filter bills in this commune" placeholder="Filter bills…" maxLength={LIMITS.search}
           value={searchQuery} onChange={event => setSearchQuery(event.target.value)} /></label>
         <RowButton variant="primary" size="md" onClick={() => go("add-expense")}>
           <Plus size={16} aria-hidden="true" /> Add{" "}<span className="c-visually-hidden">a bill</span>
@@ -112,12 +112,12 @@ export function ExpensesScreen() {
         <RowList labelledBy={`month-${month.key}`}>{month.items.map((row) =>
           <BillRow key={row.id} row={row} viewerId={viewerId} currency={hub.currency} today={today} go={go} />)}</RowList>
       </section>)}</div>
-        : <div className="r-panel c-expenses-none"><p>{needle ? "No expenses match. Try another search." : filter === "Open" ? "Nothing left to settle here."
+        : <div className="r-panel c-expenses-none"><p>{needle ? "No bills match. Try another search." : filter === "Open" ? "Nothing left to settle here."
           : filter === "Settled" ? "No settled bills yet." : "Nothing recorded here yet. Add the first bill."}</p></div>}
       {more ? <div data-flip="" className="c-settle-footer">
-        {earlier === "error" ? <p role="alert">Earlier expenses couldn’t be loaded. Try again.</p>
-          : <p role="status">{earlier === "loading" ? "Loading earlier expenses…"
-            : `${showVoided ? "Voided" : "Settled"} expenses before ${monthName(shownFrom)} aren’t shown yet.`}</p>}
+        {earlier === "error" ? <p role="alert">Earlier bills couldn’t be loaded. Try again.</p>
+          : <p role="status">{earlier === "loading" ? "Loading earlier bills…"
+            : `${showVoided ? "Voided" : "Settled"} bills before ${monthName(shownFrom)} aren’t shown yet.`}</p>}
         <button className="a-btn ghost" type="button" disabled={earlier === "loading"} aria-busy={earlier === "loading"}
           onClick={() => void showEarlier()}>Show earlier</button>
       </div> : null}
@@ -159,16 +159,11 @@ export function ExpensesEmptyScreen() {
   return (
     <>
       <HubBar />
-      <div className="a-toolbar">
-        <button className="a-btn" type="button" onClick={() => go("add-expense")}>
-          <Plus size={16} aria-hidden="true" /> Add a bill
-        </button>
-      </div>
       <div className="a-empty">
-        <h2>No expenses yet.</h2>
+        <h2>No bills yet.</h2>
         <p>Add something you’ve paid for and share it with your commune.</p>
       </div>
-      <FirstBillCard story={seenStory()} onAdd={() => go("add-expense")} quiet />
+      <FirstBillCard story={seenStory()} onAdd={() => go("add-expense")} />
     </>
   );
 }

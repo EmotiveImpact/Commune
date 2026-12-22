@@ -140,7 +140,7 @@ function report(scenario: string) {
 describe("what re-renders", () => {
   it("typing in the Expenses filter re-renders the Expenses screen, not its cards or the rest of the app", async () => {
     await started(`/expenses?commune=${home.id}`);
-    const filter = await screen.findByRole("searchbox", { name: "Filter expenses in this commune" });
+    const filter = await screen.findByRole("searchbox", { name: "Filter bills in this commune" });
     expect(document.querySelectorAll(".c-expense-month li")).toHaveLength(40);
     renders.reset();
     // Every expense still matches, so the same cards stay on screen.

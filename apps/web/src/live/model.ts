@@ -564,7 +564,7 @@ export function hubFromSnapshot(
     people: activeMembers.map((member) => member.name.split(" ")[0]).join(", "),
     photo: photo ?? defaultPhoto,
     switchMeta: `${type} · ${activeMembers.length} ${activeMembers.length === 1 ? "person" : "people"}`,
-    status: `${openRows.length} open ${openRows.length === 1 ? "expense" : "expenses"} · ${moves.length} outstanding ${moves.length === 1 ? "share" : "shares"}`,
+    status: `${openRows.length} open ${openRows.length === 1 ? "bill" : "bills"} · ${moves.length} ${moves.length === 1 ? "share" : "shares"} to pay back`,
     youMeta: `${commune.role === "admin" ? "Admin" : "Member"} · ${commune.name}`,
     avatars: members.slice(0, 5).map((member) => [member.cls, member.ini]),
     oweLabel,

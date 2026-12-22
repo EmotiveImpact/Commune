@@ -240,7 +240,7 @@ describe("complete shared workflows", () => {
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [commune, otherCommune] });
     vi.mocked(loadSnapshot).mockImplementation(async row => row.id === otherCommune.id ? pending.promise : current);
     mount("/expenses");
-    await screen.findByRole("heading", { name: "No expenses yet." });
+    await screen.findByRole("heading", { name: "No bills yet." });
     act(() => app.go("note", { hub: otherCommune.id, note: "exact-note" }));
     expect(screen.queryByText("That note isn’t here.")).toBeNull();
     expect(screen.getByRole("status", { name: "Loading selected record" })).toBeTruthy();

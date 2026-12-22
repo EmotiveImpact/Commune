@@ -650,10 +650,10 @@ function Breakdown() {
             <div className="amt">{formatMoney(share.amountMinor - share.settledMinor, hub.currency)}</div>
           </button>
         );})}
-        {!moves.length ? <p className="a-window-note">No outstanding shares for you in this commune.</p> : null}
+        {!moves.length ? <p className="a-window-note">Nothing left for you to settle in this commune.</p> : null}
       </div>
-      {other && history === "loading" ? <p className="a-window-note" role="status">Loading earlier expenses for the statement…</p> : null}
-      {other && history === "error" ? <div role="alert"><p className="a-window-note">Earlier expenses couldn’t be loaded, so the statement isn’t shown.</p>
+      {other && history === "loading" ? <p className="a-window-note" role="status">Loading earlier bills for the statement…</p> : null}
+      {other && history === "error" ? <div role="alert"><p className="a-window-note">Earlier bills couldn’t be loaded, so the statement isn’t shown.</p>
         <button className="a-btn ghost" type="button" onClick={() => setHistoryFailed(false)}>Try again</button></div> : null}
       {other && statement && history === "ready" ? (
         <section className="c-statement" aria-label="Statement">
