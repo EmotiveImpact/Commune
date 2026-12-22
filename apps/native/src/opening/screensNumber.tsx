@@ -151,7 +151,7 @@ export function WhatsApp() {
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
         <St i={0}><View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: O.action, alignItems: "center", justifyContent: "center" }}><Tick size={40} width={3.2} /></View></St>
         <St i={1}><Text accessibilityRole="header" style={[type.h2, { marginTop: 26, textAlign: "center" }]}>{purpose === "confirm" ? "Number confirmed" : "You're in"}</Text></St>
-        <St i={2}><Text style={[type.lede, { textAlign: "center" }]}>Your number is the one your WhatsApp uses:</Text></St>
+        <St i={2}><Text style={[type.lede, { textAlign: "center" }]}>The number your WhatsApp uses:</Text></St>
         <St i={3}><Text style={[type.num, { fontSize: 22, fontWeight: "600", color: O.ink, marginTop: 10 }]}>{shown}</Text></St>
       </View>
       <Foot><Pill label="Continue" onPress={carryOn} /></Foot>
@@ -225,7 +225,7 @@ export function WhatsApp() {
       </Card></St>}
     {waiting ? null : <>
       <St i={3}><Note icon={<Lock />}>{`The code works once, for ${CODE_MINUTES} minutes, and only for this ${forWhat}.`}</Note></St>
-      {purpose === "signup" ? <St i={4}><Note icon={<People />}>This confirms your number: one real person per account, and housemates who have it can find you.</Note></St> : null}
+      {purpose === "signup" ? <St i={4}><Note icon={<People />}>Your number keeps it to one real person per account, and lets housemates find you.</Note></St> : null}
     </>}
     <Problem text={problem} />
     <View style={{ flex: 1 }} />

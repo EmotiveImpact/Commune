@@ -5,7 +5,7 @@
  * under their QR code (PARK-7Q4M2). What happens next is that commune's own
  * join setting: an admin approves, or it opens at once.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
@@ -15,7 +15,7 @@ import { Text, TextInput } from "../ui/text";
 import { PressScale, haptic } from "../ui/motion";
 import { KIND_NAME } from "../ui/theme";
 import { requestId } from "../lib/format";
-import { readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
+import { joinCodeUrl, readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
 import { useFlow } from "./flow";
 import type { ImageKey } from "./images";
@@ -116,11 +116,25 @@ export function Join() {
     try {
       const token = "token" in what ? what.token : await backend.findJoinCode(what.code);
       const preview = token ? await backend.previewJoinCode(token) : null;
-      if (!token || !preview) { setProblem(NOT_FOUND); return; }
+      // The link they opened has been followed now, whether or not it still works.
+      if (flow.link) flow.set({ link: null });
+      if (!token || !preview) { setEntry(""); setProblem(NOT_FOUND); return; }
       haptic.success();
       setFound({ token, preview });
     } catch (cause) { setProblem(failure(cause, "Commune couldn’t look that up. Try again.")); } finally { setBusy(false); }
   };
+  // Opened from a scanned code while signed out: look it up for them. If that
+  // fails for want of a signal, the link stays in the box to try again.
+  const linked = useRef(flow.link?.kind === "code" ? flow.link.token : null);
+  useEffect(() => {
+    const token = linked.current;
+    linked.current = null;
+    if (!token) return;
+    setEntry(joinCodeUrl(token));
+    void look({ token });
+    // Runs once, when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const paste = async () => {
     const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
     if (!readJoinEntry(text)) { setProblem("There's no Commune link or code copied on this phone. Copy the one you were sent, then paste."); return; }
