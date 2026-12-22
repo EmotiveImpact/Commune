@@ -7,6 +7,20 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Build 55, 22 December
+
+The first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65 and the phone part of
+#53, joined with the web app in pull request #69. Sample data only. Everything in build 54, and:
+
+- **Your time back**, a new step when setting up a commune. It estimates the hours you spend keeping shared money and
+  chores straight, over one, three or five years, and says how it worked that out.
+- **Plans.** Standard, Pro and Collective with one free week per host, a Your plan page, and a card on Home when the free
+  week is running or a plan has ended. This build has no store keys, so a pretend store stands in and nothing is charged.
+- **WhatsApp.** An admin can save the commune's WhatsApp group link, and a small round WhatsApp button on the Hub opens
+  it. The same button shares a bill, a chore or what someone owes.
+- The first build with `react-native-purchases`.
+- Tests 268.
+
 ## Build 54, 22 December, 09:20
 
 From branch `claude/project-thread-iujhue` (pull request #56) at `72833d0`, which brings in pull request #63 at `36ca003`,
