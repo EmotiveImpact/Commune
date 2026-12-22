@@ -1,0 +1,109 @@
+import { useEffect, useState } from "react";
+import { api } from "../live/api";
+import { todayIso } from "../data/operations";
+import {
+  PLAN_LIST, parseCommunePlan, parseHostRecord, planCard, webPurchaseUrl,
+  type CommunePlan, type HostRecord, type PlanId,
+} from "../data/plans";
+import { cx } from "./cx";
+
+type Loaded = { host: HostRecord; commune: CommunePlan | null };
+
+/** The host's plan and the open commune's cover, or null until both load. */
+export function usePlan(userId: string | undefined, communeId: string | undefined) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!userId) return;
+    let current = true;
+    setLoaded(null);
+    setFailed(false);
+    Promise.all([
+      api<unknown>("/plan").then(parseHostRecord),
+      communeId ? api<unknown>(`/communes/${encodeURIComponent(communeId)}/plan`).then(parseCommunePlan) : Promise.resolve(null),
+    ]).then(
+      ([host, commune]) => { if (current) setLoaded({ host, commune }); },
+      () => { if (current) setFailed(true); },
+    );
+    return () => { current = false; };
+  }, [userId, communeId]);
+  return { loaded, failed };
+}
+
+const LINKS = {
+  withFreeWeek: import.meta.env.VITE_REVENUECAT_WEB_LINK,
+  returning: import.meta.env.VITE_REVENUECAT_WEB_LINK_RETURNING,
+};
+
+/**
+ * Settings' plan card. Commune never takes the payment: "Start" opens
+ * RevenueCat's payment page, and the plan shows here once the store's event
+ * reaches the database.
+ */
+export function PlanCard({ userId, email, communeId, people, places }: {
+  userId: string | undefined; email: string | null; communeId: string | undefined; people: number; places: number;
+}) {
+  const { loaded, failed } = usePlan(userId, communeId);
+  const [pick, setPick] = useState<PlanId>("standard");
+  if (failed) {
+    return (
+      <div className="a-set-card">
+        <p className="a-set-plan-k">Plan</p>
+        <p className="a-set-plan-lede">Your plan couldn’t be loaded. Reload to try again.</p>
+      </div>
+    );
+  }
+  if (!loaded) {
+    return (
+      <div className="a-set-card" aria-busy="true">
+        <p className="a-set-plan-k">Plan</p>
+        <p className="a-set-plan-lede">Loading your plan…</p>
+      </div>
+    );
+  }
+  const card = planCard(loaded.host, loaded.commune, todayIso());
+  const chosen = PLAN_LIST.find((p) => p.id === pick)!;
+  const url = card.canBuy && userId ? webPurchaseUrl(LINKS, userId, email, pick, card.freeWeek) : null;
+  const limit = loaded.commune?.covered ? loaded.commune.peopleLimit : null;
+  return (
+    <div className="a-set-card a-plan">
+      <p className="a-set-plan-k">{card.kicker}</p>
+      <h2 className="a-set-plan-name">{card.title}</h2>
+      <p className="a-set-plan-lede">{card.lede}</p>
+      {card.canBuy ? (
+        <>
+          <div className="a-plan-pick" role="radiogroup" aria-label="Plan">
+            {PLAN_LIST.map((plan) => (
+              <button
+                key={plan.id}
+                type="button"
+                role="radio"
+                aria-checked={pick === plan.id}
+                className={cx("a-plan-opt", pick === plan.id && "is-on")}
+                onClick={() => setPick(plan.id)}
+              >
+                <span className="a-plan-opt-head">
+                  <strong>{plan.name}</strong>
+                  <span className="a-plan-opt-price">£{plan.gbp}<small> a month</small></span>
+                </span>
+                <span className="a-plan-opt-line">{plan.line}</span>
+              </button>
+            ))}
+          </div>
+          {url ? (
+            <a className="a-btn a-plan-go" href={url} rel="noopener">
+              {card.freeWeek ? `Try ${chosen.name} free` : `Start ${chosen.name}`}
+            </a>
+          ) : (
+            <p className="a-set-plan-note">Plans open on the web soon. You can start one in the Commune phone app.</p>
+          )}
+        </>
+      ) : null}
+      <div className="a-set-meter-meta">
+        <span>{limit ? `${people} of ${limit} people` : `${people} ${people === 1 ? "member" : "members"}`}</span>
+        <span>{places} {places === 1 ? "commune" : "communes"}</span>
+      </div>
+      {card.note ? <p className="a-set-plan-note">{card.note}</p> : null}
+    </div>
+  );
+}

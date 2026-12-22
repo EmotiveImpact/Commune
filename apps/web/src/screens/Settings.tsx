@@ -11,6 +11,7 @@ import { CommuneLocationFields, type CommuneLocation } from "../ui/CommuneLocati
 import { ReminderUsageMeter } from "../ui/ReminderUsage";
 import { useEmailReminders } from "../ui/useEmailReminders";
 import { SignInSettings } from "../ui/SignInSettings";
+import { PlanCard } from "../ui/PlanCard";
 import { communeExportJson, downloadText, expensesCsv } from "../data/export";
 import { todayIso } from "../data/operations";
 import { currencyHint, currencyLockedBy } from "../data/currency";
@@ -59,16 +60,13 @@ export function SettingsScreen() {
           </div>
           <ReminderUsageMeter usage={reminderUsage} placement="account" />
         </div>
-        <div className="a-set-card">
-          <p className="a-set-plan-k">Early access</p>
-          <h2 className="a-set-plan-name">No subscription yet</h2>
-          <p className="a-set-plan-lede">Billing and payments are not connected.</p>
-          <div className="a-set-meter-meta">
-            <span>{hub.members.length} {hub.members.length === 1 ? "member" : "members"}</span>
-            <span>{places.length} {places.length === 1 ? "hub" : "hubs"}</span>
-          </div>
-          <p className="a-set-plan-note">No renewal or charge is scheduled for {hub.name}.</p>
-        </div>
+        <PlanCard
+          userId={session?.userId}
+          email={you.email || null}
+          communeId={hub.id}
+          people={hub.members.length}
+          places={places.length}
+        />
       </div>
       <div className="a-set-main">
         <div className="a-set-group">
