@@ -407,4 +407,82 @@
     .c-story-panel-foot { animation: none; }
     .c-story-panel-bars i.is-now { animation: none; transform: scaleX(1); }
   }
+
+  /* Phones: the photo is the background of the top of the screen, edge to edge
+     with the wordmark on it, and the page rises over it as a rounded sheet. */
+  @media (max-width: 900px) {
+    .commune-auth-shell.is-invite .commune-auth-form-side {
+      min-height: 100svh;
+    }
+    .commune-auth-shell.is-invite .commune-auth-mobile-header {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 2;
+      justify-content: flex-start;
+      padding: 20px 24px;
+      background: none;
+      pointer-events: none;
+    }
+    .commune-auth-shell.is-invite .commune-auth-mobile-header em {
+      color: rgba(255, 255, 255, 0.86);
+    }
+    .commune-auth-shell.is-invite .commune-auth-form-wrap {
+      align-items: stretch;
+      padding: 0;
+    }
+    .commune-auth-shell.is-invite .c-story-stack {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+    }
+    .commune-auth-shell.is-invite .c-story-strip {
+      flex: none;
+      height: clamp(220px, 46svh, 460px);
+      margin: 0;
+      border-radius: 0;
+    }
+    .commune-auth-shell.is-invite .c-story-strip::after {
+      background: linear-gradient(180deg, rgba(10, 18, 30, 0.62) 0%, rgba(10, 18, 30, 0.12) 38%, rgba(10, 18, 30, 0.2) 52%, rgba(10, 18, 30, 0.78) 100%);
+    }
+    .commune-auth-shell.is-invite .c-story-strip figcaption {
+      padding: 0 24px 48px;
+      font-family: var(--font-display);
+      font-size: 24px;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    /* The sheet says it too, beside its icon. */
+    .commune-auth-shell.is-invite .c-story-strip figcaption span {
+      display: none;
+    }
+    .commune-auth-shell.is-invite .c-story-strip + * {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      max-width: none;
+      margin-top: -28px;
+      padding: 28px max(24px, calc((100% - 440px) / 2)) 16px;
+      border: 0;
+      border-radius: 28px 28px 0 0;
+      background: #f5f1ea;
+    }
+  }
+
+  /* A wide screen: the invitation's words sit in the middle of the photo. */
+  .c-story-panel.is-invite .c-story-panel-copy {
+    justify-content: center;
+    gap: 18px;
+    padding-block: 110px 64px;
+  }
+  .c-story-panel.is-invite .c-story-panel-text {
+    max-width: none;
+  }
+  .c-story-panel.is-invite .c-story-panel-line {
+    font-size: clamp(36px, 3.7vw, 56px);
+    text-wrap: balance;
+  }
+  .c-story-panel.is-invite::after {
+    background: linear-gradient(180deg, rgba(10, 18, 30, 0.6) 0%, rgba(10, 18, 30, 0.42) 30%, rgba(10, 18, 30, 0.46) 65%, rgba(10, 18, 30, 0.66) 100%);
+  }
 }

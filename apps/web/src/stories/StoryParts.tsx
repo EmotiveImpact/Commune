@@ -142,7 +142,7 @@ export function AuthStory({ story, compact = false }: { story: Story; compact?: 
  */
 export function InviteScene({ communeName, role, compact = false }: { communeName?: string; role?: string; compact?: boolean }) {
   const line = communeName ? `There's a place for you in ${communeName}.` : "Someone has kept a place for you.";
-  const fact = role ? `You'll join as a ${role.toLowerCase()}.` : "Sign in to see who asked you.";
+  const fact = role ? `You'll join as ${role.toLowerCase() === "admin" ? "an" : "a"} ${role.toLowerCase()}.` : "Sign in to see who asked you.";
   if (compact) {
     return (
       <figure className="c-story-strip">
