@@ -44,6 +44,6 @@ Off Basic nav: templates, billing, activity, analytics, breakdown.
 
 **Do not rebuild.** Old dashboard / Command Centre. Workspace invoices / approvals. Memories, couple linking, Splitwise, OCR. Cycle-close accounting. Mantine. Collapsing sidebar.
 
-**Do not touch.** `artifacts/redesign-mockups/phone/`. `phone-expo/`. Direction D. Don’t iterate mockups instead of the app. Don’t deploy to Vercel. Don’t wire `@commune/api` in this job.
+**Do not touch.** `artifacts/redesign-mockups/phone/`. `phone-expo/`. Direction D. Don’t iterate mockups instead of the app. Don’t deploy. Don’t wire `@commune/api` in this job.
 
 **Done.** Vite app at :3000, no Mantine. Old cream split login. Logo aligned as specified. Park / Studio / Lisbon switch This Hub. Studio Settle is even, not £42. Birth path and week path both work. Phone: four tabs + More. Click through in the browser (not one screenshot). Commit, push, update PR 11.

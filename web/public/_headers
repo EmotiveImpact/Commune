@@ -1,0 +1,7 @@
+# Response headers on Cloudflare (Workers static assets).
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Keep the workers.dev address out of search results; ourcommune.io is unaffected.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex

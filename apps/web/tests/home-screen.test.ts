@@ -39,8 +39,7 @@ describe("the home-screen app", () => {
 
   it("links the manifest, which the hosted policy allows like the icons", () => {
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
-    const vercel = JSON.parse(read("vercel.json").toString()) as { headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
-    const csp = vercel.headers.find((rule) => rule.source === "/(.*)")?.headers.find((header) => header.key === "Content-Security-Policy")?.value ?? "";
+    const csp = read("public/_headers").toString().match(/^\s+Content-Security-Policy:\s*(.+)$/m)?.[1] ?? "";
     const policy = new Map(csp.split(";").map((part) => { const [name, ...values] = part.trim().split(/\s+/); return [name, values] as const; }));
     expect(policy.get("manifest-src") ?? policy.get("default-src")).toContain("'self'");
     expect(policy.get("img-src")).toContain("'self'");

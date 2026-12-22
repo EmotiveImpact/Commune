@@ -58,7 +58,7 @@ export function PrivacyPage() {
         <p>Photos you add, the payment details you keep for Pay me, and the commune you last opened are kept in this browser for your account until you sign out here. Display settings (theme, sidebar and notices) are kept in this browser for whoever uses it. None of this is sent to Commune’s database or shown to other members.</p>
       </Section>
       <Section title="Who helps run Commune">
-        <p>Neon stores Commune’s data and runs sign-in. Vercel hosts the app. Resend delivers invitation and reminder emails. If you choose Google sign-in, Google handles it. Unsplash supplies the default cover photos. When your browser loads a cover photo, Unsplash receives your IP address, as with any website.</p>
+        <p>Neon stores Commune’s data and runs sign-in. Cloudflare hosts the app. Resend delivers invitation and reminder emails. If you choose Google sign-in, Google handles it. Unsplash supplies the default cover photos. When your browser loads a cover photo, Unsplash receives your IP address, as with any website.</p>
       </Section>
       <Section title="Error reports">
         <p>If something goes wrong while you’re signed in, your browser sends Commune a short report: the kind of page (never which record), the error message and technical details, with record ids and email addresses removed and web addresses cut down to the page, the version of Commune and your browser’s family. On about one visit in ten it also sends three measures of how quickly the page loaded and responded.</p>

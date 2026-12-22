@@ -50,7 +50,7 @@ occurrence command as before).
    rotation; a member leaving with tasks assigned.
 7. **Preview deploy** of the web client against the branch. Walk Settle,
    Recurring, Notes, Operations, Members and commune settings in light and
-   dark, at phone and desktop widths. The policy in `apps/web/vercel.json` no
+   dark, at phone and desktop widths. The policy in `apps/web/public/_headers` no
    longer allows fonts.googleapis.com or fonts.gstatic.com, because the app
    serves its own fonts; `img-src` keeps images.unsplash.com until the default
    covers are bundled. Check the console for refused fonts or images.

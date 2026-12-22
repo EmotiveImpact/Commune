@@ -1,0 +1,16 @@
+{
+  // The website on Cloudflare: the built files in dist, served as static
+  // assets. infra/cloudflare/README.md explains the set-up and what is live.
+  "name": "commune-website",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // /pricing serves pricing.html and /pricing.html redirects to it.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // The live address. www.ourcommune.io is sent here by a redirect rule on the zone.
+  "routes": [{ "pattern": "ourcommune.io", "custom_domain": true }],
+  "workers_dev": true,
+  "preview_urls": false
+}

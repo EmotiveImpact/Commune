@@ -10,7 +10,7 @@ import { routePattern } from "../nav";
 // queries and email addresses are taken out here and again by the database.
 
 declare const __COMMUNE_RELEASE__: string | undefined;
-/** The build that sent a report: its commit when Vercel built it (vite.config.ts). */
+/** The build that sent a report: its commit when Cloudflare built it (vite.config.ts). */
 export const RELEASE = typeof __COMMUNE_RELEASE__ === "string" ? __COMMUNE_RELEASE__ : "local";
 
 export type BrowserFamily = "chrome" | "edge" | "firefox" | "safari" | "samsung" | "other";

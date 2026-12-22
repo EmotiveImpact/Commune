@@ -68,7 +68,10 @@ apps/mobile/.claude/
 apps/mobile/.reference-backup/
 backup-anything/
 supabase/.temp/
-.vercel
 /.comparisons/
 /.pnpm-store/
 web/dist-green/
+
+# Cloudflare: wrangler's local state and local-only settings
+.wrangler/
+.dev.vars

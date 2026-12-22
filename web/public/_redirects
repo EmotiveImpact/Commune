@@ -1,0 +1,2 @@
+# Redirects on Cloudflare (Workers static assets).
+/editorial / 301

@@ -18,8 +18,8 @@ npm run check:website
 together, Pricing, About and Journal, plus the 12 existing `/s/<id>` story
 routes. It reuses the story generation from the older Vite configuration.
 Historical studies remain in source but are not production entrypoints.
-`vercel.json` publishes this build without copying the old `green-third`
-bundles over it. Images from the selected homepage now live in `public/t`.
+`wrangler.jsonc` publishes this build on Cloudflare without copying the old
+`green-third` bundles over it. Images from the selected homepage now live in `public/t`.
 
 ## Recovered review work
 
