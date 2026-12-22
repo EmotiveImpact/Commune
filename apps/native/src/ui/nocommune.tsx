@@ -75,7 +75,8 @@ export function NoCommune() {
     <Panel>
       <Row first left={<Tile><House size={19} color={c.ink} /></Tile>} title="Start a commune" meta={<T kind="label" muted>A home, a team or a trip</T>}
         right={<Button size="sm" variant={waiting ? "secondary" : "primary"} label="Start" accessibilityLabel="Start a commune" onPress={() => router.push("/new-commune")} />} />
-      {waiting ? null : <Row left={<Tile><QrCode size={19} color={c.ink} /></Tile>} title="Join one" meta={<T kind="label" muted>Open their link or scan their code</T>} />}
+      {waiting ? null : <Row left={<Tile><QrCode size={19} color={c.ink} /></Tile>} title="Join one" meta={<T kind="label" muted>With their code or link</T>}
+        right={<Button size="sm" variant="secondary" label="Join" accessibilityLabel="Join a commune" onPress={() => router.push("/join-code")} />} />}
     </Panel>
   </Still>;
 }

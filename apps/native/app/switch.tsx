@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, Plus } from "lucide-react-native";
+import { Check, Plus, QrCode } from "lucide-react-native";
 import { activeMembers, standing } from "../src/lib/derive";
 import { useApp } from "../src/state";
 import { useCovers } from "../src/ui/faces";
@@ -42,6 +42,9 @@ function SwitchBody({ close }: { close: (then?: () => void) => void }) {
       <Row onPress={() => close(() => router.push("/new-commune"))}
         left={<View style={{ width: 40, height: 40, borderRadius: 9, borderWidth: 1, borderStyle: "dashed", borderColor: c.outline, alignItems: "center", justifyContent: "center" }}><Plus size={18} color={c.ink} /></View>}
         title="New commune" meta={<T kind="label" muted>A home, a team or a trip</T>} />
+      <Row onPress={() => close(() => router.push("/join-code"))}
+        left={<View style={{ width: 40, height: 40, borderRadius: 9, borderWidth: 1, borderStyle: "dashed", borderColor: c.outline, alignItems: "center", justifyContent: "center" }}><QrCode size={18} color={c.ink} /></View>}
+        title="Join one" meta={<T kind="label" muted>With their code or link</T>} />
     </Panel>
   </View>;
 }
