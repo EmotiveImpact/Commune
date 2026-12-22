@@ -17,7 +17,8 @@ import { useRemind } from "../../src/ui/remind";
 import { Swap } from "../../src/ui/rolling";
 import { FirstDayCard } from "../../src/ui/firstday";
 import { JoinWaitingCard } from "../../src/ui/joins";
-import { useCovers } from "../../src/ui/faces";
+import { AskedCard, NoCommune, useAsked } from "../../src/ui/nocommune";
+import { KIND_COVER, useCovers } from "../../src/ui/faces";
 import { OpeningCards } from "../../src/opening/homeCards";
 import { useLockOffer } from "../../src/ui/lock";
 
@@ -29,6 +30,8 @@ export default function Home() {
   const coverOf = useCovers();
   const remindFor = useRemind();
   useLockOffer();
+  const { asked } = useAsked();
+  const waitingIn = !!asked && !asked.refused;
   const { user, today, needs, waiting, owe, owed, snapshots, refresh } = app;
   const [pulling, setPulling] = useState(false);
   const pull = <RefreshControl refreshing={pulling} tintColor={c.onFrame} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />;
@@ -39,13 +42,14 @@ export default function Home() {
   const choresLeft = needs.filter((need) => need.kind === "task").length;
 
   if (!needs.length && !hasAny(owed)) {
-    const photo = snapshots[0] ? coverOf(snapshots[0].commune) : undefined;
+    const none = !snapshots.length;
+    const photo = none ? KIND_COVER.household : coverOf(snapshots[0].commune);
     const soon = comingUp(snapshots, user?.id ?? "", today);
     const people = [...new Set(snapshots.flatMap((snapshot) => snapshot.members.filter((member) => member.active !== false).map((member) => member.name)))];
     return <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Body refreshControl={pull} ground={c.frame}>
         {/* v7's all-square Home: the photo runs under a clear top bar and the status bar. */}
-        <ImageBackground source={photo} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: 470 + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
+        <ImageBackground source={photo} imageStyle={{ width: "100%", height: "100%" }} style={{ minHeight: (none ? 390 : 470) + insets.top, justifyContent: "flex-end", backgroundColor: c.frame }}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
             <Defs>
               <LinearGradient id="allSquareScrim" x1="0" y1="0" x2="0" y2="1">
@@ -60,10 +64,12 @@ export default function Home() {
           </Svg>
           <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}><TopBar clear /></View>
           <View style={{ padding: 20, paddingBottom: 28, gap: 10 }}>
-            <TickRing size={48} delay={350} />
+            {none ? null : <TickRing size={48} delay={350} />}
             <Text style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18, fontWeight: "500" }}>{longDate(today)}</Text>
-            <Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 36, lineHeight: 39, fontWeight: "500", letterSpacing: -0.9 }}>You’re all square, {firstName(user?.name ?? "")}.</Text>
-            <Text style={{ color: "rgba(245,241,234,0.85)", fontSize: 14.5, lineHeight: 21 }}>Nothing owed and nothing waiting in your {snapshots.length === 1 ? "commune" : `${word(snapshots.length)} communes`}.</Text>
+            <Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 36, lineHeight: 39, fontWeight: "500", letterSpacing: -0.9 }}>{none ? waitingIn ? "Nearly in" : "Hello" : "You’re all square"}, {firstName(user?.name ?? "")}.</Text>
+            <Text style={{ color: "rgba(245,241,234,0.85)", fontSize: 14.5, lineHeight: 21 }}>{none
+              ? waitingIn ? "An admin has to let you in first." : "You’re not in a commune yet."
+              : `Nothing owed and nothing waiting in your ${snapshots.length === 1 ? "commune" : `${word(snapshots.length)} communes`}.`}</Text>
             {people.length ? <View style={{ marginTop: 6 }}><Faces names={people} size={28} ring="rgba(255,255,255,0.9)" /></View> : null}
           </View>
         </ImageBackground>
@@ -71,7 +77,10 @@ export default function Home() {
           <OpeningCards />
           <FirstDayCard />
           <JoinWaitingCard />
-          <Still index={0} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
+          {none ? <NoCommune /> : <>
+            <AskedCard />
+            <Still index={0} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
+          </>}
           {soon.length ? <Still index={1} style={{ gap: 12 }}>
             <SectionHead title="Coming up" count={soon.length} />
             <Panel>{soon.map((item, index) => <Row key={item.key} first={index === 0} onLongPress={remindFor(item.key)} left={<Cal iso={item.date} today={today} small />} title={item.title} meta={<T kind="label" muted>{item.meta}</T>} />)}</Panel>
@@ -114,6 +123,7 @@ export default function Home() {
         <OpeningCards />
         <FirstDayCard />
         <JoinWaitingCard />
+        <AskedCard />
         {list.items.length ? <Still index={1} style={{ gap: 12 }}>
           <SectionHead title={listTitle} count={list.items.length} />
           <NeedsYouList items={list.items} undated={list.undated} />

@@ -52,12 +52,21 @@ export default function JoinCode() {
   }, [app.status, look]);
   // A scanned code can be the first thing this phone opens. Once they have
   // joined or asked, Home follows, never the start of the opening.
-  const { loaded, done, save } = opening;
+  const { loaded, done, asked, save } = opening;
   const settled = step === "waiting" || !!preview?.alreadyMember;
   useEffect(() => { if (settled && loaded && !done) save({ done: true, signedOut: false }); }, [settled, loaded, done, save]);
 
+  // Kept on this phone, so Home can say who they are waiting for.
+  const askedIn = step === "waiting" && !preview?.alreadyMember ? preview?.communeName : undefined;
+  const account = app.user?.email;
+  useEffect(() => {
+    if (!askedIn || !account || (asked?.token === token && asked.account === account && !asked.refused)) return;
+    save({ asked: { token, communeName: askedIn, at: new Date().toISOString(), account } });
+  }, [askedIn, account, token, asked, save]);
+
   async function open(communeId?: string | null) {
     if (!done) save({ done: true, signedOut: false });
+    if (asked?.token === token) save({ asked: null });
     await app.refresh();
     if (communeId) app.setCurrent(communeId);
     router.replace("/hub");

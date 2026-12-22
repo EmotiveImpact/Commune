@@ -17,7 +17,8 @@ import { addDays, calParts, firstName, joinAnd, money } from "../../src/lib/form
 import { FEATURES } from "../../src/lib/features";
 import { usePrefs } from "../../src/prefs";
 import { useApp } from "../../src/state";
-import { Body, Ground, Pad, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
+import { Ground, PULL_SHOWN, TopBar, usePull } from "../../src/ui/chrome";
+import { NoCommunePage } from "../../src/ui/nocommune";
 import { Avatar, Button, Empty, Faces, Group, Panel, Row, SectionHead, State, T, tap, TextLink } from "../../src/ui/kit";
 import { haptic, PressScale, springs, useCalm } from "../../src/ui/motion";
 import { NeedsYouList, TaskCheck, WaitingList } from "../../src/ui/parts";
@@ -116,7 +117,7 @@ export default function Hub() {
     return { transform: [{ translateY: y < 0 ? HERO_HEIGHT - y * PULL_SHOWN : Math.max(0, HERO_HEIGHT - y) }] };
   });
 
-  if (!current) return <View style={{ flex: 1 }}><TopBar title="Hub" /><Body><Pad><T kind="body" muted>You’re not in a commune yet.</T></Pad></Body></View>;
+  if (!current) return <NoCommunePage tab="Hub" title="Your Hub starts with a commune" body="Its bills, chores and notes live here." />;
   const pills = <HubPills tab={tab} onPick={(next) => choose(next)} left={left} right={right} floating={hubTabsAt === "bottom"} scrollY={pull.y} />;
   const pages: Record<HubTab, ReactNode[]> = {
     overview: [<JoinWaitingCard key="joins" communeId={current.commune.id} />, <Notice key="notice" />, <MoneyHere key="money" onOpen={() => choose("money")} />, <WeekPanel key="week" onAll={() => choose("chores")} />, <PeoplePanel key="people" />],
