@@ -7,7 +7,7 @@ import { preloadAll } from "../src/shell/lazyComponent";
 import { AppProvider } from "../src/state";
 import { api, loadCommunes, loadSnapshot, post } from "../src/live/api";
 import { comingUp, type Commune, type PaymentReport, type Snapshot } from "../src/live/model";
-import { needs, needsYou, recorded, waiting } from "../src/data/standing";
+import { billStand, needs, needsYou, recorded, waiting } from "../src/data/standing";
 import { toastText } from "./toast";
 
 vi.mock("../src/live/api", async (importOriginal) => ({
@@ -373,5 +373,18 @@ describe("Money here on This Hub", () => {
     expect(within(week).getByRole("checkbox", { name: "Mark Bins done" })).toBeTruthy();
     fireEvent.click(within(week).getByRole("button", { name: /^Today/ }));
     expect(within(week).getByRole("checkbox", { name: "Mark Hoover done" })).toBeTruthy();
+  });
+});
+
+describe("where you stand on a bill in the Expenses list", () => {
+  const stand = (mine: Expense["shares"][number]) => billStand(expense("rent", "Rent", "cat", "2026-10-01", [mine]), "me", today, "GBP");
+
+  it("does not call a share late once you have said you sent all of it", () => {
+    expect(stand(share("me", 1200))).toMatchObject({ kind: "owe", text: "You owe £12.00", tone: "late" });
+    expect(stand(share("me", 1200, 0, [pending("me", 1200)]))).toMatchObject({ kind: "others", text: "Sent £12.00, unconfirmed", tone: "plain" });
+  });
+
+  it("still says you owe when only part of it has been sent", () => {
+    expect(stand(share("me", 1200, 0, [pending("me", 500)]))).toMatchObject({ kind: "owe", tone: "late" });
   });
 });

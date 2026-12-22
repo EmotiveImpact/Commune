@@ -61,6 +61,16 @@ export function shownBody(note: NoteCard): string {
     .reduce((body, [, value]) => body.split(value).join("••••••••"), note.body || note.lede);
 }
 
+const wordsIn = (text: string) => text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether the note's words only say again what its title and details already show. */
+export function bodyRepeatsFacts(note: NoteCard): boolean {
+  const facts = shownFacts(note).filter(([label]) => !isHiddenFact(label));
+  if (!facts.length) return false;
+  const shown = new Set(wordsIn([note.title, ...facts.flat()].join(" ")));
+  return wordsIn(shownBody(note)).every((word) => shown.has(word));
+}
+
 /** House rules written one a line. */
 export function ruleLines(text: string): string[] {
   return text.split(/\n+/).map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean);

@@ -476,6 +476,8 @@ export function billStand(expense: Pick<Expense, "shares" | "paidByUserId" | "du
   const paidByMe = expense.paidByUserId === viewerId;
   const owedToMe = paidByMe ? expense.shares.reduce((sum, share) => sum + (share.userId === viewerId ? 0 : outstanding(share)), 0) : 0;
   const iOwe = !paidByMe && mine ? outstanding(mine) : 0;
+  // Said to be sent in full: the next move is the payer's, so it isn't called owed or late.
+  if (mine && iOwe && (pendingReport(mine)?.amountMinor ?? 0) >= iOwe) return { kind: "others", text: `Sent ${money(iOwe, currency)}, unconfirmed`, tone: "plain" };
   if (iOwe) return { kind: "owe", text: `You owe ${money(iOwe, currency)}`, tone: expense.dueOn && expense.dueOn < today ? "late" : "plain" };
   if (owedToMe) return { kind: "owed", text: `You’re owed ${money(owedToMe, currency)}`, tone: "plain" };
   if (!expense.shares.some((share) => outstanding(share) > 0)) return { kind: "settled", text: "Settled", tone: "plain" };

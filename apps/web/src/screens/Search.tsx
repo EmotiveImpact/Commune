@@ -5,10 +5,12 @@ import { ActivityLog } from "../ui/ActivityLog";
 import { SEARCH_MAX_QUERY } from "../live/search";
 import { SearchResults } from "../ui/SearchResults";
 import { useRecordSearch } from "../ui/useRecordSearch";
+import { useWide } from "../ui/useWide";
 import { openSearchResult } from "../ui/searchNavigation";
 
 export function AllActivityScreen() {
   const { places, go } = useApp();
+  const wide = useWide();
   const rows = places
     .flatMap((hub) => hub.activity.map((item) => ({ hub, item })))
     .sort(
@@ -19,7 +21,8 @@ export function AllActivityScreen() {
   const incomplete = places.some((hub) => hub.activityState !== "ready");
   return (
     <>
-      <p className="c-scope-label">All your communes</p>
+      {/* On a computer the log's own opening says whose activity this is. */}
+      {wide && rows.length ? null : <p className="c-scope-label">All your communes</p>}
       {rows.length ? (
         <ActivityLog
           rows={rows.map(({ hub, item }, index) => ({

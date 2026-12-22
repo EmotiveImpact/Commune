@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   Copy,
@@ -27,9 +27,13 @@ import {
   noteCategory,
   ruleLines,
   setNotePinned,
+  bodyRepeatsFacts,
   shownBody,
   shownFacts,
 } from "../data/notePresentation";
+import { Lead } from "../ui/Lead";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
 import { NoteFacts } from "../ui/NoteFacts";
 import { RowButton } from "../ui/rows";
 import { cx } from "../ui/cx";
@@ -43,7 +47,7 @@ const TYPE_ICONS = {
   Emergency: ShieldCheck,
   "House rules": FileText,
 };
-function NoteIcon({ type, size = 19 }: { type: string; size?: number }) {
+export function NoteIcon({ type, size = 19 }: { type: string; size?: number }) {
   const Mark = TYPE_ICONS[type as keyof typeof TYPE_ICONS] ?? FileText;
   return <Mark size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
@@ -75,11 +79,22 @@ export function NotesScreen() {
     setFilter("All notes");
     setNoteSearchQuery("");
   };
-  const add = () => go("note-new");
+  const add = useCallback(() => go("note-new"), [go]);
+  const wide = useWide();
+  // On a computer the filters are the kinds this commune has, not every kind there is.
+  const all = Object.values(notes);
+  const kinds = ["All notes", ...(all.some(isNotePinned) ? ["Pinned"] : []), ...new Set([...all.map(noteCategory), ...(["All notes", "Pinned"].includes(filter) ? [] : [filter])])];
   return (
     <div className={`notes-layout${selected ? " is-reading" : ""}`}>
       <div className="notes-board">
-        <div className="notes-toolbar">
+        <PageAction label="Add a note" onAdd={add} />
+        {wide && !all.length ? <Lead tone="house" over={hub.name} head="Nothing written down yet." sub="Wi-Fi, keys, bin days: write it once and everyone here can find it." />
+        : wide ? <Lead tone="house" over={hub.name} head="What are you looking for?"
+          sub={<label className="wide-find"><Search size={19} aria-hidden="true" /><input type="search" aria-label="Search notes in this commune"
+            placeholder="Wi-Fi, bin days, the boiler…" maxLength={LIMITS.search} value={noteSearchQuery} onChange={(event) => setNoteSearchQuery(event.target.value)} /></label>}>
+          <div className="wide-chips" role="group" aria-label="Filter notes">{kinds.map((label) => <button key={label} className={cx("c-pill", filter === label && "is-on")}
+            type="button" aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}</div>
+        </Lead> : <div className="notes-toolbar">
           <select
             aria-label="Filter notes"
             value={filter}
@@ -111,14 +126,14 @@ export function NotesScreen() {
           />
           </label>
           <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a note</RowButton>
-        </div>
+        </div>}
         {ordered.length ? (
           <ul className="notes-grid" aria-label="Notes">
             {ordered.map(([id, note]) => (
-              <NoteTile key={id} id={id} note={note} selected={Boolean(selected && noteKey === id)} go={go} />
+              <NoteTile key={id} id={id} note={note} wide={wide} selected={Boolean(selected && noteKey === id)} go={go} />
             ))}
           </ul>
-        ) : (
+        ) : wide && !all.length ? null : (
           <div className="r-panel notes-empty">
             {filtered ? <h2>
               {noteSearchQuery.trim()
@@ -146,15 +161,18 @@ export function NotesScreen() {
 
 // One note in full, as the phone app shows it. It re-renders when its note
 // does, not as someone types in the search above it.
-const NoteTile = memo(function NoteTile({ id, note, selected, go }: {
+const NoteTile = memo(function NoteTile({ id, note, selected, wide, go }: {
+  wide: boolean;
   id: string; note: NoteCard; selected: boolean; go: AppState["go"];
 }) {
   const kind = noteCategory(note);
-  const body = shownBody(note);
+  // On a computer a tile says its details once.
+  const body = wide && bodyRepeatsFacts(note) ? "" : shownBody(note);
   const rules = kind === "House rules" ? ruleLines(body) : [];
   return (
     <li className={cx("note-tile", selected && "is-selected")}>
       <div className="note-tile-head">
+        {wide ? <i className="wide-note-icon" data-kind={kind}><NoteIcon type={kind} /></i> : null}
         <span>
           {kind !== note.title || isNotePinned(note) ? <small>{kind !== note.title ? kind : ""}
             {isNotePinned(note) ? <Pin size={13} role="img" aria-label="Pinned" /> : null}</small> : null}

@@ -3,7 +3,9 @@ import { useApp } from "../state";
 import { money } from "../live/model";
 import { formatReminderDay, reminderEligibility } from "../data/reminders";
 import { midSentence, repayments, settleLines, settlePeople, type SettlePerson } from "../data/standing";
-import { capital, currencyWord, firstName, hasAny, joinAnd, moneyList, word } from "../data/words";
+import { capital, currencyWord, firstName, hasAny, joinAnd, moneyList, usedCurrencies, word, type Totals } from "../data/words";
+import { Lead, SplitBar } from "../ui/Lead";
+import { useWide } from "../ui/useWide";
 import { Dialog } from "../ui/components";
 import { useMoneyActions, type MoneyActions } from "../ui/MoneyRows";
 import { usePayeeLinks } from "../ui/PayLinks";
@@ -22,6 +24,7 @@ export function SettleScreen() {
   const { places, session, go } = useApp();
   const now = useStanding();
   const act = useMoneyActions();
+  const wide = useWide();
   const [open, setOpen] = useState<string | null>(null);
   if (!session?.hasHubs) {
     return <div className="a-empty">
@@ -40,23 +43,32 @@ export function SettleScreen() {
   const person = list.find((item) => item.key === open);
   const recent = repayments(now.snapshots, now.viewer);
 
+  // On a computer the page opens with who to settle up with; the amounts are drawn beside it.
+  const payees = [...new Set(list.filter((item) => item.oweMinor).map((item) => firstName(item.name)))];
+  const late = [...new Set(list.filter((item) => item.late).map((item) => firstName(item.name)))];
+  const opening = !counted ? "Adding up what you owe…" : hasAny(now.owe) ? `Settle up with ${payees.length && payees.length < 3 ? joinAnd(payees) : `${word(owing)} people`}.` : ready ? "You owe nobody." : "Not everything could be loaded.";
   return <div className="c-settle">
+    {wide ? <Lead head={opening} aside={<BothWays owe={now.owe} owed={now.owed} />}
+      sub={!counted ? undefined : missing ? "Some communes could not be loaded. Open one to try again."
+        : late.length ? `Something you owe ${joinAnd(late)} is overdue.` : hasAny(now.owe) ? "Nothing you owe is overdue."
+        : hasAny(now.owed) ? "Other people owe you." : "Nobody owes you anything either."} /> : null}
     <div className="c-settle-main">
-      <div className="c-settle-head" data-answer="fade">
+      {wide ? null : <div className="c-settle-head" data-answer="fade">
         <h2 className="c-settle-headline">{!counted ? "Adding up what you owe…" : hasAny(now.owe) ? `You owe ${moneyList(now.owe)} to ${word(owing)} ${owing === 1 ? "person" : "people"}.` : ready ? "You owe nobody." : "Not everything could be loaded."}</h2>
         {counted && (hasAny(now.owed) || ready) ? <p>{hasAny(now.owed) ? `You’re owed ${moneyList(now.owed)}.` : "Nobody owes you anything."}</p> : null}
         {missing ? <p role="status">Some communes could not be loaded. Open one to try again.</p> : null}
-      </div>
+      </div>}
       {/* What was recorded is said in the toast; only what could not be done stays here. */}
       {act.error ? <p className="r-error" role="alert">{act.error}</p> : null}
       {currencies.map((currency) => <section className="c-settle-group" key={currency} aria-label={`People you settle with in ${currencyWord(currency)}`}>
         {/* Each currency is its own list; the heading only appears when there is more than one. */}
         {currencies.length > 1 ? <h3 className="r-kicker">{capital(currencyWord(currency))}</h3> : null}
-        <RowList>{list.filter((item) => item.currency === currency).map((item) => <Row key={item.key} className="c-settle-person"
+        {wide ? <ul className="wide-people">{list.filter((item) => item.currency === currency).map((item) =>
+          <PersonCard key={item.key} person={item} first={item === list[0]} act={act} onOpen={() => setOpen(item.key)} />)}</ul> : <RowList>{list.filter((item) => item.currency === currency).map((item) => <Row key={item.key} className="c-settle-person"
           left={<Face userId={item.userId} name={item.name} size={44} />} title={item.name} onOpen={() => setOpen(item.key)}
-          meta={settleLines(item).map((line) => <State key={line.text} text={line.text} tone={line.tone} />)} />)}</RowList>
+          meta={settleLines(item).map((line) => <State key={line.text} text={line.text} tone={line.tone} />)} />)}</RowList>}
       </section>)}
-      {!list.length && ready ? <div className="r-panel c-settle-square"><strong>All square.</strong><p>Nothing to settle.</p></div> : null}
+      {!list.length && ready && !wide ? <div className="r-panel c-settle-square"><strong>All square.</strong><p>Nothing to settle.</p></div> : null}
       <p className="r-note c-settle-foot"><span>Commune records what you pay each other. It never moves money.</span>
         <button className="r-link is-quiet" type="button" onClick={() => go("breakdown")}>View breakdown</button></p>
     </div>
@@ -75,6 +87,40 @@ export function SettleScreen() {
     {person ? <YouAnd key={person.key} person={person} now={now} act={act} onClose={() => setOpen(null)} /> : null}
     {act.dialogs}
   </div>;
+}
+
+/** What you owe beside what you are owed, a bar for each currency. */
+function BothWays({ owe, owed }: { owe: Totals; owed: Totals }) {
+  const currencies = [...new Set([...usedCurrencies(owe), ...usedCurrencies(owed)])];
+  if (!currencies.length) return null;
+  return <div className="wide-card">{currencies.map((currency) => {
+    const out = owe[currency] ?? 0;
+    const back = owed[currency] ?? 0;
+    return <div className="wide-both" key={currency}>
+      <p>{out ? <span>You owe <strong>{money(out, currency)}</strong></span> : null}{back ? <span>Owed to you <strong>{money(back, currency)}</strong></span> : null}</p>
+      <SplitBar parts={[{ key: "owe", minor: out, tone: 2 }, { key: "owed", minor: back, tone: 1 }]} />
+    </div>;
+  })}</div>;
+}
+
+/** One person on a computer: where you stand each way, and the most pressing thing to do about it. Pressing the card opens every bill between you. */
+function PersonCard({ person, first, act, onOpen }: { person: SettlePerson; first: boolean; act: MoneyActions; onOpen: () => void }) {
+  const { places } = useApp();
+  const links = usePayeeLinks(person.userId, person.owe[0]?.communeId ?? places[0]?.id);
+  const confirm = person.toConfirm[0];
+  const nudge = person.owed.find((item) => !item.debtor.pending && item.debtor.canNudge);
+  // The page has one filled button: the first person's.
+  const main = { size: "md", block: true, variant: first ? "primary" : "secondary", disabled: act.busy } as const;
+  return <li className="wide-person">
+    <Face userId={person.userId} name={person.name} size={52} />
+    <h3><button type="button" onClick={onOpen}>{person.name}</button></h3>
+    <div className="wide-person-lines">{settleLines(person).map((line) => <State key={line.text} text={line.text} tone={line.tone} />)}</div>
+    {person.owe.length && (person.late || !confirm)
+      ? <RowButton {...main} onClick={() => links?.length ? void act.pay(person.owe) : act.tell(person.owe)}>{links?.length ? "Pay" : "I’ve paid"} {money(person.oweMinor, person.currency)}</RowButton>
+      : confirm ? <RowButton {...main} onClick={() => act.confirm(confirm.waiting, confirm.debtor)}>Confirm {money(confirm.debtor.pending!.amountMinor, person.currency)}</RowButton>
+        : nudge ? <RowButton size="md" block onClick={() => act.nudge(nudge.waiting, nudge.debtor)}>Nudge {firstName(person.name)}</RowButton>
+          : <RowButton size="md" block onClick={onOpen}>See the bills</RowButton>}
+  </li>;
 }
 
 /**

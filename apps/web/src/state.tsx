@@ -2078,8 +2078,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     personName(members, userId, fallback, options), [members]);
 
   // Dialogs have their own heading; the page behind them remains the page.
-  // Home with communes opens on its own sentence, so the bar only names the
-  // page; with none yet, the bar greets the member.
+  // Every page has a line under its name. With no communes yet, Home's bar
+  // greets the member instead.
   const isHome = screen === "home" || screen === "home-empty";
   const greeting = isHome && !places.length;
   const firstName = you.name.trim().split(/\s+/)[0];
@@ -2087,8 +2087,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ? firstName ? `Your communes, ${firstName}.` : "Your communes."
     : PAGE_TITLES[screen] ?? "Home";
   const outstandingShareCount = places.reduce((sum, place) => sum + place.moves.length, 0);
-  const pageLede = unknownCommune || (isHome && !greeting) ? "" : greeting
+  const pageLede = unknownCommune ? "" : greeting
     ? "0 spaces · shared details that stay in sync for everyone."
+    : isHome ? PAGE_LEDES.home
     : screen === "communes"
       ? session?.hasHubs
         ? places.some((place) => place.activityState !== "ready")
