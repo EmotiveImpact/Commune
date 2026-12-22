@@ -10,6 +10,7 @@ import { Intro, Invited, Launch, Pick } from "../src/opening/screensStart";
 import { DemoMaths, DemoSettle, DemoSplit } from "../src/opening/screensDemo";
 import { Code, Email, Name, Phone, Signin, Signup } from "../src/opening/screensAccount";
 import { Join, Start } from "../src/opening/screensJoin";
+import { ConfirmNumber, WhatsApp } from "../src/opening/screensNumber";
 import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Shares, Trial, Welcome } from "../src/opening/screensSetup";
 import type { Kind } from "../src/opening/stories";
 import { SHARES, picked, startChores } from "../src/opening/shares";
@@ -18,7 +19,7 @@ import { coverKey } from "../src/opening/screensSetup";
 const SCREENS: Record<ScreenId, React.ComponentType> = {
   launch: Launch, pick: Pick, invited: Invited, intro: Intro,
   "demo-split": DemoSplit, "demo-maths": DemoMaths, "demo-settle": DemoSettle,
-  signup: Signup, email: Email, phone: Phone, code: Code, name: Name, signin: Signin, start: Start, join: Join,
+  signup: Signup, email: Email, phone: Phone, code: Code, whatsapp: WhatsApp, "confirm-number": ConfirmNumber, name: Name, signin: Signin, start: Start, join: Join,
   kind: KindScreen, "name-commune": NameCommune, shares: Shares, invite: InviteScreen, reminders: Reminders,
   plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
 };

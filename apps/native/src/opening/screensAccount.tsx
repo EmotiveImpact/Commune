@@ -13,7 +13,8 @@ import { Text, TextInput } from "../ui/text";
 import { haptic, useCalm } from "../ui/motion";
 import { unlock } from "../lib/faceId";
 import { failure, useApp } from "../state";
-import { useActive, useFlow } from "./flow";
+import { nextAccountStep, useActive, useFlow } from "./flow";
+import { Bubble } from "./screensNumber";
 import { YourPhoto } from "./yourPhoto";
 import { EASE, Foot, LinkBtn, O, Pill, Shade, St, TopBar, Wordmark, FILL, img, type } from "./ui";
 
@@ -50,12 +51,15 @@ export function Signup() {
         ? `${flow.inv.by} and the others are waiting. It takes about thirty seconds, with nothing to pay.`
         : "About a minute to set up. Your free week starts when you pick a plan."}</Text></St>
       <View style={{ marginTop: 22, gap: 10 }}>
-        {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => flow.go("name")} /></St> : null}
-        {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => flow.go("name")} /></St> : null}
-        {flow.ways.number ? <>
-          <St i={4}><Pill label="Continue with your number" onPress={() => { flow.set({ returning: false }); flow.go("phone"); }} /></St>
-          <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false }); flow.go("email"); }} style={{ padding: 8 }} /></St>
-        </> : <St i={4}><Pill label="Continue with email" onPress={() => { flow.set({ returning: false }); flow.go("email"); }} /></St>}
+        {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => { flow.set({ returning: false, startedWith: "apple" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
+        {flow.ways.google ? <St i={3}><Pill kind="light" icon={<GoogleLogo />} label="Continue with Google" onPress={() => { flow.set({ returning: false, startedWith: "google" }); flow.go(nextAccountStep(flow, flow.ways)); }} /></St> : null}
+        {flow.ways.whatsapp ? <>
+          <St i={4}><Pill label="Continue with WhatsApp" icon={<Bubble />} onPress={() => { flow.set({ returning: false, startedWith: "whatsapp", waFor: "signup" }); flow.go("whatsapp"); }} /></St>
+          <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} style={{ padding: 8 }} /></St>
+        </> : flow.ways.number ? <>
+          <St i={4}><Pill label="Continue with your number" onPress={() => { flow.set({ returning: false, startedWith: "number" }); flow.go("phone"); }} /></St>
+          <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} style={{ padding: 8 }} /></St>
+        </> : <St i={4}><Pill label="Continue with email" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} /></St>}
       </View>
       <St i={6}><Text style={{ fontSize: 11.5, lineHeight: 16.7, color: O.ink2, textAlign: "center", marginTop: 12, marginHorizontal: 8 }}>By continuing you agree to Commune's Terms and Privacy Policy.</Text></St>
     </View>
@@ -75,7 +79,19 @@ export function Email() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const address = flow.email.trim().toLowerCase();
+  // Someone who signed up by WhatsApp or text adds an email, in case they lose that number.
+  const adding = !flow.returning && !!flow.phoneConfirmed && (flow.startedWith === "whatsapp" || flow.startedWith === "number");
+  const add = async () => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try {
+      await backend.addEmail?.(address);
+      flow.set({ email: address });
+      flow.go(nextAccountStep({ ...flow, email: address }, flow.ways));
+    } catch (cause) { setProblem(failure(cause, "Commune couldn’t save your email. Try again.")); } finally { setBusy(false); }
+  };
   const send = async () => {
+    if (adding) { await add(); return; }
     if (busy) return;
     setBusy(true); setProblem("");
     try {
@@ -87,8 +103,9 @@ export function Email() {
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
-      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>What's your email?</Text></St>
-      <St i={1}><Text style={type.lede}>{flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
+      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{adding ? "Add your email" : "What's your email?"}</Text></St>
+      <St i={1}><Text style={type.lede}>{adding ? "So you can still get in if you lose WhatsApp, and for receipts. We'll email a link to confirm it."
+        : flow.returning ? "We'll email a six-digit code to sign you in." : "We'll email a six-digit code to sign you in. No passwords to remember."}</Text></St>
       <St i={2}><Field focused={focused}>
         <TextInput value={flow.email} onChangeText={(v) => { flow.set({ email: v.replace(/\s/g, "").slice(0, 254) }); setProblem(""); }} keyboardType="email-address" textContentType="emailAddress"
           autoComplete="email" autoCapitalize="none" autoCorrect={false} placeholder="you@example.com" placeholderTextColor={O.hint} accessibilityLabel="Email address"
@@ -99,7 +116,7 @@ export function Email() {
     </View>
     <View style={{ flex: 1 }} />
     <Foot>
-      <Pill label={busy ? "Sending…" : "Send code"} disabled={!EMAIL.test(address) || busy} onPress={() => void send()} />
+      <Pill label={adding ? (busy ? "Saving…" : "Continue") : busy ? "Sending…" : "Send code"} disabled={!EMAIL.test(address) || busy} onPress={() => void send()} />
       {flow.returning && flow.ways.password && flow.backendMode === "server"
         ? <LinkBtn text="Use a password instead" onPress={() => { flow.set({ usePassword: true }); void flow.finish(); }} /> : null}
     </Foot>
@@ -114,7 +131,8 @@ export function Phone() {
     <TopBar onBack={flow.back} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>What's your number?</Text></St>
-      <St i={1}><Text style={type.lede}>We'll text a six-digit code to sign you in. No passwords to remember.</Text></St>
+      <St i={1}><Text style={type.lede}>{flow.returning ? "We'll text a six-digit code to sign you in."
+        : flow.startedWith === "number" ? "We'll text a six-digit code to check it's yours. No passwords to remember." : "We'll text a six-digit code to check it's yours."}</Text></St>
       <St i={2}><Field focused={focused}>
         <View style={{ paddingRight: 12, borderRightWidth: 1, borderRightColor: O.outline }}><Text style={{ fontSize: 20, fontWeight: "600", color: O.ink }}>UK +44</Text></View>
         <TextInput value={flow.phone} onChangeText={(v) => flow.set({ phone: v.replace(/[^\d ]/g, "").slice(0, 13) })} keyboardType="phone-pad" textContentType="telephoneNumber"
@@ -155,7 +173,7 @@ export function Code() {
       haptic.success();
       if (!active) return;
       // Someone who has been here before goes straight in; a new account is asked its name.
-      if (result.fresh) { flow.set({ returning: false }); flow.go("name"); }
+      if (result.fresh) { flow.set({ returning: false }); flow.go(nextAccountStep(flow, flow.ways)); }
       else { flow.set({ returning: true, name: result.user.name.split(" ")[0] ?? "" }); flow.go("loading"); }
     } catch (cause) {
       setCode("");
@@ -172,7 +190,13 @@ export function Code() {
       if (!calm) pulse.value = withSequence(withTiming(1.02, { duration: 180, easing: EASE }), withTiming(1, { duration: 180, easing: EASE }));
       if (real) { void check(next); return; }
       haptic.success();
-      setTimeout(() => { if (active) flow.go(flow.returning ? "loading" : "name"); }, 520);
+      // A texted code proves the number; an emailed one, the email.
+      const proved = byEmail ? {} : { phoneConfirmed: `+44${flow.phone.replace(/\D/g, "").replace(/^0/, "")}` };
+      setTimeout(() => {
+        if (!active) return;
+        flow.set(proved);
+        flow.go(flow.returning ? "loading" : nextAccountStep({ ...flow, ...proved }, flow.ways));
+      }, 520);
     }
   };
   const again = async () => {
@@ -288,6 +312,7 @@ export function Signin() {
   const { user, current } = useApp();
   const [state, setState] = useState<"idle" | "scan" | "done">("idle");
   const firstName = user?.name.split(" ")[0];
+  const byWhatsApp = () => { flow.set({ returning: true, waFor: "signin" }); flow.go("whatsapp"); };
   const go = async () => {
     if (flow.backendMode !== "demo") { flow.set({ returning: true }); flow.go("email"); return; }
     setState("scan");
@@ -308,10 +333,19 @@ export function Signin() {
       </Text></St>
     </View>
     <Foot>
-      <Pill label={flow.backendMode === "demo" ? "Sign in with Face ID" : "Sign in with your email"} onPress={() => void go()} />
-      {flow.backendMode !== "demo"
-        ? (flow.ways.password ? <LinkBtn text="Use a password instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true, usePassword: true }); void flow.finish(); }} /> : null)
-        : <LinkBtn text="Use my number instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true }); flow.go("phone"); }} />}
+      {flow.backendMode === "demo"
+        ? <Pill label="Sign in with Face ID" onPress={() => void go()} />
+        : flow.ways.whatsapp
+          ? <Pill label="Sign in with WhatsApp" icon={<Bubble />} onPress={byWhatsApp} />
+          : <Pill label="Sign in with your email" onPress={() => void go()} />}
+      {flow.backendMode === "demo"
+        // Face ID only works on the phone that signed in before; a new phone uses WhatsApp or a code.
+        ? (flow.ways.whatsapp
+          ? <LinkBtn text="On a new phone? Use WhatsApp" color="#f5f1ea" onPress={byWhatsApp} />
+          : <LinkBtn text="Use my number instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true }); flow.go("phone"); }} />)
+        : flow.ways.whatsapp
+          ? <LinkBtn text="Use my email instead" color="#f5f1ea" onPress={() => void go()} />
+          : flow.ways.password ? <LinkBtn text="Use a password instead" color="#f5f1ea" onPress={() => { flow.set({ returning: true, usePassword: true }); void flow.finish(); }} /> : null}
     </Foot>
   </View>;
 }

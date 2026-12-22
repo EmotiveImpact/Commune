@@ -3,8 +3,14 @@ import type { Backend } from "./backend";
 import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
 import { demoPlan } from "./demoPlan";
+import { FEATURES } from "./features";
+import { CODE_MINUTES, whatsAppLink, whatsAppMessage } from "./whatsapp";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
 import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share, Snapshot, User } from "./types";
+
+/** The demo's own number, and a stand-in for Commune's WhatsApp business number (none exists yet). */
+const DEMO_PHONE = "+447700900123";
+const DEMO_WHATSAPP = "+447700900000";
 
 /**
  * Maya's three communes from the approved phone prototype, kept on the phone.
@@ -188,6 +194,8 @@ export function demoBackend(now: () => string = todayIso): Backend {
       createdAt: new Date(Date.now() - 40 * 60000).toISOString(), codeKind: "sticker" },
   ];
   let elmWaiting = false;
+  // The WhatsApp check sends nothing here: the message "arrives" a moment after the screen starts looking for it.
+  let whatsApp: { code: string; purpose: "signup" | "signin" | "confirm"; firstLook: number | null } | null = null;
   const joinStateOf = (communeId: string): JoinState => {
     const snapshot = data.find((candidate) => candidate.commune.id === communeId);
     if (!snapshot) throw new ApiError("Not a commune member", 403);
@@ -206,16 +214,30 @@ export function demoBackend(now: () => string = todayIso): Backend {
     for (const snapshot of data) snapshot.payLinks = { ...snapshot.payLinks, [MAYA.id]: links };
     return links;
   };
-  const viewer = (): User => (name ? { ...MAYA, name } : MAYA);
+  const viewer = (): User => (name ? { ...MAYA, name, email: `${name.split(" ")[0].toLowerCase()}@example.com` } : MAYA);
   return {
     mode: "demo",
     // The sample build shows every way in; none of them sends anything.
-    ways: { code: true, password: false, apple: true, google: true, number: true },
+    ways: { code: true, password: false, apple: true, google: true, number: true, whatsapp: FEATURES.whatsappSignIn },
     async me() { return signedIn ? viewer() : null; },
     async signIn() { signedIn = true; if (!fresh) name = null; data = fresh ? [] : demoData(now()); fresh = false; return viewer(); },
     async sendCode() { return { devCode: "482913" }; },
     async signInWithCode() { const wasFresh = fresh; return { user: await this.signIn("", ""), fresh: wasFresh }; },
     async setName(as) { name = as.trim() || null; return viewer(); },
+    async startWhatsApp(purpose) {
+      const code = "482913";
+      whatsApp = { code, purpose, firstLook: null };
+      const message = whatsAppMessage(purpose, code);
+      return { code, message, link: whatsAppLink(DEMO_WHATSAPP, message), expiresAt: new Date(Date.now() + CODE_MINUTES * 60000).toISOString() };
+    },
+    async checkWhatsApp(code) {
+      if (!whatsApp || whatsApp.code !== code) return { status: "expired" };
+      const at = Date.now();
+      whatsApp.firstLook ??= at;
+      if (at - whatsApp.firstLook < 1800) return { status: "waiting" };
+      return { status: "confirmed", phone: DEMO_PHONE, fresh: whatsApp.purpose === "signup" };
+    },
+    async addEmail() { /* kept on the phone only, like the rest of the demo */ },
     async signOut() { signedIn = false; },
     startFresh(as) { fresh = true; name = as?.trim() || null; },
     async communes() { return data.map((snapshot) => clone(snapshot.commune)); },

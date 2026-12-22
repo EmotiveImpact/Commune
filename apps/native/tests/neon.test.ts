@@ -94,7 +94,7 @@ function service(start = 1_800_000_000_000) {
 function phone(svc: ReturnType<typeof service>, kept: { value: string | null } = { value: null }) {
   const store = { read: async () => kept.value, write: async (value: string | null) => { kept.value = value; } };
   const call = neonCall({ authUrl: AUTH, dataUrl: DATA, site: SITE, store, ownCookies: true, fetch: svc.fetchLike, now: () => svc.state.now });
-  return { backend: routedBackend(call, { code: true, password: true, apple: false, google: false, number: false }), kept, call };
+  return { backend: routedBackend(call, { code: true, password: true, apple: false, google: false, number: false, whatsapp: false }), kept, call };
 }
 
 describe("reading what Neon Auth sends", () => {
