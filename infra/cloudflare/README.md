@@ -21,8 +21,8 @@ through Commune's own Resend account (see "The email sender").
 | Database, sign-in, Data API | Neon (Postgres, Neon Auth, Data API) | Stays on Neon, reached from the email Worker through Hyperdrive | none in this repository |
 | Email delivery | Resend | Stays on Resend | none |
 
-The database stays Postgres. The money rules live in 139 database functions,
-25 row-level policies and 43 migrations; Cloudflare's own database (D1) is
+The database stays Postgres. The money rules live in 171 database functions,
+25 row-level policies and 51 migrations; Cloudflare's own database (D1) is
 SQLite and would mean rewriting and re-proving all of it.
 
 Static requests to a Worker's assets are free and do not count towards the
@@ -51,7 +51,7 @@ requests a day, five timers) are Commune's alone.
   `X-Robots-Tag: noindex`.
 - Database: Neon project `commune` in the Neon organisation named "Commune"
   (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
-  0043 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
+  0051 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
   workers.dev address. Sign-up codes go out through Neon's shared sender.
   Google sign-in runs on Neon's shared test credentials, which are meant for
   testing: the Google screen says "Neon Auth" until Commune has its own Google
