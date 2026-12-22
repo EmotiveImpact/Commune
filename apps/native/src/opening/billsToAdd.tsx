@@ -42,8 +42,11 @@ export function BillsToAdd({ communeId, names }: { communeId: string; names: str
     <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 6 }}>
       {names.map((name, index) => <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, borderTopWidth: index ? 1 : 0, borderTopColor: c.outline2 }}>
         <T kind="body" lines={1} style={{ flex: 1, fontSize: 14.5, lineHeight: 19, fontWeight: "500" }}>{name}</T>
-        <Button size="sm" variant={index ? "secondary" : "primary"} label="Add" accessibilityLabel={`Add ${name}`}
-          onPress={() => { setCurrent(communeId); router.push({ pathname: "/add-expense", params: { title: name } }); }} />
+        {/* A button holds itself to the start of its box, so the box is what sits in the middle. */}
+        <View>
+          <Button size="sm" variant={index ? "secondary" : "primary"} label="Add" accessibilityLabel={`Add ${name}`}
+            onPress={() => { setCurrent(communeId); router.push({ pathname: "/add-expense", params: { title: name } }); }} />
+        </View>
       </View>)}
     </View>
   </Panel>;
