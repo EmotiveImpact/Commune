@@ -43,6 +43,29 @@ describe("Settle share action alignment", () => {
   });
 });
 
+describe("pop-up action rows", () => {
+  it.each([
+    ["app", ".a-window .a-field-row"],
+    ["primitives", ":is(.c-product-dialog, .c-reminder-dialog) .a-field-row"],
+  ] as const)("keeps the buttons on the right in %s %s", (sheet, selector) => {
+    expect(declarations(sheet, selector)).toContain("justify-content: flex-end;");
+  });
+
+  // The filled button is written last, so it is last on screen and for the keyboard.
+  it.each(["windows/Windows.tsx", "windows/OperationsWindows.tsx", "windows/AnnouncementWindows.tsx",
+    "ui/Receipts.tsx", "ui/ExpenseChange.tsx", "ui/ReminderConfirm.tsx", "ui/SignInSettings.tsx", "ui/NoteHistory.tsx", "ui/PayLinks.tsx"])(
+    "puts the main button last in %s", (path) => {
+      const rows = readStyle(path).split(/className="(?:a-field-row|a-field-row operation-actions|c-expense-actions)">/).slice(1)
+        .map((row) => row.slice(0, row.indexOf("</div>")));
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const main = Math.max(row.lastIndexOf('className="a-btn"'), row.lastIndexOf('className="a-btn danger"'), row.search(/<Button (?!variant="secondary")/));
+        const second = Math.max(row.lastIndexOf('className="a-btn ghost"'), row.lastIndexOf('<Button variant="secondary"'));
+        if (main >= 0 && second >= 0) expect(main, row).toBeGreaterThan(second);
+      }
+    });
+});
+
 describe("shared corner contracts", () => {
   it("defines a single control/surface family with legacy aliases", () => {
     expect(styles.shared).toContain("--radius-control: 9px;");

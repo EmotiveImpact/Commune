@@ -221,6 +221,9 @@ export function OperationView() {
             />
           </div>
           <div className="a-field-row">
+            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
+              Cancel
+            </button>
             <button
               className="a-btn"
               type="button"
@@ -228,9 +231,6 @@ export function OperationView() {
               onClick={() => run(() => skipOperation(item.id, reason), "Moved on a week. You can undo this in History.")}
             >
               Skip a week
-            </button>
-            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
-              Cancel
             </button>
           </div>
         </div>
@@ -263,6 +263,9 @@ export function OperationView() {
             />
           </div>
           <div className="a-field-row">
+            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
+              Cancel
+            </button>
             <button
               className="a-btn"
               type="button"
@@ -274,9 +277,6 @@ export function OperationView() {
             >
               Hand over
             </button>
-            <button className="a-btn ghost" type="button" onClick={() => setPanel("")}>
-              Cancel
-            </button>
           </div>
         </div>
       ) : null}
@@ -284,6 +284,13 @@ export function OperationView() {
         <div className="operation-delete">
           <p>Remove this from the calendar? It won’t come back.</p>
           <div className="a-field-row">
+            <button
+              className="a-btn ghost"
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+            >
+              Keep it
+            </button>
             <button
               className="a-btn danger"
               type="button"
@@ -296,28 +303,35 @@ export function OperationView() {
             >
               Remove
             </button>
-            <button
-              className="a-btn ghost"
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-            >
-              Keep it
-            </button>
           </div>
         </div>
       ) : (
         <div className="a-field-row operation-actions">
-          {item.kind === "task" ? (
+          {canRemove ? (
             <button
-              className="a-btn"
+              className="operation-remove"
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+            >
+              Remove
+            </button>
+          ) : null}
+          <button
+            className={cx("a-btn", item.kind === "task" && "ghost")}
+            type="button"
+            onClick={() => go("operation-edit", { operation: item.id })}
+          >
+            Edit
+          </button>
+          {item.kind === "task" && item.status === "open" && handTargets.length ? (
+            <button
+              className="a-btn ghost"
               type="button"
               disabled={mutationPending}
-              aria-expanded={needsDoneBy(item, you.id) ? panel === "doneby" : undefined}
-              onClick={() => needsDoneBy(item, you.id)
-                ? openPanel("doneby")
-                : run(() => toggleOperation(item.id), item.status === "done" ? "Reopened." : "Marked done. You can undo this in History.")}
+              aria-expanded={panel === "handover"}
+              onClick={() => openPanel("handover")}
             >
-              {item.status === "done" ? "Mark open" : "Done"}
+              Hand over
             </button>
           ) : null}
           {item.kind === "task" && item.status === "open" && item.repeat !== "none" ? (
@@ -333,31 +347,17 @@ export function OperationView() {
               <span className="operation-label-short">Skip</span>
             </button>
           ) : null}
-          {item.kind === "task" && item.status === "open" && handTargets.length ? (
+          {item.kind === "task" ? (
             <button
-              className="a-btn ghost"
+              className="a-btn"
               type="button"
               disabled={mutationPending}
-              aria-expanded={panel === "handover"}
-              onClick={() => openPanel("handover")}
+              aria-expanded={needsDoneBy(item, you.id) ? panel === "doneby" : undefined}
+              onClick={() => needsDoneBy(item, you.id)
+                ? openPanel("doneby")
+                : run(() => toggleOperation(item.id), item.status === "done" ? "Reopened." : "Marked done. You can undo this in History.")}
             >
-              Hand over
-            </button>
-          ) : null}
-          <button
-            className={cx("a-btn", item.kind === "task" && "ghost")}
-            type="button"
-            onClick={() => go("operation-edit", { operation: item.id })}
-          >
-            Edit
-          </button>
-          {canRemove ? (
-            <button
-              className="operation-remove"
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-            >
-              Remove
+              {item.status === "done" ? "Mark open" : "Done"}
             </button>
           ) : null}
         </div>
@@ -811,11 +811,11 @@ function OperationForm({
         <p className="a-window-note" role="status">Your last save went through.</p>
       ) : message()}
       <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => void save()} disabled={busy || stale}>
-          {busy ? "Saving…" : submitLabel}
-        </button>
         <button className="a-btn ghost" type="button" onClick={onCancel}>
           Cancel
+        </button>
+        <button className="a-btn" type="button" onClick={() => void save()} disabled={busy || stale}>
+          {busy ? "Saving…" : submitLabel}
         </button>
       </div>
     </section>

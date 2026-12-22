@@ -60,8 +60,8 @@ export function NoteHistory({ noteId }: { noteId: string }) {
             .map(([key, value], index) => <p key={`${key}:${index}`}><span>{key}</span> {isSecretFact(key) ? "••••••••" : value}</p>)}
           {open.body ? <p>{maskSecrets(open.body, open.facts)}</p> : null}
           <div className="a-field-row">
-            <button className="a-btn" type="button" disabled={busy} onClick={() => void restore(open)}>Restore version {open.version}</button>
             <button className="a-btn ghost" type="button" disabled={busy} onClick={() => setOpen(null)}>Close</button>
+            <button className="a-btn" type="button" disabled={busy} onClick={() => void restore(open)}>Restore version {open.version}</button>
           </div>
         </div>
       ) : null}

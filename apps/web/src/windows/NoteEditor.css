@@ -43,13 +43,8 @@
   accent-color: var(--sage);
 }
 
-.note-editor .note-editor-actions {
-  justify-content: flex-end;
-}
-
 @media (max-width: 600px) {
   .note-editor-details { grid-template-columns: minmax(0, 1fr); }
-  .note-editor .note-editor-actions > button { flex: 1; }
 }
 
 /* Someone else saved first: their version is named, the editor's text kept. */

@@ -358,8 +358,8 @@ export function DiscardQuestion({ onDiscard, onKeep }: { onDiscard: () => void; 
       <h2 id={titleId}>Discard your changes?</h2>
       <p id={textId}>What you typed here hasn’t been saved.</p>
       <div className="a-field-row">
-        <button className="a-btn danger" type="button" onClick={onDiscard}>Discard</button>
         <button ref={keepRef} className="a-btn ghost" type="button" onClick={onKeep}>Keep editing</button>
+        <button className="a-btn danger" type="button" onClick={onDiscard}>Discard</button>
       </div>
     </dialog>
   );

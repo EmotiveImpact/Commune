@@ -108,8 +108,8 @@ function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone
         </p>
         <Feedback error={error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>{pending ? "Changing…" : "Change password"}</Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Changing…" : "Change password"}</Button>
         </div>
       </form>
     </Dialog>
@@ -142,8 +142,8 @@ function SignOutElsewhereDialog({ onClose, onDone }: { onClose: () => void; onDo
       <p className="c-form-help">{STILL_OPEN} If someone else might know your password, change it as well.</p>
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button disabled={pending} onClick={() => void confirm()}>{pending ? "Signing out…" : "Sign out everywhere else"}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button disabled={pending} onClick={() => void confirm()}>{pending ? "Signing out…" : "Sign out everywhere else"}</Button>
       </div>
     </Dialog>
   );

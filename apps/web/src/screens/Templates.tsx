@@ -125,11 +125,11 @@ function TemplateEditor({
         </p>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Save template"}
-          </Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>
             Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save template"}
           </Button>
         </div>
       </form>

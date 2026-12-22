@@ -52,8 +52,8 @@ export function ReminderConfirm({ request, usage, phase, error, onClose, onSend 
     {blocked && <p className="c-reminder-help" role="status">Your reminder allowance for this {remaining === 0 ? "period" : "person"} is used up, so this cannot be sent.</p>}
     {error && phase === "error" && <p className="a-form-error" role="alert">{error}</p>}
     <div className="a-field-row">
-      <Button busy={pending} disabled={blocked} onClick={onSend}>{pending ? "Reminding…" : phase === "error" ? "Try again" : "Send reminder"}</Button>
       <button className="a-btn ghost" type="button" disabled={pending} onClick={onClose}>Cancel</button>
+      <Button busy={pending} disabled={blocked} onClick={onSend}>{pending ? "Reminding…" : phase === "error" ? "Try again" : "Send reminder"}</Button>
     </div>
   </dialog>;
 }

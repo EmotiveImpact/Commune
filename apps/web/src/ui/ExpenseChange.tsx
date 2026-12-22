@@ -220,8 +220,8 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
       <p>Someone saved version {expense.version}. Your edits are still here and nothing of yours was saved.</p>
       {describeChanges(base.state, latest, names, currency).length > 0 && <ul>{describeChanges(base.state, latest, names, currency).map(line => <li key={line}>{line}</li>)}</ul>}
       <div className="a-field-row">
-        <Button onClick={() => adoptLatest(false)}>Keep my edits and review again</Button>
         <Button variant="secondary" onClick={() => adoptLatest(true)}>Discard my edits</Button>
+        <Button onClick={() => adoptLatest(false)}>Keep my edits and review again</Button>
       </div>
     </div>}
     {step === "edit" ? <form onSubmit={review}>
@@ -259,8 +259,8 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
             values={values} onValues={setValues} amountMinor={amountMinor} currency={currency} disabled={pending} />}
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" disabled={pending || conflict}>Review changes</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={pending || conflict}>Review changes</Button>
       </div>
     </form> : <form onSubmit={event => void save(event)}>
       <section className="c-change-review" aria-label="What changes">
@@ -276,8 +276,8 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
       <p className="c-receipt-note">{isFinancialChange(base.state, after) ? "Everyone whose figure changes is told in Commune. " : ""}The earlier version and your reason stay in this expense’s history. No money moves.</p>
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" disabled={pending || conflict}>{pending ? "Saving…" : "Save correction"}</Button>
         <Button variant="secondary" disabled={pending || uncertain} onClick={() => { setError(""); setStep("edit"); }}>Back to editing</Button>
+        <Button type="submit" disabled={pending || conflict}>{pending ? "Saving…" : "Save correction"}</Button>
       </div>
     </form>}
   </Dialog>;
@@ -347,8 +347,8 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
       </Field>
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" className="danger" disabled={pending || conflict || hasRepayments}>{pending ? "Voiding…" : "Void expense"}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Keep it</Button>
+        <Button type="submit" className="danger" disabled={pending || conflict || hasRepayments}>{pending ? "Voiding…" : "Void expense"}</Button>
       </div>
     </form>
   </Dialog>;

@@ -81,8 +81,8 @@ function RecordPeriodDialog({ bill, pending, error, onRecord, onClose }: {
         <p className="c-form-help">Commune does not charge a card or move money.</p>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>{pending ? "Recording…" : `Record ${minor ? money(minor, hub.currency) : "bill"} paid`}</Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Recording…" : `Record ${minor ? money(minor, hub.currency) : "bill"} paid`}</Button>
         </div>
       </form>
     </Dialog>
@@ -111,8 +111,8 @@ function SkipPeriodDialog({ bill, pending, error, onSkip, onClose }: {
         </Field>
         <Feedback error={validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending}>{pending ? "Skipping…" : "Skip this period"}</Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Skipping…" : "Skip this period"}</Button>
         </div>
       </form>
     </Dialog>
@@ -288,8 +288,8 @@ function RecurringEditor({
             : "Nothing of yours was saved. Check the bill again before saving."}</p>
           {changes.length > 0 && <ul>{changes.map((line) => <li key={line}>{line}</li>)}</ul>}
           <div className="a-field-row">
-            <Button onClick={() => adoptLatest(false)}>Keep my edits and check again</Button>
             <Button variant="secondary" onClick={() => adoptLatest(true)}>Use the latest version</Button>
+            <Button onClick={() => adoptLatest(false)}>Keep my edits and check again</Button>
           </div>
         </div>
       )}
@@ -371,11 +371,11 @@ function RecurringEditor({
         </p>
         <Feedback error={conflict ? "" : validation || error} />
         <div className="a-field-row">
-          <Button type="submit" disabled={pending || conflict}>
-            {pending ? "Saving…" : resuming ? "Save and resume" : "Save recurring bill"}
-          </Button>
           <Button variant="secondary" disabled={pending} onClick={onClose}>
             Cancel
+          </Button>
+          <Button type="submit" disabled={pending || conflict}>
+            {pending ? "Saving…" : resuming ? "Save and resume" : "Save recurring bill"}
           </Button>
         </div>
       </form>

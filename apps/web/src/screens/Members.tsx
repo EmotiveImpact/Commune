@@ -61,8 +61,8 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
           <p>{invite.status === "expired" ? "This invitation has expired." : "This invitation is still open."} A new link replaces it: the earlier link stops working, and the new one lasts seven days.</p>
           <Feedback error={error} />
           <div className="a-field-row">
-            <Button disabled={pending} onClick={() => void issue()}>{pending ? "Creating…" : "Create new link"}</Button>
             <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+            <Button disabled={pending} onClick={() => void issue()}>{pending ? "Creating…" : "Create new link"}</Button>
           </div>
         </>
       ) : (
@@ -74,9 +74,9 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
           <p className="c-form-help">Only {invite.email} can accept it, after verifying their email. The earlier link no longer works.</p>
           <Feedback error={error} message={note} />
           <div className="a-field-row">
-            <Button disabled={pending} onClick={() => void copy()}>Copy link</Button>
-            <Button variant="secondary" disabled={pending} onClick={() => void email()}>{pending ? "Sending…" : "Email it"}</Button>
             <Button variant="secondary" disabled={pending} onClick={() => onDone(`New link ready for ${invite.email}. The earlier link no longer works.`)}>Done</Button>
+            <Button variant="secondary" disabled={pending} onClick={() => void email()}>{pending ? "Sending…" : "Email it"}</Button>
+            <Button disabled={pending} onClick={() => void copy()}>Copy link</Button>
           </div>
         </>
       )}
@@ -352,6 +352,13 @@ export function MembersScreen() {
           <Feedback error={error} />
           <div className="a-field-row">
             <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => setAction(null)}
+            >
+              Cancel
+            </Button>
+            <Button
               disabled={pending}
               onClick={() =>
                 void run(
@@ -361,13 +368,6 @@ export function MembersScreen() {
               }
             >
               {pending ? "Saving…" : "Confirm change"}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={pending}
-              onClick={() => setAction(null)}
-            >
-              Cancel
             </Button>
           </div>
         </Dialog>

@@ -259,8 +259,8 @@ export function PayLinksEditor() {
           </Field>}
           <Feedback error={error} />
           <div className="a-field-row">
-            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
             <Button variant="secondary" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Cancel</Button>
+            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
           </div>
         </form>;
       }

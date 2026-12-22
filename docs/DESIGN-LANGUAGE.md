@@ -67,7 +67,7 @@ These are system responsibilities, not a demand to rename every existing compone
 | DateBadge | Shared `CalendarDate`: Operations' weekday strip, white face, date and Today/Tomorrow; add the month for dates beyond the week. 60px face / 52px below 1000px. Operations date column stays 72px / 56px below 1000px, no shadow or coloured edge |
 | NoteCard / NoteReader | Existing board and reader. Type-specific fields without changing the basic interaction. Contacts keep editable roles; confidential values stay masked |
 | FundCard | Purpose, contributed/target, progress, outstanding pledges and relevant next action. Explicitly records contributions; never implies Commune holds money |
-| FormDialog | Consistent title, close, labelled fields, error placement and action footer. Single column normally; two columns only where a live expense summary earns the space |
+| FormDialog | Consistent title, close, labelled fields, error placement and action footer. The footer’s buttons sit on the right with the main one last; a destructive link that is not the main action sits apart, at the far left. Single column normally; two columns only where a live expense summary earns the space |
 | ReminderConfirmation | Shared Nudge/Chase preview: recipient, purpose, allowance, confirmation and result. Preserve server limits and cooldowns |
 | Empty / Loading / Error | Same section identity and useful destination. Never represent pending data as no commune. Keep existing content during refresh; make genuine failure distinct and retryable |
 

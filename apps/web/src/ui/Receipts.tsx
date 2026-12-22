@@ -142,8 +142,8 @@ export function RecordReceiptDialog({ target, onClose, onRecorded }: {
       </p>
       {message()}
       <div className="a-field-row">
-        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Record ${minor !== null && minor <= target.outstandingMinor ? money(minor, target.currency) : "repayment"} received`}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Record ${minor !== null && minor <= target.outstandingMinor ? money(minor, target.currency) : "repayment"} received`}</Button>
       </div>
       <p className="c-receipt-note">This records money you received outside Commune. It does not move money or send an email.</p>
     </form>
@@ -217,8 +217,8 @@ export function ReportPaymentDialog({ target, onClose, onReported }: {
       {message(ids.reference)}
       {message()}
       <div className="a-field-row">
-        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Tell ${target.payerName}`}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending}>{pending ? "Recording…" : `Tell ${target.payerName}`}</Button>
       </div>
       <p className="c-receipt-note">This tells {target.payerName} in Commune. It does not move money, and your share stays open until they confirm they received it.</p>
     </form>
@@ -267,8 +267,8 @@ export function AnswerReportDialog({ target, onClose, onAnswered }: {
         </Field>}
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" busy={pending}>{pending ? confirming ? "Confirming…" : "Recording…" : confirming ? `Confirm ${possessive(target.debtorName)} ${amount}` : "Send"}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        <Button type="submit" busy={pending}>{pending ? confirming ? "Confirming…" : "Recording…" : confirming ? `Confirm ${possessive(target.debtorName)} ${amount}` : "Send"}</Button>
       </div>
       <p className="c-receipt-note">{target.debtorName} is told in Commune. No money moves.</p>
     </form>
@@ -312,8 +312,8 @@ export function ReverseReceiptDialog({ target, onClose, onReversed }: {
       </Field>
       <Feedback error={error} />
       <div className="a-field-row">
-        <Button type="submit" className="danger" busy={pending}>{pending ? "Reversing…" : "Reverse repayment"}</Button>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Keep it</Button>
+        <Button type="submit" className="danger" busy={pending}>{pending ? "Reversing…" : "Reverse repayment"}</Button>
       </div>
     </form>
   </Dialog>;
@@ -360,8 +360,8 @@ export function PendingReport({ share, currency, viewerId, payerId, names, onAns
       : `${reportSummary(report, currency, names(report.reportedBy))}. Not yet confirmed.`}</p>
     <div className="a-row-actions">
       {viewerId === payerId && <>
-        <Button disabled={disabled} onClick={() => onAnswer(report, "confirm")}>Confirm {money(report.amountMinor, currency)} received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
         <Button variant="secondary" disabled={disabled} onClick={() => onAnswer(report, "decline")}>Not received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
+        <Button disabled={disabled} onClick={() => onAnswer(report, "confirm")}>Confirm {money(report.amountMinor, currency)} received{" "}<span className="c-visually-hidden">from {names(report.reportedBy)}</span></Button>
       </>}
       {mine && <Button variant="secondary" disabled={disabled} onClick={() => onWithdraw(report)}>Withdraw</Button>}
     </div>
@@ -414,9 +414,9 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
     <p className="c-pay-intro">You opened {provider} a moment ago. If it went through, tell {first} so they can confirm it.</p>
     <Feedback error={error} />
     <div className="a-field-row">
-      <Button busy={pending} onClick={() => void yes()}>{pending ? "Recording…" : `Yes, tell ${first}`}</Button>
-      <Button variant="secondary" disabled={pending} onClick={onDifferent}>Paid a different amount</Button>
       <Button variant="secondary" disabled={pending} onClick={onClose}>Not yet</Button>
+      <Button variant="secondary" disabled={pending} onClick={onDifferent}>Paid a different amount</Button>
+      <Button busy={pending} onClick={() => void yes()}>{pending ? "Recording…" : `Yes, tell ${first}`}</Button>
     </div>
     <p className="c-receipt-note">Your share stays open until {first} confirms they received it.</p>
   </Dialog>;

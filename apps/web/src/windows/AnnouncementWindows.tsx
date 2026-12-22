@@ -84,10 +84,10 @@ export function AnnouncementNew() {
       <p className="a-window-note">Everyone in {hub.name} sees this on This Hub. It cannot be edited once posted; take it down instead.</p>
       {message()}
       <div className="a-field-row">
+        <button className="a-btn ghost" type="button" onClick={closeWindow}>Cancel</button>
         <button className="a-btn" type="button" onClick={() => void save()} disabled={busy}>
           {busy ? "Posting…" : "Post announcement"}
         </button>
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>Cancel</button>
       </div>
     </section>
   );

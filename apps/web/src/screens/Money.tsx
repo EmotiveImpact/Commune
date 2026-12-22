@@ -222,11 +222,11 @@ export function SettleScreen() {
               <div className="amt">{formatMoney(outstanding, hub.currency)}</div>
               {receiving && report ? (
                 <div className="a-row-actions">
-                  <button className="a-btn" type="button" disabled={receipts.busy} onClick={() => { setMessage(""); receipts.answer({ report, debtorName, expenseName: expense.name, currency: hub.currency, decision: "confirm", expenseId: expense.id }); }}>
-                    Confirm {formatMoney(report.amountMinor, hub.currency)}{" "}<span className="c-visually-hidden">from {debtorName} for {expense.name}</span>
-                  </button>
                   <button className="a-btn ghost" type="button" disabled={receipts.busy} onClick={() => { setMessage(""); receipts.answer({ report, debtorName, expenseName: expense.name, currency: hub.currency, decision: "decline" }); }}>
                     Not received{" "}<span className="c-visually-hidden">from {debtorName} for {expense.name}</span>
+                  </button>
+                  <button className="a-btn" type="button" disabled={receipts.busy} onClick={() => { setMessage(""); receipts.answer({ report, debtorName, expenseName: expense.name, currency: hub.currency, decision: "confirm", expenseId: expense.id }); }}>
+                    Confirm {formatMoney(report.amountMinor, hub.currency)}{" "}<span className="c-visually-hidden">from {debtorName} for {expense.name}</span>
                   </button>
                 </div>
               ) : receiving ? (
@@ -248,11 +248,11 @@ export function SettleScreen() {
               ) : (
                 <div className="a-row-actions">
                   {payLinksFor(expense.paidByUserId)?.length ? <>
-                    <button className="a-btn" type="button" onClick={() => { setMessage(""); receipts.pay({ shareId: share.id, payerName, payerId: expense.paidByUserId, expenseName: expense.name, outstandingMinor: outstanding, currency: hub.currency }); }}>
-                      Pay{" "}<span className="c-visually-hidden">{payerName} for {expense.name}</span>
-                    </button>
                     <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); receipts.report({ shareId: share.id, payerName, payerId: expense.paidByUserId, expenseName: expense.name, outstandingMinor: outstanding, currency: hub.currency }); }}>
                       Already paid{" "}<span className="c-visually-hidden">{payerName} for {expense.name}</span>
+                    </button>
+                    <button className="a-btn" type="button" onClick={() => { setMessage(""); receipts.pay({ shareId: share.id, payerName, payerId: expense.paidByUserId, expenseName: expense.name, outstandingMinor: outstanding, currency: hub.currency }); }}>
+                      Pay{" "}<span className="c-visually-hidden">{payerName} for {expense.name}</span>
                     </button>
                   </> : <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); receipts.report({ shareId: share.id, payerName, payerId: expense.paidByUserId, expenseName: expense.name, outstandingMinor: outstanding, currency: hub.currency }); }}>
                     I’ve sent it{" "}<span className="c-visually-hidden">to {payerName} for {expense.name}</span>

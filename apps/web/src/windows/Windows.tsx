@@ -224,8 +224,10 @@ function ReminderPreview() {
         pledge to send an eligible Chase. The server checks the recipient, due
         date, outstanding amount, and cooldown before creating an in-app notice.
       </p>
-      <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
-      <button className="a-btn" type="button" onClick={closeWindow}>Got it</button>
+      <div className="a-field-row">
+        <button className="a-btn ghost" type="button" onClick={closeWindow}>Got it</button>
+        <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
+      </div>
     </section>
   );
 }
@@ -497,11 +499,11 @@ function AddExpense() {
     </section><aside className="c-expense-summary" aria-label="Split summary"><h3>The split, at a glance</h3><div><span>Total</span><strong>{formatMoney(amountMinor ?? 0, hub.currency)}</strong></div><div><span>Your share</span><strong>{formatMoney(allocations.find(share => share.userId === session?.userId)?.amountMinor ?? 0, hub.currency)}</strong></div><p>Paid by {members.find(member=>member.userId===payer)?.name ?? you.name}. Each person will see their exact share.</p><p>Commune records who paid and who owes what. It doesn’t move money.</p></aside>
       {/* One footer under both columns, so it never cuts across the split list. */}
       <div className="c-expense-actions">
-        <button className="a-btn" type="button" onClick={() => void save()} disabled={saving}>
-          {saving ? "Saving…" : "Save expense"}
-        </button>
         <button className="a-btn ghost" type="button" disabled={saving} onClick={closeWindow}>
           Cancel
+        </button>
+        <button className="a-btn" type="button" onClick={() => void save()} disabled={saving}>
+          {saving ? "Saving…" : "Save expense"}
         </button>
       </div></div>
   );
@@ -603,12 +605,12 @@ function Expense() {
       {message ? <p className="a-window-note" role="status">{message}</p> : null}
       {!isPayer && remaining && !voided ? <p className="a-window-note">Pay the bill payer outside Commune, then use I’ve sent it. Only they can confirm receipt.</p> : null}
       <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
-        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.correct(selectedExpense.id); }}>Correct</button> : null}
-        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.void(selectedExpense.id); }}>Void</button> : null}
         <button className="a-btn ghost" type="button" onClick={closeWindow}>
           Close
         </button>
+        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.void(selectedExpense.id); }}>Void</button> : null}
+        {canChange ? <button className="a-btn ghost" type="button" onClick={() => { setMessage(""); change.correct(selectedExpense.id); }}>Correct</button> : null}
+        <button className="a-btn" type="button" onClick={() => go("settle")}>Open settlement</button>
       </div>
       <ReminderFlowDialog flow={reminder} usage={reminderUsage} />
       {receipts.dialogs}
@@ -642,11 +644,11 @@ function ExpensePaid() {
         share after receiving payment outside the app.
       </p>
       <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => go("settle")}>
-          Open settlement
-        </button>
         <button className="a-btn ghost" type="button" onClick={closeWindow}>
           Close
+        </button>
+        <button className="a-btn" type="button" onClick={() => go("settle")}>
+          Open settlement
         </button>
       </div>
     </section>
@@ -709,6 +711,9 @@ function CommuneNew() {
       </div>
       <CommuneLocationFields type={type} value={location} onChange={setLocation} disabled={saving} idPrefix="new-commune" />
       <div className="a-field-row">
+        <button className="a-btn ghost" type="button" onClick={closeWindow}>
+          Cancel
+        </button>
         <button
           className="a-btn"
           type="button"
@@ -716,9 +721,6 @@ function CommuneNew() {
           disabled={saving}
         >
           {saving ? "Creating…" : "Create"}
-        </button>
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Cancel
         </button>
       </div>
       {message()}
@@ -801,14 +803,14 @@ function MemberInvite() {
       ) : null}
       {message()}
       <div className="a-field-row">
-        <button className="a-btn" type="submit" disabled={saving || sent || hub.role !== "admin"}>
-          {saving && sendingEmail ? "Sending…" : sent ? "Email sent" : error && token ? "Retry email" : "Send invitation"}
+        <button className="a-btn ghost" type="button" onClick={closeWindow}>
+          Close
         </button>
         <button className="a-btn ghost" type="button" disabled={saving || hub.role !== "admin"} onClick={() => void (url ? copy() : create(false))}>
           {saving && !sendingEmail ? "Creating…" : url ? (copied ? "Copied" : "Copy link") : "Create link only"}
         </button>
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Close
+        <button className="a-btn" type="submit" disabled={saving || sent || hub.role !== "admin"}>
+          {saving && sendingEmail ? "Sending…" : sent ? "Email sent" : error && token ? "Retry email" : "Send invitation"}
         </button>
       </div>
       {hub.role !== "admin" ? <p className="a-window-note">Only a commune admin can invite people.</p> : null}
@@ -994,10 +996,10 @@ function Pay() {
       {selectedExpense && outstanding > 0 ? <PayeeLinks userId={selectedExpense.paidByUserId} name={personName(selectedExpense.paidByUserId, "The bill payer")}
         amountMinor={outstanding} currency={hub.currency} note={selectedExpense.name} /> : null}
       <div className="a-field-row">
-        {selectedExpense ? <button className="a-btn" type="button" onClick={() => go("expense", { expense: selectedExpense.id })}>View share</button> : null}
         <button className="a-btn ghost" type="button" onClick={closeWindow}>
           Close
         </button>
+        {selectedExpense ? <button className="a-btn" type="button" onClick={() => go("expense", { expense: selectedExpense.id })}>View share</button> : null}
       </div>
     </section>
   );
@@ -1011,7 +1013,9 @@ function PayMethod() {
       <p className="a-window-note">When someone owes you, they see these with the amount filled in where the app allows it. Only people in your communes can see them, and leaving a commune stops sharing them there.</p>
       <PayLinksEditor />
       <p className="a-window-note">Commune never moves money and never sees your bank login. These are only the details you choose to share.</p>
-      <button className="a-btn" type="button" onClick={closeWindow}>Done</button>
+      <div className="a-field-row">
+        <button className="a-btn" type="button" onClick={closeWindow}>Done</button>
+      </div>
     </section>
   );
 }
@@ -1047,14 +1051,14 @@ function NoteCardView() {
       <p className="a-window-note">{card.body}</p>
       <NoteHistory noteId={noteKey} />
       <div className="a-field-row">
-        <button className="a-btn" type="button" onClick={() => go("note-edit", { note: noteKey })}>
-          Edit note
+        <button className="a-btn ghost" type="button" onClick={closeWindow}>
+          Close
         </button>
         <button className="a-btn ghost" type="button" onClick={() => go("note-new")}>
           Add another
         </button>
-        <button className="a-btn ghost" type="button" onClick={closeWindow}>
-          Close
+        <button className="a-btn" type="button" onClick={() => go("note-edit", { note: noteKey })}>
+          Edit note
         </button>
       </div>
     </section>
@@ -1256,6 +1260,7 @@ function NoteNew({ onSave, initial }: {
             “{latest.title}”. Your text is still in this form, unsaved.
           </p>
           <div className="a-field-row">
+            <button className="a-btn ghost" type="button" disabled={saving} onClick={() => go("note", { note: latest.id })}>Discard mine, see theirs</button>
             <button className="a-btn" type="button" disabled={saving} onClick={() => {
               // Their version stays in the note's history; this saves yours on top.
               baseVersion.current = latest.version;
@@ -1263,11 +1268,10 @@ function NoteNew({ onSave, initial }: {
               setError("");
               void save();
             }}>Save mine over theirs</button>
-            <button className="a-btn ghost" type="button" disabled={saving} onClick={() => go("note", { note: latest.id })}>Discard mine, see theirs</button>
           </div>
         </div>
       ) : message()}
-      <div className="a-field-row note-editor-actions">
+      <div className="a-field-row">
         <button className="a-btn ghost" type="button" disabled={saving} onClick={() => initial ? go("note", { note: initial.id }) : closeWindow()}>
           Cancel
         </button>

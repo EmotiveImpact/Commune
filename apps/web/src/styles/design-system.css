@@ -548,8 +548,10 @@
 .ops-kicker {
   font-weight: 550;
 }
-.c-product-dialog .a-field-row {
+/* The buttons sit on the right, the main one last. */
+:is(.c-product-dialog, .c-reminder-dialog) .a-field-row {
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 @media (max-width: 760px) {
   .c-workflow-grid {

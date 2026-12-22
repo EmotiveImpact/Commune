@@ -9,7 +9,7 @@
 .c-expense-form { padding: 0; }
 /* Paired fields keep their inputs level even when one has a longer hint. */
 .c-expense-form .a-field { align-content: start; }
-.c-expense-actions { grid-column: 1 / -1; position: sticky; bottom: -24px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px -24px; padding: 16px 24px 24px; background: #f8f5f0; border-top: 1px solid rgba(23, 27, 36, 0.06); }
+.c-expense-actions { grid-column: 1 / -1; position: sticky; bottom: -24px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -24px -24px; padding: 16px 24px 24px; background: #f8f5f0; border-top: 1px solid rgba(23, 27, 36, 0.06); }
 .c-expense-actions .a-btn { height: 38px; min-width: 118px; justify-content: center; }
 .is-dark .c-expense-actions { background: var(--white); border-top-color: var(--border); }
 .c-expense-form #exp-amt { font-size: 28px; font-weight: 450; letter-spacing: -.8px; }
