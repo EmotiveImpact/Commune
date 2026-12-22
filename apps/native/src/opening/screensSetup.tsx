@@ -14,7 +14,7 @@ import { Text, TextInput } from "../ui/text";
 import { PressScale, haptic, useCalm } from "../ui/motion";
 import { QrCode } from "../ui/qr";
 import { addDays, longDate, shortDate, shuffled } from "./engine";
-import { SHARES, startingPicks } from "./shares";
+import { CHIP_ICONS, SHARES, startingPicks, type ChipIconName } from "./shares";
 import { PLANS, useActive, useFlow, type Currency, type FlowData } from "./flow";
 import type { ImageKey } from "./images";
 import { CAST_NAMES, GENERAL_LINES, type Kind } from "./stories";
@@ -50,7 +50,7 @@ export function KindScreen() {
           const on = flow.kind === x.k;
           return <St key={x.k} i={2 + i} style={{ width: "48.4%" }}>
             <PressScale accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${x.k}. ${x.sub}`} scaleTo={0.98}
-              onPress={() => { haptic.select(); if (flow.kind !== x.k) flow.set({ kind: x.k, ...startingPicks(x.k) }); }}
+              onPress={() => { haptic.select(); if (flow.kind !== x.k) flow.set({ kind: x.k, ...startingPicks(x.k), communeName: nameFor(x.k, flow) }); }}
               style={{ aspectRatio: short ? 1 / 0.88 : 1 / 1.08, borderRadius: 22, overflow: "hidden", backgroundColor: "#ccc" }}>
               <Image source={img(x.img)} resizeMode="cover" style={FILL} />
               <Shade stops={[[0.45, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.6)"]]} />
@@ -75,11 +75,17 @@ export function KindScreen() {
 /* ---------- name and face ---------- */
 
 const COVERS: ImageKey[] = ["picnic", "chips", "bench", "shadowbox", "jeanphil", "fridge"];
-/** The cover on show while naming the commune: the one tapped, or the story's own. */
-export const coverKey = (d: Pick<FlowData, "cover" | "story">): ImageKey => (d.cover === null ? d.story.beats[0].img : COVERS[d.cover]);
+/** The photo each kind starts with, the same ones Commune settings offers. */
+const KIND_FACE: Record<Kind, ImageKey> = { "A home": "inv-home", "A trip": "inv-trip", "A workspace": "inv-work", "Something else": "picnic" };
+/** The cover on show while naming the commune: the one tapped, the story's own, or the kind's when the story was of another kind. */
+export const coverKey = (d: Pick<FlowData, "cover" | "story" | "kind">): ImageKey => d.cover !== null ? COVERS[d.cover]
+  : d.kind === d.story.kind ? d.story.beats[0].img : KIND_FACE[d.kind];
+/** The story lends its commune's name to a commune of the same kind; "14 Park Street" is no name for a trip. A name typed here stays. */
+const nameFor = (kind: Kind, d: Pick<FlowData, "communeName" | "story">) =>
+  d.communeName && d.communeName !== d.story.commune ? d.communeName : kind === d.story.kind ? d.story.commune : "";
 const CURRENCIES: Array<[Currency, string]> = [["GBP", "£ Pounds"], ["EUR", "€ Euros"], ["USD", "$ Dollars"]];
 
-function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPress(): void; icon?: string }) {
+function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPress(): void; icon?: ChipIconName }) {
   return <PressScale accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => { haptic.select(); onPress(); }}
     style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 15, borderRadius: 999, backgroundColor: on ? O.action : O.surface, borderWidth: on ? 0 : 1.5, borderColor: O.outline2 }}>
     {icon ? <ChipIcon name={icon} color={on ? O.onAction : O.ink} /> : null}
@@ -130,14 +136,8 @@ export function NameCommune() {
 
 /* ---------- what you share ---------- */
 
-const ICONS: Record<string, string> = {
-  home: "M4 11l8-7 8 7v9H4z", bolt: "M13 3L5 13h6l-1 8 8-10h-6z", drop: "M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z",
-  wifi: "M3 9a14 14 0 0118 0M6 12.5a9 9 0 0112 0M9 16a4 4 0 016 0M12 19h.01", bank: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18",
-  cart: "M3 4h2l2.5 11h11L21 7H7M9 19h.01M17 19h.01", bag: "M5 8h14l-1 12H6zM9 8a3 3 0 016 0", tv: "M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM9 21h6",
-  bin: "M5 7h14M9 7V4h6v3M6 7l1 13h10l1-13", spray: "M8 10h6v11H8zM10 10V6h3l4-2M17 7h2M17 10h2", leaf: "M5 19C5 10 11 5 20 4c0 9-5 15-14 15zM5 19l7-7", sock: "M9 3h6v9l3 4a3 3 0 01-4.5 4L8 15V3",
-};
-function ChipIcon({ name, color }: { name: string; color: string }) {
-  return <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><Path d={ICONS[name]} /></Svg>;
+function ChipIcon({ name, color }: { name: ChipIconName; color: string }) {
+  return <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><Path d={CHIP_ICONS[name]} /></Svg>;
 }
 
 /** What happens to the picks, said as it will be: chores start by themselves, bills need an amount. */
