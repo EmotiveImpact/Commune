@@ -11,6 +11,8 @@ import { DemoMaths, DemoSettle, DemoSplit } from "../src/opening/screensDemo";
 import { Code, Name, Phone, Signin, Signup } from "../src/opening/screensAccount";
 import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Shares, Trial, Welcome } from "../src/opening/screensSetup";
 import type { Kind } from "../src/opening/stories";
+import { SHARES, picked, startChores } from "../src/opening/shares";
+import { coverKey } from "../src/opening/screensSetup";
 
 const SCREENS: Record<ScreenId, React.ComponentType> = {
   launch: Launch, pick: Pick, invited: Invited, intro: Intro,
@@ -30,7 +32,7 @@ export default function Opening() {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { backend, status, refresh, setCurrent, signIn } = useApp();
-  const { setDisplayName } = usePrefs();
+  const { setDisplayName, setCover } = usePrefs();
   const opening = useOpening();
 
   const onFinish = useCallback(async (d: FlowData) => {
@@ -40,9 +42,10 @@ export default function Opening() {
       router.replace("/sign-in");
       return;
     }
-    // The demo after signing out: a new person gets an empty account of their
-    // own; "I already have an account" opens the sample one.
-    if (backend.mode === "demo" && (status === "signed-out" || opening.signedOut)) {
+    // The demo: a new person, on a first run or after signing out, gets an
+    // empty account of their own; "I already have an account" opens the
+    // sample one. Replayed from Help, it leaves the account in use alone.
+    if (backend.mode === "demo" && (status === "signed-out" || opening.signedOut || !opening.done)) {
       if (d.mode === "new" && !d.returning) backend.startFresh?.(d.name);
       try { await signIn("", ""); } catch { /* the tabs show sign-in */ }
     }
@@ -51,15 +54,18 @@ export default function Opening() {
       let communeId: string | null = null;
       try {
         communeId = await backend.createCommune({ name: d.communeName.trim() || "Our commune", kind: KINDS[d.kind], currency: d.currency });
+        // Everything picked on the way is kept: the cover, the chores, and (below) the bills that need an amount.
+        setCover(communeId, coverKey(d));
+        await startChores(backend, communeId, picked(SHARES[d.kind].chores, d.chores), todayIso());
         await refresh();
         setCurrent(communeId);
       } catch { /* Home still opens; the commune can be made from the menu. */ }
-      opening.save({ done: true, signedOut: false, storyId: d.story.id, communeId, trialStart: todayIso(), plan: d.plan.n, storyCardClosed: false });
+      opening.save({ done: true, signedOut: false, storyId: d.story.id, communeId, trialStart: todayIso(), plan: d.plan.n, storyCardClosed: false, bills: picked(SHARES[d.kind].money, d.money) });
     } else {
       opening.save({ done: true, signedOut: false });
     }
     router.replace("/(tabs)");
-  }, [backend, status, refresh, setCurrent, setDisplayName, opening, router, signIn]);
+  }, [backend, status, refresh, setCurrent, setDisplayName, setCover, opening, router, signIn]);
 
   if (!opening.loaded) return null;
   return <OpeningFlow arrived={arrivalFrom(typeof from === "string" ? from : null)} screens={SCREENS} onFinish={onFinish} backendMode={backend.mode} />;
