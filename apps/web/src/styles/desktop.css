@@ -1,5 +1,5 @@
 /*
- * The computer layout, from 1100px (WIDE in src/ui/useWide.ts): the sidebar,
+ * The computer layout, from 1001px (WIDE in src/ui/useWide.ts): the sidebar,
  * and a page wide enough for cards side by side. Below that width every page
  * keeps its own stylesheet's layout. Parts whose names start with "wide-" are
  * only drawn at this width. docs/DESIGN-LANGUAGE.md, "On a computer", says why
@@ -10,9 +10,9 @@
 /* Holds a page's main button in the top bar without taking room when there is none. */
 .a-header-slot { display: contents; }
 
-@media (min-width: 1100px) {
+@media (min-width: 1001px) {
   /* ---------- Every page: one width, one margin ---------- */
-  .a-body { --wide-edge: max(32px, (100vw - 248px - 1240px) / 2); }
+  .a-body { --wide-edge: max(32px, (100vw - var(--side) - 1240px) / 2); }
   .a-header { padding-inline: var(--wide-edge); }
   .a-body .a-content { padding: 24px 32px 56px; }
   .a-body .screen > * { max-width: 1240px; margin-inline: auto; }
@@ -252,16 +252,69 @@
   .a-body .a-window-frame:has(.c-notifications) .a-window-body { padding: 14px 20px 22px; }
 }
 
-/* A small laptop: two columns where a larger screen has three. */
-@media (min-width: 1100px) and (max-width: 1279px) {
-  .wide-lead:not(.is-short) { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
+/*
+ * A smaller computer keeps the same columns as a large one (the owner's ask,
+ * 22 December 2026). The room comes from a slimmer sidebar, margins and faces,
+ * never from dropping a column or shrinking the text people read.
+ */
+@media (min-width: 1001px) and (max-width: 1439px) {
+  :root { --side: 208px; }
+  .a-body { --wide-edge: 24px; }
+  .a-side { padding-inline: 12px; }
+  .a-body .a-content { padding: 20px 24px 48px; }
+  .wide-lead:not(.is-short) { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; padding-left: 28px; }
   .wide-display { font-size: 34px; line-height: 40px; }
-  .a-body .notes-grid { columns: 2; }
-  .a-body .c-home:not(.is-square, .wide-places) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .a-body .c-home-top { grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; }
-  .a-body .c-home:not(.is-square) .c-home-communes { grid-row: 2; }
-  .a-body .c-home:not(.is-square) .c-home-feed { grid-column: 2; grid-row: 3; }
+  .a-body .c-home { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px 16px; }
+  .a-body .c-home-top { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; padding-left: 28px; }
   .a-body .c-home-top .c-home-display { font-size: 36px; line-height: 42px; }
-  .a-body .c-set { columns: 2; }
+  .a-body .c-home-commune { grid-template-columns: 88px minmax(0, 1fr); }
+  .a-body .c-home-commune-copy { padding-inline: 14px 12px; }
+  .a-body .c-hub-three { gap: 24px 16px; }
+  .a-body .c-hub .is-postcard .c-hub-identity-copy h2 { font-size: 46px; line-height: 50px; }
+  .a-body .c-hub-three .c-facts > div { grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; }
+  .a-body .c-expenses:has(> .wide-side) { grid-template-columns: minmax(0, 1fr) 308px; column-gap: 20px; }
+  .a-body .c-set { column-gap: 16px; }
+  .a-body :is(.c-me, .c-commune-set) { grid-template-columns: 320px minmax(0, 1fr); column-gap: 20px; }
   .wide-log-day { grid-template-columns: 140px minmax(0, 1fr); }
+  /* Rows in a third of the page: smaller faces and buttons, so the name has the line. */
+  .a-body :is(.c-home-needs, .c-home-waiting, .c-home-feed, .c-hub-three, .c-set) .r-row { column-gap: 10px; padding-inline: 14px; }
+  .a-body :is(.c-home-needs, .c-home-waiting, .c-home-feed, .c-hub-three) .r-row .r-btn { padding-inline: 11px; font-size: 13px; }
+  .a-body :is(.c-home-needs, .c-home-waiting, .c-home-feed, .c-hub-three) .r-row .r-face { width: 32px; height: 32px; font-size: 11px; }
+  /* What you choose from sits under its name. */
+  .a-body .c-set .r-row:has(.a-seg, select) { grid-template-columns: auto minmax(0, 1fr); row-gap: 10px; }
+  .a-body .c-set .r-row:has(.a-seg, select) > .r-row-right { grid-column: 2; justify-self: start; }
+  .a-body .wide-person > .r-face { width: 40px; height: 40px; font-size: 14px; }
+  .wide-person { grid-template-columns: 40px 1fr; gap: 2px 12px; padding: 18px; }
+}
+/* The smallest computer window: the same page again, with the margins closed up. */
+@media (min-width: 1001px) and (max-width: 1179px) {
+  :root { --side: 192px; }
+  .a-body { --wide-edge: 20px; }
+  .a-side { padding-inline: 10px; }
+  .a-wordmark { font-size: 30px; }
+  .a-body .a-content { padding-inline: 20px; }
+  .a-header .c-search-trigger { width: 170px; }
+  .a-header .c-search-trigger span { white-space: nowrap; }
+  .a-header .c-search-trigger kbd { display: none; }
+  .a-body .c-home { grid-template-columns: minmax(0, 1.28fr) minmax(0, .95fr) minmax(0, 1fr); column-gap: 12px; }
+  .a-body .c-home-top { grid-template-columns: minmax(0, 1fr) 350px; }
+  .a-body .c-home-top .c-home-display { font-size: 32px; line-height: 38px; }
+  .a-body .c-home-commune { grid-template-columns: 72px minmax(0, 1fr); }
+  .a-body .c-home-feed .r-row { grid-template-columns: auto minmax(0, 1fr); }
+  .a-body .c-home-feed .r-row-right { grid-column: 2; justify-self: start; }
+  .a-body :is(.c-home, .c-hub-three) .r-head :is(h2, .r-link) { white-space: nowrap; }
+  .a-body .c-home-feed .r-head { gap: 6px; }
+  .a-body .c-home-feed .r-head h2 { font-size: 15px; }
+  .a-body .c-home-feed .r-head .r-link { font-size: 13px; }
+  .a-body :is(.c-home-needs, .c-home-waiting) .r-row .r-btn { padding-inline: 9px; }
+  .a-body :is(.c-home-needs, .c-home-waiting, .c-home-feed, .c-hub-three, .c-set) .r-row { column-gap: 9px; padding-inline: 12px; }
+  .a-body .c-hub-three { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
+  .a-body .c-set { column-gap: 12px; }
+  .a-body .c-set .r-row:has(.c-set-value) { grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
+  .a-body .c-set .r-row:has(.c-set-value) > .r-row-right { grid-column: 2; justify-self: start; }
+  .a-body .notes-grid { column-gap: 12px; }
+  .a-body .note-tile { padding: 16px; }
+  .a-body .note-tile .c-facts > div { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 6px; }
+  .a-body .note-tile .c-facts-acts { gap: 8px; }
+  .wide-note-icon { width: 36px; height: 36px; margin-right: 10px; border-radius: 12px; }
 }

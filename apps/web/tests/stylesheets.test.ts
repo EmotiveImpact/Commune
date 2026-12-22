@@ -106,3 +106,17 @@ describe("colours", () => {
     expect(literals).toEqual([]);
   });
 });
+
+describe("the computer layout", () => {
+  const css = withoutComments(read("styles/desktop.css"));
+
+  it("starts at the same width in the styles and in the code", () => {
+    const wide = read("ui/useWide.ts").match(/WIDE = "(\(min-width: \d+px\))"/)?.[1];
+    expect(css.match(/@media ([^{]*) \{/)?.[1]).toBe(wide);
+  });
+
+  it("keeps its columns on a smaller computer instead of dropping to two", () => {
+    const smaller = css.slice(css.indexOf("and (max-width:"));
+    expect(smaller).not.toMatch(/repeat\(2,|columns: 2;/);
+  });
+});

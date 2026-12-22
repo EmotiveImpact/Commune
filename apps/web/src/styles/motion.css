@@ -95,9 +95,9 @@
   position: fixed;
   z-index: 1001;
   /* Beside the sidebar, at the bottom left of the content. */
-  left: calc(248px + 22px);
+  left: calc(var(--side) + 22px);
   bottom: 24px;
-  max-width: min(560px, calc(100vw - 248px - 44px));
+  max-width: min(560px, calc(100vw - var(--side) - 44px));
   pointer-events: none;
 }
 @media (max-width: 560px) {

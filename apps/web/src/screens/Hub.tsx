@@ -8,7 +8,6 @@ import { CoverImage, coverToneClass } from "../ui/CoverImage";
 import { ConfirmRow, NeedsYouList, PayRow, WaitingRow, useMoneyActions } from "../ui/MoneyRows";
 import { TaskRow } from "../ui/TaskRow";
 import { FaceStack, Face, Row, RowButton, RowList, SectionHead } from "../ui/rows";
-import { useMedia } from "../ui/useMedia";
 import { useStanding, type StandingNow } from "../ui/useStanding";
 import { billMonths, byBillDate, hasReport, midSentence, needsYou, people, statusFor, week, type ShareNeed, type WeekItem } from "../data/standing";
 import { count, dayHeading, firstName, monthShort, weekdayShort } from "../data/words";
@@ -28,7 +27,6 @@ import "./Hub.css";
 // commune's photo, four tabs, and in each the same cards in the same order.
 // On a computer the photo is taller and carries the money card, and the week,
 // the people and the shared details sit in three columns below it.
-const POSTCARD = "(min-width: 1080px)";
 
 const NOTICE_DAYS = 14;
 
@@ -428,7 +426,7 @@ export function HubScreen() {
   const setTab = (next: HubTab) => setChosen({ hub: hub.id, tab: next });
   const canInvite = hub.role === "admin";
   const place = placeOf(hub);
-  const postcard = useMedia(POSTCARD);
+  const postcard = useWide();
   const wide = useWide();
   const tabs = <HubTabs tab={tab} onPick={setTab} />;
   return <div className="c-hub">
