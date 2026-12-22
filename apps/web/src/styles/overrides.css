@@ -115,23 +115,12 @@ body,
   flex-wrap: nowrap;
 }
 
-.a-body.is-native .ops-prod .ops-add {
-  width: auto;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
 .a-body.is-native .ops-prod .ops-cuts {
   width: min(340px, calc(100% - 118px));
   min-width: 0;
 }
 
 @media (max-width: 560px) {
-  .ops-prod .ops-add {
-    width: auto;
-    flex: 0 0 auto;
-    margin-left: auto;
-  }
 
   .ops-prod .ops-cuts {
     width: min(340px, calc(100% - 118px));
@@ -166,15 +155,8 @@ body,
 /* Operations was drawn for the light theme only: cream cards with ink text,
    so in dark mode the titles turned light-on-cream and disappeared. Give its
    surfaces the dark card face and keep the approved geometry unchanged. */
-.a-body.is-dark :is(.ops-card, .ops-late, .ops-yours) {
-  background: var(--white);
-  border-color: var(--border);
-}
-.a-body.is-dark :is(.ops-note, .ops-board-head small, .ops-cuts button:not(.is-on), .ops-week-row span) {
+.a-body.is-dark :is(.ops-note, .ops-cuts button:not(.is-on)) {
   color: var(--ink-soft);
-}
-.a-body.is-dark :is(.ops-board-head, .ops-week-day + .ops-week-day) {
-  border-color: var(--border);
 }
 .a-body.is-dark .ops-rotation em {
   background: #1d2330;
@@ -188,9 +170,6 @@ body,
 }
 .a-body.is-dark .ops-rotation i {
   background: var(--border-strong);
-}
-.a-body.is-dark .ops-week-row:hover {
-  background: rgba(217, 235, 229, 0.07);
 }
 .a-body.is-dark .ops-kicker.is-late {
   color: var(--danger);

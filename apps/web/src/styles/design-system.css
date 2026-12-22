@@ -133,7 +133,6 @@
   .a-main:has(.c-home-square) > .a-header.is-home { transition: background-color var(--motion-long) var(--ease-standard); }
   .a-main:has(.c-home-square) > .a-header.is-home:not(.is-scrolled) { background: transparent; backdrop-filter: none; }
   .a-header.is-home + .a-content .c-home-square { margin-top: -68px; }
-  .notes-mobile-search.c-record-filter { width: 100%; }
   /* iOS Safari zooms the whole page into any field under 16px when it gets
      focus, and stays zoomed. Every text field on a phone is 16px. */
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { font-size: 16px !important; }
@@ -541,9 +540,6 @@
 }
 .c-member-actions .c-action-hint {
   text-align: right;
-}
-.ops-card h2 {
-  font-weight: 550;
 }
 .ops-kicker {
   font-weight: 550;

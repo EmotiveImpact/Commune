@@ -6,6 +6,7 @@ import {
   EyeOff,
   FileText,
   KeyRound,
+  Pencil,
   Pin,
   Plus,
   Search,
@@ -23,10 +24,15 @@ import {
   isNotePinned,
   isSecretFact,
   matchesNoteSearch,
-  notePreview,
   noteCategory,
+  ruleLines,
   setNotePinned,
+  shownBody,
+  shownFacts,
 } from "../data/notePresentation";
+import { NoteFacts } from "../ui/NoteFacts";
+import { RowButton } from "../ui/rows";
+import { cx } from "../ui/cx";
 import "./Notes.css";
 
 const TYPE_ICONS = {
@@ -49,6 +55,7 @@ export function NotesScreen() {
     noteKey,
     window: win,
     hubId,
+    hub,
   } = useApp();
   const [filter, setFilter] = useState("All notes");
   // The screen's own search text: a note opened over the screen keeps it,
@@ -61,29 +68,14 @@ export function NotesScreen() {
         (filter === "Pinned" ? isNotePinned(note) : noteCategory(note) === filter)) &&
       matchesNoteSearch(note, noteSearchQuery),
   );
-  const pinned = entries.filter(([, note]) => isNotePinned(note));
-  const others = entries.filter(([, note]) => !isNotePinned(note));
+  // Pinned notes come first; the rest keep the order they were added in.
+  const ordered = [...entries].sort(([, a], [, b]) => Number(isNotePinned(b)) - Number(isNotePinned(a)));
   const filtered = filter !== "All notes" || Boolean(noteSearchQuery.trim());
   const clear = () => {
     setFilter("All notes");
     setNoteSearchQuery("");
   };
-  function section(title: string, rows: typeof entries, primary = false) {
-    if (!rows.length) return null;
-    return (
-      <section
-        className={`notes-section${primary ? " notes-pinned" : ""}`}
-        aria-label={title}
-      >
-        <h2>{title}</h2>
-        <div className="notes-grid">
-          {rows.map(([id, note]) => (
-            <NoteTile key={id} id={id} note={note} selected={Boolean(selected && noteKey === id)} go={go} />
-          ))}
-        </div>
-      </section>
-    );
-  }
+  const add = () => go("note-new");
   return (
     <div className={`notes-layout${selected ? " is-reading" : ""}`}>
       <div className="notes-board">
@@ -107,15 +99,7 @@ export function NotesScreen() {
               <option key={label}>{label}</option>
             ))}
           </select>
-          <button
-            className="a-btn"
-            type="button"
-            onClick={() => go("note-new")}
-          >
-            <Plus size={16} aria-hidden="true" /> Add note
-          </button>
-        </div>
-        <label className="notes-mobile-search c-record-filter">
+          <label className="notes-search c-record-filter">
           <Search size={18} aria-hidden="true" />
           <input
             type="search"
@@ -125,33 +109,33 @@ export function NotesScreen() {
             value={noteSearchQuery}
             onChange={(event) => setNoteSearchQuery(event.target.value)}
           />
-        </label>
-        {section("Pinned", pinned, true)}
-        {section(pinned.length ? "More notes" : "All notes", others)}
-        {!entries.length ? (
-          <div className="notes-empty">
-            <FileText size={30} aria-hidden="true" />
-            <h2>
+          </label>
+          <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a note</RowButton>
+        </div>
+        {ordered.length ? (
+          <ul className="notes-grid" aria-label="Notes">
+            {ordered.map(([id, note]) => (
+              <NoteTile key={id} id={id} note={note} selected={Boolean(selected && noteKey === id)} go={go} />
+            ))}
+          </ul>
+        ) : (
+          <div className="r-panel notes-empty">
+            {filtered ? <h2>
               {noteSearchQuery.trim()
                 ? "No matching notes."
                 : filter === "Pinned"
                   ? "No pinned notes."
-                  : filtered
-                    ? "No notes of this type."
-                    : "No notes yet."}
-            </h2>
+                  : "No notes of this type."}
+            </h2> : null}
             <p>
               {filtered
                 ? "Try another filter or search. Your other notes are still here."
-                : "Keep Wi-Fi, bin day and other shared details in one place."}
+                : `Nothing written down in ${hub.name} yet.`}
             </p>
-            {filtered ? (
-              <button className="a-btn ghost" onClick={clear}>
-                Show all notes
-              </button>
-            ) : null}
+            {filtered ? <RowButton onClick={clear}>Show all notes</RowButton> : null}
           </div>
-        ) : null}
+        )}
+        <RowButton size="md" block className="notes-add" onClick={add}><Plus size={16} aria-hidden="true" />Add a note</RowButton>
       </div>
       {selected ? (
         <NoteReader key={`${hubId}:${noteKey}`} note={selected} id={noteKey} />
@@ -160,31 +144,28 @@ export function NotesScreen() {
   );
 }
 
-// One note on the board. It re-renders when its note does, not as someone
-// types in the search above it.
+// One note in full, as the phone app shows it. It re-renders when its note
+// does, not as someone types in the search above it.
 const NoteTile = memo(function NoteTile({ id, note, selected, go }: {
   id: string; note: NoteCard; selected: boolean; go: AppState["go"];
 }) {
+  const kind = noteCategory(note);
+  const body = shownBody(note);
+  const rules = kind === "House rules" ? ruleLines(body) : [];
   return (
-    <button
-      type="button"
-      className={`note-tile${selected ? " is-selected" : ""}`}
-      data-note-id={id}
-      aria-pressed={selected}
-      onClick={() => go("note", { note: id })}
-    >
-      <span className="note-tile-icon">
-        <NoteIcon type={noteCategory(note)} />
-      </span>
-      <span className="note-tile-copy">
-        <strong>{note.title}</strong>
-        <span className="note-category">{noteCategory(note)}</span>
-        <span className="note-excerpt">{notePreview(note)}</span>
-      </span>
-      {isNotePinned(note) ? (
-        <Pin className="note-pin" size={16} aria-label="Pinned" />
-      ) : null}
-    </button>
+    <li className={cx("note-tile", selected && "is-selected")}>
+      <div className="note-tile-head">
+        <span>
+          {kind !== note.title || isNotePinned(note) ? <small>{kind !== note.title ? kind : ""}
+            {isNotePinned(note) ? <Pin size={13} role="img" aria-label="Pinned" /> : null}</small> : null}
+          <button className="r-plain" type="button" data-note-id={id} aria-pressed={selected} onClick={() => go("note", { note: id })}>{note.title}</button>
+        </span>
+        <RowButton aria-label={`Edit ${note.title}`} onClick={() => go("note-edit", { note: id })}><Pencil size={13} aria-hidden="true" />Edit</RowButton>
+      </div>
+      <NoteFacts note={note} />
+      {rules.length > 1 ? <ol>{rules.map((rule, index) => <li key={index}>{rule}</li>)}</ol>
+        : body ? <p className={cx(shownFacts(note).length > 0 && "is-muted")}>{body}</p> : null}
+    </li>
   );
 });
 
@@ -265,10 +246,7 @@ function NoteReader({ note, id }: { note: NoteCard; id: string }) {
       setSaving(false);
     }
   }
-  // Mask any repeated structured secret in the free-text body too.
-  const safeBody = note.facts
-    .filter(([label, value]) => isSecretFact(label) && value)
-    .reduce((body, [, value]) => body.split(value).join("••••••••"), note.body);
+  const safeBody = shownBody(note);
   return (
     <aside
       className="note-reader"

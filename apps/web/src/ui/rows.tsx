@@ -21,7 +21,7 @@ export function State({ text, tone = "plain" }: { text: string; tone?: Tone }) {
 }
 
 /** Someone's face, from whichever commune knows them; their initials where they have no photo. */
-export function Face({ userId, name, size = 36, communeId }: { userId?: string | null; name: string; size?: 22 | 28 | 32 | 36 | 44 | 52; communeId?: string }) {
+export function Face({ userId, name, size = 36, communeId }: { userId?: string | null; name: string; size?: 22 | 28 | 32 | 36 | 44 | 52 | 88; communeId?: string }) {
   const { places, you, session } = useApp();
   if (userId && userId === (session?.userId ?? you.id)) return <Avatar tone="maya" initials={you.initials || initialsOf(name)} className={cx("r-face", `is-${size}`)} decorative />;
   const ordered = communeId ? [...places].sort((a, b) => Number(b.id === communeId) - Number(a.id === communeId)) : places;
@@ -58,7 +58,7 @@ export function RowList({ children, label, labelledBy, className }: { children: 
  * One row. Pressing anywhere on it opens what it is about; a button on the
  * right acts on it and is pressed on its own.
  */
-export function Row({ left, title, meta, right, onOpen, openLabel, late = false, children, className }: {
+export function Row({ left, title, meta, right, onOpen, openLabel, late = false, children, className, id, marked = false }: {
   left?: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode;
   onOpen?: () => void;
   /** Said after the title for a screen reader, when the title alone does not say what opens. */
@@ -67,8 +67,11 @@ export function Row({ left, title, meta, right, onOpen, openLabel, late = false,
   /** Something the row asks, under it. */
   children?: ReactNode;
   className?: string;
+  /** Where a search result lands, and that it just has. */
+  id?: string;
+  marked?: boolean;
 }) {
-  return <li className={cx("r-row", late && "is-late", className)} data-row="" data-flip="">
+  return <li id={id} tabIndex={id ? -1 : undefined} className={cx("r-row", late && "is-late", marked && "is-marked", className)} data-row="" data-flip="">
     {left ? <span className="r-row-left">{left}</span> : null}
     <span className="r-row-main">
       {onOpen

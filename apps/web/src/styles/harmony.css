@@ -32,20 +32,10 @@
   font: 600 20px/27px var(--font);
   letter-spacing: -0.02em;
 }
-/* Headlines: the website's light display type. */
-.ops-yours > h2 {
-  font-family: var(--font-display);
-  font-weight: 400;
-}
 /* Headings inside a page are the phone app's: Inter, 17px, semibold. */
-.a-content :is(.a-panel, .a-card) h2,
-.ops-board-head > span {
+.a-content :is(.a-panel, .a-card) h2 {
   font: 600 17px/24px var(--font);
   letter-spacing: -0.01em;
-}
-.ops-yours > h2 {
-  font-size: 30px;
-  letter-spacing: -0.035em;
 }
 .c-home-display {
   font-weight: 400;
@@ -58,14 +48,12 @@
 /* Buttons: the website's round shape (set with each button, through
    --radius-pill), in the app's green. */
 .a-body .a-btn:not(.ghost, .danger),
-.a-body .ops-add,
 .a-body :is(.a-seg, .a-note-types) button.is-on,
 .a-body .c-split-methods button[aria-pressed=true] {
   background: var(--action);
   color: var(--on-action);
 }
-.a-body .a-btn:not(.ghost, .danger):hover:not(:disabled),
-.a-body .ops-add:hover:not(:disabled) {
+.a-body .a-btn:not(.ghost, .danger):hover:not(:disabled) {
   background: var(--action-hover);
 }
 .c-home {

@@ -6,10 +6,6 @@
 .c-expenses > .c-commune-bar { margin: 0; }
 .c-expenses-tools { display: flex; align-items: center; gap: 10px; }
 .c-expenses-tools .c-record-filter { margin-left: auto; }
-.c-pills { display: flex; gap: 6px; }
-.c-pill { position: relative; height: 34px; padding: 0 14px; border: 1px solid var(--r-line-strong); border-radius: var(--radius-pill); background: var(--r-surface); color: var(--r-ink); font: 500 13px/18px var(--font); white-space: nowrap; cursor: pointer; }
-.c-pill::after { content: ""; position: absolute; inset: -6px 0; }
-.c-pill.is-on { border-color: var(--r-frame); background: var(--r-frame); color: var(--r-on-frame); font-weight: 600; }
 .c-expenses-sum { margin: 0; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); font-variant-numeric: tabular-nums; }
 .c-expense-months { display: grid; gap: 18px; }
 .c-expense-month { display: grid; gap: 8px; min-width: 0; }

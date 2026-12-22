@@ -28,7 +28,7 @@ const BASIC: NavItem[] = [
   { id: "recurring", label: "Recurring", icon: "recurring" },
   { id: "funds", label: "Funds", icon: "funds" },
   { id: "notes", label: "Notes", icon: "notes" },
-  { id: "operations", label: "Operations", icon: "operations" },
+  { id: "operations", label: "Chores", icon: "operations" },
 ];
 
 // The phone menu has no other route to these in basic mode.
@@ -52,7 +52,7 @@ const INSIGHTS: NavItem[] = [
 
 const PEOPLE: NavItem[] = [
   { id: "members", label: "Members", icon: "members" },
-  { id: "operations", label: "Operations", icon: "operations" },
+  { id: "operations", label: "Chores", icon: "operations" },
   { id: "notes", label: "Notes", icon: "notes" },
 ];
 

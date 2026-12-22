@@ -2435,14 +2435,6 @@ button.a-item {
   font-family: inherit;
 }
 
-.ops-add {
-  align-self: start;
-  gap: 7px;
-  background: var(--sage);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
 .operation-delete {
   padding: 14px 16px;
   border: 1px solid rgba(155, 78, 53, 0.22);
@@ -2628,19 +2620,6 @@ button.a-item {
   outline: none;
 }
 
-@media (max-width: 560px) {
-
-  .ops-add {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-.a-body.is-native .ops-add {
-  width: 100%;
-  justify-content: center;
-}
-
 .ops-prod {
   display: grid;
   gap: 16px;
@@ -2660,15 +2639,6 @@ button.a-item {
   padding: 0;
   border: 0;
   background: transparent;
-  box-shadow: none;
-}
-
-.ops-prod .ops-add {
-  flex: 0 0 auto;
-  height: 38px;
-  background: var(--sage);
-  color: #fff;
-  border-color: var(--sage);
   box-shadow: none;
 }
 
@@ -2703,27 +2673,9 @@ button.a-item {
   box-shadow: none;
 }
 
-.ops-stack {
-  display: grid;
-  gap: 16px;
-}
-
 /* Clipped to its corners with clip-path, not overflow: Chromium counts a card
    with overflow clipping as shifted even while a transform holds it in place,
    so cards that make room (ui/motion.ts) would read as layout shift. */
-.ops-card {
-  clip-path: inset(0 round 22px);
-  border: 1px solid rgba(26, 30, 43, 0.06);
-  border-radius: 22px;
-  background: #fffdf9;
-  box-shadow: none;
-}
-
-.ops-late,
-.ops-yours {
-  padding: 22px 24px 20px;
-  background: #fffdf9;
-}
 
 .ops-kicker {
   margin: 0;
@@ -2738,31 +2690,11 @@ button.a-item {
   color: #a54e35;
 }
 
-.ops-card h2 {
-  margin: 6px 0 8px;
-  font-size: clamp(1.45rem, 2vw, 1.85rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
-}
-
 .ops-note {
   margin: 0;
   color: #6f756f;
   font-size: 13px;
   line-height: 1.55;
-}
-
-.ops-yours-row {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .ops-rotation {
@@ -2802,89 +2734,7 @@ button.a-item {
   background: #c8c1b7;
 }
 
-.ops-late-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.ops-board-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 22px;
-  border-bottom: 1px solid rgba(26, 30, 43, 0.06);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.ops-board-head small {
-  color: #6f756f;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ops-week-list {
-  padding: 6px 10px 10px;
-}
-
-.ops-week-day {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: 8px;
-  align-items: start;
-  padding: 6px 8px;
-}
-
-.ops-week-day + .ops-week-day {
-  border-top: 1px solid rgba(26, 30, 43, 0.05);
-}
-
 /* Calendar appearance is shared in calendar-date.css. */
-.ops-week-items {
-  display: grid;
-  gap: 6px;
-}
-
-.ops-week-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  align-items: center;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ops-week-row:hover {
-  background: #f6f3ee;
-}
-
-.ops-week-row strong {
-  font-size: 14px;
-  letter-spacing: -0.02em;
-}
-
-.ops-week-row span,
-.ops-week-empty {
-  color: #6f756f;
-  font-size: 12px;
-}
-
-.ops-week-row.is-event strong {
-  font-weight: 650;
-}
-
-.ops-week-empty {
-  padding: 16px 0 22px;
-}
 
 .ops-people {
   display: grid;
@@ -3171,23 +3021,6 @@ button.a-item {
     grid-template-columns: 1fr 1fr;
   }
 
-  .ops-week-day {
-    grid-template-columns: 56px 1fr;
-  }
-
-  .ops-week-date {
-    width: min(100%, 52px);
-  }
-
-  .ops-week-date strong {
-    font-size: 22px;
-  }
-
-  .ops-week-row {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-
   .ops-month-selected {
     grid-template-columns: 1fr;
   }
@@ -3201,29 +3034,8 @@ button.a-item {
   align-items: center;
 }
 
-.a-body.is-native .ops-prod .ops-add {
-  margin-left: auto;
-}
-
 .a-body.is-native .ops-cuts {
   width: min(280px, calc(100% - 132px));
-}
-
-.a-body.is-native .ops-week-day {
-  grid-template-columns: 56px 1fr;
-}
-
-.a-body.is-native .ops-week-date {
-  width: min(100%, 52px);
-}
-
-.a-body.is-native .ops-week-date strong {
-  font-size: 22px;
-}
-
-.a-body.is-native .ops-week-row {
-  grid-template-columns: 1fr;
-  gap: 2px;
 }
 
 .a-body.is-native .ops-people {

@@ -766,7 +766,7 @@ export function hubFromSnapshot(
       { go: "settle", kicker: "Settle", title: moves.length ? oweLabel : "You’re even", hint: moves.length ? money(moneyFocus, currency) : "No outstanding shares involving you" },
       { go: "funds", kicker: "Funds", title: `${snapshot.funds.length} funds`, hint: `${money(fundTotal, currency)} recorded in` },
       { go: "notes", kicker: "Notes", title: `${notes.length} notes`, hint: "Shared information" },
-      { go: "operations", kicker: "Operations", title: `${snapshot.operations?.length ?? 0} items`, hint: "The week ahead" },
+      { go: "operations", kicker: "Chores", title: `${snapshot.operations?.length ?? 0} items`, hint: "The week ahead" },
     ],
   };
 }

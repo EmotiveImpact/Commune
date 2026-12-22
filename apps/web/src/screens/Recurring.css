@@ -1,0 +1,23 @@
+/* Bills that repeat (apps/native/app/recurring.tsx). */
+@layer screens {
+.c-repeats { display: grid; gap: 14px; max-width: 760px; }
+.c-repeats > * { min-width: 0; }
+.c-repeats-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.c-repeats-head p { margin: 0; padding: 0 4px; max-width: 52ch; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
+.c-repeats-none { padding: 18px 16px; }
+.c-repeats-none p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
+.c-repeat > .r-row-left { align-self: start; }
+.c-repeat.is-paused > .r-row-left { opacity: 0.5; }
+.c-repeat .r-row-title { font-weight: 600; line-height: 20px; }
+.r-row.c-repeat > .r-row-more { margin: 10px 0 0 56px; }
+.c-repeat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.r-row.c-repeat .c-repeat-acts > .r-btn { margin-left: 0; }
+.c-repeat-acts > .r-link { margin-left: 8px; }
+.c-repeat .c-period-history { margin-top: 12px; }
+/* The button above the list does this on a computer. */
+.c-repeats-add { display: none; }
+@media (max-width: 560px) {
+  .c-repeats-head > .r-btn { display: none; }
+  .c-repeats-add { display: inline-flex; }
+}
+}

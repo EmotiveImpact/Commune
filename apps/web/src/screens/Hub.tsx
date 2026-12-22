@@ -11,12 +11,12 @@ import { FaceStack, Face, Row, RowButton, RowList, SectionHead } from "../ui/row
 import { useStanding, type StandingNow } from "../ui/useStanding";
 import { hasReport, midSentence, needsYou, people, statusFor, week, type ShareNeed, type WeekItem } from "../data/standing";
 import { count, dayHeading, firstName, monthShort, weekdayShort } from "../data/words";
-import { isNotePinned, isSecretFact, noteCategory } from "../data/notePresentation";
+import { isNotePinned, noteCategory, shownFacts } from "../data/notePresentation";
+import { NoteFacts } from "../ui/NoteFacts";
 import { addDays, dateFromIso, isoFromDate, todayIso } from "../data/operations";
 import { formatTimestampDay } from "../data/reminders";
 import type { Hub, NoteCard } from "../data/household";
 import { money, type Snapshot } from "../live/model";
-import { showToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
 import "./Hub.css";
 
@@ -194,35 +194,12 @@ function People({ snapshot, now }: { snapshot: Snapshot; now: StandingNow }) {
   </section>;
 }
 
-const PHONE = /^\+?[\d ()-]{7,}$/;
-const HIDDEN_FACTS = ["Who can see", "This Hub"];
-const isSecret = (label: string) => isSecretFact(label) || /\bcode\b/i.test(label);
-/** Shorter names for a few stored labels, so they fit beside their value. */
-const SHOWN_LABEL: Record<string, string> = { "Contact name": "Name", Role: "Does", Collection: "Collected", Where: "Goes", "Who to call": "Call" };
-
 /** A shared detail as a card. Passwords and codes stay dots until asked for. */
 function Essential({ id, note }: { id: string; note: NoteCard }) {
   const { go } = useApp();
-  const [shown, setShown] = useState(false);
-  const facts = note.facts.filter(([label, value]) => !HIDDEN_FACTS.includes(label) && value).slice(0, 3);
-  async function copy(label: string, value: string) {
-    try { await navigator.clipboard.writeText(value); showToast({ text: `Copied ${label.toLowerCase()}.` }); }
-    catch { setShown(true); showToast({ text: "Select it to copy." }); }
-  }
   return <li className="c-hub-essential">
     <h3><button type="button" onClick={() => go("note", { note: id })}>{note.title}</button></h3>
-    {facts.length ? <dl>{facts.map(([label, value]) => {
-      const secret = isSecret(label);
-      const name = (SHOWN_LABEL[label] ?? label);
-      const said = `${note.title} ${name.toLowerCase()}`;
-      return <div key={label}><dt>{name}</dt>
-        <dd className={cx(secret && shown && "is-shown")}>{secret && !shown ? <span aria-label="Hidden">••••••••</span> : value}</dd>
-        {secret ? <span className="c-hub-fact-acts">
-          <button className="r-link" type="button" aria-pressed={shown} aria-label={`${shown ? "Hide" : "Show"} ${said}`} onClick={() => setShown((now) => !now)}>{shown ? "Hide" : "Show"}</button>
-          <button className="r-link" type="button" aria-label={`Copy ${said}`} onClick={() => void copy(name, value)}>Copy</button>
-        </span> : PHONE.test(value.trim()) ? <a className="r-link" href={`tel:${value.replace(/[^\d+]/g, "")}`} aria-label={`Call ${said}`}>Call</a> : null}
-      </div>;
-    })}</dl> : <p>{(note.lede || note.body).slice(0, 120)}</p>}
+    {shownFacts(note).length ? <NoteFacts note={note} limit={3} /> : <p>{(note.lede || note.body).slice(0, 120)}</p>}
   </li>;
 }
 

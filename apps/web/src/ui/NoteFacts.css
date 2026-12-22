@@ -1,0 +1,9 @@
+@layer screens {
+.c-facts { display: grid; gap: 6px; margin: 0; }
+.c-facts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 24px; font-size: 13px; line-height: 18px; }
+.c-facts dt { color: var(--r-ink-2); }
+.c-facts dd { margin: 0; font-weight: 500; color: var(--r-ink); overflow-wrap: anywhere; }
+.c-facts dd.is-shown { font: 13px/18px ui-monospace, Menlo, monospace; }
+.c-facts .c-facts-acts { display: flex; gap: 14px; }
+.c-facts .r-link { font-size: 13px; line-height: 18px; }
+}

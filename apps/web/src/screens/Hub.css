@@ -119,12 +119,8 @@
 .c-hub-essential { display: grid; gap: 10px; min-width: 0; padding: 14px 16px; border-radius: 16px; background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); }
 .c-hub-essential h3 { font-size: 16px; line-height: 21px; font-weight: 600; }
 .c-hub-essential h3 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.c-hub-essential dl { display: grid; gap: 6px; }
-.c-hub-essential dl div { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 24px; font-size: 14px; line-height: 20px; }
-.c-hub-essential :is(dt, p) { color: var(--r-ink-2); }
-.c-hub-essential dd { overflow-wrap: anywhere; }
-.c-hub-essential dd.is-shown { font: 13.5px/20px ui-monospace, Menlo, monospace; }
-.c-hub-fact-acts { display: flex; gap: 14px; }
+.c-hub-essential p { color: var(--r-ink-2); }
+.c-hub-essential .c-facts > div { font-size: 14px; line-height: 20px; }
 .c-hub-notes .c-hub-foot { width: 100%; max-width: 520px; margin: 4px auto 0; }
 
 /* ---------- Notices: shown only when there are any ---------- */
