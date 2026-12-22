@@ -1,10 +1,9 @@
 /* Settle by person (apps/native/app/(tabs)/settle.tsx and settle-with). On a
    computer the repayments already made sit beside the list. */
 @layer screens {
-.c-settle:not(.c-with-beside) { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px; align-items: start; }
-.c-settle:not(.c-with-beside):not(:has(> .c-settle-recent)) { grid-template-columns: minmax(0, 720px); }
+.c-settle { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px; align-items: start; }
+.c-settle:not(:has(> .c-settle-recent)) { grid-template-columns: minmax(0, 720px); }
 .c-settle-main { display: grid; gap: 18px; min-width: 0; }
-.c-settle-side { display: grid; gap: 28px; }
 .c-settle-head { display: grid; gap: 6px; padding: 0 4px; }
 .c-settle-headline { margin: 0; font: 600 21px/28px var(--font); letter-spacing: -0.02em; color: var(--r-ink); text-wrap: balance; }
 .c-settle-head p { margin: 0; font-size: 14px; line-height: 20px; color: var(--r-ink-2); }
@@ -25,7 +24,7 @@
 .c-you-and-links { display: flex; justify-content: center; gap: 24px; padding: 6px 0 2px; }
 
 @media (max-width: 1000px) {
-  .c-settle:not(.c-with-beside) { grid-template-columns: minmax(0, 1fr); }
+  .c-settle { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
   /* The phone app's Settle ends at its list; each bill keeps its own history. */
@@ -34,5 +33,5 @@
 }
 @layer overrides {
 .c-product-dialog.c-you-and { width: min(480px, calc(100vw - 32px)); padding: 22px; background: var(--paper); }
-:is(.c-product-dialog, .c-beside).c-you-and > h2 { margin: 1px 44px 2px 66px; font: 600 19px/26px var(--font); letter-spacing: -0.01em; }
+.c-product-dialog.c-you-and > h2 { margin: 1px 44px 2px 66px; font: 600 19px/26px var(--font); letter-spacing: -0.01em; }
 }

@@ -29,7 +29,6 @@ import { PillChoice } from "../ui/PillChoice";
 import { SheetField, SheetFoot } from "../ui/SheetForm";
 import { PayeeLinks, PayLinksEditor } from "../ui/PayLinks";
 import { Bill } from "./Bill";
-import { useBillBeside } from "../ui/Beside";
 import { Notifications } from "./Notifications";
 
 // Schedule items and announcements open less often: their windows load when
@@ -69,9 +68,7 @@ export function Windows() {
   } = useApp();
   const frameRef = useRef<HTMLDivElement>(null);
   const inlineNote = window === "note" && screen === "notes" && Boolean(notes[noteKey]);
-  // In a wide window a bill opens beside Expenses instead.
-  const inline = useBillBeside() || inlineNote;
-  const isOpen = Boolean(window) && !inline;
+  const isOpen = Boolean(window) && !inlineNote;
   // Escape, the backdrop and the close button ask first when typed text
   // would be lost. Cancel in a form is a choice already made.
   const typed = useTypedText();
@@ -123,7 +120,7 @@ export function Windows() {
     };
   }, [isOpen]);
   useEffect(() => { if (window) frameRef.current?.focus(); }, [window]);
-  if (!window || inline) return null;
+  if (!window || inlineNote) return null;
   const waitingForRecord = (contentLoading && ["expense", "expense-paid", "note", "note-edit", "operation", "operation-edit"].includes(window)) || !!expenseRead;
   const recordError = contentLoading ? contentError : expenseRead === "failed" ? "That expense couldn’t be loaded. Try again." : null;
   const title =
