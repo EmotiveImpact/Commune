@@ -11,7 +11,8 @@ import Svg, { Path } from "react-native-svg";
 import { Text } from "../ui/text";
 import { PressScale, haptic, useCalm } from "../ui/motion";
 import { LATE_SHARE, STEP_MINUTES, hoursOf, inWorkingTime, shortTime, timeBack } from "../lib/timeBack";
-import { MONEY_CHIPS, useFlow } from "./flow";
+import { useFlow } from "./flow";
+import { picked, SHARES } from "./shares";
 import { CloseX, Drawer, Foot, Handle, LinkBtn, O, Pill, RowC, St, TopBar, type } from "./ui";
 
 const SPANS = [1, 3, 5] as const;
@@ -65,7 +66,7 @@ function Spans({ value, onChange }: { value: Span; onChange(s: Span): void }) {
       const on = s === value;
       return <Pressable key={s} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => { haptic.select(); onChange(s); }}
         style={{ flex: 1, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: on ? O.surface : "transparent",
-          shadowColor: O.ink, shadowOpacity: on ? 0.08 : 0, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
+          shadowColor: O.shadow, shadowOpacity: on ? 0.08 : 0, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
         <Text style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? O.ink : O.ink2 }}>{s === 1 ? "1 year" : `${s} years`}</Text>
       </Pressable>;
     })}
@@ -83,7 +84,7 @@ export function TimeBackScreen() {
   const flow = useFlow();
   const [span, setSpan] = useState<Span>(1);
   const [how, setHow] = useState(false);
-  const bills = MONEY_CHIPS.filter((_, i) => flow.money[i]).map(([n]) => n);
+  const bills = picked(SHARES[flow.kind].money, flow.money);
   const chores = flow.chores.filter(Boolean).length;
   const people = flow.household;
   const year = timeBack({ bills, chores, people });

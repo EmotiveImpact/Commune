@@ -26,6 +26,9 @@ internal object ReceiptReader {
   /** The longest side a photo is read at, as on the iPhone: small print stays sharp without holding the whole photo in memory. */
   private const val LONGEST_SIDE = 3000
 
+  /** The longest side a small picture is drawn up to, as on the iPhone: a receipt saved from a web page can print each line a few pixels tall. */
+  private const val ENLARGED_SIDE = 2000
+
   private val reader by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
   /** Must not be called on the main thread: it waits for the reader. */
@@ -55,7 +58,7 @@ internal object ReceiptReader {
 
   private fun apart(a: Point, b: Point) = hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble())
 
-  /** The photo, no longer than LONGEST_SIDE, turned as the camera said it was held. */
+  /** The photo, no longer than LONGEST_SIDE and no shorter than ENLARGED_SIDE, turned as the camera said it was held. */
   fun upright(context: Context, uri: Uri): Bitmap {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -79,8 +82,13 @@ internal object ReceiptReader {
       ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
       ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
     }
-    val scale = LONGEST_SIDE.toFloat() / max(decoded.width, decoded.height)
-    if (scale < 1f) matrix.postScale(scale, scale)
+    val longest = max(decoded.width, decoded.height)
+    val scale = when {
+      longest > LONGEST_SIDE -> LONGEST_SIDE.toFloat() / longest
+      longest < ENLARGED_SIDE -> ENLARGED_SIDE.toFloat() / longest
+      else -> 1f
+    }
+    if (scale != 1f) matrix.postScale(scale, scale)
     if (matrix.isIdentity) return decoded
     val turned = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
     if (turned !== decoded) decoded.recycle()

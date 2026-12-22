@@ -41,6 +41,8 @@ export const BILLS_PER_YEAR: Record<string, number> = {
   "Food shop": 52,
   Takeaways: 24,
   Streaming: 12,
+  // A workspace.
+  Lunches: 52,
 };
 
 export type TimeBackInput = {

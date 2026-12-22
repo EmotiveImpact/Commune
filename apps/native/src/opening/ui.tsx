@@ -1,8 +1,7 @@
 /**
  * The building blocks of the opening flow, drawn to prototype v6: the same
  * colours, type sizes, pills and drawers, and the same calm motion (one
- * easing, no bounce). Colours are the app's light tokens; the opening is
- * designed for the light canvas.
+ * easing, no bounce). Colours are the app's light and dark tokens.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View, useWindowDimensions, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
@@ -17,13 +16,45 @@ import { IMAGES, type ImageKey } from "./images";
 import { CAST, type CastId } from "./stories";
 import type { Who } from "./engine";
 
-export const O = {
-  stage: "#0e1622", stage2: "#14243b", stageInk: "#f5f1ea", stageInk2: "rgba(245,241,234,0.6)",
-  canvas: "#f5f1ea", recessed: "#eee8de", surface: "#ffffff", frame: "#14243b",
-  ink: "#1a1e2b", ink2: "#59675f", outline: "rgba(26,30,43,0.13)", outline2: "rgba(26,30,43,0.075)",
-  action: "#2d6a4f", actionPress: "#1b4332", pale: "#dce8d3", settled: "#d9ebe5", onSettled: "#1b4332",
-  attention: "#8a4b1f", attentionSoft: "#f7e8d6", monzo: "#14233c",
+const LIGHT = {
+  // The stage is the navy behind the launch, sign-in and loading: the same in light and dark.
+  stage: "#0e1622", stage2: "#14243b", stageInk: "#f5f1ea", stageInk2: "rgba(245,241,234,0.6)", stagePale: "#dce8d3", onStagePale: "#1b4332",
+  canvas: "#f5f1ea", canvasClear: "rgba(245,241,234,0)", recessed: "#eee8de", surface: "#ffffff", frame: "#14243b", you: "#14243b",
+  ink: "#1a1e2b", ink2: "#59675f", hint: "rgba(26,30,43,0.42)", outline: "rgba(26,30,43,0.13)", outline2: "rgba(26,30,43,0.075)", shadow: "#1a1e2b",
+  action: "#2d6a4f", actionPress: "#1b4332", onAction: "#ffffff", pale: "#dce8d3", settled: "#d9ebe5", onSettled: "#1b4332",
+  attention: "#8a4b1f", attentionSoft: "#f7e8d6", monzo: "#14233c", apple: "#000000", onApple: "#ffffff", glass: "rgba(255,255,255,", glassTint: "light" as "light" | "dark",
 };
+export type Paint = typeof LIGHT;
+const DARK: Paint = {
+  ...LIGHT,
+  canvas: "#13161d", canvasClear: "rgba(19,22,29,0)", recessed: "#191d26", surface: "#1e2330", frame: "#0d1016", you: "#2a3550",
+  ink: "#f2ede4", ink2: "#a9b4ae", hint: "rgba(242,237,228,0.42)", outline: "rgba(242,237,228,0.14)", outline2: "rgba(242,237,228,0.08)", shadow: "#000000",
+  action: "#7cc39f", actionPress: "#5fa984", onAction: "#0c1912", pale: "#1d3a2d", settled: "#1d3a2d", onSettled: "#bfe3cf",
+  attention: "#ebb886", attentionSoft: "#392b1e", apple: "#ffffff", onApple: "#000000", glass: "rgba(30,35,48,", glassTint: "dark",
+};
+
+const typeIn = (o: Paint) => StyleSheet.create({
+  h1: { fontSize: 38, lineHeight: 38 * 1.04, letterSpacing: -0.035 * 38, fontWeight: "400" },
+  h2: { fontSize: 31, lineHeight: 31 * 1.08, letterSpacing: -0.03 * 31, fontWeight: "400", color: o.ink },
+  lede: { fontSize: 16, lineHeight: 16 * 1.45, color: o.ink2, marginTop: 10 },
+  eyebrow: { fontSize: 11.5, lineHeight: 13, letterSpacing: 0.11 * 11.5, fontWeight: "600", textTransform: "uppercase" },
+  small: { fontSize: 13, lineHeight: 13 * 1.45, color: o.ink2 },
+  num: { fontVariant: ["tabular-nums"] },
+});
+const LIGHT_TYPE = typeIn(LIGHT);
+const DARK_TYPE = typeIn(DARK);
+
+/**
+ * The colours and type the opening is drawn in. OpeningFlow, the only thing
+ * that draws these screens, calls paintOpening before it renders them, so
+ * read both while rendering: a style kept outside a component stays light.
+ */
+export let O: Paint = LIGHT;
+export let type = LIGHT_TYPE;
+export function paintOpening(dark: boolean) {
+  O = dark ? DARK : LIGHT;
+  type = dark ? DARK_TYPE : LIGHT_TYPE;
+}
 export const EASE = Easing.bezier(0.32, 0.72, 0, 1);
 export const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
 
@@ -37,15 +68,6 @@ export const FILL = { position: "absolute" as const, top: 0, left: 0, width: "10
 export function Wordmark({ size, color = "#fff", style }: { size: number; color?: string; style?: StyleProp<TextStyle> }) {
   return <Text accessibilityLabel="commune." style={[{ fontSize: size, color, fontFamily: size >= 30 ? "CommuneWordmark36" : "CommuneWordmark25", letterSpacing: -0.059 * size, lineHeight: size * 1.1 }, style]}>commune.</Text>;
 }
-
-export const type = StyleSheet.create({
-  h1: { fontSize: 38, lineHeight: 38 * 1.04, letterSpacing: -0.035 * 38, fontWeight: "400" },
-  h2: { fontSize: 31, lineHeight: 31 * 1.08, letterSpacing: -0.03 * 31, fontWeight: "400", color: O.ink },
-  lede: { fontSize: 16, lineHeight: 16 * 1.45, color: O.ink2, marginTop: 10 },
-  eyebrow: { fontSize: 11.5, lineHeight: 13, letterSpacing: 0.11 * 11.5, fontWeight: "600", textTransform: "uppercase" },
-  small: { fontSize: 13, lineHeight: 13 * 1.45, color: O.ink2 },
-  num: { fontVariant: ["tabular-nums"] },
-});
 
 /** Items on a screen arrive one after another: a rise of 14 and a fade, 55 ms apart. */
 export function St({ i = 0, children, style, base = 130 }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle>; base?: number }) {
@@ -69,8 +91,8 @@ type PillKind = "action" | "light" | "black" | "ghost" | "glass";
 export function Pill({ label, onPress, kind = "action", icon, disabled, height = 56, fontSize = 17, style, accessibilityLabel }: {
   label: ReactNode; onPress?: () => void; kind?: PillKind; icon?: ReactNode; disabled?: boolean; height?: number; fontSize?: number; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
 }) {
-  const bg = { action: O.action, light: "#fff", black: "#000", ghost: "transparent", glass: "rgba(255,255,255,0.16)" }[kind];
-  const fg = kind === "light" || kind === "ghost" ? O.ink : "#fff";
+  const bg = { action: O.action, light: O.surface, black: O.apple, ghost: "transparent", glass: "rgba(255,255,255,0.16)" }[kind];
+  const fg = { action: O.onAction, light: O.ink, black: O.onApple, ghost: O.ink, glass: "#fff" }[kind];
   const ring = kind === "light" ? O.outline : kind === "ghost" ? O.outline : kind === "glass" ? "rgba(255,255,255,0.28)" : "transparent";
   return <PressScale accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (typeof label === "string" ? label : undefined)} accessibilityState={{ disabled: !!disabled }}
     disabled={disabled} scaleTo={0.975} onPress={() => { haptic.light(); onPress?.(); }}
@@ -91,7 +113,7 @@ export function LinkBtn({ text, strong, onPress, color = O.ink, strongColor, sty
 export function Chevron({ color = O.ink, size = 18 }: { color?: string; size?: number }) {
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M15 18l-6-6 6-6" /></Svg>;
 }
-export function Tick({ size = 14, color = "#fff", width = 3 }: { size?: number; color?: string; width?: number }) {
+export function Tick({ size = 14, color = O.onAction, width = 3 }: { size?: number; color?: string; width?: number }) {
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"><Path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
 }
 export function Cross({ size = 14, color = O.ink }: { size?: number; color?: string }) {
@@ -141,7 +163,7 @@ export function Av({ who, size = 44, ring, style }: { who: Who; size?: number; r
     style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: O.settled }, r as ImageStyle, style as StyleProp<ImageStyle>]} />;
 }
 export function YouAv({ size = 44, initial = "Y", style }: { size?: number; initial?: string; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: O.frame, alignItems: "center", justifyContent: "center" }, style]}>
+  return <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: O.you, alignItems: "center", justifyContent: "center" }, style]}>
     <Text style={{ color: "#f5f1ea", fontSize: Math.round(size * 0.34), fontWeight: "600" }}>{initial}</Text>
   </View>;
 }
@@ -152,11 +174,11 @@ export function Ini({ name, i, size = 34, style }: { name: string; i: number; si
   </View>;
 }
 
-/** Frosted white glass for cards laid over photos. */
-export function Glass({ children, style, alpha = 0.82, radius = 22 }: { children: ReactNode; style?: StyleProp<ViewStyle>; alpha?: number; radius?: number }) {
+/** Frosted glass for cards laid over photos: white, or the dark surface. `clear` is the faint white one behind white words. */
+export function Glass({ children, style, alpha = 0.82, radius = 22, clear }: { clear?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; alpha?: number; radius?: number }) {
   return <View style={[{ borderRadius: radius, overflow: "hidden", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 12 } }, style]}>
-    <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(255,255,255,${alpha})` }]} />
+    <BlurView intensity={40} tint={clear ? "light" : O.glassTint} style={StyleSheet.absoluteFill} />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: `${clear ? "rgba(255,255,255," : O.glass}${alpha})` }]} />
     {children}
   </View>;
 }
