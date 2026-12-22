@@ -38,7 +38,8 @@ export function chooseBackend(): Backend {
       authUrl, dataUrl, site: process.env.EXPO_PUBLIC_COMMUNE_SITE?.trim() || "https://app.ourcommune.io",
       store: sessionStore, ownCookies: Platform.OS !== "web", emailUrl: process.env.EXPO_PUBLIC_COMMUNE_EMAIL_URL?.trim() || undefined,
     }), {
-      code: true, password: true, number: false,
+      // WhatsApp needs Commune's business number and the webhook that reads its messages first.
+      code: true, password: true, number: false, whatsapp: false,
       // Each needs its keys in Neon Auth and a return page on the website first.
       apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "true", google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === "true",
     });

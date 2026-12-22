@@ -46,6 +46,18 @@ numbered 0048 because 0045 to 0047 are taken on other open branches; apply it
 after 0044 and before any client that offers typing a code. Test:
 `tests/join_short_codes.sql`.
 
+Confirmed phone numbers, **0050** (local only), hold the one number each
+account proves at sign-up, by WhatsApp or a texted code
+(`commune_private.confirmed_phones`, E.164, unique so a number has one
+account). `commune_private.e164_phone` writes a number the one way,
+`account_for_phone` finds its account and `confirm_phone` records a proved
+number, raising `phone_taken` (SQLSTATE `23505`) when another account has it.
+None of them is granted to clients: the sign-up, sign-in and invitation
+functions call them, so nobody can ask whether a number has an account. What
+proves a number (the WhatsApp webhook, the texted code) is not built yet. It
+is numbered 0050 because 0045 to 0049 are taken on other open branches.
+Test: `tests/confirmed_phones.sql`.
+
 Migrations **0015 to 0041 are local only**. They have not been applied to any
 Neon branch. Release order when they are: apply 0013 to 0041 in numeric order
 to the preview branch, refresh that branch's Data API schema cache, then
