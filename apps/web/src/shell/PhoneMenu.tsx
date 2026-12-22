@@ -6,6 +6,7 @@ import { CoverImage, coverToneClass } from "../ui/CoverImage";
 import { crossFadeContent } from "../ui/motion";
 import { showToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
+import { screenOn } from "../features";
 
 const count = (n: number, one: string, many: string, none: string) => (n ? `${n} ${n === 1 ? one : many}` : none);
 
@@ -68,8 +69,8 @@ export function PhoneMenu() {
           {row("notes", FileText, "Notes", count(noteCount, "written down", "written down", "Nothing written down yet"))}
           {row("members", UsersRound, "Members", count(hub.members.length, "person", "people", "Just you"))}
           {row("recurring", Repeat2, "Recurring", count(recurringBills.length, "repeating bill", "repeating bills", "Nothing repeats here"))}
-          {row("funds", ShoppingBag, "Funds", count(liveFunds, "shared pot", "shared pots", "No shared pots yet"))}
-          {row("templates", Files, "Templates", count(templates, "saved split", "saved splits", "None saved yet"))}
+          {screenOn("funds") && row("funds", ShoppingBag, "Funds", count(liveFunds, "shared pot", "shared pots", "No shared pots yet"))}
+          {screenOn("templates") && row("templates", Files, "Templates", count(templates, "saved split", "saved splits", "None saved yet"))}
           {row("activity", Clock3, "Activity", "Everything that changed")}
           {row("commune-settings", Settings, "Commune settings", hub.role === "admin" ? "Name, kind, place and currency" : "Details, and leaving")}
         </> : null}

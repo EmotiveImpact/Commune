@@ -11,6 +11,7 @@ import type { OperationItem } from "../data/operations";
 import { notePreview } from "../data/notePresentation";
 import { addDays, timestampDay, todayIso } from "../data/operations";
 import { formatDay, formatMoney, netBalances, overallNet } from "@commune/core";
+import { FEATURES } from "../features";
 
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 /** Records that keep a commune's currency as it is, voided or archived ones too. */
@@ -526,7 +527,8 @@ export function needsYou(snapshot: Snapshot, viewerId: string, today = todayIso(
     actions.push({ kind: "task", go: "operation", title: item.title, when: late ? "Overdue · your turn" : "Your turn today",
       operationId: item.id, dueOn: item.date, late });
   }
-  for (const fund of snapshot.funds) {
+  // Pledges wait while Funds is switched off.
+  for (const fund of FEATURES.funds ? snapshot.funds : []) {
     if (fund.archivedAt) continue;
     for (const pledge of fund.commitments) {
       if (pledge.cancelledAt || pledge.userId !== viewerId || pledge.amountMinor <= pledge.contributedMinor || pledge.dueOn > today) continue;

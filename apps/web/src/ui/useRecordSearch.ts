@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../live/api";
 import { parseSearchResponse, type SearchResponse } from "../live/search";
+import { FEATURES } from "../features";
 
 type SearchState = { key: string; result: SearchResponse | null; error: string; pending: boolean };
 export function useRecordSearch(query: string, communeId: string | null, limit = 8, enabled = true) {
@@ -18,7 +19,10 @@ export function useRecordSearch(query: string, communeId: string | null, limit =
       try {
         const params = new URLSearchParams({ q: term, limit: String(limit) });
         if (communeId) params.set("commune", communeId);
-        const result = parseSearchResponse(await api<unknown>(`/search?${params}`, { signal: controller.signal }));
+        const parsed = parseSearchResponse(await api<unknown>(`/search?${params}`, { signal: controller.signal }));
+        // Funds and saved splits stay out of search while they are switched off.
+        const items = parsed.items.filter((item) => (item.kind !== "fund" || FEATURES.funds) && (item.kind !== "template" || FEATURES.templates));
+        const result = { ...parsed, items, total: parsed.total - (parsed.items.length - items.length) };
         if (current) setState({ key, result, error: "", pending: false });
       } catch (error) {
         if (current) setState({ key, result: null, error: error instanceof Error ? error.message : "Could not search. Try again.", pending: false });
