@@ -211,6 +211,11 @@ live branch must be set to:
 - Every code counts towards the Resend plan's daily and monthly limits, along
   with invitations and reminders.
 
+On since 22 December 2026 (Worker version `018b468d`). Checked that day on the
+live service with a throwaway account: a sign-in code, a sign-up code and a new
+password link each arrived once from `notify@ourcommune.io`, and the code, the
+link and the new password all worked.
+
 The app is built with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
 address, so Nudge and invitations call it directly.
 
