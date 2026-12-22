@@ -121,8 +121,7 @@ is there now, so `--previous` is no longer needed.
 Simulated on 22 December 2026 with two real builds on local Workers, each
 request going to either version at random: a plain deploy missed files on 23 of
 24 page loads and 5 never opened; both steps of this one missed none in 24
-each. It has not been used on the live site yet. `commune-website` still
-deploys the plain way.
+each. `commune-website` still deploys the plain way.
 
 ## The email timer, and why it is built this way
 
