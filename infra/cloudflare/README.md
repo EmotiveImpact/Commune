@@ -145,10 +145,11 @@ sender before that:
 
 - `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
   Worker and passed straight into `wrangler secret`.
-- `RESEND_FROM` is `Commune <hello@ourcommune.io>`, for reminders and nudges.
+- `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders and nudges.
 - `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.
-  It is set on the Worker, but the code on this branch does not read it yet and
-  sends invitations from `RESEND_FROM`. The invitation redesign adds that.
+  The code that reads it is in pull request 66, which is what the live Worker
+  and app were deployed from. Deploy from there or later, not from this branch
+  alone.
 - DNS: Resend's DKIM (`resend._domainkey`), the `send` MX and SPF, the `rsend`
   CNAME, and `_dmarc` with `p=none`, which blocks nothing. The root MX and SPF
   belong to Spaceship's email forwarding and must stay.
