@@ -13,14 +13,20 @@ import * as Notifications from "expo-notifications";
 import { Text, TextInput } from "../ui/text";
 import { PressScale, haptic, useCalm } from "../ui/motion";
 import { QrCode } from "../ui/qr";
-import { requestId } from "../lib/format";
+import { PersonStep, pickPerson, type Person } from "../ui/personInvite";
+import { SheetHead } from "../ui/form";
+import { Sheet } from "../ui/sheet";
+import { useToast } from "../ui/toast";
+import { inviteFirstName, type InviteChannel } from "../lib/contactInvite";
+import { joinAnd, requestId } from "../lib/format";
+import { shareLink } from "../lib/inviteLink";
 import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
 import { useApp } from "../state";
 import { addDays, longDate, shortDate, shuffled } from "./engine";
 import { CHIP_ICONS, SHARES, startingPicks, type ChipIconName } from "./shares";
 import { PLANS, useActive, useFlow, type Currency, type FlowData } from "./flow";
 import type { ImageKey } from "./images";
-import { CAST_NAMES, GENERAL_LINES, type Kind } from "./stories";
+import { CAST_NAMES, COMMUNE_KINDS, GENERAL_LINES, type Kind } from "./stories";
 import { Av, CloseX, Drawer, EASE, Foot, Glass, Handle, Ini, LinkBtn, O, Pill, Rise, RowC, Shade, St, Tick, TopBar, Wordmark, YouAv, FILL, img, type } from "./ui";
 
 /** An iPhone SE or mini-sized window: these screens tighten so nothing hides under the button. */
@@ -200,6 +206,11 @@ export function InviteScreen() {
   const [made, setMade] = useState<JoinCode | null>(null);
   const [failed, setFailed] = useState(false);
   const ensure = flow.ensureCommune;
+  const toast = useToast();
+  // One person picked from the phone's contacts, and the first names already invited here.
+  const [person, setPerson] = useState<Person | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [invited, setInvited] = useState<string[]>([]);
   useEffect(() => {
     if (!real) return;
     let live = true;
@@ -213,15 +224,27 @@ export function InviteScreen() {
     if (real && link) await Share.share({ message: `Join ${flow.communeOrDefault} on Commune: ${link}${code ? `\nOr type the code ${code} in the app.` : ""}` }).catch(() => undefined);
     flow.go("reminders");
   };
+  const pick = async () => {
+    const chosen = await pickPerson();
+    if (!chosen) return;
+    if (chosen.refused) toast("No problem. Type their name instead.");
+    setClosing(false);
+    setPerson(chosen.person);
+  };
+  // The sample build has no commune until the end, so its link is only for show.
+  const linkFor = async (name: string, channel: InviteChannel, phone: string | null) => {
+    if (!real) return "https://app.ourcommune.io/join/demo";
+    return shareLink((await backend.invitePerson(await ensure(), name, channel, phone)).url);
+  };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={[5, 6]} />
     <View style={{ paddingHorizontal: 24 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>Bring your people in.</Text></St>
       <St i={1}><Text style={type.lede}>{failed ? "Your join code will be on the Invite screen once you're in." : "No email needed. They scan this with their camera, or type the code in the app."}</Text></St>
     </View>
-    {failed ? null : <St i={2}><View style={{ marginTop: 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
+    {failed ? null : <St i={2}><View style={{ marginTop: short ? 14 : 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: short ? 14 : 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
       shadowColor: O.shadow, shadowOpacity: 0.18, shadowRadius: 25, shadowOffset: { width: 0, height: 24 } }}>
-      {link ? <QrCode value={link} size={short ? 156 : 180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: short ? 156 : 180, height: short ? 156 : 180, borderRadius: 12, backgroundColor: O.recessed }} />}
+      {link ? <QrCode value={link} size={short ? 124 : 180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: short ? 124 : 180, height: short ? 124 : 180, borderRadius: 12, backgroundColor: O.recessed }} />}
       <Text numberOfLines={1} style={{ fontSize: 21, lineHeight: 23, letterSpacing: -0.42, marginTop: 14, color: O.ink, fontFamily: "DMSans_400Regular" }}>{flow.communeOrDefault}</Text>
       <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 6, textAlign: "center" }}>Lasts an hour · you approve</Text>
       <View style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: O.recessed, minWidth: 130, alignItems: "center" }}>
@@ -230,9 +253,21 @@ export function InviteScreen() {
     </View></St>}
     <View style={{ flex: 1 }} />
     <Foot>
-      <Pill label="Share the join link" disabled={real && !made && !failed} onPress={() => void share()} />
-      <LinkBtn text="I'll do this later" onPress={() => flow.go("reminders")} />
+      <Pill height={short ? 50 : 56} label="Share the join link" disabled={real && !made && !failed} onPress={() => void share()} />
+      <Pill kind="light" height={short ? 50 : 56} label="From your contacts" onPress={() => void pick()} />
+      <LinkBtn text={invited.length ? `${joinAnd(invited)} invited. Carry on` : "I'll do this later"} onPress={() => flow.go("reminders")} />
     </Foot>
+    {person ? <View style={StyleSheet.absoluteFill}>
+      <Sheet closing={closing} onClosed={() => setPerson(null)}>
+        <PersonStep person={person} communeName={flow.communeOrDefault} kind={COMMUNE_KINDS[flow.kind]} currency={flow.currency}
+          back={<SheetHead title="Invite one person" onClose={() => setClosing(true)} />}
+          send={linkFor}
+          done={(name) => {
+            setInvited((list) => [...new Set([...list, inviteFirstName(name)])]);
+            setClosing(true);
+          }} />
+      </Sheet>
+    </View> : null}
   </View>;
 }
 

@@ -205,6 +205,9 @@ number-reading rules are in `src/lib/contactInvite.ts`, a copy of
 `packages/core/src/contactInvite.ts` kept identical by a web test. Adding
 `expo-contacts` needs a new build: an over-the-air update is not enough.
 
+The same step opens from "From your contacts" on the onboarding's "Bring your
+people in" screen (both use `src/ui/personInvite.tsx`).
+
 Sending passes the one chosen number with the invitation (migration 0051). If
 an account has confirmed that number, the invitation also shows on that
 person's Home (`MyInviteCards`), with Join and ✕. The number is not kept, and

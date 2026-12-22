@@ -15,6 +15,8 @@ export type Person = { n: string; img: ImageKey; av: ImageKey; role: string; lin
 export type Beat = { img: ImageKey; e: string; h: string; cast?: boolean; chat?: { who: CastId; from: string; t: string }; note?: { who: CastId; w?: string; t: string; s: string } };
 export type When = { days?: number[]; hours?: number[]; months?: number[]; dates?: number[] };
 export type Kind = "A home" | "A trip" | "A workspace" | "Something else";
+/** What each choice is stored as. */
+export const COMMUNE_KINDS: Record<Kind, "household" | "trip" | "workspace"> = { "A home": "household", "A trip": "trip", "A workspace": "workspace", "Something else": "household" };
 export type Story = {
   id: string; title: string; cat: string; kind: Kind; commune: string; cast: CastId[];
   when?: When; season?: boolean; invite?: InviteKind;

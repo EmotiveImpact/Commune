@@ -12,7 +12,7 @@ import { Code, Email, Name, Phone, Signin, Signup } from "../src/opening/screens
 import { Join, Start } from "../src/opening/screensJoin";
 import { ConfirmNumber, WhatsApp } from "../src/opening/screensNumber";
 import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Shares, Trial, Welcome } from "../src/opening/screensSetup";
-import type { Kind } from "../src/opening/stories";
+import { COMMUNE_KINDS } from "../src/opening/stories";
 import { SHARES, picked, startChores } from "../src/opening/shares";
 import { coverKey } from "../src/opening/screensSetup";
 
@@ -23,7 +23,6 @@ const SCREENS: Record<ScreenId, React.ComponentType> = {
   kind: KindScreen, "name-commune": NameCommune, shares: Shares, invite: InviteScreen, reminders: Reminders,
   plans: Plans, trial: Trial, welcome: Welcome, loading: Loading,
 };
-const KINDS: Record<Kind, "household" | "trip" | "workspace"> = { "A home": "household", "A trip": "trip", "A workspace": "workspace", "Something else": "household" };
 
 /**
  * The opening flow, shown the first time Commune opens and from Help.
@@ -37,7 +36,7 @@ export default function Opening() {
   const { setDisplayName, setCover } = usePrefs();
   const opening = useOpening();
 
-  const makeCommune = useCallback((d: FlowData) => backend.createCommune({ name: d.communeName.trim() || "Our commune", kind: KINDS[d.kind], currency: d.currency }), [backend]);
+  const makeCommune = useCallback((d: FlowData) => backend.createCommune({ name: d.communeName.trim() || "Our commune", kind: COMMUNE_KINDS[d.kind], currency: d.currency }), [backend]);
 
   const onFinish = useCallback(async (d: FlowData) => {
     // "Use a password instead": the account already exists, made on the web.
@@ -75,7 +74,7 @@ export default function Opening() {
       let communeId: string | null = d.communeId;
       try {
         // Made already if its join code was shown; then only what changed since is saved.
-        if (communeId) await backend.updateCommune(communeId, { name: d.communeName.trim() || "Our commune", kind: KINDS[d.kind], currency: d.currency, address: null, destination: null, stayName: null, stayAddress: null });
+        if (communeId) await backend.updateCommune(communeId, { name: d.communeName.trim() || "Our commune", kind: COMMUNE_KINDS[d.kind], currency: d.currency, address: null, destination: null, stayName: null, stayAddress: null });
         else communeId = await makeCommune(d);
         // Everything picked on the way is kept: the cover, the chores, and (below) the bills that need an amount.
         setCover(communeId, coverKey(d));
