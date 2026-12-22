@@ -351,7 +351,7 @@ export function Header({ screen }: { screen: ScreenId }) {
       <button className="a-wordmark a-header-wordmark" type="button" aria-label="Commune, Home" onClick={() => go("home")}>commune.</button>
       <div className="a-header-title">
         <h1>{pageTitle}</h1>
-        {pageLede && !wide ? <p>{pageLede}</p> : null}
+        {pageLede ? <p>{pageLede}</p> : null}
       </div>
       <button className="a-search c-search-trigger" type="button" aria-label="Search Commune"
         aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" onClick={() => setSearchOpen(true)}>

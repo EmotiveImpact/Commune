@@ -5,13 +5,13 @@ import { cx } from "./cx";
 
 /** How a page opens on a computer: what it comes to in one sentence, with the picture of it beside. */
 export function Lead({ over, head, sub, tone = "money", photo = false, aside, children }: {
-  over: string; head: string; sub?: ReactNode; tone?: "money" | "house"; photo?: boolean; aside?: ReactNode; children?: ReactNode;
+  over?: string; head: string; sub?: ReactNode; tone?: "money" | "house"; photo?: boolean; aside?: ReactNode; children?: ReactNode;
 }) {
   const { hub } = useApp();
   return <div className={cx("wide-lead", `is-${tone}`, photo && "is-photo", !aside && "is-short")}>
     {photo ? <CoverImage hub={hub} placement="hero" className="wide-lead-photo" /> : null}
     <div className="wide-lead-copy">
-      <p className="wide-over">{over}</p>
+      {over ? <p className="wide-over">{over}</p> : null}
       <h2 className="wide-display">{head}</h2>
       {sub ? <p className="wide-sub">{sub}</p> : null}
       {children ? <div className="wide-lead-act">{children}</div> : null}

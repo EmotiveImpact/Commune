@@ -183,7 +183,7 @@ export const PAGE_TITLES: Record<string, string> = {
 };
 
 export const PAGE_LEDES: Record<string, string> = {
-  home: "Your shared spaces and what needs attention.",
+  home: "What needs you next.",
   "home-empty": "Create a hub, or join one.",
   "home-inbox": "Your latest shared activity.",
   communes: "Switch between your shared spaces.",

@@ -48,7 +48,7 @@ export function SettleScreen() {
   const late = [...new Set(list.filter((item) => item.late).map((item) => firstName(item.name)))];
   const opening = !counted ? "Adding up what you owe…" : hasAny(now.owe) ? `Settle up with ${payees.length && payees.length < 3 ? joinAnd(payees) : `${word(owing)} people`}.` : ready ? "You owe nobody." : "Not everything could be loaded.";
   return <div className="c-settle">
-    {wide ? <Lead over="Across every commune" head={opening} aside={<BothWays owe={now.owe} owed={now.owed} />}
+    {wide ? <Lead head={opening} aside={<BothWays owe={now.owe} owed={now.owed} />}
       sub={!counted ? undefined : missing ? "Some communes could not be loaded. Open one to try again."
         : late.length ? `Something you owe ${joinAnd(late)} is overdue.` : hasAny(now.owe) ? "Nothing you owe is overdue."
         : hasAny(now.owed) ? "Other people owe you." : "Nobody owes you anything either."} /> : null}

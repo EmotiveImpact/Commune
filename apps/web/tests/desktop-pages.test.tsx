@@ -193,6 +193,13 @@ describe("pages on a computer", () => {
   });
 });
 
+describe("the line under a page's name", () => {
+  it.each(["/", "/hub", "/expenses", "/settle", "/recurring", "/notes", "/operations", "/members", "/places", "/activity", "/settings"])("is there on %s", async (path) => {
+    await open(path, 1280);
+    await waitFor(() => expect(document.querySelector(".a-header-title p")?.textContent).toBeTruthy());
+  });
+});
+
 describe("where a page opens", () => {
   it("is its top for a new page, and where you were when you go back", async () => {
     const scrollTo = vi.fn();
