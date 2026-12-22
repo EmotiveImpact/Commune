@@ -15,6 +15,9 @@ import { aheadBy, feed, hasReport, needsYou, standing, standingClause, tilePulse
 import { capital, count, feedTime, firstName, hasAny, joinAnd, longDate, moneyList, usedCurrencies, word } from "../data/words";
 import { coverSource } from "../data/covers";
 import { animate } from "../ui/motion";
+import { Lead } from "../ui/Lead";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
 import "./Home.css";
 import { seenStory } from "../stories/choose";
 import { FirstBillCard } from "../stories/StoryParts";
@@ -156,7 +159,7 @@ function Calm({ now, act }: { now: StandingNow; act: MoneyActions }) {
 }
 
 /** A commune: its photo, where you stand there, and its week in a few words. */
-function CommuneTile({ hub, now, current }: { hub: LiveHub; now: StandingNow; current: boolean }) {
+function CommuneTile({ hub, now, current, people = false }: { hub: LiveHub; now: StandingNow; current: boolean; people?: boolean }) {
   const { go, snapshots } = useApp();
   const snapshot = snapshots[hub.id];
   const pulse = snapshot ? tilePulse(snapshot, now.viewer, now.today) : null;
@@ -170,6 +173,7 @@ function CommuneTile({ hub, now, current }: { hub: LiveHub; now: StandingNow; cu
         <h3 className="c-home-commune-name"><button type="button" onClick={() => go("hub", { hub: hub.id })}>{hub.name}</button></h3>
         <span className="c-home-commune-line">{snapshot ? standing(snapshot, now.needs, now.waiting, now.recorded).line : hub.status}</span>
         {pulse ? <State text={pulse.text} tone={pulse.late ? "late" : "plain"} /> : null}
+        {people ? <FaceStack people={hub.members} size={28} max={5} /> : null}
       </span>
     </li>
   );
@@ -442,7 +446,14 @@ function PlaceCard({ hub }: { hub: LiveHub }) {
 
 export function PlacesScreen() {
   const { go, places } = useApp();
+  const now = useStanding();
+  const wide = useWide();
   if (!places.length) return <HomeEmptyScreen />;
+  if (wide) return <div className="c-home wide-places">
+    <PageAction label="New commune" onAdd={() => go("commune-new")} />
+    <Lead tone="house" over="Your communes" head={places.length === 1 ? `Just ${places[0]!.name} so far.` : `You share ${word(places.length)} places.`} sub="Open one, or start another." />
+    <ul className="c-home-tiles">{places.map((hub) => <CommuneTile key={hub.id} hub={hub} now={now} current={false} people />)}</ul>
+  </div>;
   return (
     <>
       <div className="a-toolbar"><button className="a-btn" type="button" onClick={() => go("commune-new")}>New commune</button></div>

@@ -14,6 +14,8 @@ import {
 import { statusFor } from "../data/standing";
 import { FORMER_MEMBER, firstName } from "../data/words";
 import { useApp } from "../state";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
 import { Avatar } from "../ui/widgets";
 import { cx } from "../ui/cx";
 import { DayPage, Row, RowButton, RowList, State } from "../ui/rows";
@@ -55,6 +57,7 @@ const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
 export function OperationsScreen() {
   const { go, hub, operations, you } = useApp();
   const today = todayIso();
+  const wide = useWide();
   const [cut, setCut] = useState<Cut>("list");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selectedDate, setSelectedDate] = useState(today);
@@ -122,6 +125,7 @@ export function OperationsScreen() {
   return (
     <div className="ops ops-prod">
       <p className="ops-place">{hub.name}</p>
+      <PageAction label="Add a chore" onAdd={add} />
       <div className="ops-prod-head">
         <div className="ops-cuts" role="group" aria-label="How chores are shown">
           {CUTS.map(([id, label]) => (
@@ -130,7 +134,7 @@ export function OperationsScreen() {
             </button>
           ))}
         </div>
-        <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a chore</RowButton>
+        {wide ? null : <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a chore</RowButton>}
       </div>
 
       {cut === "list" ? (

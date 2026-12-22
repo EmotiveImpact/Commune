@@ -14,14 +14,17 @@ import {
   Feedback,
   Field,
 } from "../ui/components";
-import { DayPage, Row, RowButton, RowList, State } from "../ui/rows";
+import { DayPage, Face, Row, RowButton, RowList, State } from "../ui/rows";
+import { Lead } from "../ui/Lead";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
 import { cx } from "../ui/cx";
-import { firstName } from "../data/words";
+import { firstName, monthShort } from "../data/words";
 import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { LIMITS } from "../data/limits";
-import { todayIso } from "../data/operations";
+import { dateFromIso, todayIso } from "../data/operations";
 import {
   canSkipNextPeriod,
   departureNotices,
@@ -318,6 +321,31 @@ function RecurringEditor({
   );
 }
 
+const COMING_UP = 3;
+const running = (bills: RecurringBill[]) => bills.filter((bill) => !bill.paused && !bill.archivedAt).sort((a, b) => a.nextDueOn.localeCompare(b.nextDueOn));
+const nextBills = (bills: RecurringBill[]) => running(bills).slice(0, COMING_UP);
+/** A month's worth of a bill: a weekly one comes round 52 times in 12 months. */
+const aMonth = (minor: number, bill: RecurringBill) => bill.frequency === "weekly" ? Math.round(minor * 52 / 12) : minor;
+
+/** How the page opens on a computer: what goes out each month, and the next three to come round. */
+function RecurringLead({ bills }: { bills: RecurringBill[] }) {
+  const { hub, session, personName } = useApp();
+  const on = running(bills);
+  if (!on.length) return bills.some((bill) => bill.paused && !bill.archivedAt)
+    ? <Lead over={hub.name} head="Everything is paused." sub="Resume a bill and it comes round again." />
+    : <Lead over={hub.name} head="Nothing goes out every month yet." sub="Rent, broadband, the TV licence: add it once and it comes round by itself." />;
+  const total = on.reduce((sum, bill) => sum + aMonth(bill.amountMinor, bill), 0);
+  const yours = on.reduce((sum, bill) => sum + aMonth(bill.allocations.find((share) => share.userId === session?.userId)?.amountMinor ?? 0, bill), 0);
+  const about = on.some((bill) => bill.frequency === "weekly") ? "About " : "";
+  return <Lead over={hub.name} head={`${about}${money(total, hub.currency)} goes out every month.`} sub={<>Your part of it is <strong>{money(yours, hub.currency)}</strong>.</>}
+    aside={<section className="wide-card"><h3>Coming up</h3><ol className="wide-next">{nextBills(bills).map((bill) => {
+      const payer = personName(bill.paidByUserId, "Former member");
+      return <li key={bill.id}><Face userId={bill.paidByUserId} name={payer} />
+        <time dateTime={bill.nextDueOn}>{dateFromIso(bill.nextDueOn).getDate()} {monthShort(bill.nextDueOn)}</time><span>{bill.title}</span>
+        <span>{bill.paidByUserId === session?.userId ? "You pay" : `${firstName(payer)} pays`}</span></li>;
+    })}</ol></section>} />;
+}
+
 export function RecurringScreen() {
   const {
     hub,
@@ -332,6 +360,7 @@ export function RecurringScreen() {
     go,
     personName,
   } = useApp();
+  const wide = useWide();
   const name = useMemberName();
   const [editor, setEditor] = useState<{ id: string | null; resuming: boolean } | null>(null);
   const [confirm, setConfirm] = useState<RecurringBill | null>(null);
@@ -417,12 +446,15 @@ export function RecurringScreen() {
     setShowArchived(false);
     setEditor({ id: null, resuming: false });
   };
+  // The opening's own line has these bills' dates.
+  const comingUp = new Set(wide ? nextBills(recurringBills).map((bill) => bill.id) : []);
   return (
     <div className="c-repeats">
-      <div className="c-repeats-head">
+      <PageAction label="Add a repeating bill" onAdd={add} />
+      {wide ? <RecurringLead bills={recurringBills} /> : <div className="c-repeats-head">
         <p>These add a bill to {hub.name} on the same day each time. Pausing stops the next one; nothing already added changes.</p>
         <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a repeating bill</RowButton>
-      </div>
+      </div>}
       {archivedCount > 0 ? (
         <div className="c-pills" role="group" aria-label="Which bills">
           <button className={cx("c-pill", !archivedView && "is-on")} type="button" aria-pressed={!archivedView} onClick={() => setShowArchived(false)}>Active</button>
@@ -430,7 +462,8 @@ export function RecurringScreen() {
         </div>
       ) : null}
       <Feedback error={!editor && !confirm && !skipping ? error || searchRecord.error : ""} message={message} />
-      {!shown.length ? <div className="r-panel c-repeats-none">
+      {/* On a computer the opening already says when nothing repeats. */}
+      {!shown.length && (!wide || recurringBills.length) ? <div className="r-panel c-repeats-none">
         <p>{recurringBills.length ? "Nothing repeats at the moment. Bills you put away are in Archived." : `Nothing repeats in ${hub.name}.`}</p>
       </div> : null}
       {shown.length ? <RowList label={archivedView ? "Archived bills" : "Recurring bills"}>
@@ -446,11 +479,13 @@ export function RecurringScreen() {
           const hidden = <span className="c-visually-hidden">{bill.title}</span>;
           return (
             <Row key={bill.id} id={`search-record-recurring-${bill.id}`} marked={searchRecord.highlightedId === bill.id}
-              className={cx("c-repeat", bill.paused && "is-paused")} left={<DayPage iso={bill.nextDueOn} today={today} />} title={bill.title}
+              className={cx("c-repeat", bill.paused && "is-paused")} left={wide ? undefined : <DayPage iso={bill.nextDueOn} today={today} />} title={bill.title}
               meta={<>
-                <span>{[`${money(bill.amountMinor, hub.currency)} ${bill.frequency}`, payer, mine ? `${money(mine.amountMinor, hub.currency)} yours` : ""].filter(Boolean).join(" · ")}</span>
+                {wide ? <><strong className="wide-amount">{money(bill.amountMinor, hub.currency)}</strong>
+                  <span>{mine ? `${money(mine.amountMinor, hub.currency)} of it is yours` : "You’re not on this one"} · {bill.frequency}</span></>
+                  : <span>{[`${money(bill.amountMinor, hub.currency)} ${bill.frequency}`, payer, mine ? `${money(mine.amountMinor, hub.currency)} yours` : ""].filter(Boolean).join(" · ")}</span>}
                 {bill.archivedAt ? <State text="Archived" /> : bill.paused ? <State text="Paused" />
-                  : due ? <State text={bill.nextDueOn === today ? "Due today" : `Due ${dateLabel(bill.nextDueOn)}`} tone="attention" /> : <span>Next bill {dateLabel(bill.nextDueOn)}</span>}
+                  : due ? <State text={bill.nextDueOn === today ? "Due today" : `Due ${dateLabel(bill.nextDueOn)}`} tone="attention" /> : comingUp.has(bill.id) ? null : <span>Next bill {dateLabel(bill.nextDueOn)}</span>}
                 {!actions.record && !bill.paused && due ? <span>Waiting for the payer or an admin to record it.</span> : null}
                 {bill.paused && !bill.archivedAt && someoneLeft && actions.pause && !actions.edit ? <span>{resumeBlockedNotice(departures, name)}</span> : null}
               </>}>

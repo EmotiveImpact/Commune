@@ -4,8 +4,12 @@ import { useApp, type PendingInvite } from "../state";
 import { money, type Member } from "../live/model";
 import { formatTimestampDay } from "../data/reminders";
 import { PAY_PROVIDER_NAME } from "../data/payLinks";
-import { settlePeople, statusFor } from "../data/standing";
-import { firstName } from "../data/words";
+import { people as peopleHere, settlePeople, statusFor } from "../data/standing";
+import { Lead } from "../ui/Lead";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
+import { todayIso } from "../data/operations";
+import { capital, firstName, word } from "../data/words";
 import { useSearchRecord } from "../ui/useSearchRecord";
 import { Button, Dialog, EmptyState, Feedback } from "../ui/components";
 import { MembershipDialog, type MemberAction } from "../ui/MembershipDialog";
@@ -14,6 +18,7 @@ import { PayMark } from "../ui/PayMark";
 import { usePayeeLinks } from "../ui/PayLinks";
 import { Face, Row, RowButton, RowList, SectionHead, State } from "../ui/rows";
 import { useStanding } from "../ui/useStanding";
+import { cx } from "../ui/cx";
 import "./Members.css";
 
 /** An invitation no one has accepted, which always carries its address. */
@@ -102,6 +107,7 @@ function NewInviteLinkDialog({ invite, onClose, onDone }: {
 export function MembersScreen() {
   const { hub, go, session, snapshots, invites, revokeInvite, personName } =
     useApp();
+  const wide = useWide();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -161,6 +167,8 @@ export function MembersScreen() {
       />
     );
   const people = (snapshots[hub.id]?.members ?? []).filter((member) => member.active !== false);
+  // On a computer each person's card also says their next job and where you two stand.
+  const lines = wide && snapshots[hub.id] ? peopleHere(snapshots[hub.id], session?.userId ?? "", todayIso()) : [];
   const opened = people.find((member) => member.userId === person);
   function ask(member: Member, next: MemberAction) {
     setPerson(null);
@@ -169,13 +177,17 @@ export function MembersScreen() {
   }
   return (
     <div className="c-members">
+      {wide ? <Lead photo tone="house" over={hub.type} head={`${people.length === 1 ? "Just you" : `${capital(word(people.length))} people`} at ${hub.name}.`} /> : null}
+      {isAdmin ? <PageAction label="Invite someone" onAdd={() => go("member-invite")} /> : null}
       <Feedback error={!action ? act.error || error || searchRecord.error : ""} message={message} />
       <RowList label={`People in ${hub.name}`}>
         {people.map((member) => {
           const me = member.userId === session?.userId;
+          const line = lines.find((item) => item.userId === member.userId);
           return <Row key={member.userId} left={<Face userId={member.userId} name={member.name} size={44} communeId={hub.id} />}
             title={me ? "You" : member.name} onOpen={() => setPerson(member.userId)}
-            meta={<span>{member.role === "admin" ? "Admin" : "Member"}</span>} right={<ChevronRight size={17} aria-hidden="true" />} />;
+            meta={<><span>{member.role === "admin" ? "Admin" : "Member"}</span>{line ? <><span>{line.job}</span><span className={cx("wide-balance", line.coming && "is-coming")}>{line.balance}</span></> : null}</>}
+            right={<ChevronRight size={17} aria-hidden="true" />} />;
         })}
       </RowList>
       {isAdmin && openInvites.length + openPersonal.length ? (
@@ -203,7 +215,7 @@ export function MembersScreen() {
             })}</RowList>
         </section>
       ) : null}
-      {isAdmin ? <RowButton variant="primary" size="lg" block onClick={() => go("member-invite")}><UserPlus size={17} aria-hidden="true" />Invite someone</RowButton> : null}
+      {isAdmin && !wide ? <RowButton variant="primary" size="lg" block onClick={() => go("member-invite")}><UserPlus size={17} aria-hidden="true" />Invite someone</RowButton> : null}
       {isAdmin && pastInvites.length > 0 && (
         <details className="c-form-help c-invite-history">
           <summary>

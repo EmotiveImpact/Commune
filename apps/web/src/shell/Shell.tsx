@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
 import type { IconName } from "../ui/Icon";
 import { Icon } from "../ui/Icon";
@@ -9,7 +9,9 @@ import { QuickSearch } from "../ui/QuickSearch";
 import { cx } from "../ui/cx";
 import { LeaveWithParent } from "../ui/components";
 import { crossFadeContent } from "../ui/motion";
+import { AddInBar, PageActionSlot } from "../ui/PageAction";
 import { showToast } from "../ui/Toast";
+import { useWide } from "../ui/useWide";
 import { PhoneMenu } from "./PhoneMenu";
 import { screenOn } from "../features";
 
@@ -273,6 +275,26 @@ export const isInnerScreen = (screen: ScreenId) => !TAB_SCREENS.has(screen);
 const parentOf = (screen: ScreenId): ScreenId =>
   screen === "settings" || screen === "help" ? "you" : screen === "communes" || screen === "home-activity" || screen === "search" ? "home" : "hub";
 
+/** A page opens at its top, not as far down as the last one was read. Going back keeps your place, as the browser does. */
+function useOpensAtTop(screen: ScreenId) {
+  const wentBack = useRef(false);
+  const shown = useRef(screen);
+  useEffect(() => {
+    const onPop = () => {
+      wentBack.current = true;
+      // Only the page this step opens; the next one pressed starts at the top again.
+      window.setTimeout(() => { wentBack.current = false; }, 0);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useLayoutEffect(() => {
+    if (shown.current === screen) return;
+    shown.current = screen;
+    if (!wentBack.current && window.scrollY > 0) window.scrollTo(0, 0);
+  }, [screen]);
+}
+
 export function Header({ screen }: { screen: ScreenId }) {
   const {
     go,
@@ -293,6 +315,8 @@ export function Header({ screen }: { screen: ScreenId }) {
   const [searchOpen, setSearchOpen] = useState(false);
   // On a phone, Home's all-square photo shows through the bar until the page moves.
   const [scrolled, setScrolled] = useState(false);
+  const wide = useWide();
+  useOpensAtTop(screen);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
     onScroll();
@@ -324,7 +348,7 @@ export function Header({ screen }: { screen: ScreenId }) {
       <button className="a-wordmark a-header-wordmark" type="button" aria-label="Commune, Home" onClick={() => go("home")}>commune.</button>
       <div className="a-header-title">
         <h1>{pageTitle}</h1>
-        {pageLede ? <p>{pageLede}</p> : null}
+        {pageLede && !wide ? <p>{pageLede}</p> : null}
       </div>
       <button className="a-search c-search-trigger" type="button" aria-label="Search Commune"
         aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" onClick={() => setSearchOpen(true)}>
@@ -332,15 +356,12 @@ export function Header({ screen }: { screen: ScreenId }) {
           {!native && <><span>Search Commune</span><kbd aria-hidden="true">⌘ K</kbd></>}
       </button>
       <div className="a-header-actions">
+        {/* What you add on this page, always to the left of the bell. A phone has it on the page. */}
+        {places.length && (screen === "home" || wide && (screen === "hub" || screen === "hub-empty")) ? <AddInBar label="Add a bill" onAdd={() => go("add-expense")} /> : null}
+        <PageActionSlot />
         <button className={cx("a-icon-btn", unread > 0 && "has-unread")} type="button" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} onClick={() => go("notices")}>
           <Icon name="bell" size={16} />
         </button>
-        {/* Home's everyday action, beside the bell as drawn; a phone has it on the Hub. */}
-        {screen === "home" && places.length ? (
-          <button className="a-btn ghost a-header-add" type="button" onClick={() => go("add-expense")}>
-            <Icon name="plus" size={16} /><span className="a-header-add-label">Add a bill</span>
-          </button>
-        ) : null}
         <button className="a-icon-btn a-you-btn" type="button" aria-label="You" onClick={() => go("settings")}>
           <Avatar tone="maya" initials={you.initials} decorative />
         </button>

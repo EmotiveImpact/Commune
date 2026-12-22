@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { formatDay } from "@commune/core";
 import {
   ArrowRightLeft, CalendarDays, Clock3, FileText, Files, HandCoins, Handshake, Megaphone, ReceiptText, Repeat2,
@@ -8,6 +8,13 @@ import type { ActivityType } from "../data/household";
 import { addDays, dateFromIso, timestampDay, todayIso } from "../data/operations";
 import type { LiveHub } from "../live/model";
 import { Panel } from "./components";
+import { capital, count, firstName } from "../data/words";
+import { useApp } from "../state";
+import { cx } from "./cx";
+import { Lead } from "./Lead";
+import { Row, RowList } from "./rows";
+import { useWide } from "./useWide";
+import { Avatar } from "./widgets";
 
 type ActivityItem = LiveHub["activity"][number];
 
@@ -96,7 +103,9 @@ export type ActivityLogRow = { key: string; item: ActivityItem; commune?: string
  */
 export function ActivityLog({ rows }: { rows: ActivityLogRow[] }) {
   const headingId = useId();
+  const wide = useWide();
   const today = todayIso();
+  if (wide && rows.length) return <WideLog rows={rows} />;
   return (
     <div className="c-log">
       {groupByDay(rows, (row) => row.item.createdAt).map((group, index) => (
@@ -121,4 +130,52 @@ export function ActivityLog({ rows }: { rows: ActivityLogRow[] }) {
       ))}
     </div>
   );
+}
+
+const KINDS: Array<{ label: string; has: (type: ActivityType | undefined) => boolean }> = [
+  { label: "Everything", has: () => true },
+  { label: "Money", has: (type) => ["expense", "repayment", "fund", "pledge", "contribution", "recurring", "template"].includes(type ?? "") },
+  { label: "Chores", has: (type) => type === "task" || type === "event" },
+  { label: "Notes", has: (type) => type === "note" },
+  { label: "People", has: (type) => type === "member" || type === "announcement" },
+];
+
+/** Who did what, as a sentence: "Bill paid by Theo", "Note updated by Mei". */
+function deed(item: ActivityItem): string {
+  const [what = "", who] = item.when.split(" · ");
+  if (item.type === "member") return what;
+  if (!who) return item.type === "expense" ? `Bill paid by ${firstName(what.replace(/ paid$/, ""))}` : what;
+  return /^(Created|Updated)$/.test(what) ? `${activityWord(item.type)} ${what.toLowerCase()} by ${firstName(who)}` : `${firstName(who)} · ${what}`;
+}
+
+/** The log on a computer: what the latest day came to in a sentence, then each day beside what happened on it. */
+function WideLog({ rows }: { rows: ActivityLogRow[] }) {
+  const { hub } = useApp();
+  const headingId = useId();
+  const [kind, setKind] = useState("Everything");
+  const today = todayIso();
+  const kinds = KINDS.filter(({ label, has }) => label === "Everything" || rows.some((row) => has(row.item.type)));
+  const picked = kinds.find(({ label }) => label === kind) ?? kinds[0]!;
+  const latest = groupByDay(rows, (row) => row.item.createdAt)[0]!;
+  const day = activityDayHeading(latest.day, today);
+  const last = rows[0]!.item;
+  const time = activityClock(last.createdAt);
+  return <div className="wide-log">
+    <Lead tone="house" over={rows[0]!.commune ? "All your communes" : hub.name}
+      head={`${capital(count(latest.rows.length, "thing"))} happened ${day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`}.`}
+      sub={last.type === "member" ? <><strong>{last.title}</strong>{last.when.startsWith("Joined") ? " " : ": "}{deed(last).toLowerCase()}{time ? ` at ${time}` : ""}.</>
+        : <>The latest was <strong>{last.title}</strong>{time ? `, at ${time}` : ""}.</>}>
+      <div className="wide-chips" role="group" aria-label="Show">{kinds.map(({ label }) => <button key={label} className={cx("c-pill", picked.label === label && "is-on")}
+        type="button" aria-pressed={picked.label === label} onClick={() => setKind(label)}>{label}</button>)}</div>
+    </Lead>
+    {groupByDay(rows.filter((row) => picked.has(row.item.type)), (row) => row.item.createdAt).map((group, index) => <section className="wide-log-day" aria-labelledby={`${headingId}-${index}`} key={`${group.day}-${index}`}>
+      <h3 id={`${headingId}-${index}`}>{activityDayHeading(group.day, today)}</h3>
+      <RowList labelledBy={`${headingId}-${index}`}>{group.rows.map(({ key, item, commune, onOpen }) => {
+        const at = activityClock(item.createdAt);
+        return <Row key={key} left={<Avatar tone={item.cls} initials={item.ini} className="r-face" decorative />} title={item.title} onOpen={onOpen}
+          meta={<span>{[deed(item), commune].filter(Boolean).join(" · ")}</span>}
+          right={<>{item.type === "expense" && item.amount ? <span className="r-amount">{item.amount}</span> : null}{at ? <time dateTime={item.createdAt}>{at}</time> : null}</>} />;
+      })}</RowList>
+    </section>)}
+  </div>;
 }

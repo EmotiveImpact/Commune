@@ -1,0 +1,267 @@
+/*
+ * The computer layout, from 1100px (WIDE in src/ui/useWide.ts): the sidebar,
+ * and a page wide enough for cards side by side. Below that width every page
+ * keeps its own stylesheet's layout. Parts whose names start with "wide-" are
+ * only drawn at this width. docs/DESIGN-LANGUAGE.md, "On a computer", says why
+ * each page opens as it does.
+ */
+.a-body { --wide-money: #dce8d3; --wide-house: #efe0cb; --wide-1: var(--sage); --wide-2: var(--navy); --wide-3: #d29a5b; --wide-4: #a893c4; --wide-5: #7ea6c0; }
+.a-body.is-dark { --wide-money: #253b34; --wide-house: #3a332b; --wide-1: #7cc39f; --wide-2: #d9d3c7; --wide-3: #d8a56c; --wide-4: #b3a0cf; --wide-5: #8db4cd; }
+/* Holds a page's main button in the top bar without taking room when there is none. */
+.a-header-slot { display: contents; }
+
+@media (min-width: 1100px) {
+  /* ---------- Every page: one width, one margin ---------- */
+  .a-body { --wide-edge: max(32px, (100vw - 248px - 1240px) / 2); }
+  .a-header { padding-inline: var(--wide-edge); }
+  .a-body .a-content { padding: 24px 32px 56px; }
+  .a-body .screen > * { max-width: 1240px; margin-inline: auto; }
+
+  /* ---------- How a page opens: one sentence, and the picture of it beside ---------- */
+  .wide-lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 40px; align-items: center; min-height: 188px; margin-bottom: 20px; padding: 16px 16px 16px 32px; border-radius: var(--radius-surface); overflow: hidden; background: var(--wide-money); color: var(--r-ink); font-variant-numeric: tabular-nums; }
+  .wide-lead.is-house { background: var(--wide-house); }
+  .wide-lead.is-short { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 26px; }
+  .wide-lead-copy { position: relative; display: grid; gap: 6px; justify-items: start; padding-block: 4px; }
+  .wide-over { margin: 0; font: 500 13px/18px var(--font); color: var(--r-ink-2); }
+  .wide-display { margin: 0; max-width: 22em; font: 400 40px/46px var(--font-display); letter-spacing: -.04em; text-wrap: balance; }
+  .wide-sub { width: 100%; margin: 0; font: 400 16px/24px var(--font); color: var(--r-ink-2); }
+  .wide-sub > strong { font-weight: 600; color: var(--r-ink); }
+  .wide-lead-act { margin-top: 12px; }
+  .wide-lead .wide-card { padding: 16px 20px; border-radius: 18px; }
+  .wide-lead.is-photo { align-items: end; min-height: 260px; padding: 28px 32px; background: var(--navy); color: #fff; }
+  .wide-lead-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 14%; }
+  .wide-lead.is-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(12 20 34 / .82), rgb(12 20 34 / .5) 48%, rgb(12 20 34 / .12)); }
+  .wide-lead.is-photo > .wide-lead-copy { z-index: 1; }
+  .wide-lead.is-photo :is(.wide-over, .wide-sub, .wide-sub > strong) { color: rgb(255 255 255 / .86); }
+  .wide-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* ---------- Cards, and totals drawn as bars ---------- */
+  .wide-card { padding: 20px 22px; border-radius: var(--radius-surface); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); color: var(--r-ink); }
+  .wide-card > :is(h2, h3) { margin: 0 0 14px; font: 600 15px/20px var(--font); letter-spacing: -.01em; }
+  .wide-split { display: flex; gap: 3px; height: 12px; }
+  .wide-split > i { flex: 1 1 0; min-width: 8px; border-radius: 6px; }
+  .is-tone-1 { background: var(--wide-1); }
+  .is-tone-2 { background: var(--wide-2); }
+  .is-tone-3 { background: var(--wide-3); }
+  .is-tone-4 { background: var(--wide-4); }
+  .is-tone-5 { background: var(--wide-5); }
+
+  /* ---------- Home: the sentence beside the next step, then three columns ---------- */
+  .a-body .c-home { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; gap: 28px 24px; max-width: 1240px; padding-top: 0; }
+  .a-body .c-home:not(.is-square, .wide-places) > .c-home-col { display: contents; }
+  .a-body .c-home-top { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 40px; align-items: center; padding: 16px 16px 16px 32px; border-radius: var(--radius-surface); }
+  .a-body .c-home-top > .c-home-standing { padding: 8px 0; }
+  .a-body .c-home-top > .c-home-next { border-radius: 18px; box-shadow: none; }
+  .a-body .c-home .c-home-message { grid-column: 1 / -1; }
+  .a-body .c-home-needs { grid-column: 1; grid-row: 2; }
+  .a-body .c-home-waiting { grid-column: 1; grid-row: 3; }
+  .a-body .c-home:not(:has(.c-home-needs)) .c-home-waiting { grid-row: 2; }
+  .a-body .c-home:not(.is-square) .c-home-communes { grid-column: 2; grid-row: 2 / span 2; }
+  .a-body .c-home:not(.is-square) .c-home-feed { grid-column: 3; grid-row: 2 / span 2; }
+  .a-body .c-home:not(:has(.c-home-needs, .c-home-waiting)) .c-home-communes { grid-column: 1 / span 2; }
+  .a-body .c-home.is-square { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+
+  /* ---------- Communes: each one a photo card, where you stand under it ---------- */
+  .a-body .wide-places { display: block; }
+  .a-body .wide-places .c-home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .a-body .wide-places .c-home-commune { grid-template-columns: minmax(0, 1fr); grid-template-rows: 200px auto; border-radius: var(--radius-surface); }
+  .a-body .wide-places .c-home-commune-copy { position: relative; align-content: start; gap: 3px; padding: 18px 20px 20px; }
+  .a-body .wide-places .c-home-commune-name { font-size: 20px; line-height: 26px; letter-spacing: -.02em; }
+  .a-body .wide-places .c-home-commune-line { font-size: 14px; line-height: 20px; }
+  .a-body .wide-places .c-home-commune-copy > .r-faces { margin-top: 12px; }
+
+  /* ---------- The Hub: tabs stay put, the photo is tall on Overview and low on the rest ---------- */
+  .a-body .c-hub { max-width: 1240px; gap: 18px; }
+  .a-body .c-hub-identity.is-postcard { min-height: 420px; }
+  .a-body .c-hub-identity.is-low { min-height: 180px; padding-block: 20px; }
+  .a-body .c-hub-identity.is-low.has-photo::after { background: linear-gradient(90deg, rgb(12 20 34 / .84), rgb(12 20 34 / .52) 46%, rgb(12 20 34 / .18)); }
+  .a-body .c-hub .c-hub-identity.is-low .c-hub-identity-copy h2 { font-size: 40px; line-height: 46px; }
+  .a-body .is-low .c-hub-cover { object-position: 50% 24%; }
+  /* Money, Chores and Notes are two by two: cards in a row are the same height. */
+  .a-body .wide-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; max-width: none; }
+  .a-body .wide-two > .r-section { grid-template-rows: auto 1fr; }
+  .wide-foot { display: grid; align-self: center; justify-items: start; }
+  .wide-foot > .r-btn { padding-inline: 22px; }
+  .a-body .wide-notes .c-hub-essentials { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; align-items: stretch; }
+  .a-body .c-hub-essential { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; align-content: start; padding: 16px 18px; }
+  .a-body .wide-notes .c-hub-essential { padding: 20px 22px; }
+  .a-body .c-hub-essential > .wide-note-icon { margin: 0; }
+  .a-body .c-hub-essential > :not(.wide-note-icon, h3) { grid-column: 1 / -1; }
+  .wide-add-note { display: grid; }
+  .wide-add-note button { display: grid; grid-template-columns: 44px 1fr; gap: 0 14px; align-content: center; min-height: 128px; padding: 20px 22px; border: 1.5px dashed var(--r-line-strong); border-radius: var(--radius-surface); background: none; color: var(--r-ink); font: inherit; text-align: left; cursor: pointer; }
+  .wide-add-note button:hover { background: var(--r-surface); }
+  .wide-add-note span { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line-strong); }
+  .wide-add-note strong { align-self: end; font: 600 16px/21px var(--font); }
+  .wide-add-note em { font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+
+  /* ---------- Expenses: the list, and beside it what the month adds up to ---------- */
+  .a-body .c-expenses { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .a-body .c-expenses:has(> .wide-side) { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 28px; }
+  .a-body .c-expenses > * { grid-column: 1; }
+  .a-body .c-expenses > .wide-side { grid-column: 2; grid-row: 1 / span 6; display: grid; gap: 16px; }
+  .a-body .c-bill.r-row { padding: 15px 20px; }
+  .a-body .c-expense-month h2 { font-size: 15px; line-height: 20px; }
+  .wide-legend { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; font: 400 14px/20px var(--font); font-variant-numeric: tabular-nums; }
+  .wide-legend li { display: grid; grid-template-columns: 10px 1fr 44px auto; gap: 10px; align-items: center; }
+  .wide-legend i { width: 10px; height: 10px; border-radius: 50%; }
+  .wide-legend em { font-style: normal; color: var(--r-ink-2); text-align: right; }
+  .wide-legend strong { min-width: 72px; font-weight: 600; text-align: right; }
+  .wide-paid { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .wide-paid li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; }
+  .wide-paid b { display: flex; justify-content: space-between; margin-bottom: 7px; font: 500 14px/18px var(--font); font-variant-numeric: tabular-nums; }
+  .wide-paid b strong { font-weight: 600; }
+  .wide-paid span > i { display: block; height: 6px; border-radius: 3px; background: var(--r-recessed); }
+  .wide-paid i em { display: block; height: 100%; border-radius: 3px; background: var(--wide-1); }
+
+  /* ---------- Settle: everyone as a card ---------- */
+  .a-body .c-settle { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .a-body .c-settle > .wide-lead { margin: 0; }
+  .a-body .c-settle-recent .r-panel { display: grid; grid-template-columns: 1fr 1fr; }
+  .wide-both + .wide-both { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--r-line); }
+  .wide-both p { display: flex; justify-content: space-between; margin: 0 0 12px; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+  .wide-both p span + span { text-align: right; }
+  .wide-both p strong { display: block; margin-top: 2px; font: 500 24px/30px var(--font); letter-spacing: -.025em; color: var(--r-ink); }
+  .wide-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .wide-person { position: relative; display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto 1fr auto; gap: 2px 14px; padding: 20px; border-radius: var(--radius-surface); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); }
+  .wide-person > .r-face { grid-row: 1 / span 2; }
+  .wide-person h3 { margin: 0; font: 600 17px/24px var(--font); letter-spacing: -.01em; }
+  .wide-person h3 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+  /* The whole card opens the person; its one button sits above that. */
+  .wide-person h3 button::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-surface); }
+  .wide-person h3 button:focus-visible { outline: 0; }
+  .wide-person h3 button:focus-visible::after { outline: 2px solid var(--r-ink); outline-offset: 2px; }
+  .wide-person-lines { display: grid; align-content: start; gap: 3px; min-height: 44px; }
+  .wide-person > .r-btn { position: relative; z-index: 1; grid-column: 1 / -1; margin-top: 16px; }
+
+  /* ---------- Chores: the list uses the whole width ---------- */
+  .a-body .ops-prod-head { margin-bottom: 18px; }
+  .a-body .ops-list { max-width: none; }
+
+  /* ---------- Notes: a board you read from across the room ---------- */
+  .a-body .notes-grid { display: block; columns: 3; column-gap: 16px; }
+  .a-body .note-tile { break-inside: avoid; margin-bottom: 16px; padding: 20px; }
+  .a-body .note-tile-head { align-items: center; margin-bottom: 14px; }
+  .a-body .note-tile-head > span { margin-right: auto; }
+  .a-body .note-tile .r-plain { font: 600 17px/24px var(--font); }
+  .a-body .note-tile .c-facts dd:first-of-type { font-weight: 500; font-size: 15px; }
+  .wide-note-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-right: 12px; border-radius: 14px; background: #dce8d3; color: var(--navy); }
+  .wide-note-icon[data-kind="Wi-Fi"] { background: #d8e5ee; }
+  .wide-note-icon[data-kind="Emergency"] { background: #f6d9d0; }
+  .wide-note-icon[data-kind="Bins"] { background: #efe0cb; }
+  .wide-find { position: relative; display: block; max-width: 560px; margin-top: 6px; }
+  .wide-find svg { position: absolute; left: 18px; top: 15px; }
+  .a-body .wide-find input { width: 100%; height: 48px; padding: 0 18px 0 48px; border: 0; border-radius: var(--radius-pill); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); font: 400 16px/22px var(--font); color: var(--r-ink); }
+
+  /* ---------- Recurring and Members: rows become cards ---------- */
+  .a-body :is(.c-repeats, .c-members) { max-width: 1240px; }
+  .a-body :is(.c-repeats, .c-members) > .r-panel:not(.c-repeats-none) { display: grid; gap: 16px; overflow: visible; background: none; box-shadow: none; }
+  .a-body .c-repeats > .r-panel:not(.c-repeats-none) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .a-body .c-members > .r-panel { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .a-body :is(.c-repeats, .c-members) > .r-panel > .r-row { border-radius: var(--radius-surface); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); }
+  .a-body .c-repeat { grid-template-rows: auto 1fr; padding: 20px; }
+  .a-body .r-row.c-repeat > .r-row-more { grid-column: 1 / -1; margin: 18px 0 0; }
+  .a-body .c-repeat .r-row-title { font-size: 17px; line-height: 24px; }
+  .wide-amount { display: block; margin: 4px 0 6px; font: 500 28px/34px var(--font); letter-spacing: -.03em; color: var(--r-ink); }
+  .a-body .c-members > .r-panel > .r-row { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 12px; padding: 28px 18px 24px; text-align: center; }
+  .a-body .c-members > .r-panel .r-face { width: 76px; height: 76px; font-size: 24px; }
+  .a-body .c-members > .r-panel .r-row-right { display: none; }
+  .a-body .c-members > .r-panel .r-row-main { justify-items: center; }
+  .a-body .c-members > .r-panel .r-row-title { justify-self: center; font: 600 17px/24px var(--font); }
+  .a-body .c-members > .r-panel .r-row-meta { justify-items: center; gap: 2px; }
+  .wide-balance { margin-top: 10px; padding: 5px 12px; border-radius: 16px; background: var(--r-recessed); font-weight: 600; color: var(--r-ink); }
+  .wide-balance.is-coming { background: var(--r-settled); color: var(--r-on-settled); }
+  /* The next bills to come round, on one line from left to right. */
+  .wide-next { position: relative; display: flex; justify-content: space-between; margin: 0; padding: 4px 0 0; list-style: none; }
+  .wide-next::before { content: ""; position: absolute; inset: 21px 0 auto; height: 2px; background: var(--r-line-strong); }
+  .wide-next li { position: relative; display: grid; justify-items: center; max-width: 34%; font: 400 13px/18px var(--font); color: var(--r-ink-2); text-align: center; }
+  .wide-next li:first-child:not(:last-child) { justify-items: start; text-align: left; }
+  .wide-next li:last-child:not(:first-child) { justify-items: end; text-align: right; }
+  .wide-next .r-face { box-shadow: 0 0 0 4px var(--r-surface); }
+  .wide-next time { margin-top: 10px; font: 600 15px/20px var(--font); color: var(--r-ink); }
+
+  /* ---------- Activity: the day on the left, who did what on the right ---------- */
+  .wide-log-day { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 4px 0 24px; }
+  .wide-log-day > h3 { position: sticky; top: 24px; align-self: start; margin: 0; padding: 18px 0 0 32px; font: 400 22px/28px var(--font-display); letter-spacing: -.03em; }
+  .wide-log-day time { width: 48px; font: 400 13px/18px var(--font); color: var(--r-ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Profile: you on the left, everything about you on the right ---------- */
+  .a-body .c-me { grid-template-columns: 372px minmax(0, 1fr); column-gap: 28px; align-items: start; max-width: 1240px; }
+  .a-body .c-me > * { grid-column: 2; }
+  .a-body .c-me > .c-me-card { grid-column: 1; grid-row: 1 / span 6; margin: 0; padding: 56px 24px 28px; border-radius: var(--radius-surface); background: var(--wide-money); box-shadow: none; }
+  .a-body .c-me .avatar { width: 120px; height: 120px; font-size: 38px; }
+  .a-body .c-me-card h2 { font: 400 32px/38px var(--font-display); letter-spacing: -.035em; }
+  .a-body :is(.c-me-chips button, .c-me-edit-profile) { background: var(--r-surface); }
+
+  /* ---------- Settings: three short columns ---------- */
+  .a-body .c-set { display: block; max-width: 1240px; columns: 3; column-gap: 24px; }
+  .a-body .c-set-column { display: contents; }
+  .a-body :is(.c-set-group, .c-set-column > .r-panel) { break-inside: avoid; margin-bottom: 24px; }
+  /* A commune's settings: its photo and files on the left, its details on the right. */
+  .a-body .c-commune-set { grid-template-columns: 372px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 16px 28px; align-items: start; max-width: 1240px; }
+  .a-body .c-commune-set > * { grid-column: 1; }
+  .a-body .c-commune-cover { border-radius: var(--radius-surface); }
+  .a-body .c-commune-cover .a-commune-photo-preview { height: 260px; }
+  .a-body .c-commune-set > .c-commune-form:not(.is-chat) { grid-column: 2; grid-row: 1 / span 5; grid-template-columns: 1fr 1fr; gap: 22px 24px; padding: 28px; border-radius: var(--radius-surface); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); }
+  .a-body .c-commune-set > .c-commune-form:not(.is-chat) > * { grid-column: 1 / -1; }
+  .a-body .c-commune-set > .c-commune-form:not(.is-chat) > .r-btn { width: auto; justify-self: end; padding-inline: 32px; }
+  .a-body .c-commune-set > .r-btn { width: auto; justify-self: start; padding-inline: 22px; }
+  .a-body .c-commune-set > .r-note.is-centred { text-align: left; }
+
+  /* ---------- Windows float over the page ---------- */
+  .a-body .a-window-back, .a-body .c-product-dialog::backdrop { background: rgb(20 36 59 / .42); backdrop-filter: blur(6px); }
+  .a-body :is(.a-window-frame, .c-product-dialog, .c-reminder-dialog) { border: 0; box-shadow: 0 40px 90px -20px rgb(12 20 34 / .45), 0 4px 14px rgb(12 20 34 / .12); }
+  .a-body .a-window-bar { border: 0; padding: 22px 24px 0 32px; background: none; }
+  .a-body .a-window-body { padding: 18px 32px 32px; }
+  /* A bill: the slip on the left, what to do about it on the right. */
+  .a-body .a-window-frame:has(> .a-window-body .c-bill:not(.r-row)) { width: min(900px, 100% - 64px); max-height: min(90vh, 860px); grid-template-rows: minmax(0, 1fr); }
+  .a-body .a-window-frame:has(> .a-window-body .c-bill:not(.r-row)) > .a-window-bar { position: absolute; z-index: 3; top: 0; right: 0; padding: 24px; }
+  .a-body .a-window-frame:has(> .a-window-body .c-bill:not(.r-row)) > .a-window-bar h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .a-body .a-window-frame:has(> .a-window-body .c-bill:not(.r-row)) > .a-window-body { padding: 28px 32px 32px; }
+  .a-body .c-bill:not(.r-row) { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 1fr; gap: 18px 32px; }
+  .a-body .c-bill:not(.r-row) > * { grid-column: 2; }
+  .a-body .c-bill:not(.r-row) > .c-bill-head { grid-column: 1 / -1; padding-right: 60px; }
+  .a-body .c-bill-head h3 { font: 400 32px/38px var(--font-display); letter-spacing: -.035em; }
+  .a-body .c-bill:not(.r-row) > .c-slip { grid-column: 1; grid-row: 2 / -1; }
+  .a-body .c-bill:not(.r-row) > .c-bill-dock { position: static; grid-row: 2; margin: 0; padding: 0; background: none; }
+  .a-body .c-bill-dock::before { display: none; }
+  .a-body .c-bill-links { justify-content: flex-start; padding-left: 4px; }
+  /* Adding a bill: what it was on the left, who shares it on the right. */
+  .a-body .a-window-frame:has(.c-bill-form) { width: min(860px, 100% - 64px); }
+  .a-body .c-bill-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto auto auto 1fr auto; gap: 14px 32px; }
+  .a-body .c-bill-form :is(.c-slip, .c-slip-paper) { display: contents; }
+  .a-body .c-bill-form .c-slip-edge { display: none; }
+  .a-body .c-bill-form > *, .a-body .c-bill-form .c-slip-paper > * { grid-column: 1; }
+  .a-body .c-bill-form .c-amount-field { justify-items: start; padding: 6px 0 10px; }
+  .a-body .c-bill-form .c-amount-field label { justify-content: flex-start; font-size: 64px; line-height: 70px; }
+  .a-body .c-bill-form .c-split { grid-column: 2; grid-row: 1 / 5; padding: 18px 20px; border-radius: var(--radius-surface); background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); }
+  .a-body .c-bill-form .c-slip-paper > hr { display: none; }
+  .a-body .c-bill-form > .c-bill-form-foot { grid-column: 1 / -1; margin-top: 6px; }
+  /* You and one person: each way side by side. */
+  .a-body .c-product-dialog.c-you-and[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; width: min(820px, 100% - 64px); padding: 28px 32px; }
+  .a-body .c-you-and > * { grid-column: 1 / -1; }
+  .a-body .c-you-and > .c-settle-group { grid-column: auto; }
+  .a-body .c-you-and > .r-face { grid-area: 1 / 1; top: 0; left: 0; }
+  .a-body .c-product-dialog.c-you-and > h2 { margin: 0 56px 0 68px; font: 400 28px/34px var(--font-display); letter-spacing: -.035em; }
+  .a-body .c-you-and-end { grid-template-columns: 1fr auto; align-items: center; justify-items: start; gap: 6px 20px; padding-top: 18px; border-top: 1px solid var(--r-line); }
+  .a-body .c-you-and-end > .r-btn { grid-column: 2; grid-row: 1 / span 2; width: auto; padding-inline: 32px; }
+  .a-body .c-you-and-end :is(p, .c-you-and-links) { grid-column: 1; padding: 0; text-align: left; }
+  /* Notifications drop from the bell. */
+  .a-body .a-windows:has(.c-notifications) > .a-window-back { background: rgb(20 36 59 / .18); backdrop-filter: none; }
+  .a-body .a-window-frame:has(.c-notifications) { position: fixed; inset: 76px var(--wide-edge) auto auto; width: 440px; max-height: calc(100vh - 104px); margin: 0; }
+  .a-body .a-window-frame:has(.c-notifications) .a-window-bar { padding: 18px 18px 0 24px; }
+  .a-body .a-window-frame:has(.c-notifications) .a-window-body { padding: 14px 20px 22px; }
+}
+
+/* A small laptop: two columns where a larger screen has three. */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .wide-lead:not(.is-short) { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
+  .wide-display { font-size: 34px; line-height: 40px; }
+  .a-body .notes-grid { columns: 2; }
+  .a-body .c-home:not(.is-square, .wide-places) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a-body .c-home-top { grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; }
+  .a-body .c-home:not(.is-square) .c-home-communes { grid-row: 2; }
+  .a-body .c-home:not(.is-square) .c-home-feed { grid-column: 2; grid-row: 3; }
+  .a-body .c-home-top .c-home-display { font-size: 36px; line-height: 42px; }
+  .a-body .c-set { columns: 2; }
+  .wide-log-day { grid-template-columns: 140px minmax(0, 1fr); }
+}

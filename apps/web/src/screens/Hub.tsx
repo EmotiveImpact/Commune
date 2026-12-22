@@ -10,7 +10,7 @@ import { TaskRow } from "../ui/TaskRow";
 import { FaceStack, Face, Row, RowButton, RowList, SectionHead } from "../ui/rows";
 import { useMedia } from "../ui/useMedia";
 import { useStanding, type StandingNow } from "../ui/useStanding";
-import { hasReport, midSentence, needsYou, people, statusFor, week, type ShareNeed, type WeekItem } from "../data/standing";
+import { billMonths, byBillDate, hasReport, midSentence, needsYou, people, statusFor, week, type ShareNeed, type WeekItem } from "../data/standing";
 import { count, dayHeading, firstName, monthShort, weekdayShort } from "../data/words";
 import { isNotePinned, noteCategory, shownFacts } from "../data/notePresentation";
 import { NoteFacts } from "../ui/NoteFacts";
@@ -20,6 +20,8 @@ import type { Hub, NoteCard } from "../data/household";
 import { money, type Snapshot } from "../live/model";
 import { cx } from "../ui/cx";
 import { WhatsAppMark } from "../ui/WhatsAppMark";
+import { useWide } from "../ui/useWide";
+import { NoteIcon } from "./Notes";
 import "./Hub.css";
 
 // The Hub is the phone app's Hub (apps/native/app/(tabs)/hub.tsx): the
@@ -220,7 +222,9 @@ function EssentialsHere({ onAll }: { onAll: () => void }) {
 /** A shared detail as a card. Passwords and codes stay dots until asked for. */
 function Essential({ id, note }: { id: string; note: NoteCard }) {
   const { go } = useApp();
+  const wide = useWide();
   return <li className="c-hub-essential">
+    {wide ? <i className="wide-note-icon" data-kind={noteCategory(note)}><NoteIcon type={noteCategory(note)} /></i> : null}
     <h3><button type="button" onClick={() => go("note", { note: id })}>{note.title}</button></h3>
     {shownFacts(note).length ? <NoteFacts note={note} limit={3} /> : <p>{(note.lede || note.body).slice(0, 120)}</p>}
   </li>;
@@ -260,7 +264,8 @@ function AddButton({ label, onAdd }: { label: string; onAdd: () => void }) {
 
 /** What you owe and are owed here, bill by bill, then the money pages. */
 function MoneyTab({ now }: { now: StandingNow }) {
-  const { hub, go, recurringBills, splitTemplates, funds } = useApp();
+  const { hub, go, recurringBills, splitTemplates, funds, expenses } = useApp();
+  const wide = useWide();
   const act = useMoneyActions();
   const owe = now.needs.filter((need): need is ShareNeed => need.kind === "share");
   const templates = splitTemplates.filter((item) => !item.archivedAt).length;
@@ -270,9 +275,11 @@ function MoneyTab({ now }: { now: StandingNow }) {
     { on: FEATURES.templates, icon: Files, label: "Templates", go: "templates", sub: templates ? `${templates} saved ${templates === 1 ? "split" : "splits"}` : "None saved yet" },
     { on: FEATURES.funds, icon: ShoppingBag, label: "Funds", go: "funds", sub: pots ? `${pots} shared ${pots === 1 ? "pot" : "pots"}` : "No shared pots yet" },
   ] satisfies Array<{ on: boolean; icon: LucideIcon; label: string; sub: string; go: "recurring" | "templates" | "funds" }>).filter((row) => row.on);
-  return <div className="c-hub-one">
+  const month = wide ? billMonths([...expenses].sort(byBillDate), now.today).find((item) => item.items[0]?.dueOn?.startsWith(now.today.slice(0, 7))) : undefined;
+  return <div className={cx("c-hub-one", wide && "wide-two")}>
     <section className="r-section" aria-labelledby="hub-owe">
-      <div className="r-head"><h2 id="hub-owe">You owe here</h2>{owe.length ? <span className="c-hub-total">{owe.length} · {money(now.owe[hub.currency] ?? 0, hub.currency)}</span> : null}</div>
+      <div className="r-head"><h2 id="hub-owe">You owe here</h2>{owe.length ? <span className="c-hub-total">{owe.length} · {money(now.owe[hub.currency] ?? 0, hub.currency)}</span> : null}
+        {wide && owe.length ? <button className="r-link" type="button" onClick={() => go("settle")}>Settle up</button> : null}</div>
       {owe.length ? <NeedsYouList here items={owe.map((need) => ({ kind: "need", key: need.key, need }))} undated={[]} act={act} labelledBy="hub-owe" />
         : <ul className="r-panel"><Empty title="Nothing to pay here" body={`Every bill you share in ${hub.name} is recorded.`} /></ul>}
     </section>
@@ -283,10 +290,13 @@ function MoneyTab({ now }: { now: StandingNow }) {
           : <Empty title="Nobody owes you here" />}
       </RowList>
     </section>
-    <div className="c-hub-foot">
+    {/* On a computer adding a bill is in the top bar, so this place leads on to every bill. */}
+    {wide ? <RowList label="All expenses"><Row left={<span className="c-hub-icon" aria-hidden="true"><ReceiptText size={17} strokeWidth={1.7} /></span>} title="All expenses"
+      meta={<span>{month ? `${money(month.totalMinor, hub.currency)} in ${month.label}` : expenses.length ? "Every bill, month by month" : "No bills yet"}</span>}
+      onOpen={() => go("expenses")} right={<ChevronRight size={17} aria-hidden="true" />} /></RowList> : <div className="c-hub-foot">
       <AddButton label="Add a bill" onAdd={() => go("add-expense")} />
       <p><button className="r-link" type="button" onClick={() => go("expenses")}>All expenses</button><i aria-hidden="true">·</i><button className="r-link" type="button" onClick={() => go("settle")}>Settlement</button></p>
-    </div>
+    </div>}
     <RowList label="More money">
       {more.map((row) => <Row key={row.label} left={<span className="c-hub-icon" aria-hidden="true"><row.icon size={17} strokeWidth={1.7} /></span>} title={row.label}
         meta={<span>{row.sub}</span>} onOpen={() => go(row.go)} right={<ChevronRight size={17} aria-hidden="true" />} />)}
@@ -335,6 +345,47 @@ function ChoresTab({ snapshot, now }: { snapshot: Snapshot; now: StandingNow }) 
   </div>;
 }
 
+/** Chores on a computer, laid out as Money is: this week beside the rota, over adding one and what comes later. */
+function ChoresTwoByTwo({ snapshot, now }: { snapshot: Snapshot; now: StandingNow }) {
+  const { go, hub } = useApp();
+  const { today, viewer } = now;
+  const { late, days } = week(snapshot, viewer, today);
+  const tasks = (items: WeekItem[], isLate: boolean) => items.filter((item) => item.kind === "task" && item.operation).map((item) => ({ item, late: isLate }));
+  const shortDay = (iso: string) => `${dateFromIso(iso).getDate()} ${monthShort(iso)}`;
+  const due = [...tasks(late, true), ...days.flatMap((day) => tasks(day.items, false))];
+  const open = (snapshot.operations ?? []).filter((item) => item.kind === "task" && item.status === "open");
+  const rotas = open.filter((item) => (item.rotationIds?.length ?? 0) > 1);
+  const later = open.filter((item) => item.date > days.at(-1)!.date).sort((a, b) => a.date.localeCompare(b.date));
+  const nameOf = (id: string) => id === viewer ? "you" : firstName(hub.members.find((member) => member.userId === id)?.name ?? "someone");
+  return <div className="c-hub-one wide-two">
+    <section className="r-section" aria-labelledby="hub-chores">
+      <SectionHead id="hub-chores" title="This week" count={due.length} />
+      <RowList labelledBy="hub-chores">
+        {due.length ? due.map(({ item, late: isLate }) => <TaskRow key={item.key} communeId={hub.id} operationId={item.operation!.id} late={isLate}
+          meta={`${item.assigneeId ? item.who : "Nobody yet"} · ${isLate ? midSentence(statusFor(item.date, today, "task").text) : item.date === today ? "Today" : `${weekdayShort(item.date)} ${shortDay(item.date)}`}`} />)
+          : <Empty title="No chores left this week" />}
+      </RowList>
+    </section>
+    <section className="r-section" aria-labelledby="hub-rota">
+      <SectionHead id="hub-rota" title="Rota" />
+      <RowList labelledBy="hub-rota">
+        {rotas.length ? rotas.map((item) => {
+          const ids = item.rotationIds ?? [];
+          const at = Math.max(0, ids.indexOf(item.assigneeId ?? ""));
+          return <Row key={item.id} left={<Face userId={ids[at]} name={nameOf(ids[at]!)} communeId={hub.id} />} title={item.title} onOpen={() => go("operation", { operation: item.id })}
+            meta={<span>{item.repeat === "monthly" ? "Monthly" : item.repeat === "weekly" ? "Weekly" : "Once"} · {nameOf(ids[at]!)}, then {nameOf(ids[(at + 1) % ids.length]!)}</span>} />;
+        }) : <li className="c-hub-empty"><strong>No rota yet</strong><span>Add a chore and choose who takes turns.</span></li>}
+      </RowList>
+    </section>
+    <div className="wide-foot">
+      <RowButton size="md" onClick={() => go("operation-new")}><Plus size={16} aria-hidden="true" />Add a chore</RowButton>
+    </div>
+    <RowList label="All chores"><Row left={<span className="c-hub-icon" aria-hidden="true"><CalendarDays size={17} strokeWidth={1.7} /></span>} title="All chores"
+      meta={<span>{later.length ? `Later: ${later.slice(0, 2).map((item) => `${item.title}, ${shortDay(item.date)}`).join(" · ")}` : "Nothing after this week"}</span>}
+      onOpen={() => go("operations")} right={<ChevronRight size={17} aria-hidden="true" />} /></RowList>
+  </div>;
+}
+
 const ESSENTIALS_SHOWN = 8;
 
 /** The details people look up, with the facts in place. */
@@ -354,6 +405,19 @@ function NotesTab() {
   </section>;
 }
 
+/** Notes on a computer: two across, and adding one takes the next place. */
+function NotesTwoByTwo() {
+  const { go, notes, hub } = useApp();
+  return <section className="r-section wide-notes" aria-labelledby="hub-notes">
+    <SectionHead id="hub-notes" title="Shared essentials" count={Object.keys(notes).length} link="All notes" onLink={() => go("notes")} />
+    <ul className="c-hub-essentials">
+      {essentials(notes).slice(0, ESSENTIALS_SHOWN).map(([id, note]) => <Essential key={id} id={id} note={note} />)}
+      <li className="wide-add-note"><button type="button" onClick={() => go("note-new")}><span aria-hidden="true"><Plus size={20} /></span><strong>Add a note</strong><em>Wi-Fi, keys, contacts, bin days</em></button></li>
+    </ul>
+    <p className="r-note">Only people in {hub.name} can see these. Passwords and codes stay hidden until you press Show.</p>
+  </section>;
+}
+
 export function HubScreen() {
   const { hub, snapshots, go, setMoreOpen } = useApp();
   const now = useStanding(hub.id);
@@ -365,8 +429,12 @@ export function HubScreen() {
   const canInvite = hub.role === "admin";
   const place = placeOf(hub);
   const postcard = useMedia(POSTCARD);
+  const wide = useWide();
+  const tabs = <HubTabs tab={tab} onPick={setTab} />;
   return <div className="c-hub">
-    <section className={cx("c-hub-identity", postcard && "is-postcard", hub.photo && "has-photo", hub.photo && coverToneClass(hub))} aria-label="Commune identity">
+    {/* On a computer the tabs come first, so they stay put when the photo is lower on the other tabs. */}
+    {wide ? tabs : null}
+    <section className={cx("c-hub-identity", postcard && "is-postcard", wide && tab !== "overview" && "is-low", hub.photo && "has-photo", hub.photo && coverToneClass(hub))} aria-label="Commune identity">
       {hub.photo && <CoverImage className="c-hub-cover" hub={hub} placement="hero" />}
       <div className="c-hub-identity-copy">
         <p className="c-hub-type">{hub.type}{place.line ? ` · ${place.line}` : ""}</p>
@@ -390,9 +458,9 @@ export function HubScreen() {
         <button className="c-hub-settings is-round c-hub-gear" type="button" aria-label="Commune settings" onClick={() => go("commune-settings")}><Icon name="settings" size={15} /></button>
       </div>
       {/* The Money tab says all of this in full, so the photo is left clear there. */}
-      {postcard && snapshot && tab !== "money" ? <MoneyHere now={now} onPhoto onOpen={() => setTab("money")} /> : null}
+      {postcard && snapshot && (wide ? tab === "overview" : tab !== "money") ? <MoneyHere now={now} onPhoto onOpen={() => setTab("money")} /> : null}
     </section>
-    <HubTabs tab={tab} onPick={setTab} />
+    {wide ? null : tabs}
     <div className="c-hub-tab-panel" id="hub-tab-panel" role="tabpanel" aria-labelledby={`hub-tab-${tab}`} key={hub.id}>
       {!snapshot ? null : tab === "overview" ? postcard ? <div className="c-hub-three">
         <Announcements />
@@ -403,7 +471,8 @@ export function HubScreen() {
         <Announcements />
         <div><MoneyHere now={now} onOpen={() => setTab("money")} /></div>
         <div><WeekStrip snapshot={snapshot} now={now} onAll={() => setTab("chores")} /><People snapshot={snapshot} now={now} /></div>
-      </div> : tab === "money" ? <MoneyTab now={now} /> : tab === "chores" ? <ChoresTab snapshot={snapshot} now={now} /> : <NotesTab />}
+      </div> : tab === "money" ? <MoneyTab now={now} /> : tab === "chores" ? wide ? <ChoresTwoByTwo snapshot={snapshot} now={now} /> : <ChoresTab snapshot={snapshot} now={now} />
+        : wide ? <NotesTwoByTwo /> : <NotesTab />}
     </div>
   </div>;
 }

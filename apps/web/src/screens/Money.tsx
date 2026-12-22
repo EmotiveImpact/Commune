@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { formatMoney } from "@commune/core";
 import { useApp, type AppState, type CurrencyCode, type LiveExpenseRow } from "../state";
@@ -8,6 +8,9 @@ import { todayIso } from "../data/operations";
 import { billMonths, billStand, byBillDate } from "../data/standing";
 import { firstName } from "../data/words";
 import { CoverImage, coverToneClass } from "../ui/CoverImage";
+import { SplitBar } from "../ui/Lead";
+import { PageAction } from "../ui/PageAction";
+import { useWide } from "../ui/useWide";
 import { cx } from "../ui/cx";
 import { Face, Row, RowButton, RowList, State } from "../ui/rows";
 import { seenStory } from "../stories/choose";
@@ -39,6 +42,8 @@ function HubBar() {
 
 export function ExpensesScreen() {
   const { go, expenses, voidedExpenses, session, hub, expenseHistory, loadEarlierExpenses, setMoreOpen } = useApp();
+  const wide = useWide();
+  const add = useCallback(() => go("add-expense"), [go]);
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"All" | "Open" | "Settled" | "Voided">("All");
   // Open expenses always show. Settled and voided ones show from the start of
@@ -91,6 +96,8 @@ export function ExpensesScreen() {
 
   return (
     <div className="c-expenses">
+      <PageAction label="Add a bill" onAdd={add} />
+      {wide ? <MonthSide expenses={expenses} viewerId={viewerId} currency={hub.currency} /> : null}
       <CommuneBar name={hub.name} type={hub.type} photo={hub.photo} people={hub.members.length} onChange={setMoreOpen} />
       <div className="c-expenses-tools">
         <div className="c-pills" role="group" aria-label="Show">
@@ -100,9 +107,9 @@ export function ExpensesScreen() {
         <label className="c-record-filter"><Search size={16} aria-hidden="true" /><input type="search"
           aria-label="Filter bills in this commune" placeholder="Filter bills…" maxLength={LIMITS.search}
           value={searchQuery} onChange={event => setSearchQuery(event.target.value)} /></label>
-        <RowButton variant="primary" size="md" onClick={() => go("add-expense")}>
+        {wide ? null : <RowButton variant="primary" size="md" onClick={add}>
           <Plus size={16} aria-hidden="true" /> Add{" "}<span className="c-visually-hidden">a bill</span>
-        </RowButton>
+        </RowButton>}
       </div>
       <p className="c-expenses-sum" data-answer="fade">{showVoided ? `${bills} voided, kept for history and not counted in any balance.`
         : filter === "Open" ? `${bills} still to settle, ${total}`
@@ -123,6 +130,48 @@ export function ExpensesScreen() {
       </div> : null}
     </div>
   );
+}
+
+const TONES = [1, 2, 3, 4, 5] as const;
+const CATEGORIES_SHOWN = 4;
+
+/** What rows come to for each key, the largest first. */
+function totalsBy(rows: LiveExpenseRow[], key: (row: LiveExpenseRow) => string): Array<[string, number]> {
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(key(row), (totals.get(key(row)) ?? 0) + row.amountMinor);
+  return [...totals].sort((a, b) => b[1] - a[1]);
+}
+
+/** Beside the list on a computer: what this month went on, and who paid for it up front. */
+function MonthSide({ expenses, viewerId, currency }: { expenses: LiveExpenseRow[]; viewerId: string; currency: CurrencyCode }) {
+  const { personName } = useApp();
+  const today = todayIso();
+  const months = billMonths([...expenses].sort(byBillDate), today).filter((month) => month.items[0]?.dueOn);
+  const month = months.find((item) => item.items[0]!.dueOn!.startsWith(today.slice(0, 7))) ?? months[0];
+  if (!month) return null;
+  const categories = totalsBy(month.items, (row) => row.category || "Other");
+  // The smallest ones share a line, so the lines always add up to the bar.
+  const lines = categories.length > CATEGORIES_SHOWN + 1
+    ? [...categories.slice(0, CATEGORIES_SHOWN), ["Everything else", categories.slice(CATEGORIES_SHOWN).reduce((sum, [, minor]) => sum + minor, 0)] as [string, number]]
+    : categories;
+  const payers = totalsBy(month.items, (row) => row.paidByUserId);
+  const most = Math.max(1, payers[0]?.[1] ?? 1);
+  return <aside className="wide-side" aria-label={`${month.label} in figures`}>
+    <section className="wide-card">
+      <h2>Where {month.label} went</h2>
+      <SplitBar parts={lines.map(([name, minor], index) => ({ key: name, minor, tone: TONES[index]! }))} />
+      <ul className="wide-legend">{lines.map(([name, minor], index) => <li key={name}><i className={`is-tone-${TONES[index]}`} aria-hidden="true" /><span>{name}</span>
+        <em>{Math.round(minor / Math.max(1, month.totalMinor) * 100)}%</em><strong>{formatMoney(minor, currency)}</strong></li>)}</ul>
+    </section>
+    <section className="wide-card">
+      <h2>Who paid up front</h2>
+      <ul className="wide-paid">{payers.map(([id, minor]) => {
+        const name = personName(id, "Former member");
+        return <li key={id}><Face userId={id} name={name} /><span><b>{id === viewerId ? "You" : firstName(name)}<strong>{formatMoney(minor, currency)}</strong></b>
+          <i aria-hidden="true"><em style={{ width: `${minor / most * 100}%` }} /></i></span></li>;
+      })}</ul>
+    </section>
+  </aside>;
 }
 
 /**
@@ -158,6 +207,7 @@ export function ExpensesEmptyScreen() {
   }
   return (
     <>
+      <PageAction label="Add a bill" onAdd={() => go("add-expense")} />
       <HubBar />
       <div className="a-empty">
         <h2>No bills yet.</h2>
