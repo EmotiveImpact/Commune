@@ -1,6 +1,6 @@
 {
-  // The email sender on Cloudflare: reminder and invitation emails through
-  // Resend. infra/cloudflare/README.md explains the set-up and what is live.
+  // The email sender on Cloudflare: reminders, invitations, sign-in codes and
+  // new password links through Resend. infra/cloudflare/README.md explains the set-up and what is live.
   "name": "commune-email",
   "main": "src/cloudflare.ts",
   "compatibility_date": "2026-12-01",
