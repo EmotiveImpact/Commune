@@ -17,7 +17,7 @@ import { requestId } from "../lib/format";
 import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
 import { useApp } from "../state";
 import { offerFor, useBilling } from "../billing";
-import { covers, dayMonth, planById, type PlanState } from "../lib/plans";
+import { covers, planById, type PlanState } from "../lib/plans";
 import { addDays, longDate, shortDate, shuffled } from "./engine";
 import { CHIP_ICONS, SHARES, startingPicks, type ChipIconName } from "./shares";
 import { PLANS, useActive, useFlow, type Currency, type FlowData } from "./flow";
@@ -434,9 +434,9 @@ export function Trial() {
 const STORE = Platform.OS === "android" ? "Google Play" : "the App Store";
 
 function welcomePlanLine(name: string, state: PlanState): string {
-  if (state.inTrial && state.endsOn) return `${name} free until ${dayMonth(state.endsOn)}`;
+  if (state.inTrial && state.endsOn) return `${name} free until ${shortDate(new Date(`${state.endsOn}T12:00:00`))}`;
   if (covers(state)) return `${name} started`;
-  return `${name} free until ${longDate(addDays(new Date(), 7))}`;
+  return `${name} free until ${shortDate(addDays(new Date(), 7))}`;
 }
 
 export function Welcome() {
@@ -450,10 +450,7 @@ export function Welcome() {
     <Image source={img("jeanphil")} resizeMode="cover" style={FILL} />
     <Shade stops={[[0, "rgba(10,30,70,0.35)"], [0.3, "rgba(0,0,0,0)"], [0.45, "rgba(0,0,0,0)"], [0.72, "rgba(9,14,10,0.7)"], [1, "rgba(9,14,10,0.92)"]]} />
     <View style={{ marginTop: Math.max(insets.top, 20) + 14, paddingHorizontal: 22 }}>
-      <St i={0} style={{ alignSelf: "flex-start" }}><Glass clear alpha={0.2} radius={999} style={{ paddingVertical: 8, paddingHorizontal: 12, shadowOpacity: 0 }}>
-        <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#fff" }}>{billingState.inTrial || billingState.status === "none" ? "Day 1 of 7 · free" : `${flow.plan.n} plan`}</Text>
-      </Glass></St>
-      <St i={1}><Text accessibilityRole="header" style={[type.h1, { marginTop: 16, fontSize: 44, lineHeight: 45, color: "#fff" }]}>{`You're in, ${flow.first}.`}</Text></St>
+      <St i={0}><Text accessibilityRole="header" style={[type.h1, { fontSize: 44, lineHeight: 45, color: "#fff" }]}>{`You're in, ${flow.first}.`}</Text></St>
     </View>
     <St i={2} style={{ position: "absolute", left: 16, right: 16, bottom: 108 + Math.max(insets.bottom - 20, 0) }}>
       <Glass alpha={0.9} radius={24} style={{ paddingVertical: 16, paddingHorizontal: 18 }}>

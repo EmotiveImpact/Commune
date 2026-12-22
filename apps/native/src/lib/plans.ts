@@ -32,9 +32,9 @@ export type PlanInfo = {
 };
 
 export const PLAN_LIST: PlanInfo[] = [
-  { id: "standard", name: "Standard", gbp: "4.99", communes: 1, people: 8, lead: "Up to 8 people · 1 commune.", line: "For a flatshare or a family home.", product: "commune_standard_monthly" },
-  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 15, lead: "3 communes · up to 15 people in each.", line: "For a home, a trip and a team at once.", product: "commune_pro_monthly" },
-  { id: "collective", name: "Collective", gbp: "29.99", communes: 10, people: 20, lead: "Up to 10 communes · 20 people in each.", line: "For everyone and everything you look after.", product: "commune_collective_monthly" },
+  { id: "standard", name: "Standard", gbp: "4.99", communes: 1, people: 8, lead: "Up to 8 people · 1 commune.", line: "For a flatshare or a family.", product: "commune_standard_monthly" },
+  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 15, lead: "3 communes · 15 people each.", line: "For a home, a trip and a team.", product: "commune_pro_monthly" },
+  { id: "collective", name: "Collective", gbp: "29.99", communes: 10, people: 20, lead: "10 communes · 20 people each.", line: "For every group you look after.", product: "commune_collective_monthly" },
 ];
 
 export const TRIAL_DAYS = 7;
