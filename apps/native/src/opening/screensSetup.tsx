@@ -18,8 +18,9 @@ import { joinCodeUrl, type JoinCode } from "../lib/joinCodes";
 import { useApp } from "../state";
 import { offerFor, useBilling } from "../billing";
 import { covers, dayMonth, planById, type PlanState } from "../lib/plans";
-import { addDays, billInSentence, longDate, shortDate, shuffled } from "./engine";
-import { CHORE_CHIPS, MONEY_CHIPS, PLANS, useActive, useFlow, type Currency } from "./flow";
+import { addDays, longDate, shortDate, shuffled } from "./engine";
+import { SHARES, startingPicks } from "./shares";
+import { PLANS, useActive, useFlow, type Currency, type FlowData } from "./flow";
 import type { ImageKey } from "./images";
 import { CAST_NAMES, GENERAL_LINES, type Kind } from "./stories";
 import { Av, CloseX, Drawer, EASE, Foot, Glass, Handle, Ini, LinkBtn, O, Pill, Rise, RowC, Shade, St, Tick, TopBar, Wordmark, YouAv, FILL, img, type } from "./ui";
@@ -27,25 +28,21 @@ import { Av, CloseX, Drawer, EASE, Foot, Glass, Handle, Ini, LinkBtn, O, Pill, R
 /* ---------- kind ---------- */
 
 const KINDS: Array<{ k: Kind; img: ImageKey; sub: string }> = [
-  { k: "A home", img: "t-home", sub: "Flatshare, family, couple" },
-  { k: "A trip", img: "t-trip", sub: "Holidays, weekends, festivals" },
-  { k: "A workspace", img: "t-work", sub: "Studio, office, shared desk" },
-  { k: "Something else", img: "t-else", sub: "Clubs, allotments, gifts" },
+  { k: "A home", img: "t-home", sub: "Flatshare or family" },
+  { k: "A trip", img: "t-trip", sub: "Holidays, weekends" },
+  { k: "A workspace", img: "t-work", sub: "Studio or office" },
+  { k: "Something else", img: "t-else", sub: "Clubs, allotments" },
 ];
 
 export function KindScreen() {
   const flow = useFlow();
   // Filled from the story the first time, so going back keeps any change.
   useEffect(() => {
-    if (flow.kindSetFor !== flow.story.id) flow.set({ kindSetFor: flow.story.id, kind: flow.story.kind, communeName: flow.story.commune, cover: null });
+    if (flow.kindSetFor !== flow.story.id) flow.set({ kindSetFor: flow.story.id, kind: flow.story.kind, ...startingPicks(flow.story.kind), communeName: flow.story.commune, cover: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={[2, 6]} />
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, marginHorizontal: 24, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: O.pale }}>
-      <Tick size={16} color={O.onSettled} width={2.6} />
-      <Text style={{ flex: 1, fontSize: 13, lineHeight: 17, fontWeight: "500", color: O.onSettled }}>{`Account made, and your ${billInSentence(flow.story.bill.n)} split is saved.`}</Text>
-    </View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{`What are you sharing, ${flow.first}?`}</Text></St>
       <St i={1}><Text style={type.lede}>We'll set things up to suit it. You can run more than one.</Text></St>
@@ -54,7 +51,7 @@ export function KindScreen() {
           const on = flow.kind === x.k;
           return <St key={x.k} i={2 + i} style={{ width: "48.4%" }}>
             <PressScale accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${x.k}. ${x.sub}`} scaleTo={0.98}
-              onPress={() => { haptic.select(); flow.set({ kind: x.k }); }}
+              onPress={() => { haptic.select(); if (flow.kind !== x.k) flow.set({ kind: x.k, ...startingPicks(x.k) }); }}
               style={{ aspectRatio: 1 / 1.08, borderRadius: 22, overflow: "hidden", backgroundColor: "#ccc" }}>
               <Image source={img(x.img)} resizeMode="cover" style={FILL} />
               <Shade stops={[[0.45, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.6)"]]} />
@@ -79,13 +76,15 @@ export function KindScreen() {
 /* ---------- name and face ---------- */
 
 const COVERS: ImageKey[] = ["picnic", "chips", "bench", "shadowbox", "jeanphil", "fridge"];
+/** The cover on show while naming the commune: the one tapped, or the story's own. */
+export const coverKey = (d: Pick<FlowData, "cover" | "story">): ImageKey => (d.cover === null ? d.story.beats[0].img : COVERS[d.cover]);
 const CURRENCIES: Array<[Currency, string]> = [["GBP", "£ Pounds"], ["EUR", "€ Euros"], ["USD", "$ Dollars"]];
 
 function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPress(): void; icon?: string }) {
   return <PressScale accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => { haptic.select(); onPress(); }}
     style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 15, borderRadius: 999, backgroundColor: on ? O.action : O.surface, borderWidth: on ? 0 : 1.5, borderColor: O.outline2 }}>
-    {icon ? <ChipIcon name={icon} color={on ? "#fff" : O.ink} /> : null}
-    <Text style={{ fontSize: 14.5, fontWeight: "500", color: on ? "#fff" : O.ink }}>{label}</Text>
+    {icon ? <ChipIcon name={icon} color={on ? O.onAction : O.ink} /> : null}
+    <Text style={{ fontSize: 14.5, fontWeight: "500", color: on ? O.onAction : O.ink }}>{label}</Text>
   </PressScale>;
 }
 
@@ -94,7 +93,7 @@ const Label = ({ children }: { children: string }) => <Text style={{ fontSize: 1
 export function NameCommune() {
   const flow = useFlow();
   const [focused, setFocused] = useState(false);
-  const cover: ImageKey = flow.cover === null ? flow.story.beats[0].img : COVERS[flow.cover];
+  const cover = coverKey(flow);
   const fade = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ opacity: fade.value }));
   const pickCover = (i: number) => { fade.value = 0.4; fade.value = withTiming(1, { duration: 420, easing: EASE }); flow.set({ cover: i }); };
@@ -118,7 +117,7 @@ export function NameCommune() {
       </ScrollView></St>
       <St i={3}><Label>Name</Label></St>
       <St i={4}><View style={{ flexDirection: "row", alignItems: "center", height: 56, paddingHorizontal: 18, borderRadius: 18, backgroundColor: O.surface, marginTop: 10, borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }}>
-        <TextInput value={flow.communeName} onChangeText={(v) => flow.set({ communeName: v.slice(0, 60) })} accessibilityLabel="Commune name" placeholder="Our commune" placeholderTextColor={O.outline}
+        <TextInput value={flow.communeName} onChangeText={(v) => flow.set({ communeName: v.slice(0, 60) })} accessibilityLabel="Commune name" placeholder="Our commune" placeholderTextColor={O.hint}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} returnKeyType="done" style={{ flex: 1, fontSize: 18, fontWeight: "500", color: O.ink, paddingVertical: 0 }} />
       </View></St>
       <St i={5}><Label>Money in</Label></St>
@@ -142,28 +141,37 @@ function ChipIcon({ name, color }: { name: string; color: string }) {
   return <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><Path d={ICONS[name]} /></Svg>;
 }
 
+/** What happens to the picks, said as it will be: chores start by themselves, bills need an amount. */
+export function sharesLine(bills: number, chores: number): string {
+  const b = bills ? `Your ${bills === 1 ? "bill waits" : `${bills} bills wait`} on Home for ${bills === 1 ? "its amount" : "their amounts"}.` : "";
+  const c = chores ? `${chores === 1 ? "The chore starts" : `The ${chores} chores start`} next week.` : "";
+  return [b, c].filter(Boolean).join(" ") || "Nothing picked yet, and that's fine.";
+}
+
 export function Shares() {
   const flow = useFlow();
+  const chips = SHARES[flow.kind];
   const m = flow.money.filter(Boolean).length;
   const c = flow.chores.filter(Boolean).length;
+  // A name of its own line-breaks as one, so "14 Park Street" never splits after 14.
+  const place = flow.communeOrDefault.length <= 18 ? flow.communeOrDefault.replace(/ /g, "\u00a0") : flow.communeOrDefault;
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={[4, 6]} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
-      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{`What do you share at ${flow.communeOrDefault}?`}</Text></St>
+      <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{flow.kind === "A trip" ? `What are you sharing on ${place}?` : `What do you share at ${place}?`}</Text></St>
       <St i={1}><Text style={type.lede}>Pick a few to start. Anything can be added later.</Text></St>
       <St i={2}><Label>Money</Label></St>
       <St i={3} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-        {MONEY_CHIPS.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.money[i]} onPress={() => flow.set({ money: flow.money.map((v, k) => (k === i ? !v : v)) })} />)}
+        {chips.money.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.money[i]} onPress={() => flow.set({ money: flow.money.map((v, k) => (k === i ? !v : v)) })} />)}
       </St>
       <St i={4}><Label>Chores</Label></St>
       <St i={5} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-        {CHORE_CHIPS.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.chores[i]} onPress={() => flow.set({ chores: flow.chores.map((v, k) => (k === i ? !v : v)) })} />)}
+        {chips.chores.map(([n, icon], i) => <Chip key={n} label={n} icon={icon} on={flow.chores[i]} onPress={() => flow.set({ chores: flow.chores.map((v, k) => (k === i ? !v : v)) })} />)}
       </St>
     </ScrollView>
     <St i={6}><View style={{ marginHorizontal: 24, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: O.pale, flexDirection: "row", gap: 10, alignItems: "center" }}>
       <Tick size={20} color={O.onSettled} width={2.2} />
-      <Text style={{ flex: 1, fontSize: 14, lineHeight: 19.6, color: O.onSettled }}>{"We'll set up "}<Text style={{ fontWeight: "700", color: O.onSettled }}>{`${m} bill${m === 1 ? "" : "s"}`}</Text>{" to split and "}
-        <Text style={{ fontWeight: "700", color: O.onSettled }}>{`${c} chore rota${c === 1 ? "" : "s"}`}</Text>{". Amounts come later."}</Text>
+      <Text style={{ flex: 1, fontSize: 14, lineHeight: 19.6, color: O.onSettled }}>{sharesLine(m, c)}</Text>
     </View></St>
     <Foot><Pill label="Continue" onPress={() => flow.go("invite")} /></Foot>
   </View>;
@@ -205,10 +213,10 @@ export function InviteScreen() {
       <St i={1}><Text style={type.lede}>{failed ? "Your join code will be on the Invite screen once you're in." : "No email needed. They scan this with their camera, or type the code in the app."}</Text></St>
     </View>
     {failed ? null : <St i={2}><View style={{ marginTop: 22, alignSelf: "center", width: 250, backgroundColor: O.surface, borderRadius: 28, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 16, alignItems: "center",
-      shadowColor: O.ink, shadowOpacity: 0.18, shadowRadius: 25, shadowOffset: { width: 0, height: 24 } }}>
+      shadowColor: O.shadow, shadowOpacity: 0.18, shadowRadius: 25, shadowOffset: { width: 0, height: 24 } }}>
       {link ? <QrCode value={link} size={180} label={`Join code for ${flow.communeOrDefault}`} /> : <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: O.recessed }} />}
       <Text numberOfLines={1} style={{ fontSize: 21, lineHeight: 23, letterSpacing: -0.42, marginTop: 14, color: O.ink, fontFamily: "DMSans_400Regular" }}>{flow.communeOrDefault}</Text>
-      <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 6, textAlign: "center" }}>Works for the next hour · you approve each person</Text>
+      <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 6, textAlign: "center" }}>Lasts an hour · you approve</Text>
       <View style={{ marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: O.recessed, minWidth: 130, alignItems: "center" }}>
         <Text selectable style={[type.num, { fontSize: 15, fontWeight: "600", letterSpacing: 1.8, color: O.ink }]}>{code || " "}</Text>
       </View>
@@ -224,7 +232,7 @@ export function InviteScreen() {
 /* ---------- reminders ---------- */
 
 const REMINDERS_NEW: Array<[string, string, string]> = [
-  ["Bins go out tonight", "Your turn, {name}. Jean Phil did it last week.", "18:00"],
+  ["Bins go out tonight", "Your turn this week, {name}.", "18:00"],
   ["Jean Phil paid you £9.72", "Picnic in the park. Tap to confirm.", "now"],
   ["Rent goes out on Friday", "Everyone's share is in. Nothing to do.", "Wed"],
 ];
@@ -239,10 +247,10 @@ export function Reminders() {
   };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} prog={flow.joining ? undefined : [6, 6]} />
-    <View style={{ height: 262, marginTop: 14, marginHorizontal: 20 }}>
-      {rem.map(([t, s, tm], i) => <Rise key={t} delay={200 + i * 160} from={26} duration={700} scale={0.96} style={{ position: "absolute", left: 0, right: 0, top: 18 + i * 78 }}>
+    <View style={{ marginTop: 32, marginHorizontal: 20, marginBottom: 34, gap: 12 }}>
+      {rem.map(([t, s, tm], i) => <Rise key={t} delay={200 + i * 160} from={26} duration={700} scale={0.96}>
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 20, backgroundColor: O.surface,
-          shadowColor: O.ink, shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 14 } }}>
+          shadowColor: O.shadow, shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 14 } }}>
           <View style={{ width: 36, height: 36, borderRadius: 9, backgroundColor: O.frame, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 12, fontFamily: "CommuneWordmark25", letterSpacing: -0.5, color: "#f5f1ea" }}>c.</Text>
           </View>
@@ -336,7 +344,7 @@ function Step({ lit, when, title, body, Icon }: { lit: boolean; when: string; ti
   const dot = useAnimatedStyle(() => ({ backgroundColor: p.value > 0.5 ? O.action : O.surface, borderWidth: p.value > 0.5 ? 0 : 2 }));
   return <View>
     <Animated.View style={[{ position: "absolute", left: -44, top: 0, width: 33, height: 33, borderRadius: 17, borderColor: O.outline, alignItems: "center", justifyContent: "center" }, dot]}>
-      <Icon color={lit ? "#fff" : O.ink2} />
+      <Icon color={lit ? O.onAction : O.ink2} />
     </Animated.View>
     <Text style={{ fontSize: 12, fontWeight: "600", letterSpacing: 0.96, textTransform: "uppercase", color: O.action }}>{when}</Text>
     <Text style={{ marginTop: 6, marginBottom: 4, fontSize: 17, lineHeight: 20.4, fontWeight: "600", color: O.ink }}>{title}</Text>
@@ -405,7 +413,7 @@ export function Trial() {
         <Text style={[type.num, { fontWeight: "600", color: O.ink }]}>£0.00</Text>
       </RowC>
       <Pill style={{ marginTop: 10 }} disabled={buy !== "idle"} onPress={() => void confirm()}
-        icon={buy === "done" ? <Tick size={20} width={2.8} /> : buy === "checking" ? <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" /></Svg> : undefined}
+        icon={buy === "done" ? <Tick size={20} width={2.8} /> : buy === "checking" ? <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={O.onAction} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" /></Svg> : undefined}
         label={buy === "done" ? "Done" : buy === "checking" ? "Checking" : "Confirm with Face ID"} />
     </Drawer>
   </View>;
@@ -428,12 +436,12 @@ export function Welcome() {
   const insets = useSafeAreaInsets();
   const m = flow.money.filter(Boolean).length;
   const c = flow.chores.filter(Boolean).length;
-  const items = [`${m} bills ready to split`, `${c} chore rota${c === 1 ? "" : "s"} started`, "Join code live for the next hour", welcomePlanLine(flow.plan.n, billingState)];
+  const items = [...(m ? [`${m} bill${m === 1 ? "" : "s"} waiting for ${m === 1 ? "an amount" : "amounts"}`] : []), ...(c ? [`${c} weekly chore${c === 1 ? "" : "s"} set up`] : []), "Join code live for the next hour", welcomePlanLine(flow.plan.n, billingState)];
   return <View style={{ flex: 1, backgroundColor: O.frame }}>
     <Image source={img("jeanphil")} resizeMode="cover" style={FILL} />
     <Shade stops={[[0, "rgba(10,30,70,0.35)"], [0.3, "rgba(0,0,0,0)"], [0.45, "rgba(0,0,0,0)"], [0.72, "rgba(9,14,10,0.7)"], [1, "rgba(9,14,10,0.92)"]]} />
     <View style={{ marginTop: Math.max(insets.top, 20) + 14, paddingHorizontal: 22 }}>
-      <St i={0} style={{ alignSelf: "flex-start" }}><Glass alpha={0.2} radius={999} style={{ paddingVertical: 8, paddingHorizontal: 12, shadowOpacity: 0 }}>
+      <St i={0} style={{ alignSelf: "flex-start" }}><Glass clear alpha={0.2} radius={999} style={{ paddingVertical: 8, paddingHorizontal: 12, shadowOpacity: 0 }}>
         <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#fff" }}>{billingState.inTrial || billingState.status === "none" ? "Day 1 of 7 · free" : `${flow.plan.n} plan`}</Text>
       </Glass></St>
       <St i={1}><Text accessibilityRole="header" style={[type.h1, { marginTop: 16, fontSize: 44, lineHeight: 45, color: "#fff" }]}>{`You're in, ${flow.first}.`}</Text></St>
@@ -461,7 +469,7 @@ function Sweep() {
   useEffect(() => { if (!calm) x.value = withRepeat(withTiming(3.3, { duration: 1250, easing: EASE }), -1, false); }, [calm, x]);
   const a = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 52.8 }] }));
   return <View style={{ width: 132, height: 3, borderRadius: 2, backgroundColor: "rgba(245,241,234,0.14)", overflow: "hidden" }}>
-    <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: 52.8, borderRadius: 2, backgroundColor: O.pale }, a]} />
+    <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: 52.8, borderRadius: 2, backgroundColor: O.stagePale }, a]} />
   </View>;
 }
 
@@ -501,7 +509,7 @@ export function Loading() {
     return () => clearTimeout(t);
   }, [i, lines.length]);
   const you = (flow.name.trim().charAt(0) || "Y").toUpperCase();
-  return <View style={{ flex: 1, backgroundColor: O.frame }}>
+  return <View style={{ flex: 1, backgroundColor: O.stage2 }}>
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 28 }}>
       <Wordmark size={46} color="#f5f1ea" />
       <Sweep />
@@ -509,9 +517,9 @@ export function Loading() {
     </View>
     <View style={{ flexDirection: "row", justifyContent: "center", paddingBottom: 60 }}>
       {flow.mode === "invite"
-        ? [...flow.inv.people.map((n, k) => <Bob key={n} i={k}><Ini name={n} i={k} size={30} style={{ borderWidth: 2.5, borderColor: O.frame }} /></Bob>),
-          <Bob key="you" i={flow.inv.people.length}><YouAv size={30} initial={you} style={{ borderWidth: 2.5, borderColor: O.frame }} /></Bob>]
-        : (["maya", "jp", "theo", "ama", "leo"] as const).map((k, n) => <Bob key={k} i={n}><Av who={k} size={30} ring={O.frame} /></Bob>)}
+        ? [...flow.inv.people.map((n, k) => <Bob key={n} i={k}><Ini name={n} i={k} size={30} style={{ borderWidth: 2.5, borderColor: O.stage2 }} /></Bob>),
+          <Bob key="you" i={flow.inv.people.length}><YouAv size={30} initial={you} style={{ borderWidth: 2.5, borderColor: O.stage2 }} /></Bob>]
+        : (["maya", "jp", "theo", "ama", "leo"] as const).map((k, n) => <Bob key={k} i={n}><Av who={k} size={30} ring={O.stage2} /></Bob>)}
     </View>
   </View>;
 }

@@ -8,7 +8,9 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { useCalm } from "../ui/motion";
-import { EASE, O } from "./ui";
+import { EASE, O, paintOpening } from "./ui";
+import { startingPicks } from "./shares";
+import { useTheme } from "../ui/theme";
 import {
   clockGroup, ctxFrom, demoPeople, groupOf, inviteOf, pickInGroup, pickStory, startScreen, storyById,
   type Arrival, type Ctx, type Who,
@@ -28,8 +30,6 @@ const LIGHT_BAR: ScreenId[] = ["launch", "pick", "invited", "intro", "demo-settl
 /** Invited people skip set-up and the plan: whoever invited them already pays. */
 const INVITE_ROUTE: Partial<Record<ScreenId, Partial<Record<ScreenId, ScreenId>>>> = { name: { start: "reminders" }, reminders: { plans: "loading" } };
 
-export const MONEY_CHIPS: Array<[string, string, boolean]> = [["Rent", "home", true], ["Energy", "bolt", true], ["Water", "drop", false], ["Internet", "wifi", true], ["Council tax", "bank", true], ["Food shop", "cart", false], ["Takeaways", "bag", false], ["Streaming", "tv", false]];
-export const CHORE_CHIPS: Array<[string, string, boolean]> = [["Bins", "bin", true], ["Cleaning", "spray", true], ["Plants", "leaf", false], ["Laundry", "sock", false]];
 /** The plans as the opening screens show them; prices come from the store when it answers (src/billing.tsx). */
 export const PLANS = PLAN_LIST.map((p) => ({ id: p.id, n: p.name, p: p.gbp, lead: p.lead, line: p.line }));
 export type Currency = "GBP" | "EUR" | "USD";
@@ -108,6 +108,8 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
   makeCommune(flow: FlowData): Promise<string>;
 }) {
   const opening = useOpening();
+  const { dark } = useTheme();
+  paintOpening(dark);
   const ctx = useMemo(() => ctxFrom(new Date(), arrived), [arrived]);
   const seenRef = useRef<string[]>(opening.seen);
   const inv = inviteOf(arrived) ?? inviteOf("invite-home")!;
@@ -122,7 +124,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
       story: initialStory, choice: arrived.startsWith("link-") ? groupOf(initialStory.id) ?? null : null,
       people, sel: people.map((_, i) => i < Math.min(people.length, 5)),
       name: "", phone: "", email: "", codeVia: "number", devCode: null, usePassword: false, joining: null, communeId: null, kind: initialStory.kind, kindSetFor: "", communeName: initialStory.commune, cover: null, currency: initialStory.bill.cur === "€" ? "EUR" : "GBP",
-      money: MONEY_CHIPS.map((m) => m[2]), chores: CHORE_CHIPS.map((m) => m[2]), plan: PLANS[0],
+      ...startingPicks(initialStory.kind), plan: PLANS[0],
     };
   });
   const dataRef = useRef(data);
@@ -196,7 +198,7 @@ export function OpeningFlow({ arrived, screens, onFinish, backendMode, ways, mak
   }), [data, cur, backendMode, ways, ensureCommune, ctx, inv, set, go, back, backTo, applyStory, choose, finish, first]);
 
   return <FlowContext.Provider value={value}>
-    <StatusBar style={LIGHT_BAR.includes(cur) ? "light" : "dark"} />
+    <StatusBar style={dark || LIGHT_BAR.includes(cur) ? "light" : "dark"} />
     <View style={{ flex: 1, backgroundColor: O.frame }}>
       {layers.map((l) => {
         const Screen = screens[l.id];

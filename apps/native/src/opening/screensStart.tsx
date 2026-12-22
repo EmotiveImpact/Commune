@@ -42,7 +42,7 @@ export function Launch() {
     // Runs once when the launch shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <View style={{ flex: 1, backgroundColor: O.frame, alignItems: "center", justifyContent: "center", gap: 16 }}>
+  return <View style={{ flex: 1, backgroundColor: O.stage2, alignItems: "center", justifyContent: "center", gap: 16 }}>
     <View accessible accessibilityLabel="commune." style={{ flexDirection: "row" }}>
       {LETTERS.map((ch, i) => <Letter key={i} ch={ch} i={i} />)}
     </View>
@@ -85,14 +85,14 @@ export function Pick() {
             onPress={() => pick(g)} style={{ width: tileW, height: tileW * 1.12, borderRadius: 22, overflow: "hidden", backgroundColor: "#222" }}>
             <Image source={img(group.img)} style={FILL} resizeMode="cover" />
             <Shade stops={[[0.4, "rgba(0,0,0,0)"], [1, "rgba(9,14,10,0.78)"]]} />
-            {on ? <View style={{ position: "absolute", top: 10, left: 10, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: O.pale }}>
-              <Text style={{ fontSize: 11.5, fontWeight: "600", color: O.onSettled }}>Right now</Text>
+            {on ? <View style={{ position: "absolute", top: 10, left: 10, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: O.stagePale }}>
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: O.onStagePale }}>Right now</Text>
             </View> : null}
             <View style={{ position: "absolute", left: 13, right: 12, bottom: 12 }}>
               <Text style={{ fontSize: 16, lineHeight: 19, fontWeight: "600", color: "#fff" }}>{group.t}</Text>
               <Text style={{ fontSize: 12, lineHeight: 15.6, color: "rgba(255,255,255,0.82)", marginTop: 3 }}>{group.s}</Text>
             </View>
-            {on ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 22, borderWidth: 2, borderColor: O.pale }]} /> : null}
+            {on ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 22, borderWidth: 2, borderColor: O.stagePale }]} /> : null}
           </PressScale>
         </Rise>;
       })}
@@ -143,7 +143,7 @@ export function Invited() {
             <Ini name={I.by} i={0} size={38} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ fontSize: 14.5, lineHeight: 17.5, fontWeight: "600", color: O.ink }}>Your share so far</Text>
-              <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 2 }}>{`${I.owe.what.charAt(0).toUpperCase()}${I.owe.what.slice(1)}, to ${I.by}`}</Text>
+              <Text style={{ fontSize: 12.5, color: O.ink2, marginTop: 2 }}>{`${I.owe.what.charAt(0).toUpperCase()}${I.owe.what.slice(1)}`}</Text>
             </View>
             <Text style={[type.num, { fontSize: 18, fontWeight: "600", color: O.ink }]}>{I.owe.amt}</Text>
           </View>

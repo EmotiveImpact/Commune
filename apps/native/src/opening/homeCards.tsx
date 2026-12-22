@@ -8,6 +8,7 @@ import { billInSentence, storyById } from "./engine";
 import { IMAGES } from "./images";
 import { CAST } from "./stories";
 import { useOpening } from "./store";
+import { BillsToAdd, useBillsToAdd } from "./billsToAdd";
 import { useEffect, useState } from "react";
 import { useBilling } from "../billing";
 import { trialDayOf, type CommunePlan } from "../lib/plans";
@@ -26,12 +27,15 @@ export function OpeningCards() {
   const story = opening.storyId ? storyById(opening.storyId) : undefined;
   const snapshot = opening.communeId ? snapshotOf(opening.communeId) : undefined;
   const day = trialDayOf(billing.state, today);
-  const showStory = !!story && !!snapshot && snapshot.expenses.length === 0;
+  const toAdd = useBillsToAdd();
+  // One prompt for the first bill: the ones picked while setting up, or the story's nudge when none were.
+  const showStory = !toAdd && !!story && !!snapshot && snapshot.expenses.length === 0;
   // A commune whose plan has ended (or never started) on a real account: nothing is locked or deleted, it just asks.
   const ended = plan && !plan.covered && (plan.status === "lapsed" || (plan.status === "none" && backend.mode === "server")) ? plan : null;
-  if (!showStory && !day && !ended) return null;
+  if (!showStory && !toAdd && !day && !ended) return null;
   const pale = dark ? c.settled : "#dce8d3";
   return <Still index={0} style={{ gap: 12 }}>
+    {toAdd ? <BillsToAdd communeId={toAdd.communeId} names={toAdd.names} /> : null}
     {showStory && story ? <View style={{ backgroundColor: c.surface, borderRadius: 24, padding: 12, flexDirection: "row", gap: 12, borderBottomWidth: 1, borderBottomColor: c.outline2 }}>
       <View style={{ width: 78, borderRadius: 16, overflow: "hidden", backgroundColor: c.recessed }}><Image source={IMAGES[story.bill.img]} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -39,7 +43,7 @@ export function OpeningCards() {
         <Text style={{ fontSize: 15, lineHeight: 19, fontWeight: "600", color: c.ink, marginTop: 6 }}>Add your first bill</Text>
         <Text style={{ fontSize: 12.5, lineHeight: 17.5, color: c.ink2, marginTop: 3 }}>{`${CAST[story.bill.payer].n} added ${billInSentence(story.bill.n)} and Commune split it in seconds. Yours works the same way.`}</Text>
         <PressScale accessibilityRole="button" onPress={() => { haptic.light(); setCurrent(snapshot!.commune.id); router.push("/add-expense"); }}
-          style={{ alignSelf: "flex-start", marginTop: 9, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: pale }}>
+          style={{ alignSelf: "flex-end", marginTop: 9, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: pale }}>
           <Text style={{ fontSize: 13, fontWeight: "600", color: c.onSettled }}>Add a bill</Text>
         </PressScale>
       </View>

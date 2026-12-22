@@ -1,0 +1,70 @@
+# Commune phone app: change log
+
+What changed in the phone app (`apps/native`), newest first, by TestFlight build. This log starts with the receipt work
+of 20 and 21 December 2026; earlier changes are in the git history and pull request #61. Bugs found and how they were
+fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-AND-FIXES.md). Times are UTC.
+
+TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
+`[testflight]` in the commit message. Each build needs the owner's yes.
+
+## Build 53, 22 December, 01:54
+
+From branch `claude/project-thread-jcinkg` (pull request #63) at `cde5d8d`, which brings in the receipt reading fix from
+`claude/project-thread-41qa6n` (pull request #62) at `da283fc`. Everything in build 52, and:
+
+- **Small pictures read every line.** A picture whose longest side is under 2000 pixels is drawn 2000 long before it
+  is read, on the iPhone, Android and in the browser. The owner's two test receipts, saved from the web at 270 and 183
+  pixels wide, had come out as one item or none.
+- **Prices with one figure after the point** ("39.0", "334.0") are read when the receipt prints its prices that way.
+  A point read as a colon ("39:0") counts too.
+- **Tax.** The code a till prints after a price ("8.99 T", "£1.35 A") is no longer part of the item's name. Sales tax
+  printed before the total becomes an extra, shared like service, when it makes the bill add up.
+- **Times and totals.** "07.22 PM" and "Time: 19.05" are never prices. A "Subtotal" the reader misspelt ("Subtotw")
+  still ends the list of items. A leading "1 " is a count. A receipt in dollars reads its dates month first.
+- **Rows.** A piece of text the reader boxed across several lines no longer pulls those lines into one row.
+- Checked with Apple's own reader on a Mac, before and after: the Trader Joe's receipt went from 4 items to all 14 plus
+  its state tax; the Black Hide receipt from 4 garbled lines to 5 of its 6 items (the reader dropped the point in 85.0,
+  and the adding-up check reports the £83). Tests 200.
+
+## Build 52, 21 December, 15:56
+
+From branch `claude/project-thread-jcinkg` (pull request #63) at `f2cdd9f`.
+
+- Review and Pay on a person's page open their sheet in place, with no flash to Home.
+- Everything in build 51.
+
+## Build 51, 21 December, 15:41
+
+From `a365b88` on the same branch.
+
+- Sign-up with an emailed code, "Start a commune or join one" and short join codes, on demo data.
+- The latest screens work: the Hub's money and join request cards, Notes with the web's seven kinds, chores, and a
+  consistency pass. Funds and Templates are switched off for now (hidden, not deleted).
+- Everything in build 50.
+
+## Build 50, 21 December, 10:46
+
+From `71bb312` on `claude/project-thread-41qa6n`.
+
+- **Long receipts.** Up to six photos of one receipt, scanned or chosen, read one by one and joined where their lines
+  repeat, so a line in two photos counts once and the order doesn't matter. When the lines come to less than the total,
+  Add a bill says how much is missing and offers **Add a photo**.
+- Every photo of a long receipt is kept with its bill and shown top to bottom on the receipt screen.
+- From the screens work: the Profile top card, and the Face ID lock (passcode as the fallback, lock after 0, 1 or 5
+  minutes, offered once on Home).
+- Everything in build 49.
+
+## Build 49, 21 December, 08:34
+
+From `c203e72` on `claude/project-thread-41qa6n`.
+
+- **Receipt scanning on the iPhone.** Apple's document scanner and text reader, on the phone, free; the photo stays
+  with the bill on that phone.
+- **Split by item.** The lines read off a receipt can be shared out by who had what, with service and fees shared in
+  proportion and every penny accounted for.
+- **Let the table pick.** A QR code and link open a table where everyone ticks what they had from their own phone,
+  including people without the app (service at `commune-table.ourcommune.workers.dev`, wiped after 24 hours).
+- The receipt reader's own code is in the build: `.easignore` had dropped `modules/receipt-text/ios` before.
+
+Built the same day but not on TestFlight: receipt reading on Android (Google's ML Kit, never run on a phone yet) and in
+the browser (PP-OCRv6 tiny).
