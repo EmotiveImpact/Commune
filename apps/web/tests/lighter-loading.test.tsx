@@ -538,3 +538,32 @@ describe("older expenses", () => {
     expect(downloadText).not.toHaveBeenCalled();
   });
 });
+
+describe("Settle opened straight from its address", () => {
+  const owed = (id: string, title: string): Expense => ({ ...expense(id, title, 0, "open"), paidByUserId: housemate.userId,
+    shares: [{ id: `${id}-own`, userId: user.id, amountMinor: 1000, settledMinor: 0 }] });
+
+  it("counts every commune, and gives no total until they are all in", async () => {
+    const shop: Commune = { ...home, id: "shop-1", name: "Studio" };
+    listed = [home, shop];
+    records = { [home.id]: record(home, [owed("gas", "Gas")]), [shop.id]: record(shop, [owed("ink", "Ink")]) };
+    const second = deferred<Snapshot>();
+    vi.mocked(loadSnapshot).mockImplementation(async (commune) => commune.id === shop.id ? second.promise : records[commune.id]);
+    mount("/settle");
+    expect(await screen.findByRole("heading", { name: "Adding up what you owe…" })).toBeTruthy();
+    await waitFor(() => expect(reads(shop.id, "summary")).toBe(1));
+    second.resolve({ ...records[shop.id], detail: "summary" });
+    expect(await screen.findByRole("heading", { name: "You owe £20.00 to one person." })).toBeTruthy();
+  });
+
+  it("says when a commune could not be loaded", async () => {
+    listed = [home, trip];
+    records = { [home.id]: record(home, [owed("gas", "Gas")]) };
+    vi.mocked(loadSnapshot).mockImplementation(async (commune) => {
+      if (commune.id === trip.id) throw new Error("Offline");
+      return records[commune.id];
+    });
+    mount("/settle");
+    expect(await screen.findByText("Some communes could not be loaded. Open one to try again.")).toBeTruthy();
+  });
+});

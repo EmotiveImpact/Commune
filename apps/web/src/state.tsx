@@ -785,8 +785,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const chosenId = urlCommune && !unknownCommune ? urlCommune : hubId;
   const activeRef = useRef("");
   const overview = screen === "home" || screen === "home-empty" || screen === "home-inbox" || screen === "communes" || screen === "home-activity" || screen === "you";
-  const viewRef = useRef({ hubId: chosenId, overview });
-  viewRef.current = { hubId: chosenId, overview };
+  // Settle and Notifications add up every commune too, even when opened straight from an address.
+  const everywhere = overview || screen === "settle" || screen === "settle-even" || shown.window === "notices";
+  const viewRef = useRef({ hubId: chosenId, everywhere });
+  viewRef.current = { hubId: chosenId, everywhere };
   const native = isNativeNow();
 
   useEffect(() => { navigating.current = false; }, [url]);
@@ -896,7 +898,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Fill the remaining cards progressively, from summaries, instead of
     // bursting N full commune reads into the selected page's critical path.
     for (const commune of current.communes) {
-      if (sequence !== refreshSequence.current || !viewRef.current.overview) return;
+      if (sequence !== refreshSequence.current || !viewRef.current.everywhere) return;
       if (commune.id !== active.id) await readSnapshot(commune, sequence, force, "summary");
     }
   }, [readSnapshot]);
@@ -1081,7 +1083,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (authStatus === "authenticated") void loadVisibleSnapshots(refreshSequence.current);
-  }, [authStatus, hubId, overview, loadVisibleSnapshots]);
+  }, [authStatus, hubId, everywhere, loadVisibleSnapshots]);
 
   // Once a minute, while the tab is visible and someone has used it in the
   // last ten minutes, check the commune list for changes. Coming back to the

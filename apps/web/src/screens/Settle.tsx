@@ -30,8 +30,10 @@ export function SettleScreen() {
       <button className="a-btn" type="button" onClick={() => go("commune-new")}>Create a commune</button>
     </div>;
   }
-  // Until every commune has loaded, nobody is told they owe nothing.
+  // The totals wait for every commune, so nobody is told too little. If one cannot load, the page says so.
   const ready = places.every((place) => place.activityState === "ready");
+  const missing = places.some((place) => place.activityState === "error");
+  const counted = ready || missing;
   const list = settlePeople(now.settle, now.recorded);
   const owing = new Set(now.settle.youOwe.map((row) => row.userId)).size;
   const currencies = [...new Set(list.map((person) => person.currency))];
@@ -41,8 +43,9 @@ export function SettleScreen() {
   return <div className="c-settle">
     <div className="c-settle-main">
       <div className="c-settle-head" data-answer="fade">
-        <h2 className="c-settle-headline">{hasAny(now.owe) ? `You owe ${moneyList(now.owe)} to ${word(owing)} ${owing === 1 ? "person" : "people"}.` : ready ? "You owe nobody." : "Adding up what you owe…"}</h2>
-        {hasAny(now.owed) || ready ? <p>{hasAny(now.owed) ? `You’re owed ${moneyList(now.owed)}.` : "Nobody owes you anything."}</p> : null}
+        <h2 className="c-settle-headline">{!counted ? "Adding up what you owe…" : hasAny(now.owe) ? `You owe ${moneyList(now.owe)} to ${word(owing)} ${owing === 1 ? "person" : "people"}.` : ready ? "You owe nobody." : "Not everything could be loaded."}</h2>
+        {counted && (hasAny(now.owed) || ready) ? <p>{hasAny(now.owed) ? `You’re owed ${moneyList(now.owed)}.` : "Nobody owes you anything."}</p> : null}
+        {missing ? <p role="status">Some communes could not be loaded. Open one to try again.</p> : null}
       </div>
       {/* What was recorded is said in the toast; only what could not be done stays here. */}
       {act.error ? <p className="r-error" role="alert">{act.error}</p> : null}

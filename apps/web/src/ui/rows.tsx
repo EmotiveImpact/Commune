@@ -22,9 +22,11 @@ export function State({ text, tone = "plain" }: { text: string; tone?: Tone }) {
 
 /** Someone's face, from whichever commune knows them; their initials where they have no photo. */
 export function Face({ userId, name, size = 36, communeId }: { userId?: string | null; name: string; size?: 22 | 28 | 32 | 36 | 44 | 52 | 88; communeId?: string }) {
-  const { places, you, session } = useApp();
+  const { places, hubId, you, session } = useApp();
   if (userId && userId === (session?.userId ?? you.id)) return <Avatar tone="maya" initials={you.initials || initialsOf(name)} className={cx("r-face", `is-${size}`)} decorative />;
-  const ordered = communeId ? [...places].sort((a, b) => Number(b.id === communeId) - Number(a.id === communeId)) : places;
+  // Colours are given out within a commune, so without one named the open commune's are used.
+  const from = communeId ?? hubId;
+  const ordered = [...places].sort((a, b) => Number(b.id === from) - Number(a.id === from));
   const member = userId ? ordered.flatMap((place) => place.members).find((item) => item.userId === userId) : undefined;
   return <Avatar tone={member?.cls ?? "house"} initials={member?.ini ?? (userId ? initialsOf(name) : "?")} className={cx("r-face", `is-${size}`)} decorative />;
 }
