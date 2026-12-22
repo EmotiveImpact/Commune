@@ -6,6 +6,8 @@ import type { Hub } from "../data/household";
 import { LIMITS } from "../data/limits";
 import { CommuneLocationFields, EMPTY_COMMUNE_LOCATION } from "../ui/CommuneLocationFields";
 import { rememberReturn } from "../nav";
+import { formatDay } from "@commune/core";
+import { timestampDay } from "../data/operations";
 
 export function InvitePage() {
   const { go, session, authStatus, previewInvite, inviteAddressHint, acceptInvite, signOut } = useApp();
@@ -73,38 +75,85 @@ export function InvitePage() {
   }
 
   const elsewhere = !loading && !invite && session && hint ? hint : null;
+  const signedOut = Boolean(token) && !session && authStatus !== "loading";
+  // A link that no longer works: used, run out, withdrawn or never valid.
+  const gone = !loading && !invite && !elsewhere && !signedOut && authStatus !== "loading";
 
   return (
     <AuthLayout invite={{ communeName: invite?.communeName, role: invite?.role }}>
-      <div className="commune-auth-panel">
-        <h2>{loading ? "Loading invitation…" : invite ? `Join ${invite.communeName}` : token && !session ? "You have a Commune invitation" : elsewhere ? "This invitation is for another address" : "Invitation unavailable"}</h2>
-        <p className="commune-auth-lede">
-          {invite ? `You’ve been invited as a ${invite.role.toLowerCase()}.` : token && !session ? "Sign in or create an account using the invited email address to see and accept this invitation."
-            : elsewhere && session ? `It was sent to ${elsewhere}, and you’re signed in as ${session.email}. To join, sign in with the address it was sent to.`
-              : "This link may be invalid, expired, already used, or addressed to a different account."}
-        </p>
+      {/* One white card: who or what first, then the words, then one row with
+          a note on the left and the buttons on the right, the green one last. */}
+      <div className="commune-auth-panel c-invite-card" aria-busy={loading || undefined}>
+        {loading || authStatus === "loading" ? (
+          <h2>Loading invitation…</h2>
+        ) : invite ? (
+          <>
+            <InviteTop icon="home" title="You’re invited" note={`Link works until ${formatDay(timestampDay(invite.expiresAt))}`} />
+            <h2>Join {invite.communeName}</h2>
+            <p className="c-invite-lede">Join and you’ll see your share of the bills straight away.</p>
+          </>
+        ) : signedOut ? (
+          <>
+            <InviteTop icon="home" title="You’ve got an invite" note="Waiting for you on Commune" />
+            <h2>Sign in to see your invite</h2>
+            <p className="c-invite-lede">Use the email address the invite was sent to. You’ll see who asked you and can join straight after.</p>
+          </>
+        ) : elsewhere && session ? (
+          <>
+            <InviteTop icon="mail" title="Wrong email for this invite" note="Easy to fix" />
+            <h2>This invite went to {elsewhere}</h2>
+            <p className="c-invite-lede">You’re signed in as {session.email}. Switch to the email the invite was sent to and you can join.</p>
+          </>
+        ) : (
+          <>
+            <InviteTop icon="key" title="This link has run out" note="It happens, nothing is lost" />
+            <h2>Ask for a fresh invite</h2>
+            <p className="c-invite-lede">Invite links work once and last 7 days. Whoever sent it can share a new one from their Commune in a couple of taps.</p>
+          </>
+        )}
         {error ? <div className="commune-auth-alert" role="alert">{error}</div> : null}
-        {session && !invite && !loading ? (
-          <div className="a-field-row">
-            {elsewhere ? <button className="a-btn" type="button" onClick={switchAccount}>Sign out and use another account</button> : null}
-            <button className={elsewhere ? "a-btn ghost" : "a-btn"} type="button" onClick={() => go("home")}>Continue to Commune</button>
+        {loading || authStatus === "loading" ? null : (
+          <div className="c-invite-row">
+            <small>{invite && session ? `Signed in as ${session.email}` : ""}</small>
+            <span className="c-invite-buttons">
+              {invite && session ? (
+                <button className="a-btn" type="button" onClick={() => void join()} disabled={busy}>{busy ? "Joining…" : "Join now"}</button>
+              ) : signedOut ? (
+                <>
+                  <button className="a-btn ghost" type="button" onClick={() => signInFirst("login")}>Sign in</button>
+                  <button className="a-btn" type="button" onClick={() => signInFirst("signup")}>Create account</button>
+                </>
+              ) : elsewhere ? (
+                <>
+                  <button className="a-btn ghost" type="button" onClick={() => go("home")}>Not now</button>
+                  <button className="a-btn" type="button" onClick={switchAccount}>Switch email</button>
+                </>
+              ) : gone ? (
+                <button className="a-btn" type="button" onClick={() => go("home")}>Go to Commune</button>
+              ) : null}
+            </span>
           </div>
-        ) : token && authStatus !== "loading" && (invite || !session) ? (
-          <div className="a-field-row">
-            {session ? (
-              <button className="a-btn" type="button" onClick={() => void join()} disabled={busy}>
-                {busy ? "Joining…" : "Join commune"}
-              </button>
-            ) : (
-              <>
-                <button className="a-btn" type="button" onClick={() => signInFirst("signup")}>Create account</button>
-                <button className="a-btn ghost" type="button" onClick={() => signInFirst("login")}>Sign in</button>
-              </>
-            )}
-          </div>
-        ) : null}
+        )}
       </div>
     </AuthLayout>
+  );
+}
+
+const INVITE_ICONS = {
+  home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" />,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></>,
+  key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8m-3 3 2 2m-4 0 2 2" /></>,
+};
+
+/** The card's first line: a round icon, a short title and one note under it. */
+function InviteTop({ icon, title, note }: { icon: keyof typeof INVITE_ICONS; title: string; note: string }) {
+  return (
+    <div className="c-invite-top">
+      <span className={`c-invite-icon is-${icon}`} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{INVITE_ICONS[icon]}</svg>
+      </span>
+      <span><b>{title}</b><small>{note}</small></span>
+    </div>
   );
 }
 
