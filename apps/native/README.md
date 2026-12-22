@@ -177,6 +177,12 @@ demo data, no email is sent (the code to type, 482913, shows on the code
 screen), and nothing reaches the hosted database. Pointing
 a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
 
+A TestFlight build starts from a push whose commit message contains
+`[testflight]` and that changes something under `apps/native`. GitHub's Mac
+runners are sometimes all busy: the run is then cancelled before it starts
+("The job was not acquired by Runner"), and nothing is wrong with the code.
+Push again, or press "Re-run all jobs" on GitHub.
+
 ## Running it
 
 It keeps its own lockfile so the web CI install is unchanged.
