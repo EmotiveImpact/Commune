@@ -1,5 +1,6 @@
 import { formatDay } from "@commune/core";
 import type { HubId } from "./household";
+import { firstName } from "./names";
 
 export type OperationKind = "task" | "event";
 export type OperationCategory =
@@ -163,7 +164,7 @@ export function nextOccurrence(
 }
 
 export function firstNameOf(name?: string): string {
-  return name?.split(" ")[0] ?? "";
+  return name ? firstName(name) : "";
 }
 
 export function formatTimeLabel(time?: string): string {

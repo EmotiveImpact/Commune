@@ -72,10 +72,10 @@ afterEach(cleanup);
 const sent = (path: string) => vi.mocked(post).mock.calls.filter(([to]) => to === path).map(([, body]) => body as Record<string, unknown>);
 
 async function openExpenseForm(title: string, amount: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Add expense", exact: true }));
-  const dialog = screen.getByRole("dialog", { name: "Add expense" });
+  fireEvent.click((await screen.findAllByRole("button", { name: "Add a bill" }))[0]);
+  const dialog = screen.getByRole("dialog", { name: "Add a bill" });
   fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: title } });
-  fireEvent.change(within(dialog).getByLabelText(`Amount (${current.commune.currency})`), { target: { value: amount } });
+  fireEvent.change(within(dialog).getByLabelText(new RegExp(`^Amount \\(${current.commune.currency}\\)`)), { target: { value: amount } });
   return dialog;
 }
 
@@ -88,16 +88,14 @@ describe("Add expense saves the split it previews", () => {
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Include Test Person" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Include Test Person" }));
     const preview = Object.fromEntries(Array.from(dialog.querySelectorAll(".c-split-person")).map((row) =>
-      [row.querySelector(".c-split-name")!.textContent, row.querySelector(".c-split-amount span")!.textContent]));
-    const yourShare = within(dialog).getByText("Your share").nextElementSibling!.textContent;
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+      [row.querySelector("input[type=checkbox]")!.getAttribute("aria-label")!.replace("Include ", ""), row.querySelector(".c-split-amount")!.textContent]));
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|€|the bill)/ })); });
     const [body] = sent("/communes/home-1/expenses");
     const names: Record<string, string> = { "user-1": "Test Person", "user-2": "Housemate", "user-3": "Third Housemate" };
     const saved = Object.fromEntries((body.shares as Array<{ userId: string; amountMinor: number }>)
       .map((share) => [names[share.userId], money(share.amountMinor, "GBP")]));
     expect(Object.values(saved).sort()).toEqual(["£3.33", "£3.33", "£3.34"]);
     expect(saved).toEqual(preview);
-    expect(yourShare).toBe(saved["Test Person"]);
   });
 
   it("splits between the same people in the preview and the save when someone leaves while the form is open", async () => {
@@ -107,10 +105,9 @@ describe("Add expense saves the split it previews", () => {
     current = { ...current, members: current.members.map((member) => member.userId === "user-3" ? { ...member, active: false } : member) };
     await act(async () => app.refresh());
     expect(within(dialog).queryByRole("checkbox", { name: "Include Third Housemate" })).toBeNull();
-    const preview = Array.from(dialog.querySelectorAll(".c-split-person .c-split-amount > span")).map((cell) => cell.textContent);
+    const preview = Array.from(dialog.querySelectorAll(".c-split-person .c-split-amount")).map((cell) => cell.textContent);
     expect(preview).toEqual(["£4.50", "£4.50"]);
-    expect(within(dialog).getByText("Your share").nextElementSibling!.textContent).toBe("£4.50");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|€|the bill)/ })); });
     const [body] = sent("/communes/home-1/expenses");
     expect((body.shares as Array<{ userId: string; amountMinor: number }>).map((share) => [share.userId, share.amountMinor]))
       .toEqual([["user-1", 450], ["user-2", 450]]);
@@ -121,12 +118,12 @@ describe("every money field reads amounts the same way", () => {
   /** The JSON bodies sent through api() to one path, in order. */
   const workflowBodies = (path: string) => vi.mocked(api).mock.calls.filter(([to]) => to === path)
     .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
-  const save = (dialog: HTMLElement) => act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" })); });
+  const save = (dialog: HTMLElement) => act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|€|the bill)/ })); });
 
   it("saves an expense typed with a thousands comma", async () => {
     mount("/expenses");
     const dialog = await openExpenseForm("Rent", "1,200");
-    expect(within(dialog).getByText("Total").nextElementSibling!.textContent).toBe("£1,200.00");
+    expect(within(dialog).getByRole("button", { name: "Add £1,200.00" })).toBeTruthy();
     await save(dialog);
     const [body] = sent("/communes/home-1/expenses");
     expect(body.amountMinor).toBe(120000);
@@ -162,9 +159,9 @@ describe("every money field reads amounts the same way", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save template" }));
     const dialog = screen.getByRole("dialog", { name: "Save a split template" });
     fireEvent.change(within(dialog).getByLabelText("Template name"), { target: { value: "Rent" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Exact" }));
-    fireEvent.change(within(dialog).getByLabelText("Test Person exact"), { target: { value: "1,000.00" } });
-    fireEvent.change(within(dialog).getByLabelText("Housemate exact"), { target: { value: "200" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "By amount" }));
+    fireEvent.change(within(dialog).getByLabelText("Test Person by amount"), { target: { value: "1,000.00" } });
+    fireEvent.change(within(dialog).getByLabelText("Housemate by amount"), { target: { value: "200" } });
     await act(async () => { fireEvent.submit(dialog.querySelector("form")!); });
     expect(workflowBodies("/communes/home-1/templates")[0]?.participants).toEqual([
       { userId: "user-1", value: "1000.00" },
@@ -186,12 +183,12 @@ describe("every money field reads amounts the same way", () => {
 
   it("adds a recurring bill typed with a thousands comma", async () => {
     mount("/recurring");
-    fireEvent.click(await screen.findByRole("button", { name: "Add recurring bill" }));
-    const dialog = screen.getByRole("dialog", { name: "Add recurring bill" });
-    fireEvent.change(within(dialog).getByLabelText("Bill name"), { target: { value: "Rent" } });
-    const amount = within(dialog).getByLabelText("Amount (GBP)") as HTMLInputElement;
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a repeating bill" }))[0]);
+    const dialog = screen.getByRole("dialog", { name: "Add a repeating bill" });
+    fireEvent.change(within(dialog).getByLabelText("What was it for?"), { target: { value: "Rent" } });
+    const amount = within(dialog).getByLabelText(/^Amount each time \(GBP\)/) as HTMLInputElement;
     fireEvent.change(amount, { target: { value: "1,250" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save recurring bill" })); });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add repeating bill" })); });
     expect(workflowBodies("/communes/home-1/recurring")[0]).toMatchObject({ amountMinor: 125000 });
     expect(amount.maxLength).toBe(LIMITS.money);
   });
@@ -207,7 +204,8 @@ describe("every money field reads amounts the same way", () => {
     }];
     vi.mocked(post).mockImplementation(async () => ({ id: "receipt-1", duplicate: false, settledMinor: 120000, outstandingMinor: 30000 }));
     mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^Confirm received / }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Housemate/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "You and Housemate" })).getByRole("button", { name: "Housemate has paid me" }));
     const dialog = screen.getByRole("dialog", { name: "Record a repayment from Housemate" });
     fireEvent.change(within(dialog).getByLabelText(/Amount received/), { target: { value: "1,200" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record £1,200.00 received" })); });

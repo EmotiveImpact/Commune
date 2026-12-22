@@ -172,9 +172,9 @@ export function InviteScene({ communeName, role, compact = false }: { communeNam
 
 /**
  * On an empty screen: the bill from the story they saw, and the way to add
- * their own. `quiet` where the page already has its filled Add button.
+ * their own.
  */
-export function FirstBillCard({ story, onAdd, quiet = false }: { story: Story; onAdd: () => void; quiet?: boolean }) {
+export function FirstBillCard({ story, onAdd }: { story: Story; onAdd: () => void }) {
   const card = firstBillCard(story);
   return (
     <article className="c-story-card" aria-labelledby="story-first-bill">
@@ -183,7 +183,7 @@ export function FirstBillCard({ story, onAdd, quiet = false }: { story: Story; o
         <p className="c-story-card-label">{card.label}</p>
         <h3 id="story-first-bill">{card.title}</h3>
         <p>{card.line}</p>
-        <button className={quiet ? "a-btn ghost" : "a-btn"} type="button" onClick={onAdd}>Add a bill</button>
+        <button className="a-btn" type="button" onClick={onAdd}>Add a bill</button>
       </div>
     </article>
   );

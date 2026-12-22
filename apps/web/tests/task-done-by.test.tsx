@@ -84,8 +84,8 @@ function serverCompletes() {
 describe("marking someone else's task done", () => {
   it("asks who did it, ignores a tap, and records the answer once it is held", async () => {
     vi.mocked(post).mockImplementation(async () => serverCompletes());
-    mount("/operations");
-    const done = await screen.findByRole("button", { name: /^Done · Test \(/ });
+    mount("/hub");
+    const done = await screen.findByRole("checkbox", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
     expect(vi.mocked(post)).not.toHaveBeenCalled();
     const ask = screen.getByRole("group", { name: /This is Housemate’s turn\. Who did it\?/ });
@@ -108,14 +108,14 @@ describe("marking someone else's task done", () => {
     expect(document.querySelector(".c-toast")?.textContent).toContain("marked done by Housemate");
   });
 
-  it("takes a keyboard hold for I did it, and Cancel puts the Done button back", async () => {
+  it("takes a keyboard hold for I did it, and Cancel puts the box back", async () => {
     vi.mocked(post).mockImplementation(async () => serverCompletes());
-    mount("/operations");
-    const done = await screen.findByRole("button", { name: /^Done · Test \(/ });
+    mount("/hub");
+    const done = await screen.findByRole("checkbox", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("group", { name: /Who did it/ })).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Done · Test \(/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("checkbox", { name: "Mark Put the bins out done" })); });
     const mine = screen.getByRole("button", { name: "I did it" });
     fireEvent.keyDown(mine, { key: " " });
     await hold();
@@ -128,7 +128,7 @@ describe("marking someone else's task done", () => {
     current.operations = [{ ...rota, assignee: user.name, assigneeId: user.id }];
     vi.mocked(post).mockImplementation(async () => serverCompletes());
     mount("/operations");
-    const done = await screen.findByRole("button", { name: /^Done · Housemate \(/ });
+    const done = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
     expect(screen.queryByRole("group", { name: /Who did it/ })).toBeNull();
     expect(vi.mocked(post).mock.calls[0][1]).not.toHaveProperty("doneBy");
@@ -163,7 +163,7 @@ describe("marking someone else's task done", () => {
           actedOn: addDays(today, -7), actedAt: new Date(Date.now() - 7 * 86_400_000).toISOString(), nextDate: today, nextAssignee: "Housemate Two", undoneAt: null, undoneBy: null },
       ] }];
     mount("/operations");
-    await screen.findByRole("group", { name: "Operations view" });
+    await screen.findByRole("list", { name: "Chores and tasks" });
     act(() => app.go("operation", { operation: "task-1" }));
     const windowFrame = await screen.findByRole("dialog", { name: "Put the bins out" });
     const entries = windowFrame.querySelectorAll(".operation-history > div");

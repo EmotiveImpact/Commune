@@ -1,12 +1,16 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Check, Star } from "lucide-react";
 import { useApp } from "../state";
 import { money, type CurrencyCode } from "../live/model";
 import { commandFailure } from "../data/commands";
+import { firstName, joinAnd } from "../data/words";
 import {
   bankDetailsText, formatSortCode, payLinkHref, payLinkLabel, PAY_PROVIDER_NAME, PAY_PROVIDERS,
   type PayLink, type PayLinkInput, type PayProvider,
 } from "../data/payLinks";
-import { Button, Dialog, Feedback, Field } from "./components";
+import { PayMark } from "./PayMark";
+import { Face } from "./rows";
+import { Dialog, Feedback, Field } from "./components";
 // Styles sit with the other money surfaces.
 import "../screens/Money.css";
 
@@ -45,14 +49,15 @@ export function PayeeLinks({ userId, communeId, name, amountMinor, currency, not
     {links.map((link) => {
       const target = payLinkHref(link, amountMinor, currency, note);
       return <div className="c-pay-link" key={link.provider}>
-        <span className={`c-pay-mark is-${link.provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[link.provider][0]}</span>
+        <PayMark provider={link.provider} />
         <span className="c-pay-copy">
           <strong>{PAY_PROVIDER_NAME[link.provider]}</strong>
           <span>{payLinkLabel(link)}</span>
           {target ? <small>{target.amountFilled ? `${amount} filled in` : `Enter ${amount} when it opens`}</small> : null}
+          {link.preferred ? <small className="c-pay-favourite">{firstOf(name)}’s favourite</small> : null}
         </span>
         {target
-          ? <a className="a-btn ghost" href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.(link)}>Open {PAY_PROVIDER_NAME[link.provider]}</a>
+          ? <a className={link.preferred ? "a-btn" : "a-btn ghost"} href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.(link)}>Open {PAY_PROVIDER_NAME[link.provider]}</a>
           : <button className="a-btn ghost" type="button" onClick={() => void copy(link)}>{copied ? "Copied" : "Copy details"}</button>}
       </div>;
     })}
@@ -76,7 +81,7 @@ export function usePayeeLinks(payerId: string | null | undefined, communeId?: st
   return payerId ? links : [];
 }
 
-const firstOf = (name: string) => name.split(" ")[0] || name;
+const firstOf = firstName;
 
 /**
  * The main payment action, by what the person you owe has saved:
@@ -88,9 +93,11 @@ const firstOf = (name: string) => name.split(" ")[0] || name;
  * Commune moves no money: a link opens their own app, and coming back asks
  * whether it went.
  */
-export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size = "large" }: {
+export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size = "large", quiet = false }: {
   target: PayeeTarget; onPay: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
   busy?: boolean; size?: "large" | "normal";
+  /** Home's next step keeps one button, with the other ways as two plain links under it. */
+  quiet?: boolean;
 }) {
   const links = usePayeeLinks(target.payerId, target.communeId);
   const amount = money(target.outstandingMinor, target.currency);
@@ -103,55 +110,123 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
     </>;
   }
   const favourite = links.find((link) => link.preferred);
+  const quietLinks = (others: boolean) => <span className="c-pay-quiet">
+    {others ? <><button className="r-link" type="button" disabled={busy} onClick={onPay}>Other ways{" "}<span className="c-visually-hidden">to pay {first}</span></button><i aria-hidden="true">·</i></> : null}
+    <button className="r-link" type="button" disabled={busy} onClick={onTell}>Already paid{" "}<span className="c-visually-hidden">{first}</span></button>
+  </span>;
   if (favourite) {
     const provider = PAY_PROVIDER_NAME[favourite.provider];
     const href = payLinkHref(favourite, target.outstandingMinor, target.currency, target.expenseName);
     const others = links.length - 1;
+    const button = href
+      ? <a className={`c-pay-primary${big}`} href={href.href} target="_blank" rel="noopener noreferrer" aria-disabled={busy || undefined}
+        onClick={(event) => { if (busy) { event.preventDefault(); return; } onOpened(favourite); }}>
+        Pay {amount} with {provider}<span className="c-visually-hidden">, opens {provider}</span>
+      </a>
+      : <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>Pay {amount} by bank transfer</button>;
+    if (quiet) return <>{button}{quietLinks(others > 0)}</>;
     return <>
-      {href
-        ? <a className={`c-pay-primary${big}`} href={href.href} target="_blank" rel="noopener noreferrer" aria-disabled={busy || undefined}
-          onClick={(event) => { if (busy) { event.preventDefault(); return; } onOpened(favourite); }}>
-          Pay {amount} with {provider}
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>
-          <span className="c-visually-hidden">, opens {provider}</span>
-        </a>
-        : <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>Pay {amount} by bank transfer</button>}
+      {button}
       <span className="c-pay-more">
         {others > 0 ? <button className="c-pay-secondary" type="button" disabled={busy} onClick={onPay}>Other ways ({others})</button> : null}
         <button className="c-pay-secondary" type="button" disabled={busy} onClick={onTell}>Already paid</button>
       </span>
+      <PayTakes first={first} links={links} />
       <p className="c-pay-hint">{href?.amountFilled ? `${first}’s favourite. It opens with ${amount} filled in.` : href ? `${first}’s favourite. Enter ${amount} when it opens.` : `${first}’s favourite. Their details are a tap away.`}</p>
     </>;
   }
   return <>
     <button className={`c-pay-primary${big}`} type="button" disabled={busy} onClick={onPay}>
       Pay {first} {amount}
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </button>
-    <p className="c-pay-hint">{links.map((link) => PAY_PROVIDER_NAME[link.provider]).join(" · ")}</p>
+    {quiet ? quietLinks(false) : <>
+    <PayTakes first={first} links={links} />
     <button className="c-pay-tell" type="button" disabled={busy} onClick={onTell}>Already paid? Tell {first}</button>
+    </>}
   </>;
 }
 
+/** "Sam takes Monzo, Bank transfer": every way they have saved, their favourite first. */
+function PayTakes({ first, links }: { first: string; links: PayLink[] }) {
+  const ordered = [...links].sort((a, b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred)));
+  return <p className="c-pay-takes">
+    <span>{first} takes</span>
+    {ordered.map((link) => <span className="c-pay-take" key={link.provider}>
+      <PayMark provider={link.provider} />
+      {link.provider === "bank" ? "Bank transfer" : PAY_PROVIDER_NAME[link.provider]}
+    </span>)}
+  </p>;
+}
+
+/** Under each way to pay: their favourite, or what it does for you. */
+function wayWords(link: PayLink, amount: string, amountMinor: number, currency: CurrencyCode): string {
+  if (link.preferred) return "Favourite";
+  if (link.provider === "bank") return "Account details";
+  return payLinkHref(link, amountMinor, currency)?.amountFilled ? `${amount} filled in` : "Opens profile";
+}
+
 /**
- * "Pay Tom £5.90": every way they take money, each opening their own app
- * with the amount filled in where it can, and a way to say you already paid.
+ * "Pay Jean Phil £42.00", as the phone app has it (apps/native/app/pay): who
+ * and how much, each way they take money as a tile with their favourite
+ * chosen, and one button that says what it does. Commune moves no money: the
+ * button opens the payer's own app, or copies their bank details.
  */
 export function PaySheet({ target, onClose, onTell, onOpened }: {
-  target: PayeeTarget; onClose: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
+  target: PayeeTarget & { parts?: Array<{ shareId: string; expenseName: string; outstandingMinor: number; communeId?: string }> };
+  onClose: () => void; onTell: () => void; onOpened: (link: PayLink) => void;
 }) {
+  const { places } = useApp();
   const links = usePayeeLinks(target.payerId, target.communeId);
+  const [picked, setPicked] = useState<PayProvider | null>(null);
+  const [copied, setCopied] = useState(false);
+  const name = useId();
   const amount = money(target.outstandingMinor, target.currency);
   const first = firstOf(target.payerName);
-  return <Dialog title={`Pay ${first} ${amount}`} onClose={onClose} className="c-receipt-dialog c-pay-sheet">
-    <p className="c-receipt-context">{target.expenseName}</p>
-    {links?.length ? <p className="c-pay-intro">{first} takes these. Pick one and it opens in your own app.</p> : null}
-    <PayeeLinks userId={target.payerId} communeId={target.communeId} name={target.payerName}
-      amountMinor={target.outstandingMinor} currency={target.currency} note={target.expenseName} onOpen={onOpened} />
-    <p className="c-receipt-note">The money moves in your own app. Commune never sees it.</p>
-    <div className="a-field-row">
-      <Button variant="secondary" onClick={onTell}>I’ve already paid, tell {first}</Button>
+  const parts = target.parts && target.parts.length > 1 ? target.parts : null;
+  const communes = [...new Set((parts ?? [target]).map((part) => part.communeId ?? target.communeId))];
+  const where = joinAnd(communes.map((id) => places.find((place) => place.id === id)?.name ?? "").filter(Boolean));
+  const chosen = links?.find((link) => link.provider === picked) ?? links?.find((link) => link.preferred) ?? links?.[0];
+  const provider = chosen ? PAY_PROVIDER_NAME[chosen.provider] : "";
+  const href = chosen ? payLinkHref(chosen, target.outstandingMinor, target.currency, target.expenseName) : null;
+  async function copy(link: PayLink) {
+    try { await navigator.clipboard.writeText(bankDetailsText(link)); setCopied(true); } catch { setCopied(false); }
+  }
+  return <Dialog title={`Pay ${first} ${amount}`} onClose={onClose} className="c-pay-sheet">
+    <p className="c-pay-where">{where}</p>
+    <div className="c-pay-who">
+      <Face userId={target.payerId} name={target.payerName} size={52} communeId={target.communeId} />
+      <span><small>Pay {first}</small><strong>{parts ? parts.length === 2 ? "Both bills" : `All ${parts.length} bills` : target.expenseName}</strong></span>
+      <b>{amount}</b>
     </div>
+    {parts ? <ul className="r-panel c-pay-parts">{parts.map((part) => <li key={part.shareId}><span>{part.expenseName}</span><span>{money(part.outstandingMinor, target.currency)}</span></li>)}</ul> : null}
+    {links?.length && chosen ? <>
+      <fieldset className="c-pay-ways">
+        <legend className="c-visually-hidden">How {first} takes money</legend>
+        {links.map((link) => <label className="c-pay-way" key={link.provider}>
+          <input type="radio" name={name} checked={link.provider === chosen.provider} onChange={() => { setPicked(link.provider); setCopied(false); }} />
+          <PayMark provider={link.provider} />
+          <span><strong>{link.provider === "bank" ? "Bank transfer" : PAY_PROVIDER_NAME[link.provider]}</strong>
+            <small>{link.preferred ? <Star size={11} aria-hidden="true" /> : null}{wayWords(link, amount, target.outstandingMinor, target.currency)}</small></span>
+          <i aria-hidden="true"><Check size={11} strokeWidth={3.4} /></i>
+        </label>)}
+      </fieldset>
+      {href ? <>
+        <a className="r-btn is-primary is-lg is-block" href={href.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpened(chosen)}>Pay {amount} with {provider}</a>
+        <p className="r-note is-centred">{href.amountFilled ? `Opens ${provider} with ${amount} filled in.` : `Opens ${first}’s ${provider}. Enter ${amount}.`}</p>
+      </> : <>
+        <dl className="r-panel c-pay-bank">
+          <div><dt>Name</dt><dd>{chosen.accountName ?? target.payerName}</dd></div>
+          <div><dt>Sort code</dt><dd>{formatSortCode(chosen.sortCode)}</dd></div>
+          <div><dt>Account</dt><dd>{chosen.accountNumber}</dd></div>
+        </dl>
+        <button className="r-btn is-primary is-lg is-block" type="button" onClick={() => void copy(chosen)}>{copied ? "Copied" : "Copy details"}</button>
+        <p className="r-note is-centred" role="status">Paste them into your bank and send {amount}.</p>
+      </>}
+      <button className="r-link c-pay-already" type="button" onClick={onTell}>Already paid? Tell {first}</button>
+    </> : <>
+      <p className="c-pay-unsaid">{links ? `${first} hasn’t said how they like to be paid. Pay them however you usually do, then tell them here.` : `Pay ${first} however you usually do, then tell them here.`}</p>
+      <button className="r-btn is-primary is-lg is-block" type="button" onClick={onTell}>I’ve paid, tell {first}</button>
+    </>}
   </Dialog>;
 }
 
@@ -234,8 +309,8 @@ export function PayLinksEditor() {
 
   if (loadError) return <Feedback error={loadError} />;
   if (!myPayLinks) return <p className="a-window-note" role="status">Loading your pay links…</p>;
-  return <div className="c-pay-editor">
-    {PAY_PROVIDERS.map((provider) => {
+  return <>
+    <div className="r-panel c-pay-editor">{PAY_PROVIDERS.map((provider) => {
       const link = myPayLinks.find((item) => item.provider === provider);
       if (editing === provider) {
         return <form className="c-pay-form" key={provider} onSubmit={(event) => void save(event)}>
@@ -258,27 +333,26 @@ export function PayLinksEditor() {
               onChange={(event) => setDraft({ handle: event.target.value })} />
           </Field>}
           <Feedback error={error} />
-          <div className="a-field-row">
-            <Button variant="secondary" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Cancel</Button>
-            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+          <div className="c-pay-form-foot">
+            {myPayLinks.some((item) => item.provider === provider) ? <button className="r-btn is-danger" type="button" aria-label={`Remove ${PAY_PROVIDER_NAME[provider]}`} disabled={pending}
+              onClick={() => { setEditing(null); void remove(provider); }}>Remove</button> : null}
+            <button className="r-btn is-secondary" type="button" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Cancel</button>
+            <button className="r-btn is-primary" type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
           </div>
         </form>;
       }
-      return <div className="c-pay-link" key={provider}>
-        <span className={`c-pay-mark is-${provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[provider][0]}</span>
-        <span className="c-pay-copy">
-          <strong>{PAY_PROVIDER_NAME[provider]}</strong>
-          <span>{link ? payLinkLabel(link) : "Not added"}</span>
-          {link?.preferred ? <small className="c-pay-favourite">Your favourite</small> : null}
+      return <div className="r-row" key={provider}>
+        <span className="r-row-left"><PayMark provider={provider} /></span>
+        <span className="r-row-main"><strong className="r-row-title">{PAY_PROVIDER_NAME[provider]}</strong>
+          <span className="r-row-meta">{link ? `${link.preferred ? "Your favourite · " : ""}${payLinkLabel(link)}` : "Not added"}</span></span>
+        <span className="r-row-right">
+          {link ? <button className="c-pay-star" type="button" aria-pressed={link.preferred} aria-label={`${PAY_PROVIDER_NAME[provider]} is your favourite`} disabled={pending || editing !== null}
+            onClick={() => void favourite(provider, !link.preferred)}><Star size={20} aria-hidden="true" /></button> : null}
+          <button className="r-btn is-sm is-secondary" type="button" aria-label={`${link ? "Change" : "Add"} ${PAY_PROVIDER_NAME[provider]}`} disabled={pending || editing !== null} onClick={() => start(provider)}>{link ? "Change" : "Add"}</button>
         </span>
-        {link ? <button className="a-btn ghost" type="button" aria-pressed={link.preferred} disabled={pending || editing !== null}
-          onClick={() => void favourite(provider, !link.preferred)}>
-          {link.preferred ? "Unfavourite" : "Make favourite"}{" "}<span className="c-visually-hidden">{PAY_PROVIDER_NAME[provider]}</span>
-        </button> : null}
-        <button className="a-btn ghost" type="button" disabled={pending || editing !== null} onClick={() => start(provider)}>{link ? "Change" : "Add"}</button>
-        {link ? <button className="a-btn ghost" type="button" disabled={pending || editing !== null} onClick={() => void remove(provider)}>Remove</button> : null}
       </div>;
-    })}
-    {message ? <p className="a-window-note" role="status">{message}</p> : null}
-  </div>;
+    })}</div>
+    {!editing && error ? <Feedback error={error} /> : null}
+    {message ? <p className="r-note" role="status">{message}</p> : null}
+  </>;
 }

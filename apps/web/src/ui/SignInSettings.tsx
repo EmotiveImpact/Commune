@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
+import { ChevronRight, KeyRound, MonitorSmartphone } from "lucide-react";
 import { useApp } from "../state";
 import { commandFailure } from "../data/commands";
-import { Icon } from "./Icon";
 import { Button, Dialog, Feedback, Field } from "./components";
+import { Row, RowList } from "./rows";
 
 // Both actions end the account's other sessions at once, but a device that
 // already holds an access token can keep using it until it expires: the Data
@@ -32,33 +33,23 @@ export function SignInSettings() {
     setNotice(message);
   }
   return (
-    <div className="a-set-group">
-      <h2>Password and sign-in</h2>
-      <div className="a-set-list">
-        <button className="a-set-row" type="button" onClick={() => show("password")}>
-          <span className="a-set-row-copy">
-            <strong>Change password</strong>
-            <span>You stay signed in here. Other devices will need the new password.</span>
-          </span>
-          <Icon name="chevron" size={16} />
-        </button>
-        <button className="a-set-row" type="button" onClick={() => show("elsewhere")}>
-          <span className="a-set-row-copy">
-            <strong>Sign out everywhere else</strong>
-            <span>Every other phone, tablet and browser. You stay signed in here.</span>
-          </span>
-          <Icon name="chevron" size={16} />
-        </button>
-      </div>
+    <section className="c-set-group" aria-labelledby="set-security">
+      <h2 className="r-kicker" id="set-security">Security</h2>
+      <RowList labelledBy="set-security">
+        <Row left={<span className="r-icon" aria-hidden="true"><KeyRound size={17} /></span>} title="Change password"
+          meta={<span>You stay signed in here</span>} onOpen={() => show("password")} right={<ChevronRight size={17} aria-hidden="true" />} />
+        <Row left={<span className="r-icon" aria-hidden="true"><MonitorSmartphone size={17} /></span>} title="Sign out everywhere else"
+          meta={<span>Every other phone, tablet and browser</span>} onOpen={() => show("elsewhere")} right={<ChevronRight size={17} aria-hidden="true" />} />
+      </RowList>
       {notice ? (
         <div role="status">
           <p className="a-form-success">{notice}</p>
-          <p className="a-commune-setting-note">{STILL_OPEN}</p>
+          <p className="r-note">{STILL_OPEN}</p>
         </div>
       ) : null}
       {open === "password" ? <ChangePasswordDialog onClose={() => setOpen(null)} onDone={done} /> : null}
       {open === "elsewhere" ? <SignOutElsewhereDialog onClose={() => setOpen(null)} onDone={done} /> : null}
-    </div>
+    </section>
   );
 }
 

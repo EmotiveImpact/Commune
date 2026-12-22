@@ -107,21 +107,18 @@ describe("the reminder allowance", () => {
     expect(screen.queryByText(/reminders left/)).toBeNull();
   });
 
-  it("is said on Settle, the expense and the fund once it runs low", async () => {
+  it("is said on the bill and the fund once it runs low", async () => {
     usage = allowance(47);
     mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    await within(owed).findByText("Housemate owes you");
+    await screen.findByRole("button", { name: "Housemate" });
     await waitFor(() => expect(app.reminderUsage?.totalUsed).toBe(47));
     // Thirteen of sixty left is more than a fifth: nothing to say yet.
-    expect(screen.queryByRole("note")).toBeNull();
+    await act(async () => app.go("expense", { expense: "expense-1" }));
+    const bill = await screen.findByRole("dialog", { name: "Gas" });
+    expect(within(bill).queryByRole("note")).toBeNull();
     usage = allowance(48);
     await act(async () => app.refresh());
-    expect((await within(owed).findByRole("note")).textContent).toBe(low);
-    // Only where reminders are sent: not on what you owe.
-    expect(within(screen.getByRole("region", { name: "You owe" })).queryByRole("note")).toBeNull();
-    await act(async () => app.go("expense", { expense: "expense-1" }));
-    expect(within(await screen.findByRole("dialog", { name: "Gas" })).getByRole("note").textContent).toBe(low);
+    expect((await within(bill).findByRole("note")).textContent).toBe(low);
     await act(async () => app.go("funds"));
     fireEvent.click(await screen.findByRole("button", { name: "View fund Boiler fund" }));
     const fund = await screen.findByRole("dialog", { name: "Boiler fund" });
@@ -142,7 +139,7 @@ describe("the reminder allowance", () => {
         { id: "share-2", userId: housemate, amountMinor: 1500, settledMinor: 1500 },
       ] }] }));
     mount("/settle");
-    await within(await screen.findByRole("region", { name: "You owe" })).findByText("You owe Housemate");
+    await screen.findByRole("button", { name: "Housemate" });
     await waitFor(() => expect(app.reminderUsage?.totalUsed).toBe(55));
     expect(screen.queryByRole("note")).toBeNull();
     await act(async () => app.go("expense", { expense: "expense-1" }));

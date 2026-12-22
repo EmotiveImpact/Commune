@@ -1,0 +1,67 @@
+/* A bill, and notifications: the windows that are a page of their own on a phone. */
+@layer screens {
+.c-bill, .c-notifications { display: grid; gap: 18px; min-width: 0; }
+.c-bill > *, .c-notifications > * { min-width: 0; }
+.r-section.is-tight { gap: 8px; }
+.c-bill-head { display: flex; align-items: center; gap: 14px; }
+.c-bill-head > div { min-width: 0; }
+.c-bill-head h3 { margin: 0; overflow-wrap: anywhere; font: 600 21px/28px var(--font); letter-spacing: -0.02em; color: var(--r-ink); }
+.c-bill-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-bill-voided { padding: 0; }
+.c-bill .c-slip > .c-slip-paper { box-shadow: none; }
+.c-bill .c-report-answer { margin: 8px 0 0; }
+.c-bill-history .r-row { min-height: 44px; padding-block: 10px; align-items: start; }
+.c-bill-history .r-row-title { font: 400 13px/18px var(--font); }
+.c-bill-history .r-row-meta { font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+.c-bill-history .r-row-right { gap: 14px; font-size: 12px; line-height: 18px; color: var(--r-ink-2); }
+.c-bill-history .r-row-right .r-link { font-size: 12px; line-height: 18px; }
+.c-bill-links { display: flex; justify-content: center; gap: 28px; }
+.c-bill-dock {
+  position: sticky;
+  bottom: -24px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px max(20px, env(safe-area-inset-bottom));
+  background: var(--c-window);
+}
+.c-bill-dock::before { content: ""; position: absolute; inset: -28px 0 auto; height: 28px; background: linear-gradient(transparent, var(--c-window)); pointer-events: none; }
+.c-bill-dock .c-pay-primary { flex: 1 1 100%; }
+.c-bill-dock .c-pay-more { flex: 1 1 100%; }
+.c-bill-dock .c-pay-more .c-pay-secondary { flex: 1 1 0; }
+.c-bill-dock .c-pay-hint, .c-bill-dock .c-pay-tell { flex: 1 1 100%; text-align: center; }
+
+.c-note-face { position: relative; display: grid; }
+.c-note-face > i { position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; border: 2px solid var(--r-surface); border-radius: 50%; background: var(--r-attention); }
+.c-notifications .r-row.is-new .r-row-title { font-weight: 600; }
+.c-notifications .r-row-meta { font-size: 12.5px; line-height: 17px; }
+.c-note-words { color: var(--r-ink); }
+.c-note-retry { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.c-note-empty { display: grid; justify-items: center; gap: 6px; padding: 28px 24px; text-align: center; }
+.c-note-empty strong { font: 600 15px/21px var(--font); }
+.c-note-empty p { margin: 0; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-note-settings { text-decoration: underline; text-underline-offset: 3px; }
+
+.a-body { --c-window: #f8f5f0; }
+.a-body.is-dark { --c-window: var(--white); }
+@media (max-width: 560px) {
+  /* A page of its own, under the same navy bar as the screens you open from the menu. */
+  .a-body, .a-body.is-dark { --c-window: var(--paper, #f4efe8); }
+  .has-window .a-window-frame.is-page { width: 100%; height: 100dvh; max-height: none; border-radius: 0; background: var(--c-window); }
+  .a-window-frame.is-page .a-window-bar { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; min-height: 52px; padding: env(safe-area-inset-top) 0 0; border: 0; background: var(--navy); }
+  .has-window .a-window-frame.is-page .a-window-bar h2 { order: 2; color: #f5f1ea; font: 600 17px/24px var(--font); letter-spacing: 0; text-align: center; }
+  .a-window-frame.is-page .a-window-x { order: 1; width: 46px; height: 46px; border: 0; background: none; color: #f5f1ea; }
+  .a-window-frame.is-page .a-window-body { padding: 16px 16px 24px; }
+  .a-window-frame.is-page .c-bill-dock { margin-inline: -16px; padding-inline: 16px; }
+}
+}
+@layer screens {
+.a-window-x .a-window-chevron { display: none; }
+@media (max-width: 560px) {
+  .a-window-frame.is-page .a-window-x .a-window-chevron { display: block; width: 24px; height: 24px; }
+  .a-window-frame.is-page .a-window-x > svg:not(.a-window-chevron) { display: none; }
+}
+}

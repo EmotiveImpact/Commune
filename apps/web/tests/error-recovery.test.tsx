@@ -112,7 +112,7 @@ describe("a part of the app that fails to draw", () => {
     const dialog = await screen.findByRole("dialog", { name: "Bins" });
     const card = await within(dialog).findByRole("alert");
     expect(within(card).getByText("Something went wrong while showing this. Try again, or go to Home.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Operations", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chores and tasks", level: 1 })).toBeTruthy();
     await waitFor(() => expect(reports()).toHaveLength(1));
     expect(reports()[0]).toMatchObject({ kind: "error", route: "/operations/:id",
       message: "TypeError: Cannot read properties of undefined (reading 'title')" });

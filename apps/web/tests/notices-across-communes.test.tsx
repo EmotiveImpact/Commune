@@ -13,8 +13,8 @@ vi.mock("../src/live/api", async (importOriginal) => ({
   api: vi.fn(), post: vi.fn(), loadCommunes: vi.fn(), loadSnapshot: vi.fn(),
 }));
 
-// The bell counts unread notices in every commune (0039), and Notices lists
-// the other communes' unread ones under their names.
+// The bell counts unread notices in every commune (0039), and Notifications
+// lists the other communes' unread ones among this commune's.
 const user = { id: "user-1", name: "Test Person", email: "test@example.test", emailVerified: true };
 const home: Commune = { id: "home-1", name: "Our home", kind: "household", currency: "GBP", role: "admin" };
 const trip: Commune = { id: "trip-1", name: "Lisbon trip", kind: "trip", currency: "EUR", role: "member" };
@@ -105,21 +105,20 @@ describe("notices across communes", () => {
     expect(await screen.findByRole("button", { name: "Notifications, 1 unread" })).toBeTruthy();
   });
 
-  it("lists this commune's notices first, then other communes' unread ones under their names", async () => {
+  it("lists this commune's notices with other communes' unread ones, each naming where it came from", async () => {
     mount("/hub");
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 3 unread" }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
     await within(notices).findByText("Ferry tickets");
-    const headings = within(notices).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Our home", "Lisbon trip"]);
-    const here = within(notices).getByRole("region", { name: "Our home" });
-    expect(within(here).getByText("Gas")).toBeTruthy();
-    expect(within(here).getByText(/Housemate Two says they sent £12\.00/)).toBeTruthy();
-    const there = within(notices).getByRole("region", { name: "Lisbon trip" });
-    // Their own commune's notices are not repeated, and amounts use that commune's currency.
-    expect(within(there).queryByText("Gas")).toBeNull();
-    expect(within(there).getByText(/Corrected by Ben Baker · your share is now €25\.00/)).toBeTruthy();
-    expect(within(there).getByText("Dinner")).toBeTruthy();
+    // Newest first, whichever commune it came from, each naming its commune once.
+    const rows = within(within(notices).getByRole("list", { name: "Earlier" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Ferry tickets"), expect.stringContaining("Gas"), expect.stringContaining("Dinner"),
+    ]);
+    // Amounts use the notice's own commune's currency, and nobody's notice is repeated.
+    expect(rows[0].textContent).toMatch(/Ben corrected it · your share is €25\.00.*Lisbon trip/);
+    expect(rows[1].textContent).toMatch(/Sent by Housemate · £12\.00.*Our home/);
+    expect(within(notices).getAllByText("Gas")).toHaveLength(1);
     expect(vi.mocked(api).mock.calls.filter(([path]) => path === "/notices/unread")).toHaveLength(1);
   });
 
@@ -130,9 +129,9 @@ describe("notices across communes", () => {
     });
     mount("/hub");
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 3 unread" }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
-    const ferry = await within(notices).findByText("Ferry tickets");
-    await act(async () => { fireEvent.click(ferry.closest("button")!); });
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    const ferry = await within(notices).findByRole("button", { name: /^New: Ferry tickets/ });
+    await act(async () => { fireEvent.click(ferry); });
     expect(vi.mocked(post)).toHaveBeenCalledWith("/notifications/notice-trip/read", {});
     await waitFor(() => expect(app.hub.id).toBe(trip.id));
     expect(app.window).toBe("expense");
@@ -146,8 +145,9 @@ describe("notices across communes", () => {
     listed = [{ ...home, unreadNotices: 1 }, { ...trip, unreadNotices: 0 }];
     mount("/hub");
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
-    expect(within(notices).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Our home"]);
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    expect(within(notices).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(notices).getByText("Gas")).toBeTruthy();
     expect(vi.mocked(api).mock.calls.some(([path]) => path === "/notices/unread")).toBe(false);
   });
 
@@ -165,12 +165,11 @@ describe("notices across communes", () => {
     });
     mount("/hub");
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 3 unread" }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
-    const there = within(notices).getByRole("region", { name: "Lisbon trip" });
-    expect((await within(there).findByRole("alert")).textContent).toContain("Notices could not be verified");
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    expect((await within(notices).findByRole("alert")).textContent).toContain("Notices could not be verified");
     expect(within(notices).getByText("Gas")).toBeTruthy();
     fail = false;
-    fireEvent.click(within(there).getByRole("button", { name: "Try again" }));
-    expect(await within(there).findByText("Ferry tickets")).toBeTruthy();
+    fireEvent.click(within(notices).getByRole("button", { name: "Try again" }));
+    expect(await within(notices).findByText("Ferry tickets")).toBeTruthy();
   });
 });

@@ -74,7 +74,7 @@ describe("commune loading", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect((screen.getByRole("button", { name: "Reconnecting…" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => pending.resolve({ user }));
-    await screen.findByRole("heading", { name: "Operations", exact: true });
+    await screen.findByRole("heading", { name: "Chores and tasks", exact: true });
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -100,13 +100,14 @@ describe("commune loading", () => {
     vi.mocked(post).mockResolvedValue({ id: "saved-expense" });
     mount();
     await screen.findByRole("heading", { name: commune.name });
-    fireEvent.click(screen.getByRole("button", { name: "Add expense", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Money" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a bill" }));
     fireEvent.change(screen.getByLabelText("What was it for?"), { target: { value: "Groceries" } });
-    fireEvent.change(screen.getByLabelText("Amount (GBP)"), { target: { value: "10.00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Exact", exact: true }));
-    fireEvent.change(screen.getByLabelText("Test Person exact"), { target: { value: "4.25" } });
-    fireEvent.change(screen.getByLabelText("Housemate exact"), { target: { value: "5.75" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save expense", exact: true }));
+    fireEvent.change(screen.getByLabelText(/^Amount \(GBP\)/), { target: { value: "10.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "By amount" }));
+    fireEvent.change(screen.getByLabelText("Test Person by amount"), { target: { value: "4.25" } });
+    fireEvent.change(screen.getByLabelText("Housemate by amount"), { target: { value: "5.75" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add £10.00" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/communes/home-1/expenses", expect.objectContaining({ amountMinor: 1000, shares: [{ userId: "user-1", amountMinor: 425 }, { userId: "user-2", amountMinor: 575 }] })));
   });
 
@@ -114,12 +115,13 @@ describe("commune loading", () => {
     vi.mocked(loadSnapshot).mockResolvedValue(snapshot);
     mount();
     await screen.findByRole("heading", { name: commune.name });
-    fireEvent.click(screen.getByRole("button", { name: "Add expense", exact: true }));
+    fireEvent.click(screen.getByRole("tab", { name: "Money" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a bill" }));
     fireEvent.change(screen.getByLabelText("What was it for?"), { target: { value: "Groceries" } });
-    fireEvent.change(screen.getByLabelText("Amount (GBP)"), { target: { value: "10.00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Percentage", exact: true }));
-    fireEvent.change(screen.getByLabelText("Test Person percentage"), { target: { value: "40" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save expense", exact: true }));
+    fireEvent.change(screen.getByLabelText(/^Amount \(GBP\)/), { target: { value: "10.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "By percentage" }));
+    fireEvent.change(screen.getByLabelText("Test Person by percentage"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add £10.00" }));
     expect(screen.getByRole("alert").textContent).toContain("100%");
     expect(post).not.toHaveBeenCalled();
   });
@@ -131,12 +133,14 @@ describe("commune loading", () => {
     vi.mocked(loadSnapshot).mockResolvedValue({ ...snapshot, notes: [note], operations: [hubTask] });
     mount();
     await screen.findByRole("heading", { name: commune.name });
-    expect(screen.getByRole("region", { name: "Shared essentials" }).textContent).toContain(note.title);
     expect(screen.getByRole("checkbox", { name: "Mark Take recycling out done" })).toBeTruthy();
     expect(document.querySelector(".c-hub-cover")?.getAttribute("src")).toBe(coverSource({ type: "Household", photo: HUBS.park.photo }, "hero").src);
     expect(document.querySelector(".c-hub")?.textContent).not.toContain("↗");
-    expect(within(screen.getByRole("region", { name: "Your part" })).getByRole("button", { name: "Add expense" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Your part" })).getByRole("button", { name: "View settlement" })).toBeTruthy();
+    const money = within(screen.getByRole("region", { name: "Money here" }));
+    expect(money.getByText("Nothing needs you here")).toBeTruthy();
+    expect(money.getByRole("button", { name: "Open Money" })).toBeTruthy();
+    // Shared details are on the Hub's Notes tab.
+    fireEvent.click(screen.getByRole("tab", { name: "Notes" }));
     expect(within(screen.getByRole("region", { name: "Shared essentials" })).getByText(note.title)).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Commune identity" })).getByRole("button", { name: /^\d+ (people|person) in this commune, view members$/ })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("region", { name: "Shared essentials" })).getByRole("button", { name: "House essentials" }));
@@ -158,12 +162,14 @@ describe("commune loading", () => {
     mount();
     const check = await screen.findByRole("checkbox", { name: "Mark Take recycling out done" }) as HTMLInputElement;
     fireEvent.click(check);
-    expect(check.checked).toBe(false);
+    // Ticked at once and held while it saves; nothing is claimed in words yet.
+    expect(check.checked).toBe(true);
     expect(check.disabled).toBe(true);
+    expect(toastRegion().textContent).toBe("");
     await act(async () => saved.resolve());
     await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Mark Take recycling out done" })).toBeNull());
     const week = within(screen.getByRole("region", { name: "This week" }));
-    expect(week.getByText("Nothing planned for this week.")).toBeTruthy();
+    expect(week.getByText("Nothing planned for this week")).toBeTruthy();
     expect(task.status).toBe("done");
     // The confirmation is said in the toast and offers the way back.
     expect(toastRegion().textContent).toContain("Take recycling out marked done.");
@@ -196,7 +202,7 @@ describe("commune loading", () => {
     await screen.findByRole("heading", { name: "Settings", exact: true });
     await waitFor(() => expect(document.querySelector(".a-reminder-usage--account")).not.toBeNull());
     const details = document.querySelector<HTMLDetailsElement>(".a-reminder-usage--account")!;
-    expect(details.closest(".a-set-card")).not.toBeNull();
+    expect(details.closest("section")?.textContent).toContain("Reminders you’ve sent");
     expect(details.textContent).toContain("60 remaining");
     expect(details.textContent).toContain("last 30 days · all communes");
     details.open = true;
@@ -210,10 +216,10 @@ describe("commune loading", () => {
     const inviteToken = "a".repeat(64);
     vi.mocked(post).mockImplementation(async (path) => path === "/invitation-email" ? delivery.promise : { token: inviteToken, url: `http://localhost:3000/invite?token=${inviteToken}` });
     mount("/members");
-    fireEvent.click(await screen.findByRole("button", { name: "Invite", exact: true }));
-    const dialog = await screen.findByRole("dialog", { name: "Invite" });
+    fireEvent.click(await screen.findByRole("button", { name: "Invite someone" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite to Our home" });
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: true }), { target: { value: "friend@example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Email the invitation" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/invitation-email", { token: inviteToken }));
     expect(within(dialog).queryByText(/Invitation email sent to/)).toBeNull();
     expect((within(dialog).getByRole("button", { name: "Sending…" }) as HTMLButtonElement).disabled).toBe(true);
@@ -230,13 +236,13 @@ describe("commune loading", () => {
       return { token: inviteToken, url: `http://localhost:3000/invite?token=${inviteToken}` };
     });
     mount("/members");
-    fireEvent.click(await screen.findByRole("button", { name: "Invite", exact: true }));
-    const dialog = await screen.findByRole("dialog", { name: "Invite" });
+    fireEvent.click(await screen.findByRole("button", { name: "Invite someone" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite to Our home" });
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: true }), { target: { value: "friend@example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Email the invitation" }));
     await within(dialog).findByText("Email provider unavailable");
     expect((within(dialog).getByLabelText("Invitation link") as HTMLInputElement).value).toContain(inviteToken);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Retry email" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try the email again" }));
     await within(dialog).findByText(/Invitation email sent to/);
     expect(vi.mocked(post).mock.calls.filter(([path]) => path.endsWith("/invites"))).toHaveLength(1);
   });
@@ -249,10 +255,10 @@ describe("commune loading", () => {
       return { token: inviteToken, url: `http://localhost:3000/invite?token=${inviteToken}` };
     });
     mount("/members");
-    fireEvent.click(await screen.findByRole("button", { name: "Invite", exact: true }));
-    const dialog = await screen.findByRole("dialog", { name: "Invite" });
+    fireEvent.click(await screen.findByRole("button", { name: "Invite someone" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite to Our home" });
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: true }), { target: { value: "friend@example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Email the invitation" }));
     expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal);
     expect((within(dialog).getByLabelText("Invitation link") as HTMLInputElement).value).toContain(inviteToken);
     expect(within(dialog).queryByText(/Invitation email sent to/)).toBeNull();
@@ -262,14 +268,14 @@ describe("commune loading", () => {
     const inviteToken = "c".repeat(64);
     vi.mocked(post).mockResolvedValue({ token: inviteToken, url: `http://localhost:3000/invite?token=${inviteToken}` });
     mount("/members");
-    fireEvent.click(await screen.findByRole("button", { name: "Invite", exact: true }));
-    const dialog = await screen.findByRole("dialog", { name: "Invite" });
+    fireEvent.click(await screen.findByRole("button", { name: "Invite someone" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite to Our home" });
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: true }), { target: { value: "friend@example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create link only" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create a link to share instead" }));
     await within(dialog).findByLabelText("Invitation link");
     expect(post).toHaveBeenCalledTimes(1);
     expect(within(dialog).queryByText(/Invitation email sent to/)).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Send invitation" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Email the invitation" })).toBeTruthy();
   });
   const wifiNote = { id: "note-1", title: "Wi-Fi & internet", pill: "Wi-Fi", kicker: "Pinned · everyone", lede: "private-secret", body: "Connect upstairs. Password: private-secret", facts: [["Network", "Test network"], ["Password", "private-secret"], ["This Hub", "Pinned"]] as Array<[string, string]> };
 
@@ -278,6 +284,7 @@ describe("commune loading", () => {
     vi.mocked(loadSnapshot).mockResolvedValue({ ...snapshot, notes: [wifiNote, unpinnedWifi] });
     mount();
     await screen.findByRole("heading", { name: commune.name });
+    fireEvent.click(screen.getByRole("tab", { name: "Notes" }));
     const essentials = screen.getByRole("region", { name: "Shared essentials" });
     // The network name is shown; the password waits behind Show.
     expect(essentials.textContent).toContain("Guest network");
@@ -310,14 +317,14 @@ describe("commune loading", () => {
       return { id: "contact-1", version: 1, duplicate: false };
     });
     mount("/notes");
-    fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add note" });
-    fireEvent.change(within(dialog).getByLabelText("Type", { exact: true }), { target: { value: "contacts" } });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a note" }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Contacts" }));
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Repairs" } });
     fireEvent.change(within(dialog).getByLabelText("Person or business"), { target: { value: "Alex Repairs" } });
-    fireEvent.change(within(dialog).getByLabelText("Role or service"), { target: { value: "Plumber" } });
+    fireEvent.change(within(dialog).getByLabelText("What they do"), { target: { value: "Plumber" } });
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: true }), { target: { value: "alex@example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save", exact: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add note" }));
     await screen.findByRole("complementary", { name: "Repairs" });
     expect(saved?.pill).toBe("Contacts");
     expect(saved?.body).toBe("");
@@ -339,8 +346,8 @@ describe("commune loading", () => {
     fireEvent.click(screen.getByRole("button", { name: /^House contacts/ }));
     fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit note" });
-    expect((within(dialog).getByLabelText("Role or service") as HTMLInputElement).value).toBe("Landlord");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect((within(dialog).getByLabelText("What they do") as HTMLInputElement).value).toBe("Landlord");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save note" }));
     await screen.findByRole("complementary", { name: "House contacts" });
     expect(saved.pill).toBe("Contacts");
     expect(saved.facts).toEqual(expect.arrayContaining([["Phone", "020 0000 0000"], ["Email", "owner@example.com"], ["Role", "Landlord"], ["Office hours", "Weekdays"], ["This Hub", "Pinned"]]));
@@ -368,13 +375,13 @@ describe("commune loading", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit note" });
     // Blake saves while this edit is open.
     current = { ...current, body: "Quiet after 10", version: 3, updatedBy: "user-2", updatedAt: "2026-10-05T10:15:00Z" };
-    fireEvent.change(within(dialog).getByLabelText(/^Note \(/), { target: { value: "Quiet after midnight" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" })); });
+    fireEvent.change(within(dialog).getByLabelText("The rules"), { target: { value: "Quiet after midnight" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save note" })); });
     expect(puts[0].expectedVersion).toBe(2);
     const conflict = await within(dialog).findByRole("alert");
     expect(conflict.textContent).toContain("Blake saved a newer version");
     expect(conflict.textContent).toContain("Your text is still in this form, unsaved.");
-    expect((within(dialog).getByLabelText(/^Note \(/) as HTMLTextAreaElement).value).toBe("Quiet after midnight");
+    expect((within(dialog).getByLabelText("The rules") as HTMLTextAreaElement).value).toBe("Quiet after midnight");
     expect(current.body).toBe("Quiet after 10");
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save mine over theirs" })); });
     expect(puts[1].expectedVersion).toBe(3);
@@ -410,18 +417,18 @@ describe("commune loading", () => {
   it("does not save an empty note or lose a draft after a failed save, and retries as the same add", async () => {
     vi.mocked(post).mockRejectedValue(new TypeError("Failed to fetch"));
     mount("/notes");
-    fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add note" });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a note" }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Useful detail" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save", exact: true }));
-    expect(within(dialog).getByRole("alert").textContent).toBe("Add some details or a note before saving.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add note" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe("Fill in a detail or write a note.");
     expect(post).not.toHaveBeenCalled();
-    fireEvent.change(within(dialog).getByLabelText(/^Note \(/), { target: { value: "Keep this draft" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save", exact: true }));
+    fireEvent.change(within(dialog).getByLabelText(/^A note/), { target: { value: "Keep this draft" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add note" }));
     // The outcome is unknown, so the retry must be recognisable as the same add.
     await within(dialog).findByText(UNCERTAIN_RETRY_SAFE);
-    expect((within(dialog).getByLabelText(/^Note \(/) as HTMLTextAreaElement).value).toBe("Keep this draft");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save", exact: true })); });
+    expect((within(dialog).getByLabelText(/^A note/) as HTMLTextAreaElement).value).toBe("Keep this draft");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add note" })); });
     const ids = vi.mocked(post).mock.calls.map(([, body]) => (body as { requestId: string }).requestId);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
@@ -431,11 +438,11 @@ describe("commune loading", () => {
   it("shows why a new note was refused instead of offering to overwrite anything", async () => {
     vi.mocked(post).mockRejectedValue(new ApiError("This commune already has 500 notes. Remove one you no longer need first.", 409));
     mount("/notes");
-    fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add note" });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a note" }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Spare key" } });
-    fireEvent.change(within(dialog).getByLabelText(/^Note \(/), { target: { value: "Under the plant pot" } });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Save", exact: true })); });
+    fireEvent.change(within(dialog).getByLabelText(/^A note/), { target: { value: "Under the plant pot" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add note" })); });
     expect(within(dialog).getByRole("alert").textContent).toBe("This commune already has 500 notes. Remove one you no longer need first.");
     expect(within(dialog).queryByRole("button", { name: "Save mine over theirs" })).toBeNull();
   });
@@ -484,7 +491,7 @@ describe("commune loading", () => {
 
   it("shows a dismissible error rather than a blank mobile reader when a note disappears", async () => {
     mount("/notes");
-    await screen.findByRole("button", { name: "Add note" });
+    (await screen.findAllByRole("button", { name: "Add a note" }))[0];
     await act(async () => app.go("note", { note: "removed-note" }));
     expect(screen.getByRole("dialog", { name: "Note" })).toBeTruthy();
     expect(screen.getByText("That note isn’t here.")).toBeTruthy();
@@ -513,7 +520,7 @@ describe("commune loading", () => {
     expect((title as HTMLInputElement).value).toBe(wifiNote.title);
     expect((within(dialog).getByLabelText("Password", { exact: true }) as HTMLInputElement).value).toBe("private-secret");
     fireEvent.change(title, { target: { value: "Internet details" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save note" }));
     await screen.findByRole("complementary", { name: "Internet details" });
     expect(saved.title).toBe("Internet details");
     expect(saved.facts).toContainEqual(["Password", "private-secret"]);
@@ -535,10 +542,10 @@ describe("commune loading", () => {
 
   it("keeps page context and keyboard focus inside a note dialog", async () => {
     mount("/notes");
-    const opener = await screen.findByRole("button", { name: "Add note" });
+    const opener = (await screen.findAllByRole("button", { name: "Add a note" }))[0];
     opener.focus();
     fireEvent.click(opener);
-    const dialog = await screen.findByRole("dialog", { name: "Add note" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
     expect(app.pageTitle).toBe("Notes");
     expect(app.pageLede).toBe("Shared details, easy to find.");
     expect(document.activeElement).toBe(dialog);
@@ -546,21 +553,21 @@ describe("commune loading", () => {
     fireEvent.keyDown(dialog, { key: "Tab" });
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
     fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Save", exact: true }));
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Add note" }));
     fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Add note" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Add a note" })).toBeNull();
     expect(document.activeElement).toBe(opener);
     expect(document.querySelector(".a-app")?.hasAttribute("inert")).toBe(false);
   });
 
   it("distinguishes an empty pinned filter from an empty notebook", async () => {
     mount("/notes");
-    await screen.findByRole("button", { name: "Add note" });
+    (await screen.findAllByRole("button", { name: "Add a note" }))[0];
     fireEvent.change(screen.getByRole("combobox", { name: "Filter notes" }), { target: { value: "Pinned" } });
     expect(screen.getByRole("heading", { name: "No pinned notes." })).toBeTruthy();
     expect((screen.getByRole("combobox", { name: "Filter notes" }) as HTMLSelectElement).value).toBe("Pinned");
     fireEvent.click(screen.getByRole("button", { name: "Show all notes" }));
-    expect(screen.getByRole("heading", { name: "No notes yet." })).toBeTruthy();
+    expect(screen.getByText("Nothing written down in Our home yet.")).toBeTruthy();
     expect(screen.getByRole("searchbox", { name: "Search notes in this commune", exact: true })).toBeTruthy();
     expect(within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("button", { name: "Notes", exact: true }).every((button) => button.getAttribute("aria-current") === "page")).toBe(true);
   });
@@ -657,7 +664,7 @@ describe("commune loading", () => {
       await app.createHub({ name: "New home", type: "Household", currency: "£ GBP", address: "42 Test Road" });
     });
     await screen.findByRole("heading", { name: "New home" });
-    expect(screen.getByText("42 Test Road")).toBeTruthy();
+    expect(screen.getByText("Household · 42 Test Road")).toBeTruthy();
     // In place of the form, so Back does not return to it.
     expect(location.history).toEqual(["/hub?commune=new-home"]);
     expect(app.hub.members[0].userId).toBe(user.id);
@@ -761,6 +768,6 @@ describe("commune loading", () => {
     vi.mocked(loadCommunes).mockResolvedValue({ communes: [] });
     mount();
     await screen.findByRole("heading", { name: "No communes yet." });
-    expect(screen.queryByRole("button", { name: "Add expense" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a bill" })).toBeNull();
   });
 });

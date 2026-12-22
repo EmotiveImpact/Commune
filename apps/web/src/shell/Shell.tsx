@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowRightLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
 import type { IconName } from "../ui/Icon";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/widgets";
@@ -10,6 +10,8 @@ import { cx } from "../ui/cx";
 import { LeaveWithParent } from "../ui/components";
 import { crossFadeContent } from "../ui/motion";
 import { showToast } from "../ui/Toast";
+import { PhoneMenu } from "./PhoneMenu";
+import { screenOn } from "../features";
 
 type NavItem = { id: ScreenId; label: string; icon: IconName };
 
@@ -26,7 +28,7 @@ const BASIC: NavItem[] = [
   { id: "recurring", label: "Recurring", icon: "recurring" },
   { id: "funds", label: "Funds", icon: "funds" },
   { id: "notes", label: "Notes", icon: "notes" },
-  { id: "operations", label: "Operations", icon: "operations" },
+  { id: "operations", label: "Chores", icon: "operations" },
 ];
 
 // The phone menu has no other route to these in basic mode.
@@ -50,7 +52,7 @@ const INSIGHTS: NavItem[] = [
 
 const PEOPLE: NavItem[] = [
   { id: "members", label: "Members", icon: "members" },
-  { id: "operations", label: "Operations", icon: "operations" },
+  { id: "operations", label: "Chores", icon: "operations" },
   { id: "notes", label: "Notes", icon: "notes" },
 ];
 
@@ -220,7 +222,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
         <NavButton item={{ id: "hub", label: "This Hub", icon: "hub" }} active={active("hub")} onClick={() => go("hub")} />
 
         <div className="a-nav-basic">
-          {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).map((item) => (
+          {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).filter((item) => screenOn(item.id)).map((item) => (
             <NavButton key={item.id} item={item} active={active(item.id)} onClick={() => go(item.id)} />
           ))}
         </div>
@@ -228,7 +230,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
         <div className="a-nav-advanced">
           <div className="a-group-label">Money</div>
           <div className="a-sub">
-            {MONEY.map((item) => (
+            {MONEY.filter((item) => screenOn(item.id)).map((item) => (
               <NavButton key={item.id} item={item} active={active(item.id)} onClick={() => go(item.id)} />
             ))}
           </div>
@@ -264,6 +266,13 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
   );
 }
 
+// The five tabs. Every other page is an inner one: on a phone it has the
+// phone app's bar for those, a back chevron and its own name, and no tabs.
+const TAB_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>(["home", "home-empty", "home-inbox", "hub", "hub-empty", "expenses", "expenses-empty", "settle", "settle-even", "you"]);
+export const isInnerScreen = (screen: ScreenId) => !TAB_SCREENS.has(screen);
+const parentOf = (screen: ScreenId): ScreenId =>
+  screen === "settings" || screen === "help" ? "you" : screen === "communes" || screen === "home-activity" || screen === "search" ? "home" : "hub";
+
 export function Header({ screen }: { screen: ScreenId }) {
   const {
     go,
@@ -271,6 +280,7 @@ export function Header({ screen }: { screen: ScreenId }) {
     pageLede,
     moreOpen,
     setMoreOpen,
+    leaveScreen,
     native,
     you,
     noticesOn,
@@ -308,13 +318,10 @@ export function Header({ screen }: { screen: ScreenId }) {
     return () => document.removeEventListener("keydown", shortcut);
   }, [searchOpen, currentWindow]);
   return (
-    <header className={cx("a-header", (screen === "home" || screen === "home-empty") && (places.length ? "is-home" : "a-header-home"), scrolled && "is-scrolled")}>
-      <button className="a-icon-btn a-more-btn" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={moreOpen}
-        onClick={() => setMoreOpen(true)}>
-        <Icon name="menu" size={16} />
-      </button>
-      {/* A phone's Home names the app beside the menu; other pages name themselves. */}
-      {screen === "home" || screen === "home-empty" ? <span className="a-wordmark a-header-wordmark" aria-hidden="true">commune.</span> : null}
+    <header className={cx("a-header", (screen === "home" || screen === "home-empty") && (places.length ? "is-home" : "a-header-home"), isInnerScreen(screen) && "is-inner", scrolled && "is-scrolled")}>
+      {/* On a phone the bar always carries the wordmark, as the phone app does; the page names itself for screen readers. */}
+      {isInnerScreen(screen) ? <button className="a-header-back" type="button" aria-label="Back" onClick={() => leaveScreen(parentOf(screen))}><ChevronLeft size={27} strokeWidth={1.8} aria-hidden="true" /></button> : null}
+      <button className="a-wordmark a-header-wordmark" type="button" aria-label="Commune, Home" onClick={() => go("home")}>commune.</button>
       <div className="a-header-title">
         <h1>{pageTitle}</h1>
         {pageLede ? <p>{pageLede}</p> : null}
@@ -331,11 +338,16 @@ export function Header({ screen }: { screen: ScreenId }) {
         {/* Home's everyday action, beside the bell as drawn; a phone has it on the Hub. */}
         {screen === "home" && places.length ? (
           <button className="a-btn ghost a-header-add" type="button" onClick={() => go("add-expense")}>
-            <Icon name="plus" size={16} /><span className="a-header-add-label">Add expense</span>
+            <Icon name="plus" size={16} /><span className="a-header-add-label">Add a bill</span>
           </button>
         ) : null}
         <button className="a-icon-btn a-you-btn" type="button" aria-label="You" onClick={() => go("settings")}>
           <Avatar tone="maya" initials={you.initials} decorative />
+        </button>
+        {/* The burger sits at the top right, after search and notifications, as in the phone app. */}
+        <button className="a-icon-btn a-more-btn" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(true)}>
+          <Icon name="menu" size={16} />
         </button>
       </div>
       {searchOpen && <QuickSearch onClose={() => setSearchOpen(false)}
@@ -344,25 +356,28 @@ export function Header({ screen }: { screen: ScreenId }) {
   );
 }
 
-// The same drawings as the sidebar, in a pill that marks the current tab.
+// The same drawings as the sidebar. The chosen tab has no pill: it is at full
+// strength and a little heavier, while the others rest at 55%, as in the phone app.
 function TabIcon({ name }: { name: IconName }) {
   const TabGlyph = NAV_ICONS[name];
-  return <span className="a-tab-pill" aria-hidden="true">{TabGlyph ? <TabGlyph size={20} strokeWidth={1.6} /> : <Icon name={name} />}</span>;
+  return <span className="a-tab-pill" aria-hidden="true">{TabGlyph ? <TabGlyph size={22} strokeWidth={1.7} /> : <Icon name={name} />}</span>;
 }
 
 export function PhoneTabs({ screen }: { screen: ScreenId }) {
-  const { go, moreOpen } = useApp();
-  const tabs: Array<{ id: ScreenId; label: string; icon: IconName }> = [
+  const { go, moreOpen, you } = useApp();
+  const tabs: Array<{ id: ScreenId; label: string; icon?: IconName }> = [
     { id: "home", label: "Home", icon: "home" },
     { id: "hub", label: "Hub", icon: "hub" },
     { id: "expenses", label: "Expenses", icon: "expenses" },
     { id: "settle", label: "Settle", icon: "settle" },
+    { id: "you", label: "Profile" },
   ];
   const current = (id: ScreenId) =>
     (id === "home" && (screen === "home" || screen === "home-empty" || screen === "home-inbox")) ||
     (id === "hub" && (screen === "hub" || screen === "hub-empty" || screen === "commune-settings")) ||
     (id === "expenses" && (screen === "expenses" || screen === "expenses-empty")) ||
-    (id === "settle" && (screen === "settle" || screen === "settle-even"));
+    (id === "settle" && (screen === "settle" || screen === "settle-even")) ||
+    (id === "you" && (screen === "you" || screen === "settings" || screen === "help"));
   return (
     <nav className="a-bottom" aria-label="Phone" inert={moreOpen}>
       {tabs.map((tab) => (
@@ -373,7 +388,7 @@ export function PhoneTabs({ screen }: { screen: ScreenId }) {
           aria-current={current(tab.id) ? "page" : undefined}
           onClick={() => go(tab.id)}
         >
-          <TabIcon name={tab.icon} />
+          {tab.icon ? <TabIcon name={tab.icon} /> : <span className="a-tab-pill a-tab-you" aria-hidden="true"><Avatar tone="maya" initials={you.initials} decorative /></span>}
           {tab.label}
         </button>
       ))}
@@ -381,9 +396,9 @@ export function PhoneTabs({ screen }: { screen: ScreenId }) {
   );
 }
 
-/** The phone menu: the desktop sidebar, opened as a drawer from the left. */
+/** The phone menu: the phone app's push menu, in from the right. */
 export function MoreSheet() {
-  const { moreOpen, setMoreOpen, screen } = useApp();
+  const { moreOpen, setMoreOpen } = useApp();
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!moreOpen) {
@@ -409,7 +424,7 @@ export function MoreSheet() {
     <div style={{ display: "contents" }}>
       <LeaveWithParent />
       <div className="a-sheet-scrim" data-leave="scrim" onClick={() => setMoreOpen(false)} />
-      <Sidebar screen={screen} drawer />
+      <PhoneMenu />
     </div>
   );
 }

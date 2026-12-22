@@ -172,18 +172,6 @@ img {
   object-fit: cover;
 }
 
-.avatar-stack {
-  display: flex;
-}
-
-.avatar-stack .avatar {
-  margin-left: -8px;
-}
-
-.avatar-stack .avatar:first-child {
-  margin-left: 0;
-}
-
 .pill {
   display: inline-flex;
   align-items: center;

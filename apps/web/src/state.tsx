@@ -360,6 +360,8 @@ export type AppState = {
   closeWindow: () => void;
   /** Closes a window whose own save has just finished, while the count of saving changes catches up. */
   closeSavedWindow: () => void;
+  /** Leaves an inner page: Back, or to the page it belongs under. */
+  leaveScreen: (parent: ScreenId) => void;
   /**
    * An open window reports whether it holds typed text, so Back can ask
    * before discarding it. Returns a function that stops the reporting.
@@ -607,20 +609,15 @@ function emptyHub(): LiveHub {
     people: "",
     photo: "",
     switchMeta: "No commune yet",
-    status: "No expenses yet",
+    status: "No bills yet",
     youMeta: "",
     avatars: [],
     oweLabel: "You’re even",
     oweAmount: money(0, "GBP"),
     oweCopy: "No shared expenses yet.",
-    oweCta: "Add expense",
+    oweCta: "Add a bill",
     credit: false,
     kpis: [],
-    now: [],
-    waiting: [],
-    youOweMinor: 0,
-    owedToYouMinor: 0,
-    owingYou: [],
     coming: [],
     moves: [],
     members: [],
@@ -787,9 +784,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unknownCommune = Boolean(urlCommune) && Boolean(data) && !data!.communes.some((commune) => commune.id === urlCommune);
   const chosenId = urlCommune && !unknownCommune ? urlCommune : hubId;
   const activeRef = useRef("");
-  const overview = screen === "home" || screen === "home-empty" || screen === "home-inbox" || screen === "communes" || screen === "home-activity";
-  const viewRef = useRef({ hubId: chosenId, overview });
-  viewRef.current = { hubId: chosenId, overview };
+  const overview = screen === "home" || screen === "home-empty" || screen === "home-inbox" || screen === "communes" || screen === "home-activity" || screen === "you";
+  // Settle and Notifications add up every commune too, even when opened straight from an address.
+  const everywhere = overview || screen === "settle" || screen === "settle-even" || shown.window === "notices";
+  const viewRef = useRef({ hubId: chosenId, everywhere });
+  viewRef.current = { hubId: chosenId, everywhere };
   const native = isNativeNow();
 
   useEffect(() => { navigating.current = false; }, [url]);
@@ -827,6 +826,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!here.screen || (!here.window && !here.record)) return;
     navigate(addressOf(here.screen, { commune: here.commune || activeRef.current }), { returning: true, fallback: "replace" });
   }, [navigate]);
+  // The back chevron on an inner page: Back when this tab opened it from
+  // another page, or the page it belongs under when it was opened by a link.
+  const leaveScreen = useCallback((parent: ScreenId) => {
+    const entry: unknown = browserHistory ? window.history.state : null;
+    if (entry && typeof entry === "object" && "communeBack" in entry && entry.communeBack) window.history.back();
+    else navigate(addressOf(parent, { commune: activeRef.current }), { fallback: "replace" });
+  }, [browserHistory, navigate]);
   const watchTypedText = useCallback((hasTyped: () => boolean) => {
     typedText.current = hasTyped;
     return () => { if (typedText.current === hasTyped) typedText.current = null; };
@@ -892,7 +898,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Fill the remaining cards progressively, from summaries, instead of
     // bursting N full commune reads into the selected page's critical path.
     for (const commune of current.communes) {
-      if (sequence !== refreshSequence.current || !viewRef.current.overview) return;
+      if (sequence !== refreshSequence.current || !viewRef.current.everywhere) return;
       if (commune.id !== active.id) await readSnapshot(commune, sequence, force, "summary");
     }
   }, [readSnapshot]);
@@ -1077,7 +1083,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (authStatus === "authenticated") void loadVisibleSnapshots(refreshSequence.current);
-  }, [authStatus, hubId, overview, loadVisibleSnapshots]);
+  }, [authStatus, hubId, everywhere, loadVisibleSnapshots]);
 
   // Once a minute, while the tab is visible and someone has used it in the
   // last ten minutes, check the commune list for changes. Coming back to the
@@ -1435,7 +1441,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       await readOlder(communeId);
     }
-    throw new Error("Earlier expenses couldn’t be loaded. Try again.");
+    throw new Error("Earlier bills couldn’t be loaded. Try again.");
   }, [activeId, readOlder]);
 
   // A link to an expense older than what is loaded (from search, a notice,
@@ -2021,12 +2027,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? session?.hasHubs
         ? places.some((place) => place.activityState !== "ready")
           ? `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${places.some((place) => place.activityState === "error") ? "Some activity is unavailable" : "Shared activity is still loading"}`
-          : `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${outstandingShareCount} outstanding ${outstandingShareCount === 1 ? "share" : "shares"} involving you`
+          : `${places.length} ${places.length === 1 ? "commune" : "communes"} · ${outstandingShareCount} ${outstandingShareCount === 1 ? "share" : "shares"} to pay back`
         : PAGE_LEDES["home-empty"]
       : screen === "expenses" || screen === "expenses-empty"
         ? `Everything ${hub.name} has shared.`
         : screen === "settle" || screen === "settle-even"
-          ? hub.oweCopy
+          ? "Who owes who, in every commune you’re in."
           : screen === "hub" || screen === "hub-empty"
             ? hub.status
             : PAGE_LEDES[screen] ?? "";
@@ -2046,7 +2052,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     noticeCounts, loadUnreadNotices, personName: nameOf,
     signOut, signOutUnconfirmed, retrySignOut: confirmSignOut, sessionNotice, go,
     changePassword, signOutOtherDevices,
-    closeWindow, closeSavedWindow, watchTypedText, leaveAsked, answerLeave, setMoreOpen,
+    closeWindow, closeSavedWindow, leaveScreen, watchTypedText, leaveAsked, answerLeave, setMoreOpen,
     setNavMode, setTheme, setNoticesOn,
     clearSearchTarget, openFullSearch, recallSearch, rememberSearch, savePayMethod, setHubPhoto, setAvatar, addNote, updateNote, loadNoteRevision,
     addOperation, updateOperation, toggleOperation, skipOperation, handOverOperation, undoOperation,

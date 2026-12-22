@@ -59,13 +59,12 @@
 .c-quick-search-footer button { border: 0; padding: 3px 0; background: transparent; color: var(--text-green); font: inherit; cursor: pointer; }
 .c-search-key-hint { display: flex; gap: 5px; align-items: center; }
 .c-search-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.c-record-filter, .notes-mobile-search.c-record-filter {
+.c-record-filter {
   display: flex; align-items: center; gap: 8px; width: min(260px, 100%); min-height: 40px;
   padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill);
   color: var(--ink-soft); background: var(--white);
 }
 .c-record-filter input { width: 100%; min-width: 0; border: 0; color: var(--ink); background: transparent; font: inherit; font-size: 12px; }
-.notes-mobile-search.c-record-filter { margin-bottom: 22px; }
 .c-search-full .c-search-scope { padding: 0 0 18px; margin-bottom: 18px; }
 .c-search-full .c-search-results { border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--white); }
 .c-search-full .c-search-count { color: var(--ink-soft); font-size: 12px; margin-bottom: 16px; }

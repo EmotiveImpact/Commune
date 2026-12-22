@@ -1,0 +1,28 @@
+/* Members and one person (apps/native/app/members.tsx and app/member). */
+@layer screens {
+.c-members { display: grid; gap: 14px; max-width: 720px; }
+.c-invited .r-row-title { font-size: 14px; }
+
+.c-person { text-align: center; }
+.c-person > .r-face { margin: 0 auto; }
+.c-person-role { margin: 0 0 18px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-person-part { display: grid; gap: 8px; margin-bottom: 18px; text-align: left; }
+.c-takes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-takes > span { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 6px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--r-line-strong); font-weight: 500; color: var(--r-ink); }
+.c-takes > span > :first-child { width: 20px; height: 20px; border-radius: 6px; }
+.c-person-manage { display: grid; gap: 10px; justify-items: center; }
+.c-person-manage p { margin: 0; font-size: 12.5px; line-height: 17px; color: var(--r-ink-2); }
+.c-person-manage > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+
+@media (max-width: 400px) {
+  .c-invited .r-row-right { flex-direction: column; align-items: stretch; gap: 12px; }
+}
+}
+@layer overrides {
+/* The name sits under the face, which the dialog's title comes before. */
+.c-product-dialog.c-person { display: grid; width: min(460px, calc(100vw - 32px)); padding: 24px 22px; background: var(--paper); }
+.c-product-dialog.c-person:not([open]) { display: none; }
+.c-product-dialog.c-person > * { min-width: 0; }
+.c-product-dialog.c-person > .r-face { order: -1; }
+.c-product-dialog.c-person > h2 { margin: 12px 0 2px; font: 600 21px/28px var(--font); letter-spacing: -0.02em; text-align: center; }
+}
