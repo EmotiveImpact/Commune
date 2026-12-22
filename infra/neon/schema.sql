@@ -55,6 +55,18 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
+-- Name: account_for_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.account_for_phone(p_phone text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT p.user_id FROM commune_private.confirmed_phones p WHERE p.phone = commune_private.e164_phone(p_phone);
+$$;
+
+
+--
 -- Name: accounts(text[]); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -218,6 +230,41 @@ $$;
 
 
 --
+-- Name: confirm_phone(text, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_phone text := commune_private.e164_phone(p_phone);
+  v_owner text;
+BEGIN
+  IF p_user_id IS NULL OR p_user_id = '' THEN
+    RAISE EXCEPTION 'confirm_phone needs an account' USING ERRCODE = '22023';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'invalid_phone' USING ERRCODE = '22023';
+  END IF;
+  IF p_by NOT IN ('whatsapp', 'text') THEN
+    RAISE EXCEPTION 'invalid_confirmation' USING ERRCODE = '22023';
+  END IF;
+  -- Two sign-ups proving one number at once: the second waits, then sees the first.
+  PERFORM pg_advisory_xact_lock(hashtext('confirmed_phone:' || v_phone));
+  SELECT user_id INTO v_owner FROM commune_private.confirmed_phones WHERE phone = v_phone;
+  IF v_owner IS NOT NULL AND v_owner <> p_user_id THEN
+    RAISE EXCEPTION 'phone_taken' USING ERRCODE = '23505';
+  END IF;
+  INSERT INTO commune_private.confirmed_phones (user_id, phone, confirmed_by)
+    VALUES (p_user_id, v_phone, p_by)
+    ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now();
+  RETURN v_phone;
+END;
+$$;
+
+
+--
 -- Name: currency_locked_by(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -255,6 +302,27 @@ EXCEPTION WHEN invalid_text_representation THEN
   RAISE EXCEPTION 'Request identity could not be verified' USING ERRCODE = '28000';
 END;
 $$;
+
+
+--
+-- Name: e164_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.e164_phone(p_phone text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v text := regexp_replace(coalesce(p_phone, ''), '[\s().-]', '', 'g');
+BEGIN
+  v := replace(v, '+44(0)', '+44');
+  v := regexp_replace(v, '^\+440', '+44');
+  IF v LIKE '00%' THEN v := '+' || substr(v, 3);
+  ELSIF v ~ '^0[1-9][0-9]{8,9}$' THEN v := '+44' || substr(v, 2);
+  END IF;
+  RETURN CASE WHEN v ~ '^\+[1-9][0-9]{7,14}$' THEN v END;
+END;
+$_$;
 
 
 --
@@ -5262,6 +5330,20 @@ ALTER TABLE commune_private.commune_changes ALTER COLUMN id ADD GENERATED ALWAYS
 
 
 --
+-- Name: confirmed_phones; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.confirmed_phones (
+    user_id text NOT NULL,
+    phone text NOT NULL,
+    confirmed_by text NOT NULL,
+    confirmed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT confirmed_phones_by_check CHECK ((confirmed_by = ANY (ARRAY['whatsapp'::text, 'text'::text]))),
+    CONSTRAINT confirmed_phones_phone_check CHECK ((phone ~ '^\+[1-9][0-9]{7,14}$'::text))
+);
+
+
+--
 -- Name: announcement_acknowledgements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5983,6 +6065,14 @@ ALTER TABLE ONLY commune_private.commune_changes
 
 
 --
+-- Name: confirmed_phones confirmed_phones_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.confirmed_phones
+    ADD CONSTRAINT confirmed_phones_pkey PRIMARY KEY (user_id);
+
+
+--
 -- Name: announcement_acknowledgements announcement_acknowledgements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6384,6 +6474,13 @@ CREATE INDEX commune_changes_age_idx ON commune_private.commune_changes USING bt
 --
 
 CREATE INDEX commune_changes_recent_idx ON commune_private.commune_changes USING btree (commune_id, changed_at) INCLUDE (id);
+
+
+--
+-- Name: confirmed_phones_phone_key; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX confirmed_phones_phone_key ON commune_private.confirmed_phones USING btree (phone);
 
 
 --
@@ -7857,6 +7954,13 @@ REVOKE ALL ON FUNCTION public.gtrgm_out(public.gtrgm) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION account_for_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.account_for_phone(p_phone text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION accounts(p_ids text[]); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7913,6 +8017,13 @@ REVOKE ALL ON FUNCTION commune_private.close_payment_reports() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION confirm_phone(p_user_id text, p_phone text, p_by text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION currency_locked_by(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7925,6 +8036,13 @@ REVOKE ALL ON FUNCTION commune_private.currency_locked_by(p_commune_id uuid) FRO
 
 REVOKE ALL ON FUNCTION commune_private.data_api_user_id() FROM PUBLIC;
 GRANT ALL ON FUNCTION commune_private.data_api_user_id() TO authenticated;
+
+
+--
+-- Name: FUNCTION e164_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.e164_phone(p_phone text) FROM PUBLIC;
 
 
 --
