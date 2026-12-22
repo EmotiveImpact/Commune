@@ -89,6 +89,34 @@ The app's build reads `VITE_NEON_AUTH_URL`, `VITE_NEON_DATA_API_URL` and
 `VITE_GOOGLE_OAUTH_ENABLED=true` to show the Google button. Its release id
 comes from `WORKERS_CI_COMMIT_SHA`, which Workers Builds sets.
 
+### Releasing the app without breaking pages
+
+A plain `wrangler deploy` of `commune-app` breaks pages for a minute or two.
+The new version does not reach all of Cloudflare at once, so a page from one
+version can ask for a file only the other one has (seen live on 22 December
+2026; Cloudflare calls it version skew). Release the app with:
+
+    pnpm run build && pnpm run release
+
+in `apps/web`, with the build variables above. `scripts/release.ts` deploys
+twice, about three minutes apart: first the new files behind today's page, then
+the new page. Every version carries the files of the ones beside it, and files
+from earlier releases stay for a week for tabs left open. `/releases.json` on
+the live site lists them. `pnpm run release --prepare` builds both steps and
+sends nothing.
+
+- **The first time**, the live site has no `releases.json`. Build the commit
+  that is live, then pass that folder: `pnpm run release --previous <its dist>`.
+- **To go back**, roll back to the version step 1 made: the old page, with
+  every file.
+- With Workers Builds, use `pnpm run release` as the deploy command.
+
+Simulated on 22 December 2026 with two real builds on local Workers, each
+request going to either version at random: a plain deploy missed files on 23 of
+24 page loads and 5 never opened; both steps of this one missed none in 24
+each. It has not been used on the live site yet. `commune-website` still
+deploys the plain way.
+
 ## The email timer, and why it is built this way
 
 On 19 November 2026 the live app went down because the database's monthly
