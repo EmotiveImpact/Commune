@@ -7,6 +7,20 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Not in a TestFlight build yet
+
+From pull request #61 (branch `claude/project-thread-265nv9`) at `dfd3309`, 22 December:
+
+- **Home's logo and icons stay put when you scroll.** On the first-time Home the top bar used to scroll up under the
+  clock.
+- **Setting up keeps every answer.** The chores you pick are started, the cover and photo are kept, and bills that need
+  an amount wait on Home. The choices fit the kind of commune, so a trip is not asked about council tax.
+- **The opening** follows the phone's light or dark setting and fits small phones, with no text under the buttons.
+- **Every tab makes sense before you are in a commune.** Someone waiting for an admin sees who they are waiting for, with
+  Check; with nothing waiting, the tabs offer to start or join one.
+- **A bill you have said you paid** reads "Sent £12.00, unconfirmed" in Expenses, where it still said you owed it.
+- Your communes keeps each commune to one line.
+
 ## Build 53, 22 December, 01:54
 
 From branch `claude/project-thread-jcinkg` (pull request #63) at `cde5d8d`, which brings in the receipt reading fix from
