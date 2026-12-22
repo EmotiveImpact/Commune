@@ -86,7 +86,7 @@ function ConfirmBody({ toPay, close }: { toPay: boolean; close(then?: () => void
     </Panel>
     <T kind="label" muted>{toPay
       ? "Receipts and news about your plan go there, so it has to be yours before you pay."
-      : "Until it’s confirmed, it can’t sign you in or get reminders, and you can’t pay for a plan."}</T>
+      : "Until it’s confirmed, you can’t sign in with it and it won’t get reminders."}</T>
     <ErrorText>{error}</ErrorText>
     <Button size="lg" block label={left ? `Send again in 0:${String(left).padStart(2, "0")}` : "Send it again"} busy={busy} disabled={left > 0} onPress={() => void send(address)} />
     {/* The sample build sends nothing, so the email's button is offered here, as the codes are. */}
