@@ -5,8 +5,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { failure, useApp } from "../src/state";
 import { Button, ErrorText, T } from "../src/ui/kit";
-import { PhotoPage } from "../src/ui/chrome";
 import { Rise } from "../src/ui/motion";
+import { PhotoPage } from "../src/ui/chrome";
 import { IMAGES } from "../src/opening/images";
 import { radius, useTheme } from "../src/ui/theme";
 
