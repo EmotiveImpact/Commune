@@ -7,10 +7,10 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Build sent 22 December, about 09:00
+## Build 54, 22 December, 09:20
 
-Number to be added once Apple has it. From branch `claude/project-thread-iujhue` (pull request #56), which brings in pull
-request #63 at `36ca003`, #62 at `9360906` and #61 at `14b283b`. Sample data only. Everything in build 53, and:
+From branch `claude/project-thread-iujhue` (pull request #56) at `72833d0`, which brings in pull request #63 at `36ca003`,
+#62 at `9360906` and #61 at `14b283b`. Sample data only. Everything in build 53, and:
 
 - **Invite someone from your contacts**, on the Invite sheet and on "Bring your people in" when setting up. You pick one
   person, check the message and send it by WhatsApp or text, or copy the link. The first build with `expo-contacts`.
