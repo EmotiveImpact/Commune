@@ -24,6 +24,75 @@ link (the favourite listed first, at most one per person) and
 `set_preferred_pay_link`. Apply it after 0042, then deploy the client that
 offers it. The previous client ignores the new field. Test: `tests/pay_links.sql`.
 
+Join codes, **0044** (local only), add QR codes that need no email:
+`communes.join_mode` (`approve` by default, `instant` or `off`), the
+`commune_join_codes` and `commune_join_requests` tables, and
+`commune_join_state`, `set_commune_join_mode`, `create_join_code`,
+`revoke_join_code`, `preview_join_code`, `request_to_join`,
+`decide_join_request`, `my_join_requests` and `cancel_join_request`. People
+who join by code are always ordinary members. Email invitations are
+unaffected by the join setting. A code that no longer works raises SQLSTATE
+`P0002`, which the local API returns as 410. Apply it after 0043, then deploy
+the clients that offer it; the previous clients do not call it. Test:
+`tests/join_codes.sql`.
+
+A group chat link, **0045** (local only), adds `chat_link` to each commune
+(a WhatsApp group invite link or empty), `set_commune_chat_link` (admins
+only) and `chatLink` in `my_communes` and the snapshot's commune. Apply it
+after 0044, then deploy the client that shows it. The previous client ignores
+the new field. Test: `tests/group_chat_link.sql`.
+
+Who lives there, **0047** (local only), adds `invite_people`: the inviter's
+first name and the members' first names for the invitation page, readable only
+by the signed-in, verified account an open emailed invitation was sent to. A
+personal link (0046) shows none. It depends on 0038. The client works with or
+without it. Test: `tests/invite_people.sql`.
+
+Invitations inside the app, **0051** (local only): `create_personal_invite`
+takes the one picked number (the old three-argument form is dropped), and when
+an account has confirmed it (0050) the invitation is listed for that person by
+`my_invites`, with `accept_my_invite` and `decline_my_invite`. A no is kept for 30 days:
+`my_declined_invites` lists them, `restore_my_invite` takes one back, and
+`accept_my_invite` still works from one, even after the link has run out. The sender sees
+the same result either way. Who it reached is kept in
+`commune_private.invite_addressees`; the number is not stored. Apply after 0046
+and 0050. Test: `tests/invite_addressees.sql`.
+
+Personal invitations, **0046** (local only), let an admin invite one named
+person (picked from their phone's contacts or typed) with a link sent on
+WhatsApp or by text. `commune_invites.email` may now be empty, with
+`invitee_name` and `sent_via` (`whatsapp`, `text` or `link`) in its place;
+the table refuses an invitation with both or neither. New
+`create_personal_invite`; `preview_commune_invite` and
+`accept_commune_invite` restated so a personal invitation works for any
+signed-in account, once; `list_commune_invites` dropped and recreated with
+`invitee_name` and `sent_via` (grant restated). People who join this way are
+ordinary members; an admin can have at most 20 waiting in a commune. The
+invitation email sender skips invitations with no address. Apply it
+after 0044, then deploy the clients that offer it. The previous
+web client leaves personal invitations out of its list. Test:
+`tests/personal_invites.sql`.
+
+Short join codes, **0048** (local only), give every join code a short form
+people can read out or type, such as `PARK-7Q4M2` (`commune_join_codes.short_code`),
+and add `find_join_code(p_code)`, which turns a typed code into the long one.
+Typing is forgiving (case, spaces, dashes, 0 for O and 1 for I). Each person
+may miss ten times an hour (`commune_join_code_tries`); the eleventh try raises
+`P0001`. `create_join_code` and `commune_join_state` now return `code`. Apply it
+after 0044 and before any client that offers typing a code. Test:
+`tests/join_short_codes.sql`.
+
+Confirmed phone numbers, **0050** (local only), hold the one number each
+account proves at sign-up, by WhatsApp or a texted code
+(`commune_private.confirmed_phones`, E.164, unique so a number has one
+account). `commune_private.e164_phone` writes a number the one way,
+`account_for_phone` finds its account and `confirm_phone` records a proved
+number, raising `phone_taken` (SQLSTATE `23505`) when another account has it.
+None of them is granted to clients: the sign-up, sign-in and invitation
+functions call them, so nobody can ask whether a number has an account. What
+proves a number (the WhatsApp webhook, the texted code) is not built yet.
+Test: `tests/confirmed_phones.sql`.
+
 Migrations **0015 to 0041 are local only**. They have not been applied to any
 Neon branch. Release order when they are: apply 0013 to 0041 in numeric order
 to the preview branch, refresh that branch's Data API schema cache, then

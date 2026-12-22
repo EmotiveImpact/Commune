@@ -23,6 +23,7 @@ import { FEATURES } from "../features";
 import { addDays, todayIso } from "../data/operations";
 import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
+import { PersonalInvite } from "./PersonalInvite";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { lazyComponent } from "../shell/lazyComponent";
 import { PillChoice } from "../ui/PillChoice";
@@ -507,6 +508,7 @@ function MemberInvite() {
   const [sendingEmail, setSendingEmail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(hub.role !== "admin");
   const { error, setError, invalid, message } = useFormError();
 
   async function create(emailDelivery: boolean) {
@@ -548,6 +550,11 @@ function MemberInvite() {
 
   return (
     <form className="c-sheet-form" onSubmit={(event) => { event.preventDefault(); void create(true); }}>
+      {hub.role === "admin" ? <PersonalInvite /> : null}
+      {!emailOpen ? (
+        // For an admin the link comes first; email is one tap away, with its own buttons.
+        <button className="r-link c-sheet-centred" type="button" onClick={() => setEmailOpen(true)}>Invite by email instead</button>
+      ) : <>
       <SheetField id="inv-email" label="Email" problem={message("inv-email")} hint="For one person. It works for 7 days, once they sign in with this email.">
         <input id="inv-email" type="email" required placeholder="name@example.com" maxLength={LIMITS.email} value={email} disabled={Boolean(url) || saving} onChange={(event) => setEmail(event.target.value)} {...invalid("inv-email")} />
       </SheetField>
@@ -567,6 +574,7 @@ function MemberInvite() {
       <button className={url ? "r-btn is-secondary is-lg is-block" : "r-link c-sheet-centred"} type="button" disabled={saving || hub.role !== "admin"} onClick={() => void (url ? copy() : create(false))}>
         {saving && !sendingEmail ? "Creating…" : url ? (copied ? "Copied" : "Copy link") : "Create a link to share instead"}
       </button>
+      </>}
     </form>
   );
 }

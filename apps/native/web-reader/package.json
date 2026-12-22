@@ -1,0 +1,16 @@
+{
+  "name": "@commune/native-web-reader",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads receipts in the browser for the phone app's web build: PP-OCRv6 tiny through PaddleOCR.js, built into public/receipt-reader.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3"
+  }
+}

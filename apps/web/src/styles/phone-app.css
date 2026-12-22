@@ -179,7 +179,8 @@
   margin-bottom: 14px;
   border-bottom: 0;
 }
-.operation-detail-hero > .pill { margin-left: auto; flex-shrink: 0; }
+/* Its status, with Share to WhatsApp under it. */
+.c-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; margin-left: auto; }
 .operation-detail-hero strong {
   margin: 2px 0 2px;
   font-size: 24px;

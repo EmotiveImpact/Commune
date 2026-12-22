@@ -524,6 +524,14 @@
   border: 1px solid var(--border);
 }
 
+/* Share to WhatsApp: a small round button that sits beside other actions. */
+.c-wa-icon { position: relative; display: inline-grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--ink); text-decoration: none; }
+.c-wa-icon::after { content: ""; position: absolute; inset: -4px; }
+.c-wa-icon:hover { border-color: var(--border-strong); }
+.c-wa-icon:focus-visible, .c-wa-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* A one-line text link with the mark, for places that explain the choice. */
+.c-wa-link { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
+
 .a-photo-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2538,3 +2546,136 @@ button.a-item {
 .c-invite-history ul { margin: 8px 0 0; padding-left: 18px; }
 .c-invite-history li { margin: 2px 0; overflow-wrap: anywhere; }
 
+
+/* Address suggestions under an address box, shown only when Google Places is switched on. */
+.a-address-suggestions {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.a-address-suggestions button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.a-address-suggestions button:first-child {
+  border-top: 0;
+}
+
+.a-address-suggestions button:hover,
+.a-address-suggestions button:focus-visible {
+  background: var(--paper-2);
+}
+
+.a-address-suggestions span,
+.a-address-suggestions small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.a-address-suggestions small {
+  padding: 4px 12px 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Plans (Settings): three plan rows to pick from, the button on the right. */
+.a-plan {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+}
+
+.a-plan > :is(.r-kicker, .r-note) {
+  padding: 0;
+}
+
+.a-plan-name {
+  margin: 0;
+  font: 600 19px/26px var(--font);
+}
+
+.a-plan-lede {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.a-plan-pick {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+
+.a-plan-opt {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--r-surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.a-plan-opt.is-on {
+  border-color: var(--sage-strong);
+  box-shadow: inset 0 0 0 1px var(--sage-strong);
+}
+
+.a-plan-opt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.a-plan-opt-head strong {
+  font-size: 14px;
+}
+
+.a-plan-opt-line {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.a-plan-opt-price {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.a-plan-opt-price small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.a-plan-go {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 14px auto;
+  text-decoration: none;
+}
+
+.a-plan-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The table: one shared list of a receipt's lines, ticked from everyone's own phone. Not deployed yet.
+  "name": "commune-table",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "TABLES", "class_name": "Table" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }],
+  "vars": { "TABLE_HOURS": "24" },
+  "observability": { "enabled": false }
+}

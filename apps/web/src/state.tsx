@@ -100,9 +100,14 @@ export type PendingInvite = {
   invitedBy: string | null; invitedByName: string | null;
   /** Who accepted it, so a former member can be named from the snapshot. */
   acceptedBy: string | null;
+  /** A personal invitation (no email): the name the admin gave and how they sent it. */
+  inviteeName: string | null; sentVia: "whatsapp" | "text" | "link" | null;
 };
 type InviteRecord = { id: string; email: string | null; role: "member" | "admin"; createdAt: string; expiresAt: string; acceptedAt: string | null; revokedAt: string | null;
-  invitedBy?: string | null; invitedByName?: string | null; acceptedBy?: string | null };
+  invitedBy?: string | null; invitedByName?: string | null; acceptedBy?: string | null; inviteeName?: string | null; sentVia?: string | null };
+function inviteChannel(value: string | null | undefined): PendingInvite["sentVia"] {
+  return value === "whatsapp" || value === "text" || value === "link" ? value : null;
+}
 export function inviteStatus(invite: Pick<InviteRecord, "acceptedAt" | "revokedAt" | "expiresAt">, now = Date.now()): PendingInvite["status"] {
   if (invite.acceptedAt) return "accepted";
   if (invite.revokedAt) return "revoked";
@@ -177,10 +182,24 @@ function locationForKind(input: {
       stayAddress: "",
     };
 }
+/** What a scanned join code shows before joining (0044): no money, no names. */
+export type JoinCodePreview = {
+  communeName: string;
+  communeKind: string;
+  memberCount: number;
+  joinMode: "approve" | "instant" | "off";
+  alreadyMember: boolean;
+  waiting: boolean;
+};
+export type JoinCodeResult = { status: "pending" | "joined" | "already_member" | "declined" | "cancelled"; requestId?: string; communeId?: string | null };
+
 export type InvitePreview = {
   communeName: string;
   role: "admin" | "member";
   expiresAt: string;
+  /** First names, for the account an emailed invitation was sent to: who asked, then everyone there. */
+  inviterName?: string | null;
+  members?: string[];
 };
 export type GoTarget =
   | ScreenId
@@ -419,6 +438,8 @@ export type AppState = {
     name: string; type: LiveHub["type"]; currency: CurrencyCode;
     address: string; destination: string; stayName: string; stayAddress: string;
   }) => Promise<void>;
+  /** Links the open commune's WhatsApp group, or removes it with "". Admins only. */
+  setCommuneChatLink: (link: string) => Promise<string>;
   recordExpense: (input: CreateExpenseInput) => Promise<string>;
   confirmExpenseShare: (shareId: string) => Promise<void>;
   /** Payer or admin corrects an expense. A stale expectedVersion is a conflict. */
@@ -437,12 +458,18 @@ export type AppState = {
   resolvePaymentReport: (reportId: string, input: { decision: "confirm"; requestId: string } | { decision: "decline"; note: string }, communeId?: string) => Promise<PaymentReportResult>;
   markExpensePaid: (expenseId: string) => Promise<void>;
   createInvite: (email: string, role: "admin" | "member") => Promise<{ token: string; url: string }>;
+  /** A link for one named person, to send on WhatsApp or by text. It works once, for seven days. */
+  createPersonalInvite: (name: string, sentVia: "whatsapp" | "text" | "link") => Promise<{ token: string; url: string }>;
   sendInviteEmail: (token: string) => Promise<void>;
   revokeInvite: (id: string) => Promise<void>;
   previewInvite: (token: string) => Promise<InvitePreview | null>;
   /** The address an invitation this account cannot see was sent to, masked, when it is another one. */
   inviteAddressHint: (token: string) => Promise<string | null>;
   acceptInvite: (token: string) => Promise<string>;
+  previewJoinCode: (token: string) => Promise<JoinCodePreview | null>;
+  requestToJoin: (token: string, requestId: string) => Promise<JoinCodeResult>;
+  /** A short code someone typed (PARK-7Q4M2), turned into the join code it stands for, or null. */
+  findJoinCode: (code: string) => Promise<string | null>;
   /** requestId stays the same across retries of one open form. */
   createFund: (name: string, targetMinor: number | null, requestId: string) => Promise<string>;
   pledgeFund: (fundId: string, amountMinor: number, dueOn: string, requestId: string) => Promise<string>;
@@ -1035,6 +1062,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
               acceptedAt: invite.acceptedAt, revokedAt: invite.revokedAt,
               invitedBy: invite.invitedBy ?? null, invitedByName: invite.invitedByName ?? null,
               acceptedBy: invite.acceptedBy ?? null,
+              inviteeName: invite.inviteeName ?? null,
+              sentVia: inviteChannel(invite.sentVia),
             }))] as const;
         })).then((inviteEntries) => {
           if (sequence !== refreshSequence.current || !dataRef.current) return;
@@ -1557,6 +1586,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await refreshRecords();
   }), [activeId, mutate, refreshRecords]);
 
+  const setCommuneChatLink = useCallback((link: string) => mutate(async () => {
+    if (!activeId) throw new Error("Choose a commune first");
+    const result = await api<{ link: string }>(`/communes/${encodeURIComponent(activeId)}/chat-link`, {
+      method: "PUT", body: JSON.stringify({ link }),
+    });
+    await refreshRecords();
+    return result.link;
+  }), [activeId, mutate, refreshRecords]);
+
   const recordExpense = useCallback((input: CreateExpenseInput) => mutate(async () => {
     const data = dataRef.current;
     if (!activeId) throw new Error("Create or join a commune first");
@@ -1716,6 +1754,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await refresh();
     return { token: result.token, url };
   }), [activeId, mutate, refresh]);
+  const createPersonalInvite = useCallback((name: string, sentVia: "whatsapp" | "text" | "link") => mutate(async () => {
+    if (!activeId) throw new Error("Choose a commune first");
+    const result = await post<{ token: string; url?: string }>(`/communes/${encodeURIComponent(activeId)}/invites`, { name, sentVia });
+    const url = result.url ?? new URL(`/invite?token=${encodeURIComponent(result.token)}`, window.location.origin).href;
+    await refresh();
+    return { token: result.token, url };
+  }), [activeId, mutate, refresh]);
   const revokeInvite = useCallback((id: string) => mutate(async () => {
     await post(`/invites/${encodeURIComponent(id)}/revoke`, {});
     await refresh();
@@ -1738,6 +1783,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHubId(result.communeId);
     navigate(addressOf("hub", { commune: result.communeId }), { fallback: "replace" });
     return result.communeId;
+  }), [mutate, navigate, refresh]);
+
+  const previewJoinCode = useCallback(async (token: string) => {
+    const result = await api<{ preview: JoinCodePreview | null }>(`/join/${encodeURIComponent(token)}`);
+    return result.preview;
+  }, []);
+  const findJoinCode = useCallback(async (code: string) => {
+    const result = await post<{ token: string | null }>("/join-code-lookups", { code });
+    return result.token ?? null;
+  }, []);
+  // Asking to join with a code: with the commune's "approve" setting this
+  // waits for an admin; with "instant", or when already a member, it opens
+  // the commune.
+  const requestToJoin = useCallback((token: string, requestId: string) => mutate(async () => {
+    const result = await post<JoinCodeResult>(`/join/${encodeURIComponent(token)}`, { requestId });
+    if ((result.status === "joined" || result.status === "already_member") && result.communeId) {
+      await refresh();
+      setHubId(result.communeId);
+      navigate(addressOf("hub", { commune: result.communeId }), { fallback: "replace" });
+    }
+    return result;
   }), [mutate, navigate, refresh]);
 
   // A repeat of the same requestId returns the record the first attempt made.
@@ -2056,10 +2122,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNavMode, setTheme, setNoticesOn,
     clearSearchTarget, openFullSearch, recallSearch, rememberSearch, savePayMethod, setHubPhoto, setAvatar, addNote, updateNote, loadNoteRevision,
     addOperation, updateOperation, toggleOperation, skipOperation, handOverOperation, undoOperation,
-    removeOperation, createHub, updateCommune, recordExpense, confirmExpenseShare, correctExpense, voidExpense, recordShareReceipt, reverseShareReceipt,
+    removeOperation, createHub, updateCommune, setCommuneChatLink, recordExpense, confirmExpenseShare, correctExpense, voidExpense, recordShareReceipt, reverseShareReceipt,
     reportSharePayment, withdrawPaymentReport, resolvePaymentReport,
     announcements, postAnnouncement, acknowledgeAnnouncement, archiveAnnouncement,
-    markExpensePaid, createInvite, sendInviteEmail, revokeInvite, previewInvite, inviteAddressHint, acceptInvite, createFund,
+    markExpensePaid, createInvite, createPersonalInvite, sendInviteEmail, revokeInvite, previewInvite, inviteAddressHint, acceptInvite, previewJoinCode, requestToJoin, findJoinCode, createFund,
     pledgeFund, recordFundContribution, sendReminder, markNotificationRead,
     updateFund, archiveFund, updatePledge, voidContribution, saveRecurringBill, pauseRecurringBill, archiveRecurringBill, recordRecurringBill, recordRecurringPeriod, skipRecurringPeriod, saveSplitTemplate, manageMember,
     pageTitle, pageLede,

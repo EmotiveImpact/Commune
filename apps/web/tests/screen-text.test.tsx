@@ -18,8 +18,10 @@ vi.mock("../src/live/api", async (importOriginal) => ({
 // Search finds the same search.
 const user = { id: "user-1", name: "Test Person", email: "test@example.test", emailVerified: true };
 const home: Commune = { id: "home-1", name: "Our home", kind: "household", currency: "GBP", role: "admin" };
+// One moment for every bill: the list is newest first, so bills stamped a millisecond apart would swap places.
+const addedAt = new Date().toISOString();
 const expense = (id: string, title: string): Expense => ({
-  id, title, amountMinor: 3000, paidByUserId: user.id, dueOn: null, createdAt: new Date().toISOString(), version: 1,
+  id, title, amountMinor: 3000, paidByUserId: user.id, dueOn: null, createdAt: addedAt, version: 1,
   shares: [{ id: `${id}-a`, userId: user.id, amountMinor: 1500, settledMinor: 1500 }, { id: `${id}-b`, userId: "user-2", amountMinor: 1500, settledMinor: 0 }],
 });
 const note = (id: string, title: string) => ({ id, title, pill: "Other", kicker: "Everyone", lede: "", body: `About ${title}`, facts: [] as Array<[string, string]>, version: 1 });

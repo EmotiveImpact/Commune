@@ -111,12 +111,21 @@ export function MembersScreen() {
   const [reissue, setReissue] = useState<OpenInvite | null>(null);
   const openInvites = invites.filter((invite): invite is OpenInvite =>
     (invite.status === "pending" || invite.status === "expired") && invite.email !== null);
+  // Personal invitations (0046): a link for one named person, sent on WhatsApp or by text.
+  const openPersonal = invites.filter((invite) =>
+    (invite.status === "pending" || invite.status === "expired") && invite.email === null && invite.inviteeName !== null);
   const pastInvites = invites.filter((invite) => invite.status === "accepted" || invite.status === "revoked").slice(0, 12);
   // Someone who accepted and has since left keeps their name, not their address.
-  const invitee = (invite: PendingInvite) => invite.email ?? personName(invite.acceptedBy, "Former member");
+  const invitee = (invite: PendingInvite) => invite.email ?? invite.inviteeName ?? personName(invite.acceptedBy, "Former member");
   // Who sent an invitation. It stays open only while they are an admin.
   const sender = (invite: PendingInvite) => invite.invitedBy === session?.userId ? "you"
     : invite.invitedByName ?? (invite.invitedBy ? personName(invite.invitedBy, "a former member") : "");
+  // "You sent it on WhatsApp", "Ama sent it by text".
+  const sentBy = (invite: PendingInvite) => {
+    const how = invite.sentVia === "whatsapp" ? "on WhatsApp" : invite.sentVia === "text" ? "by text" : "as a link";
+    const who = sender(invite);
+    return who ? `${who === "you" ? "You" : who} sent it ${how}` : `Sent ${how}`;
+  };
   const [action, setAction] = useState<{
     userId: string;
     name: string;
@@ -169,9 +178,9 @@ export function MembersScreen() {
             meta={<span>{member.role === "admin" ? "Admin" : "Member"}</span>} right={<ChevronRight size={17} aria-hidden="true" />} />;
         })}
       </RowList>
-      {isAdmin && openInvites.length ? (
+      {isAdmin && openInvites.length + openPersonal.length ? (
         <section className="r-section" aria-labelledby="members-invited">
-          <SectionHead id="members-invited" title="Invited" count={openInvites.length} />
+          <SectionHead id="members-invited" title="Invited" count={openInvites.length + openPersonal.length} />
           <RowList labelledBy="members-invited">{openInvites.map((invite) => <Row key={invite.id} className="c-invited" title={invite.email}
             meta={<>
               <span>{[invite.role === "Admin" ? "As an admin" : "", sender(invite) ? `sent by ${sender(invite)}` : "sent", formatTimestampDay(invite.createdAt)].filter(Boolean).join(" · ")}</span>
@@ -181,7 +190,17 @@ export function MembersScreen() {
               {invite.status === "pending" ? <RowButton disabled={pending} aria-label={`Revoke invitation for ${invite.email}`}
                 onClick={() => void run(() => revokeInvite(invite.id), "Invitation revoked.")}>Revoke</RowButton> : null}
               <RowButton disabled={pending} aria-label={`New link for ${invite.email}`} onClick={() => { setError(""); setMessage(""); setReissue(invite); }}>New link</RowButton>
-            </>} />)}</RowList>
+            </>} />)}
+            {openPersonal.map((invite) => {
+              const name = invite.inviteeName ?? "";
+              return <Row key={invite.id} className="c-invited" left={<Face name={name} size={44} />} title={name}
+                meta={<>
+                  <span>{sentBy(invite)} · {formatTimestampDay(invite.createdAt)}</span>
+                  <State text={invite.status === "expired" ? `Expired ${formatTimestampDay(invite.expiresAt)}` : `Works once, until ${formatTimestampDay(invite.expiresAt)}`} tone={invite.status === "expired" ? "attention" : "plain"} />
+                </>}
+                right={invite.status === "pending" ? <RowButton disabled={pending} aria-label={`Revoke invitation for ${name}`}
+                  onClick={() => void run(() => revokeInvite(invite.id), `${name}’s link no longer works.`)}>Revoke</RowButton> : null} />;
+            })}</RowList>
         </section>
       ) : null}
       {isAdmin ? <RowButton variant="primary" size="lg" block onClick={() => go("member-invite")}><UserPlus size={17} aria-hidden="true" />Invite someone</RowButton> : null}
