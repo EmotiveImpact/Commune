@@ -1,7 +1,7 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
-import { NOTE_BODY_HINT, type NoteCard } from "../data/household";
 import { LIMITS } from "../data/limits";
+import type { OperationKind } from "../data/operations";
 import { useApp } from "../state";
 import { Icon } from "../ui/Icon";
 import { Avatar, Pill } from "../ui/widgets";
@@ -11,16 +11,17 @@ import { CommuneLocationFields, EMPTY_COMMUNE_LOCATION } from "../ui/CommuneLoca
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
 import { formatReminderDay } from "../data/reminders";
-import { isNotePinned } from "../data/notePresentation";
 import { buildStatement, statementCsv } from "../data/statement";
 import { NoteHistory } from "../ui/NoteHistory";
 import { DiscardQuestion, LeaveWithParent, useFormError, useTypedText } from "../ui/components";
 import { firstWord, namesInWords, showToast } from "../ui/Toast";
 import { LayoutMotion } from "../ui/motion";
 import { RecoveryBoundary, WindowRecovery } from "../shell/Recovery";
-import "./NoteEditor.css";
+import { NoteForm } from "./NoteForm";
 import { allocateExpense, formatMoney, netBalances, type SplitMethod } from "@commune/core";
-import "./ExpenseEditor.css";
+import { FEATURES } from "../features";
+import { addDays, todayIso } from "../data/operations";
+import { AmountField, BillSlip } from "../ui/BillSlip";
 import { SplitEditor } from "../ui/SplitEditor";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { lazyComponent } from "../shell/lazyComponent";
@@ -35,18 +36,10 @@ const OperationNew = lazyComponent(() => import("./OperationsWindows").then((m) 
 const OperationEdit = lazyComponent(() => import("./OperationsWindows").then((m) => m.OperationEdit));
 const AnnouncementNew = lazyComponent(() => import("./AnnouncementWindows").then((m) => m.AnnouncementNew));
 
-const NOTE_TYPES = [
-  ["wifi", "Wi-Fi"],
-  ["bins", "Bins"],
-  ["keys", "Keys / door"],
-  ["contacts", "Contacts"],
-  ["emergency", "Emergency"],
-  ["rules", "House rules"],
-  ["other", "Other"],
-] as const;
-
 /** Windows that are a page of their own on a phone, with Back at the left of the bar. */
 const PAGES = new Set(["expense", "notices"]);
+/** Forms the phone app opens as a sheet: a title, where it goes, the fields and one button. */
+const SHEETS = new Set(["note-new", "note-edit", "operation-new", "operation-edit", "profile"]);
 
 export function Windows() {
   const {
@@ -68,6 +61,8 @@ export function Windows() {
     watchTypedText,
     leaveAsked,
     answerLeave,
+    hub,
+    you,
   } = useApp();
   const frameRef = useRef<HTMLDivElement>(null);
   const inlineNote = window === "note" && screen === "notes" && Boolean(notes[noteKey]);
@@ -76,6 +71,9 @@ export function Windows() {
   // would be lost. Cancel in a form is a choice already made.
   const typed = useTypedText();
   const [asking, setAsking] = useState(false);
+  // What is being added to the calendar, so the title can say so.
+  const [adding, setAdding] = useState<OperationKind>("task");
+  useEffect(() => { if (window !== "operation-new") setAdding("task"); }, [window]);
   const dismiss = () => {
     if (mutationPending) return;
     if (typed.hasTyped()) setAsking(true);
@@ -128,9 +126,12 @@ export function Windows() {
       ? selectedExpense?.name ?? "Expense"
       : window === "note"
       ? notes[noteKey]?.title ?? "Note"
-      : window === "operation" || window === "operation-edit"
+      : window === "operation"
         ? selectedOperation?.title ?? "Schedule item"
+        : window === "operation-edit" ? selectedOperation?.kind === "event" ? "Edit event" : "Edit chore"
+        : window === "operation-new" && adding === "event" ? "Add an event"
         : titleFor(window);
+  const sheetLine = window === "note-new" || window === "note-edit" ? `Everyone in ${hub.name} can see it.` : window === "profile" ? you.email : hub.name;
   const barLabel = window === "expense" && selectedExpense ? "Bill"
     : window === "operation" && selectedOperation ? (selectedOperation.kind === "task" ? "Task" : "Event") : "";
 
@@ -138,14 +139,16 @@ export function Windows() {
     <div className="a-windows">
       <LeaveWithParent />
       <button className="a-window-back" data-leave="scrim" type="button" tabIndex={-1} aria-hidden="true" onClick={() => { frameRef.current?.focus(); dismiss(); }} />
-      <div ref={frameRef} data-leave="surface" tabIndex={-1} className={cx("a-window-frame", window === "add-expense" && "c-expense-frame", PAGES.has(window) && "is-page")} role="dialog" aria-modal="true" aria-labelledby="commune-window-title" onInput={typed.onInput}>
+      <div ref={frameRef} data-leave="surface" tabIndex={-1} className={cx("a-window-frame", window === "add-expense" && "is-bill", SHEETS.has(window) && "is-sheet", PAGES.has(window) && "is-page")} role="dialog" aria-modal="true" aria-labelledby="commune-window-title" onInput={typed.onInput}>
         <header className="a-window-bar">
           {/* A record's window says what it is, as the phone app's screens do; its name leads the page below. */}
           {/* Left of the bar: a record's own quiet action, such as a task's Remove, placed here by the record. */}
           {window === "operation" && barLabel ? <div className="a-window-lead" id="commune-window-lead" /> : null}
           {barLabel ? <h2 id="commune-window-title"><span className="c-visually-hidden">{title}</span><span aria-hidden="true">{barLabel}</span></h2>
+            : SHEETS.has(window) ? <div className="a-window-title"><h2 id="commune-window-title">{title}</h2><p>{sheetLine}</p></div>
             : <h2 id="commune-window-title">{title}</h2>}
-          <button className="a-window-x" type="button" aria-label="Close" disabled={mutationPending} onClick={dismiss}>
+          <button className="a-window-x" type="button" aria-label={window === "add-expense" ? "Cancel and close" : "Close"} disabled={mutationPending} onClick={dismiss}>
+            {window === "add-expense" ? <span className="c-window-cancel">Cancel</span> : null}
             {PAGES.has(window) ? <ChevronLeft className="a-window-chevron" size={24} aria-hidden="true" /> : null}
             <Icon name="close" size={16} />
           </button>
@@ -170,12 +173,12 @@ export function Windows() {
           {window === "pay" && <Pay />}
           {window === "pay-method" && <PayMethod />}
           {window === "note" && <NoteCardView />}
-          {window === "note-new" && <NoteNew key="new" onSave={addNote} />}
+          {window === "note-new" && <NoteForm key="new" onSave={addNote} />}
           {window === "note-edit" && (notes[noteKey]
-            ? <NoteNew key={noteKey} initial={{ ...notes[noteKey], id: noteKey }} onSave={updateNote} />
+            ? <NoteForm key={noteKey} initial={{ ...notes[noteKey], id: noteKey }} onSave={updateNote} />
             : <p className="a-window-note" role="alert">This note is no longer available.</p>)}
           {window === "operation" && <OperationView />}
-          {window === "operation-new" && <OperationNew />}
+          {window === "operation-new" && <OperationNew onKind={setAdding} />}
           {window === "operation-edit" && <OperationEdit />}
           {window === "announcement-new" && <AnnouncementNew />}
           </Suspense>
@@ -202,7 +205,7 @@ function titleFor(id: string): string {
   const map: Record<string, string> = {
     notices: "Notifications",
     "reminder-preview": "Reminders",
-    "add-expense": "Add expense",
+    "add-expense": "Add a bill",
     expense: "Expense",
     "expense-paid": "Expense",
     "commune-new": "New commune",
@@ -211,9 +214,9 @@ function titleFor(id: string): string {
     breakdown: "Breakdown",
     pay: "Settle a share",
     "pay-method": "How people pay you",
-    "note-new": "Add note",
+    "note-new": "Add a note",
     "note-edit": "Edit note",
-    "operation-new": "Add to calendar",
+    "operation-new": "Add a chore",
     "operation-edit": "Edit",
     "announcement-new": "Post an announcement",
   };
@@ -255,7 +258,7 @@ function AddExpense() {
   const initialTemplate = splitTemplates.find(template => template.id === expenseTemplateId && !template.archivedAt && template.participants.every(item => members.some(member => member.userId === item.userId)));
   const [what, setWhat] = useState("");
   const [amount, setAmount] = useState(() => initialTemplate?.method === "Exact" ? (initialTemplate.participants.reduce((total, item) => total + (parseMoneyInput(item.value) ?? 0), 0) / 100).toFixed(2) : "");
-  const [due, setDue] = useState("");
+  const [due, setDue] = useState(() => addDays(todayIso(), 7));
   const [payer, setPayer] = useState(session?.userId ?? "");
   const [category, setCategory] = useState("Other");
   const [templateId,setTemplateId] = useState(initialTemplate?.id ?? "");
@@ -263,7 +266,15 @@ function AddExpense() {
   const [method, setMethod] = useState<SplitMethod>(initialTemplate?.method ?? "Equal");
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(initialTemplate?.participants.map(item => [item.userId, item.value]) ?? []));
   const [saving, setSaving] = useState(false);
-  const { setError, invalid, message } = useFormError();
+  const { error, setError, invalid, message } = useFormError();
+  const [amountOnly, setAmountOnly] = useState(() => globalThis.matchMedia?.("(max-width: 560px)").matches === true && !amount);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const openedOn = useRef(amountOnly);
+  useEffect(() => {
+    if (amountOnly || !openedOn.current) amountRef.current?.focus();
+    else titleRef.current?.focus();
+  }, [amountOnly]);
   // One id for this form: every retry reuses it, so the server records the
   // expense once. After an unconfirmed attempt the fields lock, so a retry is
   // the same expense.
@@ -279,10 +290,28 @@ function AddExpense() {
   try { allocations = allocateExpense(amountMinor ?? 0, includedUserIds, method, values, hub.currency); }
   catch (cause) { splitError = cause instanceof Error ? cause.message : "Check the split."; }
 
+  function done() {
+    if (amountMinor) { setError(""); setAmountOnly(false); }
+    else setError(moneyInputError(amount, hub.currency, "Type the amount first."), "exp-amt");
+  }
+  function applyTemplate(id: string) {
+    setTemplateId(id);
+    const template = splitTemplates.find((item) => item.id === id);
+    if (!template) { setIncludedIds(members.map((member) => member.userId)); setMethod("Equal"); setValues({}); return; }
+    if (template.participants.some((item) => !members.some((member) => member.userId === item.userId))) {
+      setError("This template includes a former member. Update it in Templates first."); setTemplateId(""); return;
+    }
+    setIncludedIds(template.participants.map((item) => item.userId));
+    setMethod(template.method);
+    setValues(Object.fromEntries(template.participants.map((item) => [item.userId, item.value])));
+    setError("");
+    if (template.method === "Exact" && !amount.trim()) setAmount((template.participants.reduce((total, item) => total + (parseMoneyInput(item.value) ?? 0), 0) / 100).toFixed(2));
+  }
+
   async function save() {
     const name = what.trim();
     if (!name) {
-      setError("Name the expense before saving it.", "exp-what");
+      setError("Say what it was for.", "exp-what");
       return;
     }
     if (amountMinor === null || amountMinor < included.length) {
@@ -317,7 +346,7 @@ function AddExpense() {
         action: { label: "View", run: () => go("expense", { expense: id, hub: communeId }) },
       });
     } catch (cause) {
-      const failure = commandFailure(cause, "Could not save the expense.");
+      const failure = commandFailure(cause, "Couldn’t add it.");
       if (!failure.rejected) setUncertain(true);
       // Once an attempt may have saved, a later refusal does not mean nothing was.
       setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
@@ -339,59 +368,41 @@ function AddExpense() {
     );
   }
 
+  const amountField = <div>
+    <AmountField id="exp-amt" value={amount} onChange={(next) => { setAmount(next); if (error) setError(""); }} currency={hub.currency} inputRef={amountRef}
+      disabled={saving || uncertain} hint={hub.name} {...invalid("exp-amt")} />
+    {message("exp-amt")}
+  </div>;
+
+  // On a phone the amount comes first, on its own, above the number keyboard.
+  if (amountOnly) return (
+    <form className="c-bill-form is-amount" onSubmit={(event) => { event.preventDefault(); done(); }}>
+      {amountField}
+      <button className="r-btn is-primary is-lg is-block" type="submit" disabled={!amountMinor}>Done</button>
+    </form>
+  );
+
   return (
-    <div className="c-expense-editor"><section className="a-window c-expense-form">
-      <div className="a-field">
-        <label htmlFor="exp-what">What was it for?</label>
-        <input
-          id="exp-what"
-          type="text"
-          value={what}
-          maxLength={LIMITS.expenseTitle}
-          disabled={saving || uncertain}
-          onChange={(e) => setWhat(e.target.value)}
-          placeholder="e.g. Rent"
-          {...invalid("exp-what")}
-        />
-        <span className="a-field-limit">{what.length}/{LIMITS.expenseTitle}</span>
-        {message("exp-what")}
-      </div>
-      <div className="a-field half">
-        <label htmlFor="exp-amt">Amount ({hub.currency})</label>
-        <input id="exp-amt" type="text" inputMode="decimal" maxLength={LIMITS.money} value={amount} disabled={saving || uncertain} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" {...invalid("exp-amt")} />
-        {message("exp-amt")}
-      </div>
-      <div className="a-field half">
-        <label htmlFor="exp-who">Paid by</label>
-        <select id="exp-who" value={payer} onChange={event=>setPayer(event.target.value)} disabled={saving || uncertain || hub.role!=="admin"}>{members.map(member=><option key={member.userId} value={member.userId}>{member.name}</option>)}</select>
-        <small>{hub.role==="admin" ? "Admins can record on someone’s behalf; the actual payer confirms receipt." : "You’re recording an expense you paid."}</small>
-      </div>
-      <div className="a-field"><label htmlFor="exp-category">Category</label><select id="exp-category" value={category} disabled={saving || uncertain} onChange={event=>setCategory(event.target.value)}>{["Other","Rent","Bills","Groceries","Travel"].map(choice=><option key={choice}>{choice}</option>)}</select></div>
-      {splitTemplates.some(template=>!template.archivedAt) && <div className="a-field"><label htmlFor="exp-template">Saved split (optional)</label><select id="exp-template" value={templateId} disabled={saving || uncertain} onChange={event=>{
-        const id=event.target.value;setTemplateId(id);const template=splitTemplates.find(item=>item.id===id);
-        if(!template) {setIncludedIds(members.map(member=>member.userId));setMethod("Equal");setValues({});return;}
-        if(template.participants.some(item=>!members.some(member=>member.userId===item.userId))) {setError("This template includes a former member. Update it in Templates first.");setTemplateId("");return;}
-        setIncludedIds(template.participants.map(item=>item.userId));setMethod(template.method);setValues(Object.fromEntries(template.participants.map(item=>[item.userId,item.value])));setError("");
-        if(template.method==="Exact" && !amount.trim()) {const sum=template.participants.reduce((total,item)=>total+(parseMoneyInput(item.value) ?? 0),0);setAmount((sum/100).toFixed(2));}
-      }}><option value="">Custom split</option>{splitTemplates.filter(template=>!template.archivedAt).map(template=><option key={template.id} value={template.id}>{template.name} · {template.method}</option>)}</select></div>}
-      <div className="a-field">
-        <label htmlFor="exp-due">Due date (optional)</label>
-        <input id="exp-due" type="date" value={due} disabled={saving || uncertain} onChange={(e) => setDue(e.target.value)} />
-        <p className="a-window-note">Nudge becomes available to the payer once this date arrives.</p>
-      </div>
-      <SplitEditor members={members} includedIds={includedUserIds} onIncludedIds={setIncludedIds} method={method} onMethod={setMethod} values={values} onValues={setValues} amountMinor={amountMinor} currency={hub.currency} disabled={saving || uncertain} />
+    <form className="c-bill-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!saving) void save(); }}>
+      {amountField}
+      <BillSlip title={what} onTitle={setWhat} titleProps={{ id: "exp-what", ref: titleRef, ...invalid("exp-what") }} titleError={message("exp-what")}
+        payer={payer} onPayer={setPayer} payerFixed={hub.role !== "admin"} people={members} youId={you.id}
+        category={category} onCategory={setCategory} due={due} onDue={setDue} disabled={saving || uncertain}>
+        {FEATURES.templates && splitTemplates.some((template) => !template.archivedAt) ? <label className="c-slip-date c-slip-template">Saved split
+          <select value={templateId} disabled={saving || uncertain} onChange={(event) => applyTemplate(event.target.value)}>
+            <option value="">Custom split</option>
+            {splitTemplates.filter((template) => !template.archivedAt).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+          </select></label> : null}
+        <SplitEditor members={members} includedIds={includedUserIds} onIncludedIds={setIncludedIds} method={method} onMethod={setMethod} values={values} onValues={setValues}
+          amountMinor={amountMinor} currency={hub.currency} disabled={saving || uncertain} paidByUserId={payer} />
+      </BillSlip>
       {message("exp-split")}
       {message()}
-    </section><aside className="c-expense-summary" aria-label="Split summary"><h3>The split, at a glance</h3><div><span>Total</span><strong>{formatMoney(amountMinor ?? 0, hub.currency)}</strong></div><div><span>Your share</span><strong>{formatMoney(allocations.find(share => share.userId === session?.userId)?.amountMinor ?? 0, hub.currency)}</strong></div><p>Paid by {members.find(member=>member.userId===payer)?.name ?? you.name}. Each person will see their exact share.</p><p>Commune records who paid and who owes what. It doesn’t move money.</p></aside>
-      {/* One footer under both columns, so it never cuts across the split list. */}
-      <div className="c-expense-actions">
-        <button className="a-btn ghost" type="button" disabled={saving} onClick={closeWindow}>
-          Cancel
-        </button>
-        <button className="a-btn" type="button" onClick={() => void save()} disabled={saving}>
-          {saving ? "Saving…" : "Save expense"}
-        </button>
-      </div></div>
+      <div className="c-bill-form-foot">
+        <button className="r-btn is-md is-secondary is-cancel" type="button" disabled={saving} onClick={closeWindow}>Cancel</button>
+        <button className="r-btn is-md is-primary" type="submit" disabled={saving}>{saving ? "Adding…" : amountMinor ? `Add ${formatMoney(amountMinor, hub.currency)}` : "Add the bill"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -595,55 +606,18 @@ function MemberInvite() {
 }
 
 function Profile() {
-  const { go, you, setAvatar, places } = useApp();
+  const { closeWindow, you, setAvatar } = useApp();
   return (
-    <section className="a-window">
-      <p className="a-window-kicker">You</p>
-      <div className="a-avatar-edit">
-        <Avatar tone="maya" initials={you.initials} />
-        <div className="who">
-          <strong>{you.name}</strong>
-          <span>{you.email}</span>
-          <ImagePick
-            label="Change photo"
-            clearLabel="Remove"
-            hasCustom={Boolean(you.photo)}
-            maxEdge={320}
-            inputLabel="Your photo"
-            onPhoto={setAvatar}
-            onClear={() => setAvatar(null)}
-          />
-        </div>
-        <Pill tone="sage">You</Pill>
+    <div className="c-sheet-form">
+      <div className="c-you-photo">
+        <Avatar tone="maya" initials={you.initials} className="r-face is-88" decorative />
+        <strong>{you.name}</strong>
+        <ImagePick label={you.photo ? "Change photo" : "Use your own photo"} clearLabel="Remove" hasCustom={Boolean(you.photo)} maxEdge={320} inputLabel="Your photo"
+          onPhoto={setAvatar} onClear={() => setAvatar(null)} />
+        <p className="r-note">Your photo is saved in this browser, for you to see.</p>
       </div>
-      <p className="a-window-note">
-        Your photo is saved in this browser. Expense shares and balances are shared with your commune.
-      </p>
-      <div className="a-settle-row">
-        <div>
-          <strong>Communes</strong>
-          <div className="when">{places.length} {places.length === 1 ? "commune" : "communes"} · billing is not enabled</div>
-        </div>
-      </div>
-      <div className="a-settle-row">
-        <div>
-          <strong>How people pay you</strong>
-          <div className="when">Monzo, PayPal, Revolut or bank details</div>
-        </div>
-        <button className="a-btn ghost" type="button" onClick={() => go("pay-method")}>
-          Open
-        </button>
-      </div>
-      <div className="a-settle-row">
-        <div>
-          <strong>Settings</strong>
-          <div className="when">Theme, notices, sidebar</div>
-        </div>
-        <button className="a-btn ghost" type="button" onClick={() => go("settings")}>
-          Open
-        </button>
-      </div>
-    </section>
+      <button className="r-btn is-primary is-lg is-block" type="button" onClick={closeWindow}>Done</button>
+    </div>
   );
 }
 
@@ -838,223 +812,5 @@ function NoteCardView() {
         </button>
       </div>
     </section>
-  );
-}
-
-function NoteNew({ onSave, initial }: {
-  onSave: (card: NoteCard & { id: string; expectedVersion?: number }, requestId: string) => Promise<string>;
-  initial?: NoteCard & { id: string; version?: number };
-}) {
-  const { go, closeWindow, notes, personName } = useApp();
-  // The version this edit started from. A save replaces only that version.
-  const baseVersion = useRef(initial?.version);
-  // One id for this form: an add retried after an unconfirmed save returns
-  // the note it already added rather than a second copy.
-  const requestId = useRef(newRequestId());
-  const [conflict, setConflict] = useState(false);
-  const latest = initial ? notes[initial.id] : undefined;
-  const editorName = (userId: string | null | undefined) => personName(userId, "Someone");
-  const fact = (label: string) => initial?.facts.find(([key]) => key === label)?.[1] ?? "";
-  const [type, setType] = useState<(typeof NOTE_TYPES)[number][0]>(() => initial?.pill === "Landlord" ? "contacts" : initial ? NOTE_TYPES.find(([, label]) => label === initial.pill)?.[0] ?? "other" : "other");
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [body, setBody] = useState(initial?.body ?? "");
-  const [pin, setPin] = useState(initial ? isNotePinned(initial) : false);
-  const [net, setNet] = useState(fact("Network"));
-  const [pass, setPass] = useState(fact("Password"));
-  const [code, setCode] = useState(fact("Door code"));
-  const [day, setDay] = useState(fact("Collection"));
-  const [where, setWhere] = useState(fact("Where"));
-  const [phone, setPhone] = useState(fact("Phone"));
-  const [email, setEmail] = useState(fact("Email"));
-  const [contact, setContact] = useState(fact("Who to call"));
-  const [contactName, setContactName] = useState(fact("Contact name"));
-  const [contactRole, setContactRole] = useState(fact("Role") || (initial?.pill === "Landlord" ? "Landlord" : ""));
-  const [detail, setDetail] = useState(fact("Detail"));
-  const [saving, setSaving] = useState(false);
-  const { setError, invalid, message } = useFormError();
-
-  function extra(kind: string): CSSProperties {
-    const show =
-      (kind === "wifi" && type === "wifi") ||
-      (kind === "keys" && type === "keys") ||
-      (kind === "bins" && type === "bins") ||
-      (kind === "contact-method" && (type === "contacts" || type === "emergency")) ||
-      (kind === "contacts" && type === "contacts") ||
-      (kind === "emergency" && type === "emergency") ||
-      (kind === "other" && (type === "other" || type === "rules"));
-    return { display: show ? undefined : "none" };
-  }
-
-  async function save() {
-    if (!title.trim()) {
-      setError("Add a title before saving.", "note-title");
-      return;
-    }
-    const typeLabel = NOTE_TYPES.find((t) => t[0] === type)?.[1] ?? "Note";
-    const managedFacts = new Set(["Network", "Password", "Door code", "Collection", "Where", "Phone", "Email", "Contact name", "Role", "Who to call", "Detail", "Who can see", "This Hub"]);
-    const facts: Array<[string, string]> = (initial?.facts ?? []).filter(([key]) => !managedFacts.has(key));
-    if (type === "wifi") {
-      if (net) facts.push(["Network", net]);
-      if (pass) facts.push(["Password", pass]);
-    }
-    if (type === "keys" && code) facts.push(["Door code", code]);
-    if (type === "bins") {
-      if (day) facts.push(["Collection", day]);
-      if (where) facts.push(["Where", where]);
-    }
-    if (type === "contacts") {
-      if (contactName) facts.push(["Contact name", contactName]);
-      if (contactRole) facts.push(["Role", contactRole]);
-    }
-    if (type === "contacts" || type === "emergency") {
-      if (phone) facts.push(["Phone", phone]);
-      if (email) facts.push(["Email", email]);
-    }
-    if (type === "emergency" && contact) facts.push(["Who to call", contact]);
-    if ((type === "other" || type === "rules") && detail) facts.push(["Detail", detail]);
-    if (!body.trim() && !facts.some(([, value]) => value.trim())) {
-      setError("Add some details or a note before saving.", "note-body");
-      return;
-    }
-    facts.push(["Who can see", "Everyone in this commune"]);
-    if (pin) facts.push(["This Hub", "Pinned"]);
-    setSaving(true);
-    setError("");
-    try {
-      const id = await onSave({
-        id: initial?.id ?? `draft-${Date.now()}`,
-        expectedVersion: baseVersion.current,
-        title: title.trim(),
-        pill: typeLabel,
-        kicker: pin ? "Pinned · everyone" : "Everyone",
-        lede: body.trim().slice(0, 200),
-        body: body.trim(),
-        facts: facts.map(([key, value]) => [key, value.trim()] as [string, string]).filter(([, value]) => value),
-      }, requestId.current);
-      go("note", { note: id });
-    } catch (cause) {
-      const failure = commandFailure(cause, "Could not save the note.");
-      // A 409 on an edit means someone saved first; their version is loaded.
-      setConflict(failure.conflict);
-      setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
-        : /already used for a different/i.test(failure.message)
-          ? "An earlier attempt may already have been saved. Close this and check the notes before trying again."
-          : failure.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form className="a-window note-editor" onSubmit={(event) => { event.preventDefault(); if (!saving) void save(); }}>
-      <p className="note-editor-intro">{type === "contacts" ? "Add one person or service per note. " : "Keep useful details together. "}Everyone in this commune can view and edit them.</p>
-      <div className="a-field half">
-        <label htmlFor="note-type">Type</label>
-        <select id="note-type" value={type} onChange={(event) => setType(event.target.value as typeof type)}>
-          {NOTE_TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </div>
-      <div className="a-field half">
-        <label htmlFor="note-title">
-          Title <span className="need">Required</span>
-        </label>
-        <input id="note-title" type="text" required maxLength={LIMITS.noteTitle} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={type === "contacts" ? "e.g. Repairs & maintenance" : "Give this note a clear name"} {...invalid("note-title")} />
-        <span className="a-field-limit">{title.length}/{LIMITS.noteTitle}</span>
-        {message("note-title")}
-      </div>
-      <div className="note-editor-details">
-      <div className="a-field" style={extra("contacts")}>
-        <label htmlFor="note-contact-name">Person or business</label>
-        <input id="note-contact-name" maxLength={LIMITS.noteDetail} value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="e.g. Alex at Riverside Repairs" />
-      </div>
-      <div className="a-field" style={extra("contacts")}>
-        <label htmlFor="note-contact-role">Role or service</label>
-        <input id="note-contact-role" maxLength={LIMITS.noteDetail} value={contactRole} onChange={(e) => setContactRole(e.target.value)} placeholder="e.g. Plumber, cleaner, landlord" />
-      </div>
-      <div className="a-field half" style={extra("wifi")}>
-        <label htmlFor="note-net">Network</label>
-        <input id="note-net" maxLength={LIMITS.noteDetail} value={net} onChange={(e) => setNet(e.target.value)} />
-      </div>
-      <div className="a-field half" style={extra("wifi")}>
-        <label htmlFor="note-pass">Password</label>
-        <input id="note-pass" maxLength={LIMITS.noteDetail} value={pass} onChange={(e) => setPass(e.target.value)} />
-      </div>
-      <div className="a-field" style={extra("keys")}>
-        <label htmlFor="note-code">Door code</label>
-        <input id="note-code" maxLength={LIMITS.noteDetail} value={code} onChange={(e) => setCode(e.target.value)} placeholder="4821" />
-      </div>
-      <div className="a-field half" style={extra("bins")}>
-        <label htmlFor="note-day">Collection</label>
-        <input id="note-day" maxLength={LIMITS.noteDetail} value={day} onChange={(e) => setDay(e.target.value)} placeholder="Black bags Tuesday" />
-      </div>
-      <div className="a-field half" style={extra("bins")}>
-        <label htmlFor="note-where">Where they go</label>
-        <input id="note-where" maxLength={LIMITS.noteDetail} value={where} onChange={(e) => setWhere(e.target.value)} placeholder="Alley behind the kitchen" />
-      </div>
-      <div className="a-field half" style={extra("contact-method")}>
-        <label htmlFor="note-phone">Phone</label>
-        <input id="note-phone" type="tel" maxLength={LIMITS.noteDetail} value={phone} onChange={(e) => setPhone(e.target.value)} />
-      </div>
-      <div className="a-field half" style={extra("contact-method")}>
-        <label htmlFor="note-email">Email</label>
-        <input id="note-email" type={type === "contacts" || type === "emergency" ? "email" : "text"} maxLength={LIMITS.noteDetail} value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
-      <div className="a-field" style={extra("emergency")}>
-        <label htmlFor="note-contact">Who to call</label>
-        <input id="note-contact" maxLength={LIMITS.noteDetail} value={contact} onChange={(e) => setContact(e.target.value)} />
-      </div>
-      <div className="a-field" style={extra("other")}>
-        <label htmlFor="note-extra">Detail</label>
-        <input id="note-extra" maxLength={LIMITS.noteDetail} value={detail} onChange={(e) => setDetail(e.target.value)} />
-      </div>
-      </div>
-      <div className="a-field">
-        <label htmlFor="note-body">
-          Note <span className="a-field-optional">(optional if details are filled in)</span>
-        </label>
-        <textarea
-          id="note-body"
-          rows={3}
-          value={body}
-          maxLength={LIMITS.noteBody}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder={NOTE_BODY_HINT[type]}
-          {...invalid("note-body")}
-        />
-        <span className="a-field-limit">{body.length}/{LIMITS.noteBody}</span>
-        {message("note-body")}
-      </div>
-      <label className="note-editor-pin">
-        <input type="checkbox" checked={pin} onChange={(event) => setPin(event.target.checked)} />
-        <span>Pin this note<span className="note-editor-hint">Keep it at the top of the notes board.</span></span>
-      </label>
-      {conflict && latest ? (
-        <div className="c-note-conflict" role="alert">
-          <p>
-            {editorName(latest.updatedBy)} saved a newer version
-            {latest.updatedAt ? ` at ${new Date(latest.updatedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}:
-            “{latest.title}”. Your text is still in this form, unsaved.
-          </p>
-          <div className="a-field-row">
-            <button className="a-btn ghost" type="button" disabled={saving} onClick={() => go("note", { note: latest.id })}>Discard mine, see theirs</button>
-            <button className="a-btn" type="button" disabled={saving} onClick={() => {
-              // Their version stays in the note's history; this saves yours on top.
-              baseVersion.current = latest.version;
-              setConflict(false);
-              setError("");
-              void save();
-            }}>Save mine over theirs</button>
-          </div>
-        </div>
-      ) : message()}
-      <div className="a-field-row">
-        <button className="a-btn ghost" type="button" disabled={saving} onClick={() => initial ? go("note", { note: initial.id }) : closeWindow()}>
-          Cancel
-        </button>
-        <button className="a-btn" type="submit" disabled={saving}>
-          {saving ? "Saving…" : initial ? "Save changes" : "Save"}
-        </button>
-      </div>
-    </form>
   );
 }

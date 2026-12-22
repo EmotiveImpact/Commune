@@ -161,7 +161,7 @@ export function ExpensesEmptyScreen() {
       <HubBar />
       <div className="a-toolbar">
         <button className="a-btn" type="button" onClick={() => go("add-expense")}>
-          <Plus size={16} aria-hidden="true" /> Add expense
+          <Plus size={16} aria-hidden="true" /> Add a bill
         </button>
       </div>
       <div className="a-empty">

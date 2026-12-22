@@ -338,7 +338,7 @@ export function Header({ screen }: { screen: ScreenId }) {
         {/* Home's everyday action, beside the bell as drawn; a phone has it on the Hub. */}
         {screen === "home" && places.length ? (
           <button className="a-btn ghost a-header-add" type="button" onClick={() => go("add-expense")}>
-            <Icon name="plus" size={16} /><span className="a-header-add-label">Add expense</span>
+            <Icon name="plus" size={16} /><span className="a-header-add-label">Add a bill</span>
           </button>
         ) : null}
         <button className="a-icon-btn a-you-btn" type="button" aria-label="You" onClick={() => go("settings")}>

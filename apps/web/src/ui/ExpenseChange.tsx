@@ -6,11 +6,10 @@ import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { newRequestId } from "../data/requestId";
 import { commandFailure, UNCERTAIN_RETRY_SAFE } from "../data/commands";
 import { formatReminderDay, formatTimestampDay } from "../data/reminders";
-import { LIMITS } from "../data/limits";
 import { Button, Dialog, Feedback, Field } from "./components";
+import { AmountField, BillSlip } from "./BillSlip";
 import { SplitEditor } from "./SplitEditor";
 
-const CATEGORIES = ["Other", "Rent", "Bills", "Groceries", "Travel"];
 type Names = (userId: string) => string;
 
 export function expenseState(expense: LiveExpenseRow): ExpenseState {
@@ -203,18 +202,18 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
   }
 
   if (expense.voidedAt) {
-    return <Dialog title="Correct this expense" onClose={onClose} className="c-expense-change">
+    return <Dialog title="Edit bill" onClose={onClose} className="c-expense-change">
       <p className="a-form-error" role="alert">This expense was voided while you were editing, so it can no longer be changed.</p>
       <div className="a-field-row"><Button onClick={onClose}>Close</Button></div>
     </Dialog>;
   }
   if (ownSave) {
-    return <Dialog title="Correct this expense" onClose={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this expense’s history.`)} className="c-expense-change">
+    return <Dialog title="Edit bill" onClose={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this expense’s history.`)} className="c-expense-change">
       <p className="c-receipt-context" role="status">Your correction was saved as version {expense.version}. The reply was lost on the way back, but the change is in this expense’s history.</p>
       <div className="a-field-row"><Button onClick={() => onSaved(`Correction saved as version ${expense.version}. The earlier version stays in this expense’s history.`)}>Done</Button></div>
     </Dialog>;
   }
-  return <Dialog title="Correct this expense" pending={pending} onClose={onClose} className="c-expense-change">
+  return <Dialog title="Edit bill" pending={pending} onClose={onClose} className="c-expense-change">
     {conflict && <div className="c-change-conflict" role="alert">
       <strong>This expense changed while you were editing.</strong>
       <p>Someone saved version {expense.version}. Your edits are still here and nothing of yours was saved.</p>
@@ -224,39 +223,20 @@ export function CorrectExpenseDialog({ expense, names, onClose, onSaved }: {
         <Button onClick={() => adoptLatest(false)}>Keep my edits and review again</Button>
       </div>
     </div>}
-    {step === "edit" ? <form onSubmit={review}>
-      <Field label="What was it for?">
-        <input ref={titleRef} type="text" value={title} maxLength={LIMITS.expenseTitle} disabled={pending} onChange={event => setTitle(event.target.value)} />
-      </Field>
-      <div className="c-change-pair">
-        <Field label={`Total (${currency})`}>
-          <input type="text" inputMode="decimal" maxLength={LIMITS.money} value={amount} disabled={pending || moneyLocked} onChange={event => setAmount(event.target.value)} />
-        </Field>
-        <Field label="Paid by" hint={hub.role === "admin" ? undefined : "Only an admin can change who paid."}>
-          <select value={payer} disabled={pending || moneyLocked || hub.role !== "admin"} onChange={event => setPayer(event.target.value)}>
-            {!members.some(member => member.userId === payer) && <option value={payer}>{names(payer)}</option>}
-            {members.map(member => <option key={member.userId} value={member.userId}>{member.name}</option>)}
-          </select>
-        </Field>
-      </div>
-      <div className="c-change-pair">
-        <Field label="Category">
-          <select value={category} disabled={pending} onChange={event => setCategory(event.target.value)}>
-            {[...new Set([category, ...CATEGORIES])].map(choice => <option key={choice}>{choice}</option>)}
-          </select>
-        </Field>
-        <Field label="Due date (optional)">
-          <input type="date" value={due} disabled={pending} onChange={event => setDue(event.target.value)} />
-        </Field>
-      </div>
+    {step === "edit" ? <form className="c-bill-form" onSubmit={review}>
+      <AmountField value={amount} onChange={setAmount} currency={currency} disabled={pending || moneyLocked} hint={hub.name} />
+      <BillSlip title={title} onTitle={setTitle} titleProps={{ ref: titleRef }} payer={payer} onPayer={setPayer} payerFixed={moneyLocked || hub.role !== "admin"}
+        people={members.some((member) => member.userId === payer) ? members : [{ userId: payer, name: names(payer) }, ...members]} youId={session?.userId}
+        category={category} onCategory={setCategory} due={due} onDue={setDue} disabled={pending}>
       {moneyLocked
         ? <p className="c-change-lock" role="note">{repayments.reversible
-          ? `Repayments are recorded on this expense, so its total, payer and split are locked. ${viewerIsPayer ? "Reverse those repayments first" : `Ask ${names(expense.paidByUserId)} to reverse those repayments first`} if the money needs to change. The name, category and due date can still be corrected.`
+          ? `Repayments are recorded on this bill, so its total, payer and split are locked. ${viewerIsPayer ? "Reverse those repayments first" : `Ask ${names(expense.paidByUserId)} to reverse those repayments first`} if the money needs to change. The name, category and due date can still be corrected.`
           : hasRepayments
-            ? "Repayments from or to someone who has left are recorded on this expense, so its total, payer and split are locked. Void it and record it again if the money needs to change. The name, category and due date can still be corrected."
-            : "This expense includes a former member, so its total, payer and split are locked. Void it and record it again if the money needs to change."}</p>
+            ? "Repayments from or to someone who has left are recorded on this bill, so its total, payer and split are locked. Void it and record it again if the money needs to change. The name, category and due date can still be corrected."
+            : "This bill includes a former member, so its total, payer and split are locked. Void it and record it again if the money needs to change."}</p>
         : <SplitEditor members={members} includedIds={includedIds} onIncludedIds={setIncludedIds} method={method} onMethod={setMethod}
-            values={values} onValues={setValues} amountMinor={amountMinor} currency={currency} disabled={pending} />}
+            values={values} onValues={setValues} amountMinor={amountMinor} currency={currency} disabled={pending} paidByUserId={payer} />}
+      </BillSlip>
       <Feedback error={error} />
       <div className="a-field-row">
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
@@ -325,12 +305,12 @@ export function VoidExpenseDialog({ expense, onClose, onSaved }: {
     // After a lost reply, the void that landed may be this person's own.
     const own = expense.voidedBy === session?.userId && (expense.voidReason ?? "") === reason.trim();
     const done = () => own ? onSaved("Expense voided. It stays in the ledger with its history and no longer counts towards any balance.") : onClose();
-    return <Dialog title="Void this expense?" onClose={done} className="c-receipt-dialog">
+    return <Dialog title="Void this bill?" onClose={done} className="c-receipt-dialog">
       <p className="c-receipt-context" role="status">{own ? "Your void was saved. The reply was lost on the way back, but the expense is now voided." : "This expense is already voided."}</p>
       <div className="a-field-row"><Button onClick={done}>{own ? "Done" : "Close"}</Button></div>
     </Dialog>;
   }
-  return <Dialog title="Void this expense?" pending={pending} onClose={onClose} className="c-receipt-dialog">
+  return <Dialog title="Void this bill?" pending={pending} onClose={onClose} className="c-receipt-dialog">
     <form onSubmit={event => void save(event)}>
       <p className="c-receipt-context">{expense.name} · {money(expense.amountMinor, hub.currency)} · paid by {expense.paidBy}</p>
       {conflict && <div className="c-change-conflict" role="alert">

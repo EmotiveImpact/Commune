@@ -1,0 +1,37 @@
+/* Forms in a sheet, drawn as the phone app draws them: a label, a white field, pills for a few choices, one button. */
+@layer screens {
+.c-sheet-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; color: var(--r-ink); }
+.c-sheet-form > * { grid-column: 1 / -1; min-width: 0; }
+.c-sheet-form > .c-sheet-field.is-half { grid-column: span 1; }
+.c-sheet-field { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.c-sheet-field label { font: 600 13px/18px var(--font); }
+.c-sheet-field .r-note { padding: 0; }
+.a-body .c-sheet-field :is(input, select, textarea) { width: 100%; min-width: 0; height: 46px; padding: 0 14px; border: 1px solid var(--r-line-strong); border-radius: var(--radius-control); background: var(--r-surface); color: var(--r-ink); font: 400 15px/21px var(--font); }
+.a-body .c-sheet-field textarea { height: auto; min-height: 92px; padding: 12px 14px; resize: vertical; }
+.a-body .c-sheet-field :is(input, textarea)::placeholder { color: var(--r-ink-2); opacity: 0.85; }
+.c-sheet-form .r-note { padding: 0; }
+.c-sheet-more { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.c-sheet-quiet { justify-self: start; }
+.c-sheet-foot { position: sticky; z-index: 2; bottom: -24px; display: flex; justify-content: flex-end; gap: 10px; margin: 0 -24px -24px; padding: 14px 24px 20px; background: linear-gradient(transparent, var(--c-window) 14px); }
+.c-sheet-foot .r-btn { min-width: 112px; }
+
+/* A sheet's head: its title, and one line on where it goes. */
+.a-window-title { min-width: 0; }
+.a-window-title p { margin: 0; overflow: hidden; font: 400 13px/18px var(--font); color: var(--r-ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.has-window .a-window-frame.is-sheet { background: var(--c-window); }
+.a-window-frame.is-sheet .a-window-bar { border: 0; background: none; padding-bottom: 4px; }
+.has-window .a-window-frame.is-sheet .a-window-bar h2 { font: 600 19px/26px var(--font); letter-spacing: -0.01em; }
+.c-you-photo { display: grid; justify-items: center; gap: 10px; padding: 4px 0; text-align: center; }
+.c-you-photo .a-photo-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.c-you-photo strong { font: 600 17px/24px var(--font); }
+
+@media (max-width: 560px) {
+  .a-window-frame.is-sheet .a-window-bar { padding: 26px 20px 4px; }
+  .a-window-frame.is-sheet .a-window-body { padding: 12px 20px 24px; }
+  .c-sheet-foot { margin-inline: -20px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); }
+  .c-sheet-foot .r-btn { flex: 1; height: 48px; font-size: 15.5px; }
+  .c-sheet-foot .is-cancel { display: none; }
+  /* The grip every sheet has. */
+  .a-window-frame:is(.is-sheet, .is-bill)::before { content: ""; position: absolute; z-index: 1; top: 9px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: var(--r-line-strong); }
+}
+}

@@ -1,37 +1,19 @@
 /* In the screens layer, above the shared base styles and below the dark
    theme and the design-language primitives (see styles/index.css). */
 @layer screens {
-.note-editor-intro {
-  margin: 0 0 12px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.note-editor-details {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 16px;
-}
-
-.note-editor .a-field { align-content: start; }
-
-.note-editor-hint {
-  display: block;
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 400;
-  color: var(--ink-soft);
-}
+.c-note-details { display: grid; justify-items: start; gap: 10px; }
+.c-note-details-lines { display: grid; gap: 8px; width: 100%; }
+.c-note-details-lines .c-sheet-field { grid-template-columns: 120px minmax(0, 1fr); }
+.c-note-details-label { grid-column: 1 / -1; font: 600 13px/18px var(--font); }
+.c-note-add-detail { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 
 .note-editor-pin {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  margin: 12px 0;
+  margin: 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -39,12 +21,8 @@
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
+  margin: 0;
   accent-color: var(--sage);
-}
-
-@media (max-width: 600px) {
-  .note-editor-details { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Someone else saved first: their version is named, the editor's text kept. */

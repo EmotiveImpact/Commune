@@ -615,7 +615,7 @@ function emptyHub(): LiveHub {
     oweLabel: "You’re even",
     oweAmount: money(0, "GBP"),
     oweCopy: "No shared expenses yet.",
-    oweCta: "Add expense",
+    oweCta: "Add a bill",
     credit: false,
     kpis: [],
     now: [],

@@ -135,7 +135,7 @@
   .a-header.is-home + .a-content .c-home-square { margin-top: -68px; }
   /* iOS Safari zooms the whole page into any field under 16px when it gets
      focus, and stays zoomed. Every text field on a phone is 16px. */
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { font-size: 16px !important; }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .is-large), select, textarea) { font-size: 16px !important; }
   .a-header-home { flex-wrap: wrap; row-gap: 10px; padding-bottom: 14px; }
   .a-body.is-native .a-header-home .a-header-actions { margin-left: auto; }
   .a-header-home .a-header-title { order: 1; flex-basis: 100%; }
@@ -446,45 +446,6 @@
   font-size: 12px;
   margin: 0 0 7px;
 }
-.c-split-editor {
-  border: 0;
-  padding: 0;
-  margin: 18px 0;
-  min-width: 0;
-}
-.c-split-editor legend {
-  font-size: 13px;
-  font-weight: 500;
-  margin-bottom: 12px;
-}
-.c-split-editor .a-settle-row {
-  padding: 12px 0;
-  min-height: 0;
-}
-.c-split-editor .a-settle-row .amt {
-  font-size: 13px;
-  font-weight: 500;
-  margin-left: auto;
-}
-.c-split-editor .c-split-methods {
-  flex-wrap: wrap;
-}
-.c-split-editor .c-split-methods button {
-  min-height: 36px;
-}
-.c-split-editor input[type="checkbox"] {
-  accent-color: var(--sage);
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.c-split-hint {
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.6;
-  /* Two guidance lines prevent method changes from moving the form footer. */
-  min-height: 3.2em;
-}
 .c-pledge-row {
   border-top: 1px solid var(--border);
   padding: 18px 0;
@@ -559,10 +520,6 @@
     grid-template-columns: 1fr;
     gap: 0;
   }
-}
-
-@media (max-width: 560px) {
-  .c-split-hint { min-height: 4.8em; }
 }
 
 /* The phone menu is the desktop sidebar, opened as a drawer from the left. */

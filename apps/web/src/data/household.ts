@@ -138,16 +138,6 @@ export type NoteCard = {
   facts: Array<[string, string]>;
 };
 
-export const NOTE_BODY_HINT: Record<string, string> = {
-  wifi: "Network name and anything guests need to know.",
-  bins: "Which bags, which day, where they go.",
-  keys: "Who has the spare, last lockup, anything that bites.",
-  contacts: "When to contact them, opening hours, or anything helpful.",
-  emergency: "Who to call when the boiler dies at 11pm.",
-  rules: "Quiet hours, shoes and guests.",
-  other: "Anything this commune needs to remember.",
-};
-
 export const PAGE_TITLES: Record<string, string> = {
   home: "Home",
   "home-empty": "Home",
@@ -169,19 +159,19 @@ export const PAGE_TITLES: Record<string, string> = {
   members: "Members",
   operations: "Chores and tasks",
   operation: "Schedule item",
-  "operation-new": "Add to calendar",
+  "operation-new": "Add a chore",
   "operation-edit": "Edit schedule item",
   "announcement-new": "Post an announcement",
   notes: "Notes",
   note: "Note",
-  "note-new": "Add note",
+  "note-new": "Add a note",
   "note-edit": "Edit note",
   activity: "Activity",
   "home-activity": "All activity",
   search: "Search",
   "commune-settings": "Commune settings",
   notices: "Notices",
-  "add-expense": "Add expense",
+  "add-expense": "Add a bill",
   "member-invite": "Invite",
   pay: "Pay a member",
   "pay-method": "How people pay you",

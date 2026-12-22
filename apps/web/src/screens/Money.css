@@ -166,7 +166,7 @@
 /* Compact beside the history line on desktop; phones keep the 44px target. */
 @media (min-width: 561px) { .a-windows .c-receipt-history .a-btn { min-height: 32px; } }
 @media(max-width:560px) { .c-share-block .c-receipt-history { margin-left: 0; } }
-.c-product-dialog.c-expense-change { width: min(600px, calc(100vw - 32px)); }
+.c-product-dialog.c-expense-change { background: var(--c-window); width: min(600px, calc(100vw - 32px)); }
 /* A native dialog opened from inside a window keeps the shared dialog form,
    not the window's sticky footer. */
 .a-window :is(.c-product-dialog, .c-reminder-dialog) .a-field-row,

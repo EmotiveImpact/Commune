@@ -261,7 +261,7 @@ function MoneyTab({ now }: { now: StandingNow }) {
       </RowList>
     </section>
     <div className="c-hub-foot">
-      <AddButton label="Add expense" onAdd={() => go("add-expense")} />
+      <AddButton label="Add a bill" onAdd={() => go("add-expense")} />
       <p><button className="r-link" type="button" onClick={() => go("expenses")}>All expenses</button><i aria-hidden="true">·</i><button className="r-link" type="button" onClick={() => go("settle")}>Settlement</button></p>
     </div>
     <RowList label="More money">

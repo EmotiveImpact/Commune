@@ -10,7 +10,7 @@ import "./rows.css";
 export function PillChoice<Value extends string>({ label, hideLabel = false, options, value, onChange, disabled = false, hint }: {
   label: string; hideLabel?: boolean;
   options: ReadonlyArray<readonly [Value, ReactNode]>;
-  value: Value | null; onChange: (next: Value) => void; disabled?: boolean; hint?: string;
+  value: Value | null; onChange: (next: Value) => void; disabled?: boolean; hint?: ReactNode;
 }) {
   return <fieldset className="c-pill-choice" disabled={disabled}>
     <legend className={cx(hideLabel && "c-visually-hidden")}>{label}</legend>

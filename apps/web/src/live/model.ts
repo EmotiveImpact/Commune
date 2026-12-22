@@ -723,7 +723,7 @@ export function hubFromSnapshot(
       : youAreOwed > 0
         ? `You’re owed ${money(youAreOwed, currency)} in outstanding shares.`
         : "No outstanding shares involving you.",
-    oweCta: moves.length ? "Open settlement" : "Add expense",
+    oweCta: moves.length ? "Open settlement" : "Add a bill",
     credit: youOwe === 0 && youAreOwed > 0,
     kpis: [
       { go: "funds", tone: "peach", kicker: "Recorded contributions", num: money(fundTotal, currency), hint: `${snapshot.funds.length} ${snapshot.funds.length === 1 ? "fund" : "funds"}` },

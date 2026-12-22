@@ -1,0 +1,73 @@
+/* A bill being added or edited, on the same paper slip as the bill page. */
+@layer screens {
+.c-amount-field { display: grid; justify-items: center; gap: 2px; color: var(--r-ink); }
+.c-amount-field label { display: inline-flex; align-items: baseline; justify-content: center; max-width: 100%; font: 500 52px/60px var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.035em; }
+.c-amount-field label:has(input:placeholder-shown) { color: var(--r-ink-2); }
+.a-body .c-amount-field input { min-width: 0; max-width: 100%; height: 60px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; caret-color: var(--action); }
+.a-body .c-amount-field input::placeholder { color: inherit; opacity: 0.6; }
+.a-body .c-amount-field input:focus-visible { outline: none; }
+.c-amount-field label:has(input:focus-visible) { box-shadow: 0 2px 0 var(--action); }
+.c-amount-field p { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); text-align: center; }
+
+.c-bill-slip .c-slip-paper { padding: 18px 16px 14px; }
+.a-body .c-bill-slip .c-slip-title { width: 100%; height: 40px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--r-line-strong); border-radius: 0; background: none; box-shadow: none; color: var(--r-ink); font: 600 20px/26px var(--font); }
+.a-body .c-bill-slip .c-slip-title::placeholder { color: var(--r-ink-2); opacity: 1; }
+.a-body .c-bill-slip .c-slip-title:focus-visible { outline: none; border-bottom-color: var(--action); box-shadow: 0 1px 0 var(--action); }
+.c-slip-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.c-pill-select { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 32px; padding: 0 8px 0 11px; border: 1px solid var(--r-line-strong); border-radius: var(--radius-pill); background: var(--c-window); color: var(--r-ink); font: 500 13px/18px var(--font); white-space: nowrap; }
+.c-pill-select.is-fixed { padding-right: 11px; }
+.c-pill-select svg { color: var(--r-ink-2); }
+.a-body .c-pill-select select { position: absolute; inset: -5px 0; width: 100%; height: 42px; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.a-body .c-pill-select select:disabled { cursor: default; }
+.c-pill-select:has(select:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.c-slip-date { display: grid; gap: 6px; margin-top: 12px; font: 600 13px/18px var(--font); }
+
+.c-split { min-width: 0; margin: 0; padding: 0; border: 0; color: var(--r-ink); }
+.c-split hr { height: 1px; margin: 8px 0; border: 0; background: repeating-linear-gradient(90deg, var(--r-line-strong) 0 4px, transparent 4px 8px); }
+.c-split-card { margin: 4px 0 12px; padding: 14px 16px; }
+.c-split-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 30px; }
+.c-split-head strong { font: 600 13px/18px var(--font); }
+.c-split-methods { display: flex; padding: 2px; border-radius: var(--radius-pill); background: var(--r-recessed); }
+.c-split-methods button { position: relative; height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--r-ink-2); font: 600 12.5px/18px var(--font); white-space: nowrap; cursor: pointer; }
+.c-split-methods button::after { content: ""; position: absolute; inset: -8px 0; }
+.c-split-methods button[aria-pressed="true"] { background: var(--r-surface); color: var(--r-ink); }
+.c-split-person { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
+.a-body .c-split-person > input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.c-split-person:has(> input[type="checkbox"]:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 10px; }
+.c-split-tick { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--action); color: var(--on-action); }
+.c-split-person.is-off .c-split-tick { background: none; box-shadow: inset 0 0 0 1.5px var(--r-line-strong); }
+.c-split-person > .c-slip-who { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.c-split-person.is-off :is(.avatar, .c-slip-who) { opacity: 0.5; }
+.c-split-amount { font-weight: 500; }
+.c-split-person.is-off .c-split-amount { color: var(--r-ink-2); }
+.a-body .c-split-person .c-split-value { position: relative; flex: none; width: 92px; height: 40px; padding: 0 10px; border: 1px solid var(--r-line-strong); border-radius: 10px; background: var(--c-window); color: var(--r-ink); font: 500 16px/20px var(--font); font-variant-numeric: tabular-nums; text-align: right; }
+.c-split-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; padding-top: 2px; }
+.c-split-hint { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+.c-split-hint:is(.is-paid, .is-sent, .is-late) { font-weight: 500; }
+.c-split-hint.is-paid { color: var(--text-green); }
+.c-split-hint.is-sent { color: var(--r-attention); }
+.c-split-hint.is-late { color: var(--r-late); }
+.c-split-more { display: flex; gap: 14px; margin: 0; }
+
+/* On phones the bill is the phone app's sheet: Cancel on the left, the title in the middle. */
+.a-window-x .c-window-cancel { display: none; }
+@media (max-width: 560px) {
+  .has-window .a-window-frame.is-bill { max-height: calc(100dvh - 28px); background: var(--c-window); }
+  .a-window-frame.is-bill .a-window-bar { display: grid; grid-template-columns: 1fr auto 1fr; border: 0; background: none; }
+  .has-window .a-window-frame.is-bill .a-window-bar h2 { order: 2; font: 600 15px/21px var(--font); letter-spacing: 0; text-align: center; }
+  .a-window-frame.is-bill .a-window-bar::after { content: ""; order: 3; }
+  .a-window-frame.is-bill .a-window-x { order: 1; justify-self: start; width: auto; height: 44px; padding: 0; border: 0; background: none; color: var(--r-ink); font: 400 15px/21px var(--font); }
+  .a-window-frame.is-bill .a-window-x > svg { display: none; }
+  .a-window-frame.is-bill .c-window-cancel { display: inline; }
+  .c-bill-form-foot { position: sticky; bottom: -24px; margin: 0 -16px -24px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--r-line); background: var(--c-window); }
+  .c-bill-form-foot .r-btn { flex: 1; height: 48px; font-size: 15.5px; }
+  .c-bill-form-foot .is-cancel { display: none; }
+  .a-window-frame.is-bill .a-window-body { padding: 4px 16px 24px; }
+}
+
+/* The page the slip sits on: the amount, the slip, one button. */
+.c-bill-form { display: grid; gap: 16px; }
+.c-bill-form > * { min-width: 0; }
+.c-bill-form.is-amount { gap: 20px; padding-top: 12px; }
+.c-bill-form-foot { display: flex; justify-content: flex-end; gap: 10px; }
+}

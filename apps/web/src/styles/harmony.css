@@ -32,6 +32,12 @@
   font: 600 20px/27px var(--font);
   letter-spacing: -0.02em;
 }
+/* A sheet's title is larger; a page's and a step's sit in the middle of their bar on phones. */
+.a-window-frame.is-sheet .a-window-bar h2 { font: 600 21px/28px var(--font); }
+@media (max-width: 560px) {
+  .a-window-frame.is-page .a-window-bar h2 { font: 600 17px/24px var(--font); letter-spacing: 0; }
+  .a-window-frame.is-bill .a-window-bar h2 { font: 600 15px/21px var(--font); letter-spacing: 0; }
+}
 /* Headings inside a page are the phone app's: Inter, 17px, semibold. */
 .a-content :is(.a-panel, .a-card) h2 {
   font: 600 17px/24px var(--font);
@@ -48,8 +54,7 @@
 /* Buttons: the website's round shape (set with each button, through
    --radius-pill), in the app's green. */
 .a-body .a-btn:not(.ghost, .danger),
-.a-body :is(.a-seg, .a-note-types) button.is-on,
-.a-body .c-split-methods button[aria-pressed=true] {
+.a-body :is(.a-seg, .a-note-types) button.is-on {
   background: var(--action);
   color: var(--on-action);
 }

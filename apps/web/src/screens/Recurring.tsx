@@ -353,18 +353,20 @@ function RecurringEditor({
             </Field>
           </div>
         </fieldset>
-        <SplitEditor
-          members={hub.members}
-          includedIds={included}
-          onIncludedIds={setIncluded}
-          method={method}
-          onMethod={setMethod}
-          values={values}
-          onValues={setValues}
-          amountMinor={parseMoneyInput(amount, hub.currency)}
-          currency={hub.currency}
-          disabled={pending}
-        />
+        <div className="r-panel c-split-card">
+          <SplitEditor
+            members={hub.members}
+            includedIds={included}
+            onIncludedIds={setIncluded}
+            method={method}
+            onMethod={setMethod}
+            values={values}
+            onValues={setValues}
+            amountMinor={parseMoneyInput(amount, hub.currency)}
+            currency={hub.currency}
+            disabled={pending}
+          />
+        </div>
         <p className="c-form-help">
           Nothing is charged or added to the ledger until the payer or an admin
           confirms the bill was paid.
