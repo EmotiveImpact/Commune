@@ -205,7 +205,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
     for (const snapshot of data) snapshot.payLinks = { ...snapshot.payLinks, [MAYA.id]: links };
     return links;
   };
-  const viewer = (): User => (name ? { ...MAYA, name } : MAYA);
+  const viewer = (): User => (name ? { ...MAYA, name, email: `${name.split(" ")[0].toLowerCase()}@example.com` } : MAYA);
   return {
     mode: "demo",
     async me() { return signedIn ? viewer() : null; },
