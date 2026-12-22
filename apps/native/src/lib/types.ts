@@ -6,7 +6,14 @@
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 export type MemberRole = "admin" | "member";
 
-export type User = { id: string; name: string; email: string; emailVerified?: boolean };
+export type User = {
+  id: string; name: string;
+  /** Always an address they have proved. Empty for someone who signed up by WhatsApp or text and hasn't confirmed one yet. */
+  email: string;
+  emailVerified?: boolean;
+  /** Typed at sign-up and not confirmed yet (src/lib/account.ts). */
+  pendingEmail?: string | null;
+};
 
 export type Commune = {
   id: string;
@@ -17,6 +24,8 @@ export type Commune = {
   memberCount?: number;
   address?: string;
   destination?: string;
+  stayName?: string | null;
+  stayAddress?: string | null;
 };
 
 export type Member = { userId: string; name: string; email?: string; role: MemberRole; active?: boolean };
@@ -59,8 +68,10 @@ export type Expense = {
   shares: Share[];
 };
 
+export type Contribution = { id: string; amountMinor: number; contributedAt: string; voidedAt?: string | null };
 export type Commitment = {
   id: string; userId: string; amountMinor: number; dueOn: string; contributedMinor: number; cancelledAt?: string | null;
+  contributions?: Contribution[];
 };
 export type Fund = {
   id: string; name: string; targetMinor: number | null; commitments: Commitment[]; archivedAt?: string | null;
@@ -69,6 +80,9 @@ export type RecurringBill = {
   id: string; title: string; amountMinor: number; paidByUserId: string;
   allocations: Array<{ userId: string; amountMinor: number }>;
   frequency: "weekly" | "monthly"; nextDueOn: string; paused: boolean;
+  /** The version an edit is based on; a stale one is refused. */
+  version?: number;
+  archivedAt?: string | null;
 };
 export type SplitTemplate = {
   id: string; name: string; method: "Equal" | "Exact" | "Percentage" | "Shares";
@@ -104,10 +118,15 @@ export type Note = {
   pill?: string;
   /** Labelled details such as ["Password", "…"]; secret ones stay hidden until asked for. */
   facts?: Array<[string, string]>;
+  /** The version an edit is based on. */
+  version?: number;
 };
 export type Operation = {
   id: string;
   kind: "task" | "event";
+  category?: "chore" | "delivery" | "visit" | "appointment" | "other";
+  /** The version an edit is based on. */
+  version?: number;
   title: string;
   date: string;
   allDay?: boolean;

@@ -39,6 +39,8 @@ packages:
   # The native app keeps its own lockfile (apps/native/pnpm-lock.yaml) so the
   # web CI install stays unchanged.
   - '!apps/native'
+  # The table service (a Cloudflare Worker) also keeps its own lockfile.
+  - '!apps/table'
   - artifacts/*
   - lib/*
   - lib/integrations/*

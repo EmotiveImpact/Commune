@@ -55,6 +55,18 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
+-- Name: account_for_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.account_for_phone(p_phone text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT p.user_id FROM commune_private.confirmed_phones p WHERE p.phone = commune_private.e164_phone(p_phone);
+$$;
+
+
+--
 -- Name: accounts(text[]); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -99,6 +111,22 @@ CREATE FUNCTION commune_private.activity_record_type(p_event_id uuid) RETURNS te
     WHEN 'announcements' THEN 'announcement'
   END
   FROM public.commune_events e WHERE e.id = p_event_id;
+$$;
+
+
+--
+-- Name: add_member_by_code(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.add_member_by_code(p_commune_id uuid, p_user_id text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (p_commune_id, p_user_id, 'member')
+    ON CONFLICT (commune_id, user_id) DO UPDATE SET role = 'member', active = true, left_at = NULL, joined_at = now()
+    WHERE NOT public.commune_members.active;
+END;
 $$;
 
 
@@ -202,6 +230,41 @@ $$;
 
 
 --
+-- Name: confirm_phone(text, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_phone text := commune_private.e164_phone(p_phone);
+  v_owner text;
+BEGIN
+  IF p_user_id IS NULL OR p_user_id = '' THEN
+    RAISE EXCEPTION 'confirm_phone needs an account' USING ERRCODE = '22023';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION 'invalid_phone' USING ERRCODE = '22023';
+  END IF;
+  IF p_by NOT IN ('whatsapp', 'text') THEN
+    RAISE EXCEPTION 'invalid_confirmation' USING ERRCODE = '22023';
+  END IF;
+  -- Two sign-ups proving one number at once: the second waits, then sees the first.
+  PERFORM pg_advisory_xact_lock(hashtext('confirmed_phone:' || v_phone));
+  SELECT user_id INTO v_owner FROM commune_private.confirmed_phones WHERE phone = v_phone;
+  IF v_owner IS NOT NULL AND v_owner <> p_user_id THEN
+    RAISE EXCEPTION 'phone_taken' USING ERRCODE = '23505';
+  END IF;
+  INSERT INTO commune_private.confirmed_phones (user_id, phone, confirmed_by)
+    VALUES (p_user_id, v_phone, p_by)
+    ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now();
+  RETURN v_phone;
+END;
+$$;
+
+
+--
 -- Name: currency_locked_by(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -239,6 +302,27 @@ EXCEPTION WHEN invalid_text_representation THEN
   RAISE EXCEPTION 'Request identity could not be verified' USING ERRCODE = '28000';
 END;
 $$;
+
+
+--
+-- Name: e164_phone(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.e164_phone(p_phone text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v text := regexp_replace(coalesce(p_phone, ''), '[\s().-]', '', 'g');
+BEGIN
+  v := replace(v, '+44(0)', '+44');
+  v := regexp_replace(v, '^\+440', '+44');
+  IF v LIKE '00%' THEN v := '+' || substr(v, 3);
+  ELSIF v ~ '^0[1-9][0-9]{8,9}$' THEN v := '+44' || substr(v, 2);
+  END IF;
+  RETURN CASE WHEN v ~ '^\+[1-9][0-9]{7,14}$' THEN v END;
+END;
+$_$;
 
 
 --
@@ -333,6 +417,48 @@ CREATE FUNCTION commune_private.format_money(p_minor bigint, p_currency text) RE
     AS $_$
   SELECT CASE p_currency WHEN 'GBP' THEN '£' WHEN 'USD' THEN '$' WHEN 'EUR' THEN '€' ELSE '' END
     || to_char(p_minor / 100.0, 'FM999,999,999,999,990.00');
+$_$;
+
+
+SET default_table_access_method = heap;
+
+--
+-- Name: commune_join_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune_join_codes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    commune_id uuid NOT NULL,
+    kind text NOT NULL,
+    token text NOT NULL,
+    created_by text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    revoked_by text,
+    request_id uuid NOT NULL,
+    short_code text NOT NULL,
+    CONSTRAINT commune_join_codes_expiry CHECK (((kind = 'now'::text) = (expires_at IS NOT NULL))),
+    CONSTRAINT commune_join_codes_kind_check CHECK ((kind = ANY (ARRAY['sticker'::text, 'now'::text]))),
+    CONSTRAINT commune_join_codes_revoked CHECK (((revoked_at IS NULL) = (revoked_by IS NULL))),
+    CONSTRAINT commune_join_codes_short_code_check CHECK ((short_code ~ '^[A-Z]{3,4}[A-HJKMNP-Z2-9]{5}$'::text)),
+    CONSTRAINT commune_join_codes_token_check CHECK ((token ~ '^[0-9a-f]{32}$'::text))
+);
+
+
+--
+-- Name: live_join_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.live_join_code(p_token text) RETURNS public.commune_join_codes
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+  SELECT j.* FROM public.commune_join_codes j JOIN public.communes c ON c.id = j.commune_id
+  WHERE p_token ~ '^[0-9a-f]{32}$' AND j.token = p_token AND j.revoked_at IS NULL
+    AND (j.expires_at IS NULL OR j.expires_at > now()) AND c.join_mode <> 'off'
+    AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = j.commune_id
+      AND m.user_id = j.created_by AND m.active AND m.role = 'admin');
 $_$;
 
 
@@ -456,6 +582,42 @@ CREATE FUNCTION commune_private.my_commune_ids() RETURNS uuid[]
     AS $$
   SELECT coalesce(array_agg(m.commune_id), '{}') FROM public.commune_members m
     WHERE m.user_id = commune_private.data_api_user_id() AND m.active;
+$$;
+
+
+--
+-- Name: new_join_short_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.new_join_short_code(p_commune_name text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_word text;
+  v_code text;
+  v_bytes bytea;
+BEGIN
+  -- The first word of three letters or more, as the app's own preview has it.
+  SELECT upper(left(w, 4)) INTO v_word
+    FROM regexp_split_to_table(regexp_replace(coalesce(p_commune_name, ''), '[^A-Za-z ]', '', 'g'), ' +') WITH ORDINALITY AS t(w, n)
+    WHERE length(w) >= 3 ORDER BY n LIMIT 1;
+  v_word := coalesce(v_word, 'HOME');
+  LOOP
+    v_bytes := gen_random_bytes(5);
+    v_code := v_word;
+    FOR i IN 0..4 LOOP
+      -- 248 is the largest multiple of 31 a byte can hold; above it, draw again so no character is favoured.
+      WHILE get_byte(v_bytes, i) >= 248 LOOP
+        v_bytes := set_byte(v_bytes, i, get_byte(gen_random_bytes(1), 0));
+      END LOOP;
+      v_code := v_code || substr(v_alphabet, get_byte(v_bytes, i) % 31 + 1, 1);
+    END LOOP;
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM public.commune_join_codes WHERE short_code = v_code);
+  END LOOP;
+  RETURN v_code;
+END;
 $$;
 
 
@@ -1323,6 +1485,18 @@ $$;
 
 
 --
+-- Name: typed_join_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.typed_join_code(p_code text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT translate(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), '01', 'OI');
+$$;
+
+
+--
 -- Name: unread_notice_count(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1372,13 +1546,19 @@ CREATE FUNCTION public.accept_commune_invite(p_token text) RETURNS uuid
     AS $_$
 DECLARE v_invite public.commune_invites%ROWTYPE;v_actor text:=commune_private.data_api_user_id();v_email text;
 BEGIN
-  SELECT lower(email) INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) WHERE "emailVerified" IS TRUE;
-  IF v_email IS NULL OR p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Invite unavailable for this verified account' USING ERRCODE='42501'; END IF;
+  IF v_actor IS NULL OR p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$'
+    OR NOT EXISTS(SELECT 1 FROM commune_private.accounts(ARRAY[v_actor])) THEN
+    RAISE EXCEPTION 'Invite unavailable for this verified account' USING ERRCODE='42501'; END IF;
   -- Use the same commune -> invitation order as invitation creation.
   PERFORM 1 FROM public.communes co JOIN public.commune_invites i ON i.commune_id=co.id WHERE i.token_hash=digest(p_token,'sha256') FOR UPDATE OF co;
   SELECT * INTO v_invite FROM public.commune_invites WHERE token_hash=digest(p_token,'sha256') FOR UPDATE;
-  IF NOT FOUND OR v_invite.email<>v_email OR v_invite.expires_at<=now() OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL THEN
+  IF NOT FOUND OR v_invite.expires_at<=now() OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL THEN
     RAISE EXCEPTION 'Invite unavailable for this verified account' USING ERRCODE='42501'; END IF;
+  IF v_invite.email IS NOT NULL THEN
+    SELECT lower(email) INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) WHERE "emailVerified" IS TRUE;
+    IF v_email IS NULL OR v_invite.email<>v_email THEN
+      RAISE EXCEPTION 'Invite unavailable for this verified account' USING ERRCODE='42501'; END IF;
+  END IF;
   -- The sender must still be an active admin of this commune.
   IF NOT EXISTS(SELECT 1 FROM public.commune_members m WHERE m.commune_id=v_invite.commune_id AND m.user_id=v_invite.invited_by AND m.active AND m.role='admin') THEN
     RAISE EXCEPTION 'Invite unavailable for this verified account' USING ERRCODE='42501'; END IF;
@@ -1390,6 +1570,41 @@ BEGIN
   RETURN v_invite.commune_id;
 END;
 $_$;
+
+
+--
+-- Name: accept_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.accept_my_invite(p_invite_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_invite public.commune_invites%ROWTYPE; v_actor text := commune_private.data_api_user_id();
+BEGIN
+  -- The same commune -> invitation order as creation and the link.
+  PERFORM 1 FROM public.communes co JOIN public.commune_invites i ON i.commune_id = co.id WHERE i.id = p_invite_id FOR UPDATE OF co;
+  SELECT * INTO v_invite FROM public.commune_invites WHERE id = p_invite_id FOR UPDATE;
+  IF v_actor IS NULL OR NOT FOUND
+    OR NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor]))
+    OR NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees a WHERE a.invite_id = p_invite_id AND a.user_id = v_actor
+      AND (a.declined_at > now() - interval '30 days' OR (a.declined_at IS NULL AND v_invite.expires_at > now())))
+    OR v_invite.accepted_at IS NOT NULL OR v_invite.revoked_at IS NOT NULL
+    OR NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = v_invite.commune_id AND m.user_id = v_invite.invited_by AND m.active AND m.role = 'admin') THEN
+    RAISE EXCEPTION 'This invitation is no longer open' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_invite.commune_id AND user_id = v_actor AND active) THEN
+    RAISE EXCEPTION 'Already a member of this commune' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (v_invite.commune_id, v_actor, v_invite.role)
+    ON CONFLICT (commune_id, user_id) DO UPDATE SET role = excluded.role, active = true, left_at = NULL, joined_at = now();
+  UPDATE public.commune_invites SET accepted_at = now(), accepted_by = v_actor WHERE commune_invites.id = v_invite.id;
+  -- They changed their mind, so an earlier no from them no longer counts.
+  UPDATE commune_private.invite_addressees a SET declined_at = NULL FROM public.commune_invites x
+    WHERE x.id = a.invite_id AND a.user_id = v_actor AND x.commune_id = v_invite.commune_id AND x.invited_by = v_invite.invited_by;
+  RETURN v_invite.commune_id;
+END;
+$$;
 
 
 --
@@ -1454,6 +1669,21 @@ $$;
 
 
 --
+-- Name: cancel_join_request(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cancel_join_request(p_join_request_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE public.commune_join_requests SET status = 'cancelled', decided_at = now(), decided_by = user_id
+    WHERE id = p_join_request_id AND user_id = commune_private.data_api_user_id() AND status = 'pending';
+END;
+$$;
+
+
+--
 -- Name: commune_expense_page(uuid, date, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1506,6 +1736,41 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('expenses', commune_private.expense_records(ARRAY(SELECT e.id FROM public.expenses e
     WHERE e.commune_id = p_commune_id AND e.id = ANY (p_ids))));
+END;
+$$;
+
+
+--
+-- Name: commune_join_state(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.commune_join_state(p_commune_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_mode text;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) THEN
+    RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
+  END IF;
+  SELECT join_mode INTO v_mode FROM public.communes WHERE id = p_commune_id;
+  IF NOT public.is_commune_admin(p_commune_id) THEN
+    RETURN jsonb_build_object('joinMode', v_mode, 'codes', '[]'::jsonb, 'requests', '[]'::jsonb);
+  END IF;
+  RETURN jsonb_build_object('joinMode', v_mode,
+    'codes', coalesce((SELECT jsonb_agg(jsonb_build_object('id', j.id, 'kind', j.kind, 'token', j.token,
+        'code', left(j.short_code, -5) || '-' || right(j.short_code, 5),
+        'createdAt', j.created_at, 'expiresAt', j.expires_at) ORDER BY j.created_at DESC)
+      FROM public.commune_join_codes j WHERE j.commune_id = p_commune_id AND j.revoked_at IS NULL
+        AND (j.expires_at IS NULL OR j.expires_at > now())), '[]'::jsonb),
+    'requests', coalesce((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'userId', r.user_id,
+        'name', coalesce(nullif(btrim(a.name), ''), 'Someone'), 'email', a.email, 'createdAt', r.created_at,
+        'codeKind', j.kind) ORDER BY r.created_at)
+      FROM public.commune_join_requests r JOIN public.commune_join_codes j ON j.id = r.code_id
+      LEFT JOIN commune_private.accounts(ARRAY(SELECT x.user_id FROM public.commune_join_requests x
+        WHERE x.commune_id = p_commune_id AND x.status = 'pending')) a ON a.id = r.user_id
+      WHERE r.commune_id = p_commune_id AND r.status = 'pending'), '[]'::jsonb));
 END;
 $$;
 
@@ -1991,6 +2256,60 @@ $$;
 
 
 --
+-- Name: create_join_code(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_join_code(p_commune_id uuid, p_kind text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_kind text := lower(btrim(coalesce(p_kind, '')));
+  v_code public.commune_join_codes%ROWTYPE;
+  v_mode text;
+  v_name text;
+BEGIN
+  IF p_request_id IS NULL THEN
+    RAISE EXCEPTION 'A request id is required' USING ERRCODE = '22023';
+  END IF;
+  IF v_kind NOT IN ('sticker', 'now') THEN
+    RAISE EXCEPTION 'Choose a sticker or a code to show now' USING ERRCODE = '22023';
+  END IF;
+  SELECT join_mode, name INTO v_mode, v_name FROM public.communes WHERE id = p_commune_id FOR UPDATE;
+  IF NOT public.is_commune_admin(p_commune_id) THEN
+    RAISE EXCEPTION 'Only an admin can make a join code' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_code FROM public.commune_join_codes WHERE created_by = v_actor AND request_id = p_request_id;
+  IF FOUND THEN
+    IF v_code.commune_id <> p_commune_id OR v_code.kind <> v_kind THEN
+      RAISE EXCEPTION 'This request was already used for a different code' USING ERRCODE = '22023';
+    END IF;
+  ELSE
+    IF v_mode = 'off' THEN
+      RAISE EXCEPTION 'Joining by code is turned off for this commune' USING ERRCODE = 'P0001';
+    END IF;
+    IF (SELECT count(*) FROM public.commune_join_codes WHERE commune_id = p_commune_id
+        AND created_at > now() - interval '1 hour') >= 30 THEN
+      RAISE EXCEPTION 'Too many codes made in the last hour. Try again later.' USING ERRCODE = 'P0001';
+    END IF;
+    IF v_kind = 'sticker' THEN
+      UPDATE public.commune_join_codes SET revoked_at = now(), revoked_by = v_actor
+        WHERE commune_id = p_commune_id AND kind = 'sticker' AND revoked_at IS NULL;
+    END IF;
+    INSERT INTO public.commune_join_codes (commune_id, kind, token, short_code, created_by, expires_at, request_id)
+      VALUES (p_commune_id, v_kind, encode(gen_random_bytes(16), 'hex'), commune_private.new_join_short_code(v_name), v_actor,
+        CASE WHEN v_kind = 'now' THEN now() + interval '1 hour' END, p_request_id)
+      RETURNING * INTO v_code;
+  END IF;
+  RETURN jsonb_build_object('id', v_code.id, 'kind', v_code.kind, 'token', v_code.token,
+    'code', left(v_code.short_code, -5) || '-' || right(v_code.short_code, 5),
+    'createdAt', v_code.created_at, 'expiresAt', v_code.expires_at, 'revokedAt', v_code.revoked_at);
+END;
+$$;
+
+
+--
 -- Name: create_note(uuid, text, text, text, text, text, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2090,6 +2409,140 @@ BEGIN
   RETURN jsonb_build_object('id', v_id, 'version', 1, 'duplicate', false);
 END;
 $$;
+
+
+--
+-- Name: create_personal_invite(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text DEFAULT 'link'::text, p_phone text DEFAULT NULL::text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+  v_token text;
+  v_invite uuid;
+  v_for text;
+BEGIN
+  -- The same commune -> invitation lock order as email invitations.
+  PERFORM 1 FROM public.communes WHERE id = p_commune_id FOR UPDATE;
+  IF NOT public.is_commune_admin(p_commune_id) THEN
+    RAISE EXCEPTION 'Only an admin can invite members' USING ERRCODE = '42501';
+  END IF;
+  IF length(v_name) NOT BETWEEN 1 AND 80 OR v_name ~ '[[:cntrl:]]' THEN
+    RAISE EXCEPTION 'Give their name, up to 80 characters' USING ERRCODE = '22023';
+  END IF;
+  IF p_sent_via IS NULL OR p_sent_via NOT IN ('whatsapp', 'text', 'link') THEN
+    RAISE EXCEPTION 'Invalid invite details' USING ERRCODE = '22023';
+  END IF;
+  IF (SELECT count(*) FROM public.commune_invites i
+      WHERE i.commune_id = p_commune_id AND i.invited_by = v_actor AND i.email IS NULL
+        AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()) >= 20 THEN
+    RAISE EXCEPTION 'You have 20 invitations waiting. Withdraw some before sending more.' USING ERRCODE = 'P0001';
+  END IF;
+  v_token := encode(gen_random_bytes(32), 'hex');
+  INSERT INTO public.commune_invites (commune_id, email, invitee_name, sent_via, role, token_hash, invited_by)
+    VALUES (p_commune_id, NULL, v_name, p_sent_via, 'member', digest(v_token, 'sha256'), v_actor)
+    RETURNING id INTO v_invite;
+  -- The number is looked up and thrown away. Nothing about a match goes back
+  -- to the sender.
+  v_for := commune_private.account_for_phone(p_phone);
+  IF v_for IS NOT NULL THEN
+    INSERT INTO commune_private.invite_addressees (invite_id, user_id) VALUES (v_invite, v_for);
+  END IF;
+  RETURN v_token;
+END;
+$$;
+
+
+--
+-- Name: decide_join_request(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.decide_join_request(p_join_request_id uuid, p_decision text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_decision text := lower(btrim(coalesce(p_decision, '')));
+  v_request public.commune_join_requests%ROWTYPE;
+  v_commune uuid;
+  v_status text;
+BEGIN
+  IF v_decision NOT IN ('approve', 'decline') THEN
+    RAISE EXCEPTION 'Choose approve or decline' USING ERRCODE = '22023';
+  END IF;
+  SELECT commune_id INTO v_commune FROM public.commune_join_requests WHERE id = p_join_request_id;
+  PERFORM 1 FROM public.communes WHERE id = v_commune FOR UPDATE;
+  IF v_commune IS NULL OR NOT public.is_commune_admin(v_commune) THEN
+    RAISE EXCEPTION 'Only an admin can answer a request to join' USING ERRCODE = '42501';
+  END IF;
+  v_status := CASE v_decision WHEN 'approve' THEN 'approved' ELSE 'declined' END;
+  SELECT * INTO v_request FROM public.commune_join_requests WHERE id = p_join_request_id FOR UPDATE;
+  IF v_request.status = 'pending' THEN
+    IF v_decision = 'approve' THEN
+      PERFORM commune_private.add_member_by_code(v_request.commune_id, v_request.user_id);
+    END IF;
+    UPDATE public.commune_join_requests
+      SET status = v_status, decided_at = now(), decided_by = v_actor
+      WHERE id = p_join_request_id;
+  ELSIF v_request.status <> v_status THEN
+    RAISE EXCEPTION 'This request was already answered' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN public.commune_join_state(v_request.commune_id);
+END;
+$$;
+
+
+--
+-- Name: decline_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.decline_my_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE commune_private.invite_addressees SET declined_at = now()
+    WHERE invite_id = p_invite_id AND user_id = commune_private.data_api_user_id() AND declined_at IS NULL;
+END;
+$$;
+
+
+--
+-- Name: find_join_code(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.find_join_code(p_code text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_typed text := commune_private.typed_join_code(p_code);
+  v_token text;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Sign in required' USING ERRCODE = '28000';
+  END IF;
+  IF (SELECT count(*) FROM public.commune_join_code_tries WHERE user_id = v_actor
+      AND tried_at > now() - interval '1 hour') >= 10 THEN
+    RAISE EXCEPTION 'Too many codes tried. Wait an hour, or ask for the link or QR code instead.' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_typed ~ '^[A-Z]{3,4}[A-HJKMNP-Z2-9]{5}$' THEN
+    SELECT j.token INTO v_token FROM public.commune_join_codes j
+      WHERE j.short_code = v_typed AND (commune_private.live_join_code(j.token)).id IS NOT NULL;
+  END IF;
+  IF v_token IS NULL THEN
+    DELETE FROM public.commune_join_code_tries WHERE user_id = v_actor AND tried_at < now() - interval '1 day';
+    INSERT INTO public.commune_join_code_tries (user_id) VALUES (v_actor);
+  END IF;
+  RETURN v_token;
+END;
+$_$;
 
 
 --
@@ -2238,7 +2691,7 @@ $$;
 -- Name: list_commune_invites(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.list_commune_invites(p_commune_id uuid) RETURNS TABLE(id uuid, email text, role text, created_at timestamp with time zone, expires_at timestamp with time zone, accepted_at timestamp with time zone, revoked_at timestamp with time zone, invited_by text, invited_by_name text, accepted_by text)
+CREATE FUNCTION public.list_commune_invites(p_commune_id uuid) RETURNS TABLE(id uuid, email text, role text, created_at timestamp with time zone, expires_at timestamp with time zone, accepted_at timestamp with time zone, revoked_at timestamp with time zone, invited_by text, invited_by_name text, accepted_by text, invitee_name text, sent_via text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
@@ -2250,7 +2703,10 @@ BEGIN
   RETURN QUERY
   SELECT i.id, CASE WHEN i.accepted_by IS NULL OR EXISTS (SELECT 1 FROM public.commune_members m
       WHERE m.commune_id = i.commune_id AND m.user_id = i.accepted_by AND m.active) THEN i.email END, i.role, i.created_at, i.expires_at,
-    i.accepted_at, i.revoked_at, i.invited_by, u.name, i.accepted_by
+    i.accepted_at, i.revoked_at, i.invited_by, u.name, i.accepted_by,
+    CASE WHEN i.accepted_by IS NULL OR EXISTS (SELECT 1 FROM public.commune_members m
+      WHERE m.commune_id = i.commune_id AND m.user_id = i.accepted_by AND m.active) THEN i.invitee_name END,
+    i.sent_via
   FROM public.commune_invites i
   LEFT JOIN commune_private.accounts(ARRAY(SELECT DISTINCT x.invited_by FROM public.commune_invites x WHERE x.commune_id = p_commune_id)) u ON u.id = i.invited_by
   WHERE i.commune_id = p_commune_id
@@ -2427,6 +2883,80 @@ $$;
 
 
 --
+-- Name: my_declined_invites(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_declined_invites() RETURNS TABLE(id uuid, commune_id uuid, commune_name text, invited_by_name text, declined_at timestamp with time zone, keep_until timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT DISTINCT ON (i.commune_id) i.id, i.commune_id, c.name, u.name, d.last_no, d.last_no + interval '30 days'
+  FROM commune_private.invite_addressees a
+  JOIN public.commune_invites i ON i.id = a.invite_id
+  JOIN public.communes c ON c.id = i.commune_id
+  JOIN LATERAL (SELECT max(n.declined_at) AS last_no FROM commune_private.invite_addressees n
+    JOIN public.commune_invites x ON x.id = n.invite_id
+    WHERE n.user_id = v_actor AND x.commune_id = i.commune_id AND x.invited_by = i.invited_by) d ON d.last_no > now() - interval '30 days'
+  LEFT JOIN LATERAL commune_private.accounts(ARRAY[i.invited_by]) u ON true
+  WHERE a.user_id = v_actor AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+    AND (a.declined_at > now() - interval '30 days' OR (a.declined_at IS NULL AND i.expires_at > now()))
+    AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = i.invited_by AND m.active AND m.role = 'admin')
+    AND NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = v_actor AND m.active)
+  ORDER BY i.commune_id, i.created_at DESC;
+END;
+$$;
+
+
+--
+-- Name: my_invites(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_invites() RETURNS TABLE(id uuid, commune_id uuid, commune_name text, invited_by_name text, created_at timestamp with time zone, expires_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT DISTINCT ON (i.commune_id) i.id, i.commune_id, c.name, u.name, i.created_at, i.expires_at
+  FROM commune_private.invite_addressees a
+  JOIN public.commune_invites i ON i.id = a.invite_id
+  JOIN public.communes c ON c.id = i.commune_id
+  LEFT JOIN LATERAL commune_private.accounts(ARRAY[i.invited_by]) u ON true
+  WHERE a.user_id = v_actor AND a.declined_at IS NULL
+    AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+    AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = i.invited_by AND m.active AND m.role = 'admin')
+    AND NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = v_actor AND m.active)
+    AND NOT EXISTS (SELECT 1 FROM commune_private.invite_addressees d
+      JOIN public.commune_invites x ON x.id = d.invite_id
+      WHERE d.user_id = v_actor AND d.declined_at > now() - interval '30 days'
+        AND x.commune_id = i.commune_id AND x.invited_by = i.invited_by)
+  ORDER BY i.commune_id, i.created_at DESC;
+END;
+$$;
+
+
+--
+-- Name: my_join_requests(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_join_requests() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'communeName', c.name, 'communeKind', c.kind,
+      'createdAt', r.created_at) ORDER BY r.created_at DESC), '[]'::jsonb)
+  FROM public.commune_join_requests r JOIN public.communes c ON c.id = r.commune_id
+  WHERE r.user_id = commune_private.data_api_user_id() AND r.status = 'pending';
+$$;
+
+
+--
 -- Name: my_pay_links(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2594,25 +3124,55 @@ CREATE FUNCTION public.preview_commune_invite(p_token text) RETURNS TABLE(commun
     SET search_path TO 'public', 'pg_temp'
     AS $_$
 DECLARE
+  v_actor text := commune_private.data_api_user_id();
   v_email text;
 BEGIN
-  SELECT lower(u.email) INTO v_email
-  FROM commune_private.accounts(ARRAY[commune_private.data_api_user_id()]) u
-  WHERE u."emailVerified" IS TRUE;
-  IF v_email IS NULL OR p_token !~ '^[0-9a-f]{64}$' THEN
+  IF v_actor IS NULL OR p_token IS NULL OR p_token !~ '^[0-9a-f]{64}$' THEN
     RETURN;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor])) THEN
+    RETURN;
+  END IF;
+  SELECT lower(u.email) INTO v_email
+  FROM commune_private.accounts(ARRAY[v_actor]) u
+  WHERE u."emailVerified" IS TRUE;
   RETURN QUERY
   SELECT c.name, i.role, i.expires_at
   FROM public.commune_invites i
   JOIN public.communes c ON c.id = i.commune_id
   WHERE i.token_hash = digest(p_token, 'sha256')
-    AND i.email = v_email AND i.expires_at > now()
+    AND (i.email IS NULL OR i.email = v_email) AND i.expires_at > now()
     AND i.accepted_at IS NULL AND i.revoked_at IS NULL
     AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id
       AND m.user_id = i.invited_by AND m.active AND m.role = 'admin');
 END;
 $_$;
+
+
+--
+-- Name: preview_join_code(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preview_join_code(p_token text) RETURNS TABLE(commune_name text, commune_kind text, member_count integer, join_mode text, already_member boolean, waiting boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_code public.commune_join_codes%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  v_code := commune_private.live_join_code(p_token);
+  IF v_code.id IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT c.name, c.kind,
+    (SELECT count(*)::integer FROM public.commune_members m WHERE m.commune_id = c.id AND m.active),
+    c.join_mode,
+    EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = c.id AND m.user_id = v_actor AND m.active),
+    EXISTS (SELECT 1 FROM public.commune_join_requests r WHERE r.commune_id = c.id AND r.user_id = v_actor AND r.status = 'pending')
+  FROM public.communes c WHERE c.id = v_code.commune_id;
+END;
+$$;
 
 
 --
@@ -3258,6 +3818,69 @@ $$;
 
 
 --
+-- Name: request_to_join(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.request_to_join(p_token text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_code public.commune_join_codes%ROWTYPE;
+  v_mode text;
+  v_existing public.commune_join_requests%ROWTYPE;
+  v_id uuid;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Sign in to ask to join' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL THEN
+    RAISE EXCEPTION 'A request id is required' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_existing FROM public.commune_join_requests WHERE user_id = v_actor AND request_id = p_request_id;
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', CASE v_existing.status WHEN 'approved' THEN 'joined' ELSE v_existing.status END,
+      'requestId', v_existing.id,
+      'communeId', CASE WHEN v_existing.status = 'approved' THEN v_existing.commune_id END);
+  END IF;
+  -- Lock the commune before reading the code, as invitations do.
+  PERFORM 1 FROM public.communes c JOIN public.commune_join_codes j ON j.commune_id = c.id
+    WHERE p_token ~ '^[0-9a-f]{32}$' AND j.token = p_token FOR UPDATE OF c;
+  v_code := commune_private.live_join_code(p_token);
+  IF v_code.id IS NULL THEN
+    RAISE EXCEPTION 'This code no longer works. Ask for a new one.' USING ERRCODE = 'P0002';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_code.commune_id AND user_id = v_actor AND active) THEN
+    RETURN jsonb_build_object('status', 'already_member', 'communeId', v_code.commune_id);
+  END IF;
+  SELECT * INTO v_existing FROM public.commune_join_requests
+    WHERE commune_id = v_code.commune_id AND user_id = v_actor AND status = 'pending';
+  IF FOUND THEN
+    RETURN jsonb_build_object('status', 'pending', 'requestId', v_existing.id);
+  END IF;
+  IF (SELECT count(*) FROM public.commune_join_requests WHERE user_id = v_actor AND status = 'pending') >= 10 THEN
+    RAISE EXCEPTION 'You are already waiting on 10 communes. Wait for an answer first.' USING ERRCODE = 'P0001';
+  END IF;
+  IF (SELECT count(*) FROM public.commune_join_requests WHERE commune_id = v_code.commune_id AND status = 'pending') >= 50 THEN
+    RAISE EXCEPTION 'This commune has too many people waiting. Ask an admin.' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT join_mode INTO v_mode FROM public.communes WHERE id = v_code.commune_id;
+  IF v_mode = 'instant' THEN
+    PERFORM commune_private.add_member_by_code(v_code.commune_id, v_actor);
+    INSERT INTO public.commune_join_requests (commune_id, code_id, user_id, status, decided_at, decided_by, request_id)
+      VALUES (v_code.commune_id, v_code.id, v_actor, 'approved', now(), v_code.created_by, p_request_id)
+      RETURNING id INTO v_id;
+    RETURN jsonb_build_object('status', 'joined', 'requestId', v_id, 'communeId', v_code.commune_id);
+  END IF;
+  INSERT INTO public.commune_join_requests (commune_id, code_id, user_id, request_id)
+    VALUES (v_code.commune_id, v_code.id, v_actor, p_request_id) RETURNING id INTO v_id;
+  RETURN jsonb_build_object('status', 'pending', 'requestId', v_id);
+END;
+$_$;
+
+
+--
 -- Name: resolve_share_payment_report(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3322,6 +3945,25 @@ BEGIN
       v_expense.id, v_actor, v_report.amount_minor, v_note);
   END IF;
   RETURN commune_private.payment_report_result(v_report.id, false);
+END;
+$$;
+
+
+--
+-- Name: restore_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.restore_my_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  UPDATE commune_private.invite_addressees a SET declined_at = NULL
+    FROM public.commune_invites x, public.commune_invites mine
+    WHERE mine.id = p_invite_id AND x.id = a.invite_id AND a.user_id = v_actor
+      AND x.commune_id = mine.commune_id AND x.invited_by = mine.invited_by
+      AND EXISTS (SELECT 1 FROM commune_private.invite_addressees o WHERE o.invite_id = p_invite_id AND o.user_id = v_actor);
 END;
 $$;
 
@@ -3403,6 +4045,28 @@ BEGIN
   END IF;
   UPDATE public.commune_invites SET revoked_at = coalesce(revoked_at, now())
     WHERE id = p_invite_id;
+END;
+$$;
+
+
+--
+-- Name: revoke_join_code(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.revoke_join_code(p_code_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_commune uuid;
+BEGIN
+  SELECT commune_id INTO v_commune FROM public.commune_join_codes WHERE id = p_code_id;
+  PERFORM 1 FROM public.communes WHERE id = v_commune FOR UPDATE;
+  IF v_commune IS NULL OR NOT public.is_commune_admin(v_commune) THEN
+    RAISE EXCEPTION 'Only an admin can turn off a join code' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.commune_join_codes SET revoked_at = now(), revoked_by = commune_private.data_api_user_id()
+    WHERE id = p_code_id AND revoked_at IS NULL;
 END;
 $$;
 
@@ -3823,6 +4487,41 @@ BEGIN
   UPDATE public.reminders SET request_id = p_request_id WHERE id = v_id;
   RETURN jsonb_build_object('id', v_id, 'duplicate', false,
     'emailStatus', commune_private.reminder_email_state(v_id));
+END;
+$$;
+
+
+--
+-- Name: set_commune_join_mode(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_commune_join_mode(p_commune_id uuid, p_mode text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_mode text := lower(btrim(coalesce(p_mode, '')));
+  v_old text;
+BEGIN
+  IF p_request_id IS NULL THEN
+    RAISE EXCEPTION 'A request id is required' USING ERRCODE = '22023';
+  END IF;
+  IF v_mode NOT IN ('approve', 'instant', 'off') THEN
+    RAISE EXCEPTION 'Choose approve, instant or off' USING ERRCODE = '22023';
+  END IF;
+  SELECT join_mode INTO v_old FROM public.communes WHERE id = p_commune_id FOR UPDATE;
+  IF NOT public.is_commune_admin(p_commune_id) THEN
+    RAISE EXCEPTION 'Only an admin can change how people join' USING ERRCODE = '42501';
+  END IF;
+  IF v_old IS DISTINCT FROM v_mode THEN
+    UPDATE public.communes SET join_mode = v_mode WHERE id = p_commune_id;
+    IF v_mode = 'off' THEN
+      UPDATE public.commune_join_codes SET revoked_at = now(), revoked_by = v_actor
+        WHERE commune_id = p_commune_id AND revoked_at IS NULL;
+    END IF;
+  END IF;
+  RETURN public.commune_join_state(p_commune_id);
 END;
 $$;
 
@@ -4752,8 +5451,6 @@ END;
 $$;
 
 
-SET default_table_access_method = heap;
-
 --
 -- Name: client_reports; Type: TABLE; Schema: commune_private; Owner: -
 --
@@ -4820,6 +5517,31 @@ ALTER TABLE commune_private.commune_changes ALTER COLUMN id ADD GENERATED ALWAYS
 
 
 --
+-- Name: confirmed_phones; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.confirmed_phones (
+    user_id text NOT NULL,
+    phone text NOT NULL,
+    confirmed_by text NOT NULL,
+    confirmed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT confirmed_phones_by_check CHECK ((confirmed_by = ANY (ARRAY['whatsapp'::text, 'text'::text]))),
+    CONSTRAINT confirmed_phones_phone_check CHECK ((phone ~ '^\+[1-9][0-9]{7,14}$'::text))
+);
+
+
+--
+-- Name: invite_addressees; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.invite_addressees (
+    invite_id uuid NOT NULL,
+    user_id text NOT NULL,
+    declined_at timestamp with time zone
+);
+
+
+--
 -- Name: announcement_acknowledgements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4875,7 +5597,7 @@ CREATE TABLE public.commune_events (
 CREATE TABLE public.commune_invites (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     commune_id uuid NOT NULL,
-    email text NOT NULL,
+    email text,
     role text NOT NULL,
     token_hash bytea NOT NULL,
     invited_by text NOT NULL,
@@ -4884,10 +5606,61 @@ CREATE TABLE public.commune_invites (
     accepted_at timestamp with time zone,
     accepted_by text,
     revoked_at timestamp with time zone,
+    invitee_name text,
+    sent_via text,
     CONSTRAINT commune_invites_check CHECK (((accepted_at IS NULL) = (accepted_by IS NULL))),
     CONSTRAINT commune_invites_check1 CHECK (((accepted_at IS NULL) OR (revoked_at IS NULL))),
     CONSTRAINT commune_invites_email_check CHECK (((length(email) >= 3) AND (length(email) <= 254))),
-    CONSTRAINT commune_invites_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'member'::text])))
+    CONSTRAINT commune_invites_invitee_name_check CHECK (((invitee_name IS NULL) OR ((invitee_name = btrim(invitee_name)) AND ((length(invitee_name) >= 1) AND (length(invitee_name) <= 80)) AND (invitee_name !~ '[[:cntrl:]]'::text)))),
+    CONSTRAINT commune_invites_one_kind CHECK (((email IS NULL) = (invitee_name IS NOT NULL))),
+    CONSTRAINT commune_invites_personal_fields CHECK (((email IS NULL) OR (sent_via IS NULL))),
+    CONSTRAINT commune_invites_personal_member CHECK (((email IS NOT NULL) OR (role = 'member'::text))),
+    CONSTRAINT commune_invites_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'member'::text]))),
+    CONSTRAINT commune_invites_sent_via_check CHECK (((sent_via IS NULL) OR (sent_via = ANY (ARRAY['whatsapp'::text, 'text'::text, 'link'::text]))))
+);
+
+
+--
+-- Name: commune_join_code_tries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune_join_code_tries (
+    id bigint NOT NULL,
+    user_id text NOT NULL,
+    tried_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: commune_join_code_tries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_code_tries ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.commune_join_code_tries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: commune_join_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune_join_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    commune_id uuid NOT NULL,
+    code_id uuid NOT NULL,
+    user_id text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    decided_at timestamp with time zone,
+    decided_by text,
+    request_id uuid NOT NULL,
+    CONSTRAINT commune_join_requests_decided CHECK (((status = 'pending'::text) = (decided_at IS NULL))),
+    CONSTRAINT commune_join_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text, 'cancelled'::text])))
 );
 
 
@@ -5003,10 +5776,12 @@ CREATE TABLE public.communes (
     destination text DEFAULT ''::text NOT NULL,
     stay_name text DEFAULT ''::text NOT NULL,
     stay_address text DEFAULT ''::text NOT NULL,
+    join_mode text DEFAULT 'approve'::text NOT NULL,
     CONSTRAINT commune_location_matches_kind CHECK ((((kind = 'trip'::text) AND (address = ''::text)) OR ((kind = ANY (ARRAY['household'::text, 'workspace'::text])) AND (destination = ''::text) AND (stay_name = ''::text) AND (stay_address = ''::text)))),
     CONSTRAINT communes_address_check CHECK ((length(address) <= 160)),
     CONSTRAINT communes_currency_check CHECK ((currency = ANY (ARRAY['GBP'::text, 'USD'::text, 'EUR'::text]))),
     CONSTRAINT communes_destination_check CHECK ((length(destination) <= 80)),
+    CONSTRAINT communes_join_mode_check CHECK ((join_mode = ANY (ARRAY['approve'::text, 'instant'::text, 'off'::text]))),
     CONSTRAINT communes_kind_check CHECK ((kind = ANY (ARRAY['household'::text, 'workspace'::text, 'trip'::text]))),
     CONSTRAINT communes_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 80))),
     CONSTRAINT communes_stay_address_check CHECK ((length(stay_address) <= 160)),
@@ -5495,6 +6270,22 @@ ALTER TABLE ONLY commune_private.commune_changes
 
 
 --
+-- Name: confirmed_phones confirmed_phones_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.confirmed_phones
+    ADD CONSTRAINT confirmed_phones_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: invite_addressees invite_addressees_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.invite_addressees
+    ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
 -- Name: announcement_acknowledgements announcement_acknowledgements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5540,6 +6331,62 @@ ALTER TABLE ONLY public.commune_invites
 
 ALTER TABLE ONLY public.commune_invites
     ADD CONSTRAINT commune_invites_token_hash_key UNIQUE (token_hash);
+
+
+--
+-- Name: commune_join_code_tries commune_join_code_tries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_code_tries
+    ADD CONSTRAINT commune_join_code_tries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_request; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_request UNIQUE (created_by, request_id);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_short_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_short_code_key UNIQUE (short_code);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_token_key UNIQUE (token);
+
+
+--
+-- Name: commune_join_requests commune_join_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_requests
+    ADD CONSTRAINT commune_join_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commune_join_requests commune_join_requests_request; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_requests
+    ADD CONSTRAINT commune_join_requests_request UNIQUE (user_id, request_id);
 
 
 --
@@ -5843,6 +6690,20 @@ CREATE INDEX commune_changes_recent_idx ON commune_private.commune_changes USING
 
 
 --
+-- Name: confirmed_phones_phone_key; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX confirmed_phones_phone_key ON commune_private.confirmed_phones USING btree (phone);
+
+
+--
+-- Name: invite_addressees_user; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX invite_addressees_user ON commune_private.invite_addressees USING btree (user_id);
+
+
+--
 -- Name: commune_announcements_active_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5875,6 +6736,41 @@ CREATE INDEX commune_invites_commune_idx ON public.commune_invites USING btree (
 --
 
 CREATE INDEX commune_invites_email_idx ON public.commune_invites USING btree (email, expires_at DESC) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
+
+--
+-- Name: commune_join_code_tries_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX commune_join_code_tries_user_idx ON public.commune_join_code_tries USING btree (user_id, tried_at DESC);
+
+
+--
+-- Name: commune_join_codes_commune_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX commune_join_codes_commune_idx ON public.commune_join_codes USING btree (commune_id) WHERE (revoked_at IS NULL);
+
+
+--
+-- Name: commune_join_codes_one_sticker; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX commune_join_codes_one_sticker ON public.commune_join_codes USING btree (commune_id) WHERE ((kind = 'sticker'::text) AND (revoked_at IS NULL));
+
+
+--
+-- Name: commune_join_requests_one_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX commune_join_requests_one_pending ON public.commune_join_requests USING btree (commune_id, user_id) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: commune_join_requests_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX commune_join_requests_user_idx ON public.commune_join_requests USING btree (user_id, created_at DESC);
 
 
 --
@@ -6218,6 +7114,20 @@ CREATE TRIGGER change_mark AFTER INSERT OR DELETE OR UPDATE ON public.commune_in
 
 
 --
+-- Name: commune_join_codes change_mark; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER change_mark AFTER INSERT OR DELETE OR UPDATE ON public.commune_join_codes FOR EACH ROW EXECUTE FUNCTION commune_private.note_commune_change('commune_id');
+
+
+--
+-- Name: commune_join_requests change_mark; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER change_mark AFTER INSERT OR DELETE OR UPDATE ON public.commune_join_requests FOR EACH ROW EXECUTE FUNCTION commune_private.note_commune_change('commune_id');
+
+
+--
 -- Name: commune_members change_mark; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6498,6 +7408,14 @@ CREATE CONSTRAINT TRIGGER share_settlement_matches_receipts AFTER INSERT OR UPDA
 
 
 --
+-- Name: invite_addressees invite_addressees_invite_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.invite_addressees
+    ADD CONSTRAINT invite_addressees_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES public.commune_invites(id) ON DELETE CASCADE;
+
+
+--
 -- Name: announcement_acknowledgements announcement_acknowledgements_announcement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6535,6 +7453,30 @@ ALTER TABLE ONLY public.commune_invites
 
 ALTER TABLE ONLY public.commune_invites
     ADD CONSTRAINT commune_invites_commune_id_invited_by_fkey FOREIGN KEY (commune_id, invited_by) REFERENCES public.commune_members(commune_id, user_id);
+
+
+--
+-- Name: commune_join_codes commune_join_codes_commune_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_codes
+    ADD CONSTRAINT commune_join_codes_commune_id_fkey FOREIGN KEY (commune_id) REFERENCES public.communes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: commune_join_requests commune_join_requests_code_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_requests
+    ADD CONSTRAINT commune_join_requests_code_id_fkey FOREIGN KEY (code_id) REFERENCES public.commune_join_codes(id) ON DELETE CASCADE;
+
+
+--
+-- Name: commune_join_requests commune_join_requests_commune_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune_join_requests
+    ADD CONSTRAINT commune_join_requests_commune_id_fkey FOREIGN KEY (commune_id) REFERENCES public.communes(id) ON DELETE CASCADE;
 
 
 --
@@ -6860,6 +7802,24 @@ ALTER TABLE public.commune_events ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.commune_invites ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: commune_join_code_tries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_code_tries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: commune_join_codes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_codes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: commune_join_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.commune_join_requests ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: commune_members; Type: ROW SECURITY; Schema: public; Owner: -
@@ -7222,6 +8182,13 @@ REVOKE ALL ON FUNCTION public.gtrgm_out(public.gtrgm) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION account_for_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.account_for_phone(p_phone text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION accounts(p_ids text[]); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7233,6 +8200,13 @@ REVOKE ALL ON FUNCTION commune_private.accounts(p_ids text[]) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.activity_record_type(p_event_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION add_member_by_code(p_commune_id uuid, p_user_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.add_member_by_code(p_commune_id uuid, p_user_id text) FROM PUBLIC;
 
 
 --
@@ -7271,6 +8245,13 @@ REVOKE ALL ON FUNCTION commune_private.close_payment_reports() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION confirm_phone(p_user_id text, p_phone text, p_by text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.confirm_phone(p_user_id text, p_phone text, p_by text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION currency_locked_by(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7283,6 +8264,13 @@ REVOKE ALL ON FUNCTION commune_private.currency_locked_by(p_commune_id uuid) FRO
 
 REVOKE ALL ON FUNCTION commune_private.data_api_user_id() FROM PUBLIC;
 GRANT ALL ON FUNCTION commune_private.data_api_user_id() TO authenticated;
+
+
+--
+-- Name: FUNCTION e164_phone(p_phone text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.e164_phone(p_phone text) FROM PUBLIC;
 
 
 --
@@ -7325,6 +8313,13 @@ REVOKE ALL ON FUNCTION commune_private.expense_window_start() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.format_money(p_minor bigint, p_currency text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION live_join_code(p_token text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.live_join_code(p_token text) FROM PUBLIC;
 
 
 --
@@ -7382,6 +8377,13 @@ REVOKE ALL ON FUNCTION commune_private.money_correction_reserve(p_kind text, p_d
 
 REVOKE ALL ON FUNCTION commune_private.my_commune_ids() FROM PUBLIC;
 GRANT ALL ON FUNCTION commune_private.my_commune_ids() TO authenticated;
+
+
+--
+-- Name: FUNCTION new_join_short_code(p_commune_name text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.new_join_short_code(p_commune_name text) FROM PUBLIC;
 
 
 --
@@ -7638,6 +8640,13 @@ REVOKE ALL ON FUNCTION commune_private.start_note_version() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION typed_join_code(p_code text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.typed_join_code(p_code text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION unread_notice_count(p_commune_id uuid, p_user_id text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -7657,6 +8666,14 @@ REVOKE ALL ON FUNCTION commune_private.validate_expense_split(p_commune_id uuid,
 
 REVOKE ALL ON FUNCTION public.accept_commune_invite(p_token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.accept_commune_invite(p_token text) TO authenticated;
+
+
+--
+-- Name: FUNCTION accept_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.accept_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.accept_my_invite(p_invite_id uuid) TO authenticated;
 
 
 --
@@ -7690,6 +8707,14 @@ REVOKE ALL ON FUNCTION public.armor(bytea, text[], text[]) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION cancel_join_request(p_join_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION commune_expense_page(p_commune_id uuid, p_before date, p_months integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -7703,6 +8728,14 @@ GRANT ALL ON FUNCTION public.commune_expense_page(p_commune_id uuid, p_before da
 
 REVOKE ALL ON FUNCTION public.commune_expense_records(p_commune_id uuid, p_ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.commune_expense_records(p_commune_id uuid, p_ids uuid[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION commune_join_state(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.commune_join_state(p_commune_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.commune_join_state(p_commune_id uuid) TO authenticated;
 
 
 --
@@ -7802,6 +8835,14 @@ GRANT ALL ON FUNCTION public.create_fund_command(p_commune_id uuid, p_name text,
 
 
 --
+-- Name: FUNCTION create_join_code(p_commune_id uuid, p_kind text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.create_join_code(p_commune_id uuid, p_kind text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_join_code(p_commune_id uuid, p_kind text, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION create_note(p_commune_id uuid, p_title text, p_pill text, p_kicker text, p_lede text, p_body text, p_facts jsonb, p_request_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -7818,6 +8859,14 @@ GRANT ALL ON FUNCTION public.create_operation(p_commune_id uuid, p_kind text, p_
 
 
 --
+-- Name: FUNCTION create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_personal_invite(p_commune_id uuid, p_name text, p_sent_via text, p_phone text) TO authenticated;
+
+
+--
 -- Name: FUNCTION crypt(text, text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -7829,6 +8878,22 @@ REVOKE ALL ON FUNCTION public.crypt(text, text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.dearmor(text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION decide_join_request(p_join_request_id uuid, p_decision text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.decide_join_request(p_join_request_id uuid, p_decision text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.decide_join_request(p_join_request_id uuid, p_decision text) TO authenticated;
+
+
+--
+-- Name: FUNCTION decline_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.decline_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.decline_my_invite(p_invite_id uuid) TO authenticated;
 
 
 --
@@ -7871,6 +8936,14 @@ REVOKE ALL ON FUNCTION public.encrypt(bytea, bytea, text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.encrypt_iv(bytea, bytea, bytea, text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION find_join_code(p_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.find_join_code(p_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.find_join_code(p_code text) TO authenticated;
 
 
 --
@@ -8095,6 +9168,30 @@ GRANT ALL ON FUNCTION public.my_communes() TO authenticated;
 
 
 --
+-- Name: FUNCTION my_declined_invites(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_declined_invites() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_declined_invites() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_invites(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_invites() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_invites() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_join_requests(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_join_requests() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_join_requests() TO authenticated;
+
+
+--
 -- Name: FUNCTION my_pay_links(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -8283,6 +9380,14 @@ GRANT ALL ON FUNCTION public.preview_commune_invite(p_token text) TO authenticat
 
 
 --
+-- Name: FUNCTION preview_join_code(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.preview_join_code(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.preview_join_code(p_token text) TO authenticated;
+
+
+--
 -- Name: FUNCTION record_fund_contribution(p_commitment_id uuid, p_amount_minor bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -8379,11 +9484,27 @@ GRANT ALL ON FUNCTION public.report_share_payment(p_share_id uuid, p_amount_mino
 
 
 --
+-- Name: FUNCTION request_to_join(p_token text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.request_to_join(p_token text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.request_to_join(p_token text, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION resolve_share_payment_report(p_report_id uuid, p_decision text, p_note text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.resolve_share_payment_report(p_report_id uuid, p_decision text, p_note text, p_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.resolve_share_payment_report(p_report_id uuid, p_decision text, p_note text, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION restore_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.restore_my_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_my_invite(p_invite_id uuid) TO authenticated;
 
 
 --
@@ -8400,6 +9521,14 @@ GRANT ALL ON FUNCTION public.reverse_share_receipt(p_receipt_id uuid, p_reason t
 
 REVOKE ALL ON FUNCTION public.revoke_commune_invite(p_invite_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.revoke_commune_invite(p_invite_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION revoke_join_code(p_code_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.revoke_join_code(p_code_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.revoke_join_code(p_code_id uuid) TO authenticated;
 
 
 --
@@ -8440,6 +9569,14 @@ GRANT ALL ON FUNCTION public.send_reminder(p_kind text, p_source_id uuid) TO aut
 
 REVOKE ALL ON FUNCTION public.send_reminder_command(p_kind text, p_source_id uuid, p_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.send_reminder_command(p_kind text, p_source_id uuid, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION set_commune_join_mode(p_commune_id uuid, p_mode text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_commune_join_mode(p_commune_id uuid, p_mode text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_commune_join_mode(p_commune_id uuid, p_mode text, p_request_id uuid) TO authenticated;
 
 
 --

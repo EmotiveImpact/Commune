@@ -106,6 +106,49 @@ export async function login(
   };
 }
 
+/**
+ * Signs in by email alone, after the caller has checked an emailed code: the
+ * account is made the first time, with no password. `fresh` says it was just
+ * made, so the app asks for a name next; until then it carries the part of the
+ * address before the @.
+ */
+export async function codeSignIn(email: string): Promise<{ user: User; token: string; fresh: boolean }> {
+  const token = randomBytes(32).toString("hex");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const made = await client.query<User>(`
+      INSERT INTO app_auth.users (name, email) VALUES ($1, $2)
+      ON CONFLICT (email) DO NOTHING
+      RETURNING id::text, name, email, email_verified AS "emailVerified"
+    `, [(email.split("@")[0] || "New member").slice(0, 80), email]);
+    const found = made.rows[0] ?? (await client.query<User>(`
+      SELECT id::text, name, email, email_verified AS "emailVerified"
+      FROM app_auth.users WHERE email = $1
+    `, [email])).rows[0];
+    await client.query(`
+      INSERT INTO app_auth.sessions (token_hash, user_id, expires_at)
+      VALUES ($1, $2, now() + interval '7 days')
+    `, [digest(token), found.id]);
+    await client.query("COMMIT");
+    return { user: found, token, fresh: made.rows.length === 1 };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Changes the name an account shows everywhere. */
+export async function rename(userId: string, name: string): Promise<User> {
+  const { rows } = await pool.query<User>(`
+    UPDATE app_auth.users SET name = $2 WHERE id = $1
+    RETURNING id::text, name, email, email_verified AS "emailVerified"
+  `, [userId, name]);
+  return rows[0];
+}
+
 export async function logout(req: IncomingMessage): Promise<void> {
   const token = cookieToken(req);
   if (!token) return;

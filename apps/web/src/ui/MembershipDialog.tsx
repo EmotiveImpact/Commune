@@ -13,7 +13,7 @@ export function MembershipDialog({ userId, name, action, onClose, onDone }: {
   const [error, setError] = useState("");
   const ends = action === "leave" || action === "remove";
   const me = userId === session?.userId;
-  const sent = invites.filter((invite) => invite.status === "pending" && invite.email !== null && invite.invitedBy === userId).length;
+  const sent = invites.filter((invite) => invite.status === "pending" && invite.invitedBy === userId).length;
   async function confirm() {
     if (pending) return;
     setPending(true);

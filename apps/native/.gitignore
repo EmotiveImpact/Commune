@@ -1,6 +1,13 @@
 node_modules/
 .expo/
 dist/
-ios/
-android/
+/ios/
+/android/
 *.tsbuildinfo
+
+# Built by web-reader/build.mjs before a web export
+/public/receipt-reader/
+/web-reader/.cache/
+
+# Gradle output when the app is built for Android
+/modules/receipt-text/android/build/
