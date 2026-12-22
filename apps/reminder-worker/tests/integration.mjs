@@ -269,7 +269,7 @@ try {
   assert.equal(providerCalls.length, sentCount, "A repeated dispatch must not duplicate email");
   assert.match(providerCalls.at(-1).payload.text, /£60\.00/);
   assert.match(providerCalls.at(-1).payload.html, /£60\.00/);
-  assert.match(providerCalls.at(-1).payload.html, /Outstanding fund pledge/);
+  assert.match(providerCalls.at(-1).payload.html, /Your pledge to /);
   assert.equal(providerCalls.at(-1).key,
     `commune-reminder/${third.reminderId}`);
 

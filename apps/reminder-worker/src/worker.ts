@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Pool } from "pg";
+import { neonAuthWebhook } from "./authWebhook.ts";
 import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
 import { formatMoney } from "./money.ts";
@@ -440,6 +441,10 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     if (!config) {
       console.error(NOT_CONFIGURED);
       return new Response("Mail provider not configured", { status: 503 });
+    }
+    // Sign-in codes and new password links, which Neon Auth hands over to send.
+    if (pathname === "/webhooks/neon-auth") {
+      return neonAuthWebhook(request, { mail: config, jwksUrl: env.NEON_AUTH_JWKS_URL });
     }
     if (pathname === "/invite") return dispatchInvitation(request, config);
     if (pathname === "/unsubscribe") return unsubscribe(request, config);

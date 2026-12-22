@@ -173,7 +173,8 @@ sender before that:
 
 - `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
   Worker and passed straight into `wrangler secret`.
-- `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders and nudges.
+- `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders, nudges,
+  sign-in codes and new password links.
 - `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.
   The code that reads it is in pull request 66, which is what the live Worker
   and app were deployed from. Deploy from there or later, not from this branch
@@ -183,6 +184,32 @@ sender before that:
   belong to Spaceship's email forwarding and must stay.
 - `RESEND_WEBHOOK_SECRET` belongs to a Resend webhook for `email.bounced` and
   `email.complained` at `https://commune-email.ourcommune.workers.dev/webhooks/resend`.
+
+### Sign-in codes and new password links
+
+Neon Auth makes the codes and links; this Worker emails them, in Commune's
+design (`src/authWebhook.ts`, `src/authEmails.ts`). Neon Auth's webhook on the
+live branch must be set to:
+
+| Field | Value |
+| --- | --- |
+| `webhook_url` | `https://commune-email.ourcommune.workers.dev/webhooks/neon-auth` |
+| `enabled_events` | `send.otp`, `send.magic_link` |
+| `timeout_seconds` | 5 (the Worker answers within 4) |
+
+- Each message is checked against Neon Auth's own signing keys
+  (`NEON_AUTH_JWKS_URL`), so there is no shared secret to keep.
+- While the webhook is on, Neon Auth sends none of these emails itself. It
+  tells the person a code is on its way whether or not one could be sent, so
+  a failure shows only in the Worker's log ("Sign-in email not sent"). The
+  Worker retries for four seconds and Neon Auth then delivers again, up to
+  three times, always as the same one email.
+- **Deploy the Worker first, then turn the webhook on.** Never roll the Worker
+  back past this route with the webhook still on: nobody would get a code.
+- To go back to Neon's own sender at once, turn the webhook off
+  (`enabled: false`). Nothing needs deploying.
+- Every code counts towards the Resend plan's daily and monthly limits, along
+  with invitations and reminders.
 
 The app is built with `VITE_REMINDER_FUNCTION_URL` set to the Worker's
 address, so Nudge and invitations call it directly.
@@ -237,7 +264,7 @@ Still to do:
 - Check a Nudge email and its unsubscribe link with two real accounts.
 - Connect the repository to the Workers, or add a deploy token, so merges go
   live.
-- Give Neon Auth Commune's own Google client, its own email sender and, if
+- Give Neon Auth Commune's own Google client and, if
   wanted, Apple sign-in.
 - Remove the test account and test commune from the database.
 - Turn on DNSSEC again, this time from Cloudflare, with its DS record added at

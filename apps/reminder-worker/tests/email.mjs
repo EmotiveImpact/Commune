@@ -14,10 +14,15 @@ test("nudge has branded HTML and a useful plain-text fallback", () => {
   });
   assert.equal(email.subject, "A Commune nudge from Maya Chen");
   assert.match(email.text, /£42\.00 expense share for Electricity in Park Street/);
-  assert.match(email.html, /<html lang="en">/);
+  assert.match(email.html, /<html lang="en-GB">/);
+  assert.match(email.html, />Maya sent you a reminder</);
+  assert.match(email.html, />Park Street</);
+  assert.match(email.html, />£42\.00<\/h1>/);
+  assert.match(email.html, />Your share of Electricity\.</);
+  assert.match(email.html, /<td align="right"[^>]*><a href="https:\/\/ourcommune\.io"[^>]*>Open Commune<\/a>/, "the button sits on the right");
   assert.match(email.html, /#2d6a4f/);
   assert.match(email.html, /#f5f1ea/);
-  assert.match(email.html, /#1a1e2b/);
+  assert.match(email.html, /#14243b/);
   assert.match(email.html, /href="https:\/\/ourcommune\.io"/);
   assert.match(email.html, /href="https:\/\/ourcommune\.io\/settings"/);
 });
@@ -32,7 +37,7 @@ test("chase labels its pledge and escapes all member-controlled HTML", () => {
     appUrl: "https://ourcommune.io",
   });
   assert.match(email.text, /fund pledge/);
-  assert.match(email.html, /Outstanding fund pledge/);
+  assert.match(email.html, /Your pledge to &lt;img/);
   assert.match(email.html, /&lt;script&gt;/);
   assert.match(email.html, /&quot;Studio&quot; &amp; Co/);
   assert.match(email.html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
