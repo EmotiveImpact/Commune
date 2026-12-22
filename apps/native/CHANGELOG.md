@@ -7,10 +7,17 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Not in a TestFlight build yet
+## Build sent 22 December, about 09:00
 
-From pull request #61 (branch `claude/project-thread-265nv9`) at `dfd3309`, 22 December:
+Number to be added once Apple has it. From branch `claude/project-thread-iujhue` (pull request #56), which brings in pull
+request #63 at `36ca003`, #62 at `9360906` and #61 at `14b283b`. Sample data only. Everything in build 53, and:
 
+- **Invite someone from your contacts**, on the Invite sheet and on "Bring your people in" when setting up. You pick one
+  person, check the message and send it by WhatsApp or text, or copy the link. The first build with `expo-contacts`.
+- **An invitation from someone who has your number** shows on Home and in Notifications, with Join and a cross. A no can
+  be undone, and stays in Notifications for 30 days.
+- **Signing up** starts by WhatsApp or email and everyone confirms a number. An email can be confirmed later.
+- **A scanned join code opened while signed out** carries on to that commune instead of going back to the start.
 - **Home's logo and icons stay put when you scroll.** On the first-time Home the top bar used to scroll up under the
   clock.
 - **Setting up keeps every answer.** The chores you pick are started, the cover and photo are kept, and bills that need
@@ -19,7 +26,8 @@ From pull request #61 (branch `claude/project-thread-265nv9`) at `dfd3309`, 22 D
 - **Every tab makes sense before you are in a commune.** Someone waiting for an admin sees who they are waiting for, with
   Check; with nothing waiting, the tabs offer to start or join one.
 - **A bill you have said you paid** reads "Sent £12.00, unconfirmed" in Expenses, where it still said you owed it.
-- Your communes keeps each commune to one line.
+- Your communes keeps each commune to one line, and reads "Your commune" when there is only one.
+- Tests 252.
 
 ## Build 53, 22 December, 01:54
 
