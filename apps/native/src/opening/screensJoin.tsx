@@ -17,6 +17,7 @@ import { KIND_NAME } from "../ui/theme";
 import { requestId } from "../lib/format";
 import { joinCodeUrl, readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
+import { addsEmail } from "./engine";
 import { useFlow } from "./flow";
 import type { ImageKey } from "./images";
 import { Chevron, CloseX, Foot, O, Pill, Shade, St, TopBar, FILL, img, type } from "./ui";
@@ -223,7 +224,7 @@ export function Join() {
         <St i={2}><Text style={type.lede}>{preview.alreadyMember ? "You're already in. Its bills, chores and notes are waiting."
           : preview.waiting ? "You've already asked. An admin still needs to approve you."
           : instant ? "You join as soon as you tap, and see what you share from today."
-          : "An admin approves you. Until then you see nothing of the group, and they see only your name and email."}</Text></St>
+          : `An admin approves you. Until then you see nothing of the group, and they see only your name${addsEmail(flow) ? "" : " and email"}.`}</Text></St>
         <Problem text={problem} />
       </View>
       <View style={{ flex: 1 }} />

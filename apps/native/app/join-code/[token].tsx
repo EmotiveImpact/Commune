@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Clock, ShieldCheck } from "lucide-react-native";
+import { accountKey } from "../../src/lib/account";
 import type { JoinCodePreview } from "../../src/lib/joinCodes";
 import { requestId } from "../../src/lib/format";
 import { useOpening } from "../../src/opening/store";
@@ -58,7 +59,7 @@ export default function JoinCode() {
 
   // Kept on this phone, so Home can say who they are waiting for.
   const askedIn = step === "waiting" && !preview?.alreadyMember ? preview?.communeName : undefined;
-  const account = app.user?.email;
+  const account = accountKey(app.user);
   useEffect(() => {
     if (!askedIn || !account || (asked?.token === token && asked.account === account && !asked.refused)) return;
     save({ asked: { token, communeName: askedIn, at: new Date().toISOString(), account } });
@@ -100,7 +101,7 @@ export default function JoinCode() {
         <Head over={name} title="Waiting for an admin to approve" body="You’ll see the group in your communes as soon as they do." />
         <Rise index={1} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.surface, backgroundColor: c.settled }}>
           <ShieldCheck size={16} color={c.onSettled} style={{ marginTop: 2 }} />
-          <T kind="body" style={{ flex: 1 }}>Until then you see nothing of the group, and they see only your name and email.</T>
+          <T kind="body" style={{ flex: 1 }}>Until then you see nothing of the group, and they see only your name{app.user?.email ? " and email" : ""}.</T>
         </Rise>
         <Rise index={2} style={{ gap: 8, alignItems: "center" }}>
           <Button size="lg" block label="Done" onPress={() => router.replace("/")} />

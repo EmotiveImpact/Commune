@@ -19,6 +19,7 @@ import { FirstDayCard } from "../../src/ui/firstday";
 import { JoinWaitingCard } from "../../src/ui/joins";
 import { AskedCard, NoCommune, useAsked } from "../../src/ui/nocommune";
 import { KIND_COVER, useCovers } from "../../src/ui/faces";
+import { ConfirmEmailCard } from "../../src/ui/confirmEmail";
 import { OpeningCards } from "../../src/opening/homeCards";
 import { useLockOffer } from "../../src/ui/lock";
 
@@ -77,8 +78,9 @@ export default function Home() {
           <OpeningCards />
           <FirstDayCard />
           <JoinWaitingCard />
-          {none ? <NoCommune /> : <>
+          {none ? <View style={{ gap: 12 }}><NoCommune /><ConfirmEmailCard /></View> : <>
             <AskedCard />
+            <ConfirmEmailCard />
             <Still index={0} style={{ gap: 12 }}><SectionHead title="Your communes" /><CommuneTiles /></Still>
           </>}
           {soon.length ? <Still index={1} style={{ gap: 12 }}>
@@ -124,6 +126,7 @@ export default function Home() {
         <FirstDayCard />
         <JoinWaitingCard />
         <AskedCard />
+        <ConfirmEmailCard />
         {list.items.length ? <Still index={1} style={{ gap: 12 }}>
           <SectionHead title={listTitle} count={list.items.length} />
           <NeedsYouList items={list.items} undated={list.undated} />

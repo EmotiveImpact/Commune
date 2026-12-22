@@ -186,11 +186,17 @@ export const longDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 export const dayLine = (d: Date) => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
+/** Someone who signed up by WhatsApp or text types an email as well; every other way in proves one. */
+export const addsEmail = (d: { returning: boolean; phoneConfirmed: string | null; startedWith: string | null }) =>
+  !d.returning && !!d.phoneConfirmed && (d.startedWith === "whatsapp" || d.startedWith === "number");
+
 /**
  * What a new account still needs after each way of proving who you are: a
  * confirmed number (to keep out fake accounts, and so housemates who have it
  * can find you), then an email for anyone who started by WhatsApp or text,
- * then a name. Kept in one place so the order is easy to change.
+ * then a name. That email is typed here and confirmed later, from the button
+ * sent to it (addsEmail, and src/lib/account.ts). Kept in one place so the
+ * order is easy to change.
  */
 export function nextAccountStep(
   d: { phoneConfirmed: string | null; email: string; startedWith: "whatsapp" | "email" | "number" | "apple" | "google" | null },

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AppState, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Clock, House, QrCode, X } from "lucide-react-native";
+import { accountKey } from "../lib/account";
 import { askedWords } from "../lib/joinCodes";
 import { askedNow, useOpening } from "../opening/store";
 import { useApp } from "../state";
@@ -15,7 +16,7 @@ import { useToast } from "./toast";
 export function useAsked() {
   const { asked, save } = useOpening();
   const { user } = useApp();
-  return { asked: asked && asked.account === user?.email ? asked : null, save };
+  return { asked: asked && asked.account === accountKey(user) ? asked : null, save };
 }
 
 /**
