@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
+import { readBody } from "./body.ts";
 
 // RevenueCat reports App Store, Google Play and web subscription changes by
 // webhook. It sends the Authorization header value set on the webhook in its
@@ -25,9 +26,8 @@ export async function revenueCatWebhook(pool: Pool, request: Request, secret: st
     return new Response("Webhook not configured", { status: 503 });
   }
   if (!storeWebhookAuthorised(secret, request.headers.get("authorization"))) return new Response("Unauthorised", { status: 401 });
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
-  const body = Buffer.from(await request.arrayBuffer());
-  if (body.length > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (!body) return new Response("Payload too large", { status: 413 });
   let event: unknown;
   try {
     event = (JSON.parse(body.toString("utf8")) as { event?: unknown } | null)?.event;

@@ -1,5 +1,6 @@
 import { compactVerify, createRemoteJWKSet, errors } from "jose";
 import { type CodePurpose, type LinkPurpose, renderCodeEmail, renderLinkEmail } from "./authEmails.ts";
+import { readBody } from "./body.ts";
 
 // Neon Auth hands its sign-in codes and links to this worker instead of
 // emailing them itself (its webhook events send.otp and send.magic_link).
@@ -126,9 +127,8 @@ export async function neonAuthWebhook(request: Request, settings: Settings): Pro
     console.error("Neon Auth webhook needs NEON_AUTH_JWKS_URL");
     return new Response("Webhook not configured", { status: 503 });
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
-  const body = Buffer.from(await request.arrayBuffer());
-  if (body.length > MAX_BODY_BYTES) return new Response("Payload too large", { status: 413 });
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (!body) return new Response("Payload too large", { status: 413 });
   try {
     if (!await signedByNeonAuth(request.headers, body, settings.jwksUrl)) return new Response("Invalid signature", { status: 401 });
   } catch (error) {

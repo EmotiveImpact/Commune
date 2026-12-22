@@ -67,7 +67,7 @@ Earlier versions used Mantine 9, TanStack Router/Query, Zustand, Zod, Turborepo 
 - **Web:** in `apps/web`, `pnpm run typecheck`, `pnpm test` and `pnpm run build`, or the tools directly (`node node_modules/vitest/vitest.mjs run`). Tests run in jsdom by default. A test file that needs no browser (nothing rendered, no `localStorage`) starts with `// @vitest-environment node` and runs in Node, which is faster. `packages/core/tests` run in the same command. `pnpm run typecheck` in `apps/local-api` and `apps/reminder-worker` checks those two.
 - **Database:** `infra/neon/tests/run-local.sh` builds databases from the migrations on a loopback PostgreSQL 16 server (PG* variables; its header explains) and runs each test in `infra/neon/tests` on its own copy. `infra/neon/dump-schema.sh --check` fails while `infra/neon/schema.sql` differs from what the migrations produce; without `--check` it rewrites the file.
 - **Local API:** the HTTP tests in `apps/local-api/tests` run against an API started on another port with a fresh database (`run-local.sh --create <name> local`); they refuse port 3002.
-- **Worker:** `node --test tests/email.mjs tests/auth-emails.mjs tests/unsubscribe.mjs tests/cloudflare.mjs` in `apps/reminder-worker`, then its database tests on stub databases, as the CI step shows.
+- **Worker:** `node --test tests/email.mjs tests/auth-emails.mjs tests/body.mjs tests/unsubscribe.mjs tests/cloudflare.mjs` in `apps/reminder-worker`, then its database tests on stub databases, as the CI step shows.
 - **Secrets:** gitleaks scans the files and every commit.
 
 ## Pricing (historical intent, not implemented)
