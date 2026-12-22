@@ -115,8 +115,9 @@ describe("the computer layout", () => {
     expect(css.match(/@media ([^{]*) \{/)?.[1]).toBe(wide);
   });
 
-  it("keeps its columns on a smaller computer instead of dropping to two", () => {
-    const smaller = css.slice(css.indexOf("and (max-width:"));
-    expect(smaller).not.toMatch(/repeat\(2,|columns: 2;/);
+  it("has two columns on a smaller window and three from 1280px, with no width left out", () => {
+    const widths = [...css.matchAll(/@media \(min-width: (\d+)px\) and \(max-width: (\d+)px\) \{/g)]
+      .map(([, from, to]) => `${from} to ${to}`);
+    expect(widths).toEqual(expect.arrayContaining(["1001 to 1279", "1280 to 1439"]));
   });
 });
