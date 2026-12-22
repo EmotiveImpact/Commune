@@ -60,7 +60,7 @@ export function RowList({ children, label, labelledBy, className }: { children: 
  * One row. Pressing anywhere on it opens what it is about; a button on the
  * right acts on it and is pressed on its own.
  */
-export function Row({ left, title, meta, right, onOpen, openLabel, late = false, children, className, id, marked = false }: {
+export function Row({ left, title, meta, right, onOpen, openLabel, late = false, children, className, id, marked = false, chosen = false }: {
   left?: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode;
   onOpen?: () => void;
   /** Said after the title for a screen reader, when the title alone does not say what opens. */
@@ -72,12 +72,14 @@ export function Row({ left, title, meta, right, onOpen, openLabel, late = false,
   /** Where a search result lands, and that it just has. */
   id?: string;
   marked?: boolean;
+  /** Showing beside the list. */
+  chosen?: boolean;
 }) {
-  return <li id={id} tabIndex={id ? -1 : undefined} className={cx("r-row", late && "is-late", marked && "is-marked", className)} data-row="" data-flip="">
+  return <li id={id} tabIndex={id ? -1 : undefined} className={cx("r-row", late && "is-late", marked && "is-marked", chosen && "is-chosen", className)} data-row="" data-flip="">
     {left ? <span className="r-row-left">{left}</span> : null}
     <span className="r-row-main">
       {onOpen
-        ? <button className="r-row-title is-open" type="button" onClick={onOpen}>{title}{openLabel ? <span className="c-visually-hidden">{openLabel}</span> : null}</button>
+        ? <button className="r-row-title is-open" type="button" aria-current={chosen || undefined} onClick={onOpen}>{title}{openLabel ? <span className="c-visually-hidden">{openLabel}</span> : null}</button>
         : <span className="r-row-title">{title}</span>}
       {meta ? <span className="r-row-meta">{meta}</span> : null}
     </span>

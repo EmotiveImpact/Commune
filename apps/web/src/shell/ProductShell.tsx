@@ -7,6 +7,7 @@ import { HubEmptyScreen, HubScreen } from "../screens/Hub";
 import { ExpensesEmptyScreen, ExpensesScreen } from "../screens/Money";
 import { SettleScreen } from "../screens/Settle";
 import { Windows } from "../windows/Windows";
+import { useBillBeside } from "../ui/Beside";
 import { cx } from "../ui/cx";
 import { PAGE_TITLES, type ScreenId } from "../data/household";
 import { COMMUNE_SCREENS } from "../nav";
@@ -40,7 +41,8 @@ const CommuneSettingsScreen = lazyComponent(() => import("../screens/Settings").
 export function ProductShell() {
   const { screen, navMode, moreOpen, native, dark, window: win, notes, noteKey, apiError, clearApiError, contentError, hub, refresh, searchTarget, unknownCommune } = useApp();
   const noteReader = screen === "notes" && win === "note" && Boolean(notes[noteKey]);
-  const modalOpen = Boolean(win) && !noteReader;
+  const billBeside = useBillBeside();
+  const modalOpen = Boolean(win) && !noteReader && !billBeside;
   usePageFocus(screen, hub.id, Boolean(win) || Boolean(searchTarget));
   // Rows answer in place, fold away and make room, after something you did.
   const mainRef = useRef<HTMLElement>(null);

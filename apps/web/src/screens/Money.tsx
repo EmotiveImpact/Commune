@@ -8,8 +8,10 @@ import { todayIso } from "../data/operations";
 import { billMonths, billStand, byBillDate } from "../data/standing";
 import { firstName } from "../data/words";
 import { CoverImage, coverToneClass } from "../ui/CoverImage";
+import { Beside, moveThroughList, useRoomBeside } from "../ui/Beside";
 import { cx } from "../ui/cx";
 import { Face, Row, RowButton, RowList, State } from "../ui/rows";
+import { Bill } from "../windows/Bill";
 import { seenStory } from "../stories/choose";
 import { FirstBillCard } from "../stories/StoryParts";
 import "./Money.css";
@@ -38,7 +40,7 @@ function HubBar() {
 }
 
 export function ExpensesScreen() {
-  const { go, expenses, voidedExpenses, session, hub, expenseHistory, loadEarlierExpenses, setMoreOpen } = useApp();
+  const { go, window, selectedExpense, expenses, voidedExpenses, session, hub, expenseHistory, loadEarlierExpenses, setMoreOpen } = useApp();
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"All" | "Open" | "Settled" | "Voided">("All");
   // Open expenses always show. Settled and voided ones show from the start of
@@ -68,20 +70,24 @@ export function ExpensesScreen() {
       setEarlier("error");
     }
   }
-  const rows = [...pool.filter((row) => row.open), ...pool.filter((row) => !row.open && shown(row))]
-    .filter((row) => {
-      if (filter === "All") return true;
-      if (filter === "Open") return row.open === true;
-      if (filter === "Settled") return row.status === "settled";
-      return true;
-    })
-    .filter(
-      (row) =>
-        !needle ||
-        [row.name, row.category, row.paidBy, row.statusLabel].some((value) =>
-          value.toLocaleLowerCase().includes(needle),
-        ),
-    );
+  const under = (chip: typeof filter) => {
+    const from = chip === "Voided" ? voidedExpenses : expenses;
+    return [...from.filter((row) => row.open), ...from.filter((row) => !row.open && shown(row))]
+      .filter((row) => {
+        if (chip === "Open") return row.open === true;
+        if (chip === "Settled") return row.status === "settled";
+        return true;
+      })
+      .filter(
+        (row) =>
+          !needle ||
+          [row.name, row.category, row.paidBy, row.statusLabel].some((value) =>
+            value.toLocaleLowerCase().includes(needle),
+          ),
+      )
+      .sort(byBillDate);
+  };
+  const rows = under(filter);
 
   const chips = [["All", "All"], ["Open", "To settle"], ["Settled", "Settled"],
     ...(voidedExpenses.length || expenseHistory.olderVoidedCount ? [["Voided", "Voided"]] : [])] as Array<[typeof filter, string]>;
@@ -89,13 +95,31 @@ export function ExpensesScreen() {
   const total = `${formatMoney(rows.reduce((sum, row) => sum + row.amountMinor, 0), hub.currency)} in all.`;
   const viewerId = session?.userId ?? "";
 
-  return (
-    <div className="c-expenses">
+  // With room, a bill shows beside the list: the one in the address, or the
+  // most pressing one until another is chosen. It stays put when its state changes.
+  const room = useRoomBeside();
+  const [kept, setKept] = useState("");
+  const asked = window === "expense" ? selectedExpense?.id ?? "none" : "";
+  const besideId = asked || kept || mostPressing(rows, viewerId, today)?.id || "";
+  const beside = [...expenses, ...voidedExpenses].find((row) => row.id === besideId) ?? null;
+  if (room && beside && besideId !== kept) setKept(besideId);
+  // Changing which bills are listed shows one of those, unless the open one is still among them.
+  function show(chip: typeof filter) {
+    setFilter(chip);
+    const listed = under(chip);
+    const next = listed.some((row) => row.id === besideId) ? undefined : mostPressing(listed, viewerId, today);
+    if (!room || !next) return;
+    if (asked) go("expense", { expense: next.id });
+    else setKept(next.id);
+  }
+
+  const list = (
+    <div className="c-expenses" onKeyDown={room ? moveThroughList : undefined}>
       <CommuneBar name={hub.name} type={hub.type} photo={hub.photo} people={hub.members.length} onChange={setMoreOpen} />
       <div className="c-expenses-tools">
         <div className="c-pills" role="group" aria-label="Show">
           {chips.map(([id, label]) => <button key={id} className={cx("c-pill", filter === id && "is-on")} type="button"
-            aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
+            aria-pressed={filter === id} onClick={() => show(id)}>{label}</button>)}
         </div>
         <label className="c-record-filter"><Search size={16} aria-hidden="true" /><input type="search"
           aria-label="Filter bills in this commune" placeholder="Filter bills…" maxLength={LIMITS.search}
@@ -107,10 +131,10 @@ export function ExpensesScreen() {
       <p className="c-expenses-sum" data-answer="fade">{showVoided ? `${bills} voided, kept for history and not counted in any balance.`
         : filter === "Open" ? `${bills} still to settle, ${total}`
         : filter === "Settled" ? `${bills} settled, ${total}` : `${bills}, ${total}`}</p>
-      {rows.length ? <div className="c-expense-months">{billMonths([...rows].sort(byBillDate), today).map((month) => <section className="c-expense-month" key={month.key} aria-labelledby={`month-${month.key}`}>
+      {rows.length ? <div className="c-expense-months">{billMonths(rows, today).map((month) => <section className="c-expense-month" key={month.key} aria-labelledby={`month-${month.key}`}>
         <h2 id={`month-${month.key}`}><span>{month.label}</span>{" "}<span>{formatMoney(month.totalMinor, hub.currency)}</span></h2>
         <RowList labelledBy={`month-${month.key}`}>{month.items.map((row) =>
-          <BillRow key={row.id} row={row} viewerId={viewerId} currency={hub.currency} today={today} go={go} />)}</RowList>
+          <BillRow key={row.id} row={row} chosen={room && row.id === besideId} viewerId={viewerId} currency={hub.currency} today={today} go={go} />)}</RowList>
       </section>)}</div>
         : <div className="r-panel c-expenses-none"><p>{needle ? "No bills match. Try another search." : filter === "Open" ? "Nothing left to settle here."
           : filter === "Settled" ? "No settled bills yet." : "Nothing recorded here yet. Add the first bill."}</p></div>}
@@ -123,6 +147,14 @@ export function ExpensesScreen() {
       </div> : null}
     </div>
   );
+  if (!room) return list;
+  return <div className="c-with-beside">{list}{besideId ? <Beside label="Bill" chosen={besideId}><Bill bill={beside} /></Beside> : null}</div>;
+}
+
+/** The bill to show first: one you're late with, then one you owe, then the first in the list. */
+function mostPressing(rows: LiveExpenseRow[], viewerId: string, today: string): LiveExpenseRow | undefined {
+  const stands = rows.map((row) => ({ row, stand: billStand(row, viewerId, today, "GBP") }));
+  return (stands.find(({ stand }) => stand.tone === "late") ?? stands.find(({ stand }) => stand.kind === "owe") ?? stands[0])?.row;
 }
 
 /**
@@ -130,12 +162,12 @@ export function ExpensesScreen() {
  * and when, with where you stand under the total. It re-renders when its row
  * does, not when the filter around it changes.
  */
-const BillRow = memo(function BillRow({ row, viewerId, currency, today, go }: {
-  row: LiveExpenseRow; viewerId: string; currency: CurrencyCode; today: string; go: AppState["go"];
+const BillRow = memo(function BillRow({ row, chosen, viewerId, currency, today, go }: {
+  row: LiveExpenseRow; chosen: boolean; viewerId: string; currency: CurrencyCode; today: string; go: AppState["go"];
 }) {
   const stand = billStand(row, viewerId, today, currency);
   const payer = row.paidByUserId === viewerId ? "You" : firstName(row.paidBy);
-  return <Row className="c-bill" left={<Face userId={row.paidByUserId} name={row.paidBy} />} onOpen={() => go("expense", { expense: row.id })}
+  return <Row className="c-bill" chosen={chosen} left={<Face userId={row.paidByUserId} name={row.paidBy} />} onOpen={() => go("expense", { expense: row.id })}
     title={<span className="c-bill-line"><span className="c-bill-name">{row.name}</span>{" "}<span className={cx("r-amount", row.voidedAt && "is-muted")}>{row.amount}</span></span>}
     meta={<span className="c-bill-line">
       <span>{payer} paid{row.dueOn ? ` · ${row.due}` : ""}</span>

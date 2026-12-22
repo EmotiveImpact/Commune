@@ -31,11 +31,13 @@ type HistoryLine = { key: string; at: string; day: string; text: string; note?: 
 /**
  * One bill (apps/native/app/expense/[id].tsx): what it is, a slip with your
  * share, everyone on it and how much has come back, what has happened to it,
- * and one button for what you would do next.
+ * and one button for what you would do next. Without a bill given, it is the
+ * one in the address.
  */
-export function Bill() {
+export function Bill({ bill }: { bill?: LiveExpenseRow | null }) {
   const { selectedExpense } = useApp();
-  return selectedExpense ? <BillPage key={selectedExpense.id} bill={selectedExpense} /> : <p className="r-note">That bill isn’t in this commune.</p>;
+  const shown = bill === undefined ? selectedExpense : bill;
+  return shown ? <BillPage key={shown.id} bill={shown} /> : <p className="r-note">That bill isn’t in this commune.</p>;
 }
 
 function BillPage({ bill }: { bill: LiveExpenseRow }) {

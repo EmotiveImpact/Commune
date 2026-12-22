@@ -1,0 +1,19 @@
+/* A list with what is chosen in it beside it, on a computer (Expenses, Settle). */
+@layer screens {
+.c-with-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 0.86fr); gap: 24px; align-items: start; }
+.c-with-beside > * { min-width: 0; }
+.c-beside {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100dvh - 112px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+  border-radius: var(--radius-surface);
+  background: var(--c-window);
+  box-shadow: 0 0 0 1px var(--r-line-strong);
+}
+/* The green edge says which one is open; the faces keep their own colours on the pale ground. */
+.r-row.is-chosen { background: var(--c-window); }
+.r-row.is-chosen::before { content: ""; position: absolute; inset: 12px auto 12px 0; width: 4px; border-radius: 0 4px 4px 0; background: var(--action); }
+}
