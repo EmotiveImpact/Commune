@@ -280,18 +280,21 @@ function useOpensAtTop(screen: ScreenId) {
   const wentBack = useRef(false);
   const shown = useRef(screen);
   useEffect(() => {
-    const onPop = () => {
-      wentBack.current = true;
-      // Only the page this step opens; the next one pressed starts at the top again.
-      window.setTimeout(() => { wentBack.current = false; }, 0);
-    };
+    const onPop = () => { wentBack.current = true; };
+    // Going back may only close a window. Whatever is pressed next opens at its top again.
+    const onPress = () => { wentBack.current = false; };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    document.addEventListener("click", onPress, true);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      document.removeEventListener("click", onPress, true);
+    };
   }, []);
   useLayoutEffect(() => {
     if (shown.current === screen) return;
     shown.current = screen;
     if (!wentBack.current && window.scrollY > 0) window.scrollTo(0, 0);
+    wentBack.current = false;
   }, [screen]);
 }
 
