@@ -15,11 +15,15 @@ import { PAY_PROVIDER_NAME, type PayLink } from "../data/payLinks";
 export const RECEIPT_REFERENCE_MAX = 80;
 // communeId names the commune the share is in, when that may not be the open
 // one (Home acts on every commune's payments); it is read again afterwards.
+/** One bill of several owed to the same person, when they are settled together. */
+export type SharePart = { shareId: string; expenseName: string; outstandingMinor: number };
 export type ReceiptTarget = {
   shareId: string; debtorName: string; expenseName: string;
   shareMinor: number; outstandingMinor: number; currency: CurrencyCode; communeId?: string;
   /** The expense, so the line that confirms it can offer View. */
   expenseId?: string;
+  /** Every bill this covers, when it is more than one. The amounts above are then their total. */
+  parts?: SharePart[];
 };
 export type ReversalTarget = {
   receipt: Receipt; debtorName: string; expenseName: string; currency: CurrencyCode;
@@ -29,6 +33,8 @@ export type PaymentReportTarget = {
   outstandingMinor: number; currency: CurrencyCode; communeId?: string;
   /** The bill payer, so their pay links can be shown. */
   payerId?: string;
+  /** Every bill this covers, when it is more than one. The amount above is then their total. */
+  parts?: SharePart[];
 };
 export type ReportAnswerTarget = {
   report: PaymentReport; debtorName: string; expenseName: string; currency: CurrencyCode;
@@ -377,6 +383,100 @@ export function LatestReportAnswer({ share, currency, viewerId, names }: {
   return <p className="c-report-answer">{names(latest.resolvedBy ?? "")} has not received the {money(latest.amountMinor, currency)} you reported: {latest.note}</p>;
 }
 
+/** The bills a target covers: its parts, or the one share it names. */
+function partsOf(target: { shareId: string; expenseName: string; outstandingMinor: number; parts?: SharePart[] }): SharePart[] {
+  return target.parts?.length ? target.parts
+    : [{ shareId: target.shareId, expenseName: target.expenseName, outstandingMinor: target.outstandingMinor }];
+}
+
+/**
+ * Several bills with the same person, settled in one go: tick the bills the
+ * payment covered and each is reported (by the person who owes) or recorded
+ * as received (by the bill payer) in full. Part of a bill is recorded from
+ * that bill.
+ */
+export function SeveralSharesDialog({ mode, name, parts, currency, communeId, onClose, onDone }: {
+  mode: "report" | "record"; name: string; parts: SharePart[]; currency: CurrencyCode; communeId?: string;
+  onClose: () => void; onDone: (toast: Toast) => void;
+}) {
+  const { reportSharePayment, recordShareReceipt } = useApp();
+  const [picked, setPicked] = useState(() => new Set(parts.map((part) => part.shareId)));
+  const [on, setOn] = useState(todayIso());
+  const [reference, setReference] = useState("");
+  const [pending, setPending] = useState(false);
+  // After an attempt that may have saved something, the choice locks so a retry is the same payment.
+  const [locked, setLocked] = useState(false);
+  const { setError, invalid, message } = useFormError();
+  const ids = useFieldIds();
+  const requestIds = useRef(new Map(parts.map((part) => [part.shareId, newRequestId()])));
+  const chosen = parts.filter((part) => picked.has(part.shareId));
+  const total = chosen.reduce((sum, part) => sum + part.outstandingMinor, 0);
+  const first = firstWord(name);
+  const reporting = mode === "report";
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    if (!chosen.length) { setError("Tick at least one bill."); return; }
+    if (!on || on > todayIso()) { setError(reporting ? "Enter the date you sent the money, not a future date." : "Enter the date the money was received, not a future date.", ids.date); return; }
+    if (unsafeReference(reference)) { setError("Leave out card or account numbers. A short note such as “bank transfer” is enough.", ids.reference); return; }
+    setPending(true); setError("");
+    let done = 0;
+    try {
+      for (const part of chosen) {
+        const requestId = requestIds.current.get(part.shareId)!;
+        if (reporting) await reportSharePayment(part.shareId, { amountMinor: part.outstandingMinor, sentOn: on, reference, requestId }, communeId);
+        else await recordShareReceipt(part.shareId, { amountMinor: part.outstandingMinor, receivedOn: on, reference, requestId }, communeId);
+        done += 1;
+      }
+      onDone({ text: reporting ? `Recorded. ${first} will confirm your ${money(total, currency)}.` : confirmedCopy(name, money(total, currency), null) });
+    } catch (cause) {
+      const failure = commandFailure(cause, reporting ? "Could not report the payment." : "Could not record the repayment.");
+      if (done > 0 || !failure.rejected) setLocked(true);
+      setError(done > 0 ? `${done} of ${chosen.length} bills were recorded before this stopped. Try again to record the rest.`
+        : !failure.rejected ? UNCERTAIN_RETRY_SAFE : `${failure.message.replace(/\.$/, "")}. Nothing was recorded.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <Dialog title={reporting ? `Tell ${name} you’ve paid` : `Record a repayment from ${name}`} pending={pending} onClose={onClose} className="c-receipt-dialog">
+    <form onSubmit={event => void save(event)}>
+      <fieldset className="c-several" disabled={pending || locked}>
+        <legend>{reporting ? `Which bills did you pay ${first} for?` : `Which bills did ${first} pay you for?`}</legend>
+        {parts.map((part) => <label className="c-several-row" key={part.shareId}>
+          <input type="checkbox" checked={picked.has(part.shareId)} onChange={(event) => {
+            const next = new Set(picked);
+            if (event.target.checked) next.add(part.shareId); else next.delete(part.shareId);
+            setPicked(next);
+          }} />
+          <span>{part.expenseName}</span>
+          <strong>{money(part.outstandingMinor, currency)}</strong>
+        </label>)}
+        <p className="c-several-total" role="status"><span>{chosen.length === parts.length ? "All of them" : `${chosen.length} of ${parts.length}`}</span><strong>{money(total, currency)}</strong></p>
+      </fieldset>
+      <Field label={reporting ? "Date sent" : "Date received"}>
+        <input id={ids.date} type="date" value={on} max={todayIso()} disabled={pending || locked} required
+          onChange={event => setOn(event.target.value)} {...invalid(ids.date)} />
+      </Field>
+      {message(ids.date)}
+      <Field label="Reference (optional)" hint="Everyone in this commune can see it. Leave out card or account numbers.">
+        <input id={ids.reference} type="text" maxLength={RECEIPT_REFERENCE_MAX} value={reference} disabled={pending || locked} placeholder="e.g. Bank transfer"
+          onChange={event => setReference(event.target.value)} {...invalid(ids.reference)} />
+      </Field>
+      {message(ids.reference)}
+      {message()}
+      <div className="a-field-row">
+        <Button type="submit" busy={pending} disabled={!chosen.length}>{pending ? "Recording…" : reporting ? `Tell ${first} about ${money(total, currency)}` : `Record ${money(total, currency)} received`}</Button>
+        <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+      </div>
+      <p className="c-receipt-note">{reporting
+        ? `Each bill stays open until ${first} confirms it. Paid only part of a bill? Open that bill to say how much.`
+        : `Each bill is recorded as received in full. For part of a bill, open that bill. No money moves.`}</p>
+    </form>
+  </Dialog>;
+}
+
 /**
  * Back from paying in their app: did it go? Yes records the whole amount as
  * sent today with the app's name as the reference; a different amount opens
@@ -389,20 +489,30 @@ export function DidItGoDialog({ target, provider, onClose, onDifferent, onReport
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
-  const requestId = useRef(newRequestId());
+  // One payment can cover several bills owed to the same person: each bill
+  // gets its own report, with its own id, so a retry repeats none of them.
+  const parts = partsOf(target);
+  const requestIds = useRef(parts.map(() => newRequestId()));
   const amount = money(target.outstandingMinor, target.currency);
   const first = firstWord(target.payerName);
   async function yes() {
     if (pending) return;
     setPending(true); setError("");
+    let done = 0;
     try {
-      const result = await reportSharePayment(target.shareId,
-        { amountMinor: target.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestId.current }, target.communeId);
-      onReported({ text: result.duplicate ? `Already recorded. ${first} will confirm your ${amount}.` : `Recorded. ${first} will confirm your ${amount}.` });
+      let duplicate = true;
+      for (const [index, part] of parts.entries()) {
+        const result = await reportSharePayment(part.shareId,
+          { amountMinor: part.outstandingMinor, sentOn: todayIso(), reference: provider, requestId: requestIds.current[index] }, target.communeId);
+        duplicate = duplicate && result.duplicate;
+        done += 1;
+      }
+      onReported({ text: duplicate ? `Already recorded. ${first} will confirm your ${amount}.` : `Recorded. ${first} will confirm your ${amount}.` });
     } catch (cause) {
       const failure = commandFailure(cause, "Could not report the payment.");
       if (!failure.rejected) setUncertain(true);
-      setError(!failure.rejected ? UNCERTAIN_RETRY_SAFE
+      setError(done > 0 ? `${done} of ${parts.length} bills were recorded before this stopped. Try again to record the rest.`
+        : !failure.rejected ? UNCERTAIN_RETRY_SAFE
         : uncertain ? "An earlier attempt may already have been reported. Close this and check the expense before trying again."
           : `${failure.message.replace(/\.$/, "")}. Nothing was reported.`);
     } finally {
@@ -490,12 +600,18 @@ export function useReceiptActions(onError: (message: string) => void, options: {
     {asking && <DidItGoDialog key={`${asking.target.shareId}-back`} target={asking.target} provider={asking.provider} onClose={() => setAsking(null)}
       onDifferent={() => { const target = asking.target; setAsking(null); setReporting(target); }}
       onReported={toast => { setAsking(null); done(toast); }} />}
-    {reporting && <ReportPaymentDialog key={reporting.shareId} target={reporting} onClose={() => setReporting(null)}
-      onReported={toast => { setReporting(null); done(toast); }} />}
+    {reporting && (reporting.parts && reporting.parts.length > 1
+      ? <SeveralSharesDialog key={`${reporting.shareId}-several`} mode="report" name={reporting.payerName} parts={reporting.parts} currency={reporting.currency}
+        communeId={reporting.communeId} onClose={() => setReporting(null)} onDone={toast => { setReporting(null); done(toast); }} />
+      : <ReportPaymentDialog key={reporting.shareId} target={reporting} onClose={() => setReporting(null)}
+        onReported={toast => { setReporting(null); done(toast); }} />)}
     {answering && <AnswerReportDialog key={`${answering.report.id}-${answering.decision}`} target={answering} onClose={() => setAnswering(null)}
       onAnswered={toast => { setAnswering(null); done(toast, answering.decision === "confirm" ? answering.expenseId : undefined, answering.communeId); }} />}
-    {recording && <RecordReceiptDialog key={recording.shareId} target={recording} onClose={() => setRecording(null)}
-      onRecorded={toast => { setRecording(null); done(toast, recording.expenseId, recording.communeId); }} />}
+    {recording && (recording.parts && recording.parts.length > 1
+      ? <SeveralSharesDialog key={`${recording.shareId}-several`} mode="record" name={recording.debtorName} parts={recording.parts} currency={recording.currency}
+        communeId={recording.communeId} onClose={() => setRecording(null)} onDone={toast => { setRecording(null); done(toast); }} />
+      : <RecordReceiptDialog key={recording.shareId} target={recording} onClose={() => setRecording(null)}
+        onRecorded={toast => { setRecording(null); done(toast, recording.expenseId, recording.communeId); }} />)}
     {reversing && <ReverseReceiptDialog key={reversing.receipt.id} target={reversing} onClose={() => setReversing(null)}
       onReversed={toast => { setReversing(null); done(toast); }} />}
   </>;

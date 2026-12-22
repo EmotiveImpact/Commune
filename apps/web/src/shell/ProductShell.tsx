@@ -30,6 +30,7 @@ const OperationsScreen = lazyComponent(() => import("../screens/Operations").the
 const ActivityScreen = lazyComponent(() => import("../screens/House").then((m) => m.ActivityScreen));
 const AllActivityScreen = lazyComponent(() => import("../screens/Search").then((m) => m.AllActivityScreen));
 const SearchScreen = lazyComponent(() => import("../screens/Search").then((m) => m.SearchScreen));
+const ProfileScreen = lazyComponent(() => import("../screens/Profile").then((m) => m.ProfileScreen));
 const SettingsScreen = lazyComponent(() => import("../screens/Settings").then((m) => m.SettingsScreen));
 const CommuneSettingsScreen = lazyComponent(() => import("../screens/Settings").then((m) => m.CommuneSettingsScreen));
 
@@ -171,7 +172,7 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
     return <div className="a-empty"><h2>This commune isn’t available to you.</h2><p>You may have left it, or the link is for a different account.</p><button className="a-btn" type="button" onClick={() => go("home")}>Go to Home</button></div>;
   }
 
-  if (contentLoading && screen !== "settings" && screen !== "search") {
+  if (contentLoading && screen !== "settings" && screen !== "you" && screen !== "search") {
     if (contentError) return <div className="a-content-loading" role="alert"><h2>Could not load {hub.name}</h2><p>{contentError}</p><button className="a-btn" type="button" onClick={() => void refresh()}>Try again</button></div>;
     if (hasHubs && (screen === "home" || screen === "home-empty" || screen === "home-inbox")) return <ContentSkeleton label="Loading shared records" grid={false}><HomeSkeleton /></ContentSkeleton>;
     return <ContentSkeleton label="Loading shared records">{screen === "hub" && <div className="c-skeleton-identity" style={hub.photo ? { backgroundImage: `linear-gradient(0deg, rgba(26,30,43,.8), rgba(26,30,43,.1)), url("${hub.photo}")` } : undefined}><h2>{hub.name}</h2><p>{hub.switchMeta}</p></div>}</ContentSkeleton>;
@@ -230,6 +231,8 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
       return <AllActivityScreen />;
     case "search":
       return <SearchScreen />;
+    case "you":
+      return <ProfileScreen />;
     case "settings":
       return <SettingsScreen />;
     default:

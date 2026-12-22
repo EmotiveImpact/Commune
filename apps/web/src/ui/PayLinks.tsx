@@ -50,9 +50,10 @@ export function PayeeLinks({ userId, communeId, name, amountMinor, currency, not
           <strong>{PAY_PROVIDER_NAME[link.provider]}</strong>
           <span>{payLinkLabel(link)}</span>
           {target ? <small>{target.amountFilled ? `${amount} filled in` : `Enter ${amount} when it opens`}</small> : null}
+          {link.preferred ? <small className="c-pay-favourite">{firstOf(name)}’s favourite</small> : null}
         </span>
         {target
-          ? <a className="a-btn ghost" href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.(link)}>Open {PAY_PROVIDER_NAME[link.provider]}</a>
+          ? <a className={link.preferred ? "a-btn" : "a-btn ghost"} href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.(link)}>Open {PAY_PROVIDER_NAME[link.provider]}</a>
           : <button className="a-btn ghost" type="button" onClick={() => void copy(link)}>{copied ? "Copied" : "Copy details"}</button>}
       </div>;
     })}
@@ -120,6 +121,7 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
         {others > 0 ? <button className="c-pay-secondary" type="button" disabled={busy} onClick={onPay}>Other ways ({others})</button> : null}
         <button className="c-pay-secondary" type="button" disabled={busy} onClick={onTell}>Already paid</button>
       </span>
+      <PayTakes first={first} links={links} />
       <p className="c-pay-hint">{href?.amountFilled ? `${first}’s favourite. It opens with ${amount} filled in.` : href ? `${first}’s favourite. Enter ${amount} when it opens.` : `${first}’s favourite. Their details are a tap away.`}</p>
     </>;
   }
@@ -128,9 +130,21 @@ export function PayPrimary({ target, onPay, onTell, onOpened, busy = false, size
       Pay {first} {amount}
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </button>
-    <p className="c-pay-hint">{links.map((link) => PAY_PROVIDER_NAME[link.provider]).join(" · ")}</p>
+    <PayTakes first={first} links={links} />
     <button className="c-pay-tell" type="button" disabled={busy} onClick={onTell}>Already paid? Tell {first}</button>
   </>;
+}
+
+/** "Sam takes Monzo, Bank transfer": every way they have saved, their favourite first. */
+function PayTakes({ first, links }: { first: string; links: PayLink[] }) {
+  const ordered = [...links].sort((a, b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred)));
+  return <p className="c-pay-takes">
+    <span>{first} takes</span>
+    {ordered.map((link) => <span className="c-pay-take" key={link.provider}>
+      <span className={`c-pay-mark is-${link.provider}`} aria-hidden="true">{PAY_PROVIDER_NAME[link.provider][0]}</span>
+      {link.provider === "bank" ? "Bank transfer" : PAY_PROVIDER_NAME[link.provider]}
+    </span>)}
+  </p>;
 }
 
 /**

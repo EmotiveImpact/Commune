@@ -227,6 +227,48 @@ function pinTop(dialog: HTMLDialogElement) {
   if (Number.isFinite(top) && top > 0) dialog.style.marginTop = `${Math.round(top)}px`;
 }
 
+// Back closes an open dialog instead of leaving the page under it. While any
+// dialog is open there is one extra history entry, at the same address; Back
+// takes it and asks the top dialog to close, and closing a dialog any other
+// way takes the entry away again. One dialog handing over to another (Pay,
+// then "Did it go?") keeps the same entry.
+const backClosers: Array<{ current: () => void }> = [];
+let dialogEntry = false;
+let ownBack = 0;
+let listening = false;
+function onDialogPop() {
+  if (ownBack > 0) { ownBack -= 1; return; }
+  if (!dialogEntry) return;
+  dialogEntry = false;
+  backClosers[backClosers.length - 1]?.current();
+  // A dialog that stays open (it is saving, or asks about typed text) keeps Back for itself.
+  window.setTimeout(() => { if (backClosers.length && !dialogEntry) addDialogEntry(); }, 0);
+}
+function addDialogEntry() {
+  const state: unknown = window.history.state;
+  window.history.pushState({ ...(state && typeof state === "object" ? state : {}), communeDialog: true }, "");
+  dialogEntry = true;
+}
+function useBackCloses(close: () => void) {
+  const closer = useRef(close);
+  closer.current = close;
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.history?.pushState !== "function") return undefined;
+    if (!listening) { window.addEventListener("popstate", onDialogPop); listening = true; }
+    backClosers.push(closer);
+    if (!dialogEntry) addDialogEntry();
+    return () => {
+      backClosers.splice(backClosers.indexOf(closer), 1);
+      window.setTimeout(() => {
+        if (backClosers.length || !dialogEntry) return;
+        dialogEntry = false;
+        const state = window.history.state as { communeDialog?: boolean } | null;
+        if (state?.communeDialog) { ownBack += 1; window.history.back(); }
+      }, 0);
+    };
+  }, []);
+}
+
 export function Dialog({
   title,
   children,
@@ -251,6 +293,7 @@ export function Dialog({
     else onClose();
   }
   useModalDialog(ref);
+  useBackCloses(dismiss);
   return (
     <dialog
       ref={ref}

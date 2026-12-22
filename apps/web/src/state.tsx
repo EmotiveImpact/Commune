@@ -787,7 +787,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unknownCommune = Boolean(urlCommune) && Boolean(data) && !data!.communes.some((commune) => commune.id === urlCommune);
   const chosenId = urlCommune && !unknownCommune ? urlCommune : hubId;
   const activeRef = useRef("");
-  const overview = screen === "home" || screen === "home-empty" || screen === "home-inbox" || screen === "communes" || screen === "home-activity";
+  const overview = screen === "home" || screen === "home-empty" || screen === "home-inbox" || screen === "communes" || screen === "home-activity" || screen === "you";
   const viewRef = useRef({ hubId: chosenId, overview });
   viewRef.current = { hubId: chosenId, overview };
   const native = isNativeNow();

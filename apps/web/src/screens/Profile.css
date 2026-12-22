@@ -1,0 +1,37 @@
+/* In the screens layer, above the shared base styles and below the dark
+   theme and the design-language primitives (see styles/index.css).
+   Profile, as the phone app lays it out: the person, then white panels of rows. */
+@layer screens {
+.c-me { display: grid; gap: 28px; max-width: 560px; font-variant-numeric: tabular-nums; }
+.c-me-head { display: flex; align-items: center; gap: 16px; padding-top: 4px; }
+.c-me-head .avatar { width: 72px; height: 72px; flex: none; font-size: 22px; }
+.c-me-head h2 { margin: 0; font-family: var(--font-display, inherit); font-size: 26px; font-weight: 500; letter-spacing: -0.5px; line-height: 1.2; overflow-wrap: anywhere; }
+.c-me-head p { margin: 2px 0 0; font-size: 14.5px; color: var(--ink-soft); }
+.c-me-section { display: grid; gap: 10px; min-width: 0; }
+.c-me-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.c-me .c-me-title { margin: 0; padding: 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.2px; }
+.c-me-edit { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.a-panel.c-me-panel { padding: 0 16px; background: var(--white); border-radius: var(--radius-surface); box-shadow: none; }
+.c-me-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.c-me-row + .c-me-row { border-top: 1px solid var(--border); }
+.c-me-row.is-link { cursor: pointer; }
+.c-me-row > svg { flex: none; color: var(--ink-soft); }
+.c-me-mark, .c-me-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--paper); color: var(--ink); font-size: 16px; font-weight: 600; }
+.c-me-icon { border-radius: 10px; }
+.c-me-row .c-pay-mark { width: 36px; height: 36px; border-radius: 10px; }
+.c-me-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.c-me-copy strong { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 500; }
+.c-me-copy > span { font-size: 13.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.c-me-net { flex: none; font-size: 15.5px; font-weight: 600; }
+.c-me-net.is-ahead { color: var(--action); }
+.c-me-fav { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--paper); font-size: 11.5px; font-weight: 600; color: var(--ink-soft); }
+.c-me-fav svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; }
+.c-me-star[aria-pressed="true"] svg { fill: #e9b949; stroke: #b98a1b; }
+.c-me-star:focus-visible, .c-me-row.is-link:focus-visible, .c-me-edit:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.c-me-star:disabled { opacity: .5; cursor: default; }
+.c-me-note { margin: 0; padding: 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+@media (max-width: 560px) {
+  .c-me { gap: 24px; }
+}
+}
