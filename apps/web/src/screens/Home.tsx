@@ -50,7 +50,7 @@ function Standing({ now, places }: { now: StandingNow; places: LiveHub[] }) {
     : owing.length ? `You owe ${moneyList(owe)} ${shareIn.length > 1 ? `across ${count(shareIn.length, "commune")}` : `in ${places.find((place) => place.id === shareIn[0])?.name ?? "one commune"}`}.`
       : hasAny(owed) ? `You’re owed ${moneyList(owed)}.` : "You owe nothing.";
   const sub = none ? "" : owing.length
-    ? `${hasAny(owed) ? `You’re owed ${moneyList(owed)}, ${joinAnd(aheadBy(owe, owed).map((net) => standingClause(net, many)))}. ` : ""}${lateLine}`
+    ? `${hasAny(owed) ? `You’re owed ${moneyList(owed)}, so ${joinAnd(aheadBy(owe, owed).map((net) => standingClause(net, many)))}. ` : ""}${lateLine}`
     : `You owe nothing. ${chores ? `${capital(count(chores, "chore is", "chores are"))} left.` : "Nothing needs you."}`;
   const line = [sub, partial].filter(Boolean).join(" ");
   return (

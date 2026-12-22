@@ -174,7 +174,7 @@ export function OperationView() {
         ) : null}
         <div className="a-note-fact">
           <span>Visible to</span>
-          <strong>Everyone in this hub</strong>
+          <strong>Everyone in this commune</strong>
         </div>
       </div>
       {item.notes ? (
@@ -594,7 +594,7 @@ function OperationForm({
     if (!title.trim() || !date) {
       // The first field to fix takes focus.
       if (!title.trim()) document.getElementById("operation-title")?.focus();
-      else setPicking(true);
+      else document.getElementById("operation-date")?.focus();
       return;
     }
     if (stale) return;

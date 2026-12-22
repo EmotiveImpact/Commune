@@ -154,12 +154,12 @@ describe("page structure and focus after moving", () => {
     mount("/hub");
     await screen.findByRole("heading", { name: "This Hub", level: 1 });
     act(() => app.go("add-expense"));
-    const dialog = await screen.findByRole("dialog", { name: "Add expense" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
     expect(screen.getByRole("heading", { name: "Expenses", level: 1 })).toBeTruthy();
     expect(dialog.contains(document.activeElement)).toBe(true);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Expenses", level: 1 })));
   });
 
@@ -264,7 +264,7 @@ describe("states and names", () => {
     const search = await screen.findByRole("button", { name: "Search Commune" });
     expect(search.textContent).toContain("Search Commune");
     expect(search.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
-    const you = screen.getByRole("button", { name: "You" });
+    const you = within(screen.getByRole("banner")).getByRole("button", { name: "You" });
     expect(you.querySelector(".avatar")?.getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByRole("button", { name: "2 people in this commune, view members" })).toBeTruthy();
   });
@@ -311,26 +311,28 @@ describe("states and names", () => {
       ],
     }];
     mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    expect(within(owed).getAllByRole("button", { name: /^Nudge / }).map((button) => button.textContent))
-      .toEqual(["Nudge Housemate about Cleaner", "Nudge Lodger about Cleaner"]);
-    expect(within(owed).getByRole("button", { name: "Confirm received from Lodger for Cleaner" })).toBeTruthy();
-    // The added words are for screen readers; the button still shows "Nudge".
-    const hidden = within(owed).getAllByRole("button", { name: /^Nudge / })[0].querySelector(".c-visually-hidden");
-    expect(hidden?.textContent).toBe("Housemate about Cleaner");
+    await screen.findByRole("heading", { name: "Settle", level: 1 });
+    act(() => app.go("expense", { expense: "expense-1" }));
+    const bill = await screen.findByRole("dialog", { name: "Cleaner" });
+    const received = within(bill).getAllByRole("button", { name: /^Confirm received from / });
+    expect(received.map((button) => button.textContent)).toEqual(["Confirm received from Housemate", "Confirm received from Lodger"]);
+    // The added words are for screen readers; the button still shows "Confirm received".
+    expect(received[0].querySelector(".c-visually-hidden")?.textContent).toBe("from Housemate");
   });
 
   it("names note tiles from their content rather than a shorter label", async () => {
     current.notes = [{ id: "note-1", title: "Bins", pill: "Bins", kicker: "Everyone", lede: "", body: "Black bags on Tuesday", facts: [] }];
     mount("/notes");
-    const tile = await screen.findByRole("button", { name: /^Bins/ });
-    expect(tile.classList.contains("note-tile")).toBe(true);
-    expect(tile.hasAttribute("aria-label")).toBe(false);
+    const opener = await screen.findByRole("button", { name: "Bins" });
+    expect(opener.hasAttribute("aria-label")).toBe(false);
+    // What it says is read as part of the list, with Edit named for its note.
+    const tile = opener.closest("li")!;
     expect(tile.textContent).toContain("Black bags on Tuesday");
+    expect(within(tile).getByRole("button", { name: "Edit Bins" })).toBeTruthy();
   });
 });
 
-describe("Operations view switch and its Undo message", () => {
+describe("Chores view switch and its Undo message", () => {
   const late = (): OperationItem => ({
     id: "task-1", hubId: commune.id, kind: "task", category: "chore", title: "Put the bins out", date: addDays(todayIso(), -2), allDay: true,
     assignee: user.name, assigneeId: user.id, rotation: [user.name, "Housemate"], repeat: "weekly", status: "open", notes: "",
@@ -339,16 +341,16 @@ describe("Operations view switch and its Undo message", () => {
 
   it("switches views with pressed buttons, not tabs", async () => {
     mount("/operations");
-    const views = await screen.findByRole("group", { name: "Operations view" });
+    const views = await screen.findByRole("group", { name: "How chores are shown" });
     const pressed = () => within(views).getAllByRole("button").map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
-    expect(pressed()).toEqual([["Week", "true"], ["People", "false"], ["Month", "false"]]);
+    expect(pressed()).toEqual([["List", "true"], ["People", "false"], ["Month", "false"]]);
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     fireEvent.click(within(views).getByRole("button", { name: "People" }));
-    expect(pressed()).toEqual([["Week", "false"], ["People", "true"], ["Month", "false"]]);
+    expect(pressed()).toEqual([["List", "false"], ["People", "true"], ["Month", "false"]]);
   });
 
-  it("moves focus to Undo when a late card goes, keeps the message while focus is on it, and Undo returns focus", async () => {
+  it("moves focus to Undo when a chore moves on, keeps the message while focus is on it, and Undo returns focus", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     current.operations = [late()];
     const moved = addDays(todayIso(), 5);
@@ -361,10 +363,10 @@ describe("Operations view switch and its Undo message", () => {
       return { id: "occurrence-1", duplicate: false, date: moved, assignee: "Housemate", status: "open" };
     });
     mount("/operations");
-    const done = await screen.findByRole("button", { name: "Done · Housemate (Put the bins out)" });
+    const done = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     done.focus();
     await act(async () => { fireEvent.click(done); });
-    expect(screen.queryByRole("button", { name: /^Done · / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Mark .* done$/ })).toBeNull();
     const undo = within(toastRegion()).getByRole("button", { name: "Undo" });
     expect(document.activeElement).toBe(undo);
 
@@ -373,9 +375,9 @@ describe("Operations view switch and its Undo message", () => {
     expect(toastRegion().contains(undo)).toBe(true);
 
     await act(async () => { fireEvent.click(undo); });
-    expect(toastRegion().textContent).toContain("Undone. Back with Test");
-    const restored = screen.getByRole("button", { name: "Done · Housemate (Put the bins out)" });
-    expect(document.activeElement).toBe(restored);
+    expect(toastRegion().textContent).toContain("Undone. The task is back as it was.");
+    const restored = screen.getByRole("button", { name: "Mark Put the bins out done" });
+    await waitFor(() => expect(document.activeElement).toBe(restored));
   });
 
   it("closes the message after nine seconds once focus has moved on", async () => {
@@ -386,14 +388,14 @@ describe("Operations view switch and its Undo message", () => {
       return { id: "occurrence-1", duplicate: false, date: addDays(todayIso(), 5), assignee: "Housemate", status: "open" };
     });
     mount("/operations");
-    const done = await screen.findByRole("button", { name: "Done · Housemate (Put the bins out)" });
+    const done = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
     const undo = within(toastRegion()).getByRole("button", { name: "Undo" });
     expect(document.activeElement).toBe(undo);
-    act(() => { fireEvent.blur(undo); screen.getByRole("button", { name: "Add item" }).focus(); });
+    act(() => { fireEvent.blur(undo); screen.getAllByRole("button", { name: "Add a chore" })[0].focus(); });
     act(() => { vi.advanceTimersByTime(9_500); });
     expect(toastRegion().textContent).toBe("");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add item" }));
+    expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "Add a chore" })[0]);
   });
 });
 
@@ -453,22 +455,22 @@ describe("form errors", () => {
     mount("/expenses");
     await screen.findByRole("heading", { name: "Expenses", level: 1 });
     act(() => app.go("add-expense"));
-    const dialog = await screen.findByRole("dialog", { name: "Add expense" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
     const name = within(dialog).getByLabelText("What was it for?");
     const amount = within(dialog).getByLabelText(/^Amount/);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|the bill)/ }));
     const message = await within(dialog).findByRole("alert");
-    expect(message.textContent).toBe("Name the expense before saving it.");
+    expect(message.textContent).toBe("Say what it was for.");
     await waitFor(() => expect(document.activeElement).toBe(name));
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(name.getAttribute("aria-describedby")).toBe(message.id);
     // Shown under the field it is about.
-    expect(name.closest(".a-field")?.contains(message)).toBe(true);
+    expect(name.nextElementSibling).toBe(message);
     expect(amount.hasAttribute("aria-invalid")).toBe(false);
 
     fireEvent.change(name, { target: { value: "Groceries" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|the bill)/ }));
     await waitFor(() => expect(document.activeElement).toBe(amount));
     expect(amount.getAttribute("aria-invalid")).toBe("true");
     expect(amount.getAttribute("aria-describedby")).toBe(within(dialog).getByRole("alert").id);
@@ -478,30 +480,31 @@ describe("form errors", () => {
     // The split has no single field, so its message takes focus.
     fireEvent.change(amount, { target: { value: "12.00" } });
     for (const box of within(dialog).getAllByRole("checkbox", { name: /^Include / })) fireEvent.click(box);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save expense" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Add (£|the bill)/ }));
     const split = within(dialog).getByRole("alert");
     expect(split.textContent).toBe("Choose at least one person in the split.");
-    expect(split.previousElementSibling?.matches("fieldset.c-split-editor")).toBe(true);
+    expect(dialog.querySelector(".c-split")!.compareDocumentPosition(split) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(split));
     expect(vi.mocked(post)).not.toHaveBeenCalled();
   });
 
   it("links the task form's missing title and date and focuses the first one", async () => {
     mount("/operations");
-    await screen.findByRole("group", { name: "Operations view" });
+    await screen.findByRole("group", { name: "How chores are shown" });
     act(() => app.go("operation-new"));
-    const dialog = await screen.findByRole("dialog", { name: "Add to calendar" });
-    const date = within(dialog).getByLabelText(/^Date/);
+    const dialog = await screen.findByRole("dialog", { name: "Add a chore" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pick a date" }));
+    const date = within(dialog).getByLabelText("Date");
     fireEvent.change(date, { target: { value: "" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add to calendar" }));
-    const title = within(dialog).getByLabelText(/^Title/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add chore" }));
+    const title = within(dialog).getByLabelText("What needs doing");
     expect(document.activeElement).toBe(title);
     expect(title.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toBe("Add a title.");
+    expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toBe("Say what needs doing.");
     expect(document.getElementById(date.getAttribute("aria-describedby")!)?.textContent).toBe("Choose a date.");
 
     fireEvent.change(title, { target: { value: "Descale the kettle" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add to calendar" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add chore" }));
     expect(document.activeElement).toBe(date);
     expect(vi.mocked(post)).not.toHaveBeenCalled();
   });
@@ -553,7 +556,7 @@ describe("asking before typed text is thrown away", () => {
     mount("/expenses");
     await screen.findByRole("heading", { name: "Expenses", level: 1 });
     act(() => app.go("add-expense"));
-    return screen.findByRole("dialog", { name: "Add expense" });
+    return screen.findByRole("dialog", { name: "Add a bill" });
   }
 
   it("asks before Escape closes a window over typed text, and Keep editing goes back to it", async () => {
@@ -565,7 +568,7 @@ describe("asking before typed text is thrown away", () => {
     const question = screen.getByRole("dialog", { name: "Discard your changes?" });
     expect(within(question).getByText("What you typed here hasn’t been saved.")).toBeTruthy();
     expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep editing" }));
-    expect(screen.getByRole("dialog", { name: "Add expense" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Add a bill" })).toBe(dialog);
 
     fireEvent.click(within(question).getByRole("button", { name: "Keep editing" }));
     expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
@@ -573,25 +576,25 @@ describe("asking before typed text is thrown away", () => {
     expect((name as HTMLInputElement).value).toBe("Window cleaner");
 
     // The close button asks too; Discard closes the window.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and close" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Discard your changes?" })).getByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
     expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
   });
 
   it("closes at once when nothing was typed, or the text was cleared again", async () => {
     let dialog = await openAddExpense();
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
     expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
 
     act(() => app.go("add-expense"));
-    dialog = await screen.findByRole("dialog", { name: "Add expense" });
+    dialog = await screen.findByRole("dialog", { name: "Add a bill" });
     const name = within(dialog).getByLabelText("What was it for?");
     fireEvent.input(name, { target: { value: "Bins" } });
     fireEvent.input(name, { target: { value: "" } });
     fireEvent.keyDown(name, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
     expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
   });
 
@@ -633,11 +636,12 @@ describe("asking before typed text is thrown away", () => {
 describe("structure and smaller fixes", () => {
   it("says in text, not a hover tooltip, why the last admin's actions are unavailable", async () => {
     mount("/members");
-    const leave = await screen.findByRole("button", { name: "Leave" });
+    fireEvent.click(within(await screen.findByRole("list", { name: "People in Our home" })).getByRole("button", { name: /^You/ }));
+    const leave = await screen.findByRole("button", { name: "Leave commune" });
     expect((leave as HTMLButtonElement).disabled).toBe(true);
     expect(leave.hasAttribute("title")).toBe(false);
     const hint = document.getElementById(leave.getAttribute("aria-describedby") ?? "");
-    expect(hint?.textContent).toBe("A commune must keep an admin. Promote someone else first.");
+    expect(hint?.textContent).toBe("Our home must keep an admin. Make someone else one first.");
   });
 
   it("keeps the note reader's details a valid description list", async () => {
@@ -661,9 +665,9 @@ describe("structure and smaller fixes", () => {
       .map((heading) => Number(heading.getAttribute("aria-level") ?? heading.tagName.slice(1)))
       .some((level, index, levels) => index > 0 && level > levels[index - 1] + 1);
     mount("/settings");
-    expect(await screen.findByRole("heading", { level: 2, name: "Preferences" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Support & legal" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Password and sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "Notifications" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Privacy and help" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Security" })).toBeTruthy();
     expect(skipsALevel()).toBe(false);
     cleanup();
     mount("/places");

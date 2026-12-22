@@ -125,20 +125,20 @@ describe("an address for every window", () => {
     cleanup();
     mount("/expenses/expense-1?commune=home-1");
     const dialog = await screen.findByRole("dialog", { name: "Rent" });
-    expect(within(dialog).getByText("£1,200.00", { selector: ".c-expense-yours-amount" })).toBeTruthy();
+    expect(within(dialog).getByText("£1,200.00", { selector: ".c-slip-amount" })).toBeTruthy();
   });
 
   it.each([
     ["/notes/note-1?commune=home-1", "complementary", "House rules"],
     ["/operations/task-1?commune=home-1", "dialog", "Bins"],
-    ["/operations/task-1/edit?commune=home-1", "dialog", "Bins"],
+    ["/operations/task-1/edit?commune=home-1", "dialog", "Edit chore"],
     ["/settle/breakdown?commune=home-1", "dialog", "Breakdown"],
     ["/funds/fund-1?commune=home-1", "dialog", "House fund"],
-    ["/notes/new?commune=home-1", "dialog", "Add note"],
-    ["/expenses/new?commune=home-1", "dialog", "Add expense"],
+    ["/notes/new?commune=home-1", "dialog", "Add a note"],
+    ["/expenses/new?commune=home-1", "dialog", "Add a bill"],
     ["/places/new", "dialog", "New commune"],
     ["/settings/profile", "dialog", "Profile"],
-    ["/hub?commune=home-1&window=notices", "dialog", "Notices"],
+    ["/hub?commune=home-1&window=notices", "dialog", "Notifications"],
   ])("a link to %s opens it", async (path, role, name) => {
     mount(path);
     expect(await screen.findByRole(role, { name })).toBeTruthy();
@@ -172,7 +172,7 @@ describe("an address for every window", () => {
 
   it("shows the window's own not-found state for a record outside the commune", async () => {
     mount("/expenses/expense-9?commune=home-1");
-    expect(await screen.findByText("That expense isn’t in this hub.")).toBeTruthy();
+    expect(await screen.findByText("That bill isn’t in this commune.")).toBeTruthy();
     cleanup();
     mount("/notes/note-9?commune=home-1");
     expect(await screen.findByText("That note isn’t here.")).toBeTruthy();
@@ -379,26 +379,26 @@ describe("Back, in the browser's own history", () => {
     expect(here()).toBe("/notes?commune=home-1");
 
     act(() => app.go("note-new"));
-    const form = await screen.findByRole("dialog", { name: "Add note" });
+    const form = await screen.findByRole("dialog", { name: "Add a note" });
     fireEvent.change(within(form).getByLabelText(/^Title/), { target: { value: "Bins" } });
-    fireEvent.change(within(form).getByLabelText(/^Note/), { target: { value: "Tuesday" } });
-    await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Save" })); });
+    fireEvent.change(within(form).getByLabelText(/^A note/), { target: { value: "Tuesday" } });
+    await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Add note" })); });
     await waitFor(() => expect(here()).toBe("/notes/note-2?commune=home-1"));
     await back();
     expect(here()).toBe("/notes?commune=home-1");
-    expect(screen.queryByRole("dialog", { name: "Add note" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Add a note" })).toBeNull();
   });
 
   it("asks before Back discards typed text, and goes on when told to", async () => {
     start("/expenses?commune=home-1");
     await screen.findByRole("button", { name: /^Rent/ });
     act(() => app.go("add-expense"));
-    const dialog = await screen.findByRole("dialog", { name: "Add expense" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
     const name = within(dialog).getByLabelText("What was it for?") as HTMLInputElement;
     fireEvent.input(name, { target: { value: "Window cleaner" } });
     await back();
     const question = await screen.findByRole("dialog", { name: "Discard your changes?" });
-    expect(screen.getByRole("dialog", { name: "Add expense" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Add a bill" })).toBe(dialog);
     expect(name.value).toBe("Window cleaner");
     expect(here()).toBe("/expenses/new?commune=home-1");
     fireEvent.click(within(question).getByRole("button", { name: "Keep editing" }));
@@ -412,7 +412,7 @@ describe("Back, in the browser's own history", () => {
       fireEvent.click(within(again).getByRole("button", { name: "Discard" }));
       await moved;
     });
-    expect(screen.queryByRole("dialog", { name: "Add expense" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull();
     expect(here()).toBe("/expenses?commune=home-1");
   });
 });

@@ -387,7 +387,7 @@ export function RecurringScreen() {
     setPending(true);
     try {
       if (resumeId) await pauseRecurringBill(resumeId, false);
-      setMessage(resumeId ? "Bill saved and resumed." : "Recurring bill saved.");
+      setMessage(resumeId ? "Bill saved and resumed." : "Repeating bill saved.");
     } catch (cause) {
       const failure = commandFailure(cause, "Could not resume the bill.");
       setError(`Your changes were saved, but the bill is still paused. ${failure.rejected ? failure.message : "Check your connection and resume it again."}`);
@@ -421,7 +421,7 @@ export function RecurringScreen() {
     <div className="c-repeats">
       <div className="c-repeats-head">
         <p>These add a bill to {hub.name} on the same day each time. Pausing stops the next one; nothing already added changes.</p>
-        <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add recurring bill</RowButton>
+        <RowButton variant="primary" size="md" onClick={add}><Plus size={16} aria-hidden="true" />Add a repeating bill</RowButton>
       </div>
       {archivedCount > 0 ? (
         <div className="c-pills" role="group" aria-label="Which bills">
@@ -484,7 +484,7 @@ export function RecurringScreen() {
         })}
       </RowList> : null}
       {shown.length ? <p className="r-note">Everyone in {hub.name} sees when something is paused or changed.</p> : null}
-      <RowButton size="md" block className="c-repeats-add" onClick={add}><Plus size={16} aria-hidden="true" />Add recurring bill</RowButton>
+      <RowButton size="md" block className="c-repeats-add" onClick={add}><Plus size={16} aria-hidden="true" />Add a repeating bill</RowButton>
       {editor && (!editor.id || editing) && (
         <RecurringEditor
           bill={editing}

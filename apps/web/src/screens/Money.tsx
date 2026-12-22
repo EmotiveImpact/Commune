@@ -113,7 +113,7 @@ export function ExpensesScreen() {
           <BillRow key={row.id} row={row} viewerId={viewerId} currency={hub.currency} today={today} go={go} />)}</RowList>
       </section>)}</div>
         : <div className="r-panel c-expenses-none"><p>{needle ? "No expenses match. Try another search." : filter === "Open" ? "Nothing left to settle here."
-          : filter === "Settled" ? "No settled bills yet." : "Nothing recorded here yet. Add the first expense."}</p></div>}
+          : filter === "Settled" ? "No settled bills yet." : "Nothing recorded here yet. Add the first bill."}</p></div>}
       {more ? <div data-flip="" className="c-settle-footer">
         {earlier === "error" ? <p role="alert">Earlier expenses couldn’t be loaded. Try again.</p>
           : <p role="status">{earlier === "loading" ? "Loading earlier expenses…"

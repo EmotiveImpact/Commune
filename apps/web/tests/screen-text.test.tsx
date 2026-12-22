@@ -40,8 +40,8 @@ function Capture() { app = useApp(); return null; }
 function mount(path: string) {
   render(<Router hook={memoryLocation({ path, record: true }).hook}><AppProvider><Capture /><App /></AppProvider></Router>);
 }
-const shownExpenses = () => [...document.querySelectorAll(".c-expense-copy strong")].map((name) => name.textContent);
-const shownNotes = () => [...document.querySelectorAll(".note-tile strong")].map((name) => name.textContent);
+const shownExpenses = () => [...document.querySelectorAll(".c-bill-name")].map((name) => name.textContent);
+const shownNotes = () => [...document.querySelectorAll(".note-tile-head button[data-note-id]")].map((name) => name.textContent);
 
 const modalDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
@@ -105,10 +105,10 @@ describe("the text each screen keeps", () => {
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Garden tools" })).toBeNull());
     expect(shownNotes()).toEqual(["Garden tools"]);
     // A window over the board.
-    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-    const window = await screen.findByRole("dialog", { name: "Add note" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a note" })[0]);
+    const window = await screen.findByRole("dialog", { name: "Add a note" });
     fireEvent.click(within(window).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add note" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a note" })).toBeNull());
     expect((screen.getByLabelText("Search notes in this commune") as HTMLInputElement).value).toBe("garden");
     expect(shownNotes()).toEqual(["Garden tools"]);
   });

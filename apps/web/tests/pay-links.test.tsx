@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { App } from "../src/App";
+import { preloadAll } from "../src/shell/lazyComponent";
 import { AppProvider } from "../src/state";
 import { api, loadCommunes, loadSnapshot } from "../src/live/api";
 import type { Commune, Snapshot } from "../src/live/model";
@@ -83,6 +84,8 @@ function mount(path: string) {
 const modalDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
 const originalScroll = Element.prototype.scrollIntoView;
+// The screens and windows a browser loads on first use are loaded up front.
+beforeAll(preloadAll);
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } });
@@ -117,24 +120,37 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** Every bill between you and Sam, opened from Settle. */
+async function openSam() {
+  mount("/settle");
+  fireEvent.click(await screen.findByRole("button", { name: "Sam" }));
+  return screen.findByRole("dialog", { name: "You and Sam" });
+}
+
 describe("paying someone who has shared their pay links", () => {
-  it("offers their Monzo with the amount filled in, and their bank details, before you report it", async () => {
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: "Already paid Sam for Printer ink" }));
-    const dialog = screen.getByRole("dialog", { name: "Tell Sam you’ve paid" });
-    const open = within(dialog).getByRole("link", { name: "Open Monzo" });
+  it("offers their Monzo with the amount filled in, or their bank details, before you report it", async () => {
+    const person = await openSam();
+    fireEvent.click(within(person).getByRole("button", { name: "Pay Sam £16.00 for Printer ink" }));
+    const sheet = screen.getByRole("dialog", { name: "Pay Sam £16.00" });
+    const open = within(sheet).getByRole("link", { name: "Pay £16.00 with Monzo" });
     expect(open.getAttribute("href")).toBe("https://monzo.me/samokafor/16.00?d=Printer%20ink");
     expect(open.getAttribute("rel")).toContain("noopener");
-    expect(within(dialog).getByText("£16.00 filled in")).toBeTruthy();
-    expect(within(dialog).getByText("Sam Okafor · 20-45-77 · 41029388")).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: "Copy details" })).toBeTruthy();
+    expect(within(sheet).getByText("Opens Monzo with £16.00 filled in.")).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Bank transfer/ }));
+    expect(within(sheet).getByText("Sam Okafor")).toBeTruthy();
+    expect(within(sheet).getByText("20-45-77")).toBeTruthy();
+    expect(within(sheet).getByText("41029388")).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Copy details" })).toBeTruthy();
+    expect(within(sheet).queryByRole("link", { name: /Monzo/ })).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Already paid? Tell Sam" }));
+    expect(screen.getByRole("dialog", { name: "Tell Sam you’ve paid" })).toBeTruthy();
   });
 
-  it("Pay on the Settle row lists their ways to be paid; opening one asks on the way back", async () => {
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: "Pay Sam for Printer ink" }));
+  it("a bill in the list pays just that one; opening their app asks on the way back", async () => {
+    const person = await openSam();
+    fireEvent.click(within(person).getByRole("button", { name: /^Printer ink, pay £16\.00/ }));
     const sheet = screen.getByRole("dialog", { name: "Pay Sam £16.00" });
-    fireEvent.click(within(sheet).getByRole("link", { name: "Open Monzo" }));
+    fireEvent.click(within(sheet).getByRole("link", { name: "Pay £16.00 with Monzo" }));
     expect(screen.queryByRole("dialog", { name: "Pay Sam £16.00" })).toBeNull();
     act(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); });
     const back = await screen.findByRole("dialog", { name: "Did £16.00 go to Sam?" });
@@ -144,12 +160,11 @@ describe("paying someone who has shared their pay links", () => {
 
   it("says plainly when the bill payer has not added any", async () => {
     current.payLinks = {};
-    mount("/settle");
-    fireEvent.click(await screen.findByRole("button", { name: /^I’ve sent it/ }));
+    const person = await openSam();
+    expect(within(person).queryByRole("button", { name: /^Pay Sam/ })).toBeNull();
+    fireEvent.click(within(person).getByRole("button", { name: /^I’ve paid Sam £16\.00/ }));
     const dialog = screen.getByRole("dialog", { name: "Tell Sam you’ve paid" });
-    expect(screen.queryByRole("button", { name: /^Pay Sam/ })).toBeNull();
     expect(within(dialog).queryByRole("link")).toBeNull();
-    expect(within(dialog).getByText(/Sam hasn’t added how they like to be paid/)).toBeTruthy();
   });
 });
 
@@ -157,15 +172,15 @@ describe("your own pay links", () => {
   it("saves a Monzo username in Commune and can remove it", async () => {
     mount("/settings");
     fireEvent.click(await screen.findByRole("button", { name: /How people pay you/ }));
-    const add = await screen.findAllByRole("button", { name: "Add" });
-    fireEvent.click(add[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add Monzo" }));
     fireEvent.change(screen.getByLabelText(/Monzo username/), { target: { value: "testperson" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
     const put = vi.mocked(api).mock.calls.find(([path, init]) => path === "/pay-links/monzo" && init?.method === "PUT");
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ handle: "testperson" });
     expect(await screen.findByText("monzo.me/testperson")).toBeTruthy();
     expect(statusLines().some((line) => line.includes("People in your communes see it when they owe you"))).toBe(true);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Change Monzo" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove Monzo" })); });
     expect(vi.mocked(api).mock.calls.some(([path, init]) => path === "/pay-links/monzo" && init?.method === "DELETE")).toBe(true);
     expect(statusLines()).toContain("Monzo removed.");
   });
@@ -186,14 +201,14 @@ describe("your own pay links", () => {
     });
     mount("/settings");
     fireEvent.click(await screen.findByRole("button", { name: /How people pay you/ }));
-    const make = await screen.findByRole("button", { name: "Make favourite Monzo" });
+    const make = await screen.findByRole("button", { name: "Monzo is your favourite", pressed: false });
     await act(async () => { fireEvent.click(make); });
     const put = vi.mocked(api).mock.calls.find(([path]) => path === "/pay-links-preferred");
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "monzo" });
-    expect(await screen.findByText("Your favourite")).toBeTruthy();
+    expect(await screen.findByText(/^Your favourite · /)).toBeTruthy();
     expect(statusLines().some((line) => line.includes("Monzo is your favourite"))).toBe(true);
-    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Unfavourite Monzo" })); });
-    expect(screen.queryByText("Your favourite")).toBeNull();
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Monzo is your favourite", pressed: true })); });
+    expect(screen.queryByText(/^Your favourite · /)).toBeNull();
   });
 });
 

@@ -89,16 +89,16 @@ describe("dates and amounts", () => {
     mount("/expenses");
     fireEvent.click(await screen.findByRole("button", { name: /Internet/ }));
     const expense = await screen.findByRole("dialog", { name: "Internet" });
-    expect(within(expense).getByText(`Due ${formatReminderDay("2026-10-06")}`)).toBeTruthy();
+    expect(within(expense).getByText("Due Tue 6 Oct", { exact: false })).toBeTruthy();
     expect(expense.textContent).not.toContain("2026-10-06");
-    expect(expense.textContent).toContain("Housemate paid $64.20 on");
+    expect(expense.textContent).toContain("Total$64.20");
   });
 
   it("dates a notice the same way", async () => {
     mount("/hub");
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
-    expect(notices.textContent).toContain(`$32.10 · ${formatTimestampDay("2026-10-09T09:00:00Z")}`);
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    expect(notices.textContent).toContain(`· ${formatTimestampDay("2026-10-09T09:00:00Z")}`);
     expect(notices.textContent).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
   });
 

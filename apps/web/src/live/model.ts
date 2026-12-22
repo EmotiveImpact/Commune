@@ -11,7 +11,6 @@ import type { OperationItem } from "../data/operations";
 import { notePreview } from "../data/notePresentation";
 import { addDays, timestampDay, todayIso } from "../data/operations";
 import { formatDay, formatMoney, netBalances, overallNet } from "@commune/core";
-import { FEATURES } from "../features";
 
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 /** Records that keep a commune's currency as it is, voided or archived ones too. */
@@ -322,52 +321,16 @@ export type LiveExpenseRow = Omit<ExpenseRow, "amountMinor" | "paidByUserId" | "
   voidReason: string | null;
   revisions: ExpenseRevision[];
 };
-export type LiveHub = Omit<Hub, "members" | "activity" | "now"> & {
+export type LiveHub = Omit<Hub, "members" | "activity"> & {
   currency: CurrencyCode;
   role: MemberRole;
   activityState?: "loading" | "error" | "ready";
   memberCount?: number;
   members: Array<Hub["members"][number] & { userId: string }>;
   activity: Array<Hub["activity"][number] & { type: ActivityType }>;
-  /** Needs you: what the viewer has to do here, in order (see needsYou). */
-  now: Need[];
-  /** What the viewer is waiting on others for, with nothing to do. */
-  waiting: Need[];
-  /** The viewer's outstanding shares here, and everyone's outstanding shares of bills the viewer paid, in minor units. */
-  youOweMinor: number;
-  owedToYouMinor: number;
-  /** Who has an outstanding share of a bill the viewer paid. */
-  owingYou: string[];
   /** Coming up: turns and regular bills in the next fortnight (see comingUp). */
   coming: Upcoming[];
-  /** This commune's week in a few words, for its card on Home (see communePulse). */
-  pulse?: { text: string; late: boolean };
 };
-
-/**
- * A commune's week in a few words, at most two things, the most pressing
- * first: late chores, overdue bills, then bills due this week. Failing those,
- * the next bill due; failing that, "Nothing due".
- */
-export function communePulse(snapshot: Snapshot, today = todayIso()): { text: string; late: boolean } {
-  const end = addDays(today, 6);
-  const unsettled = snapshot.expenses.filter((expense) => !expense.voidedAt && expense.dueOn && expense.shares.some((share) => share.settledMinor < share.amountMinor));
-  const lateChores = (snapshot.operations ?? []).filter((item) => item.kind === "task" && item.status === "open" && item.date < today).length;
-  const overdue = unsettled.filter((expense) => expense.dueOn! < today).length;
-  const thisWeek = unsettled.filter((expense) => expense.dueOn! >= today && expense.dueOn! <= end).length;
-  const parts = [
-    lateChores ? `${lateChores} late ${lateChores === 1 ? "chore" : "chores"}` : "",
-    overdue ? `${overdue} overdue ${overdue === 1 ? "bill" : "bills"}` : "",
-    thisWeek ? `${thisWeek} ${thisWeek === 1 ? "bill" : "bills"} this week` : "",
-  ].filter(Boolean);
-  if (parts.length) return { text: parts.slice(0, 2).join(" · "), late: Boolean(lateChores || overdue) };
-  const next = unsettled.filter((expense) => expense.dueOn! > end).sort((a, b) => a.dueOn!.localeCompare(b.dueOn!))[0];
-  if (!next) return { text: "Nothing due", late: false };
-  const [y1, m1, d1] = today.split("-").map(Number);
-  const [y2, m2, d2] = next.dueOn!.split("-").map(Number);
-  const days = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
-  return { text: `${next.title} due in ${days} days`, late: false };
-}
 
 /**
  * One row of "Coming up": a task's next turn or a regular bill's next date in
@@ -386,37 +349,6 @@ export type Upcoming = {
 };
 
 /**
- * One row of "Needs you". confirm: someone says they have sent a payment
- * only the viewer, the bill payer, can confirm. pay: the viewer's unpaid
- * share. task: the viewer's task, late or due today. pledge: the viewer's
- * pledge that is due. owed and reported wait on others: what people owe the
- * viewer, and a payment the viewer said they sent.
- */
-export type Need = {
-  kind: "confirm" | "pay" | "task" | "pledge" | "owed" | "reported";
-  go: "expense" | "operation" | "funds";
-  title: string;
-  /** Who and what, without the amount. */
-  when: string;
-  amount?: string;
-  /** The amount in minor units, where there is one. */
-  minor?: number;
-  dueOn?: string;
-  /** Past its date. */
-  late: boolean;
-  expenseId?: string;
-  operationId?: string;
-  fundId?: string;
-  /** The share it is about: the viewer's own (pay, reported) or one the viewer can confirm. */
-  shareId?: string;
-  /** The other person: who paid the bill (pay, reported) or who says they sent it (confirm). */
-  person?: string;
-  /** Everyone who still owes the viewer for this bill (owed). */
-  people?: string[];
-  /** The payment to confirm. */
-  report?: PaymentReport;
-};
-/**
  * The name of anyone a snapshot knows, former members included (0031). With
  * left, someone who is no longer a member is named "(left)", where a screen
  * needs to make that clear. Only someone the snapshot does not know gets the
@@ -429,7 +361,7 @@ export function personName(members: Member[] | undefined, userId: string | null 
   return options.left && member.active === false ? `${member.name} (left)` : member.name;
 }
 
-/** Turns and regular bills from today to 13 days on, soonest first. The viewer's own task due today is in Needs you. */
+/** Turns and regular bills from today to 13 days on, soonest first. The viewer's own task due today is already in Home's list (see data/standing). */
 export function comingUp(snapshot: Snapshot, viewerId: string, today = todayIso()): Upcoming[] {
   const currency = snapshot.commune.currency;
   const last = addDays(today, 13);
@@ -453,24 +385,6 @@ export function comingUp(snapshot: Snapshot, viewerId: string, today = todayIso(
   return rows.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 }
 
-const NEED_ORDER: Need["kind"][] = ["confirm", "pay", "task", "pledge", "owed", "reported"];
-/** Actions in their order, then the earliest date first; anything undated after the dated ones. */
-export function compareNeeds(a: Need, b: Need): number {
-  return NEED_ORDER.indexOf(a.kind) - NEED_ORDER.indexOf(b.kind) || (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999");
-}
-function namesList(names: string[]): string {
-  return names.length < 3 ? names.join(" and ") : `${names.length} people`;
-}
-
-/**
- * "Needs you", one rule for Home and This Hub. Actions first, in this order:
- * payments someone says they have sent, which only the bill payer can
- * confirm; the viewer's unpaid shares; their tasks that are late or due
- * today; then their pledges that are due. "Waiting on others" holds what
- * people owe the viewer, and payments the viewer said they sent, while
- * there is nothing for the viewer to do. A summary snapshot keeps pending
- * payment reports (0039), so Home sees them for every commune.
- */
 /** Owed both ways: say where that leaves the viewer, so the two figures never read as opposite answers. */
 function overallLine(netMinor: number, currency: CurrencyCode): string {
   if (netMinor > 0) return `, so you’re ${money(netMinor, currency)} ahead overall`;
@@ -478,66 +392,6 @@ function overallLine(netMinor: number, currency: CurrencyCode): string {
   return ", so you’re even overall";
 }
 
-export function needsYou(snapshot: Snapshot, viewerId: string, today = todayIso()): { actions: Need[]; waiting: Need[] } {
-  const currency = snapshot.commune.currency;
-  const nameOf = (userId: string) => personName(snapshot.members, userId, "a former member", { left: true });
-  const actions: Need[] = [];
-  const waiting: Need[] = [];
-  for (const expense of snapshot.expenses) {
-    if (expense.voidedAt) continue;
-    const dueOn = expense.dueOn ?? undefined;
-    const late = !!dueOn && dueOn < today;
-    const base = { go: "expense" as const, title: expense.title, expenseId: expense.id, dueOn, late };
-    const owing: Array<{ userId: string; minor: number }> = [];
-    for (const share of expense.shares) {
-      const outstanding = share.amountMinor - share.settledMinor;
-      if (share.userId === expense.paidByUserId || outstanding <= 0) continue;
-      const report = share.paymentReports?.find((item) => item.status === "pending");
-      if (expense.paidByUserId === viewerId) {
-        if (report) {
-          actions.push({ ...base, kind: "confirm", when: `${nameOf(share.userId)} says they sent it`, amount: money(report.amountMinor, currency),
-            minor: report.amountMinor, shareId: share.id, person: share.userId, report });
-        } else {
-          owing.push({ userId: share.userId, minor: outstanding });
-        }
-      } else if (share.userId === viewerId) {
-        const payer = nameOf(expense.paidByUserId);
-        const yours = { shareId: share.id, person: expense.paidByUserId };
-        if (report) {
-          waiting.push({ ...base, ...yours, kind: "reported", when: `You said you sent it · waiting for ${payer}`, amount: money(report.amountMinor, currency),
-            minor: report.amountMinor });
-        } else {
-          actions.push({ ...base, ...yours, kind: "pay", when: `You owe ${payer}${late ? " · overdue" : ""}`, amount: money(outstanding, currency),
-            minor: outstanding });
-        }
-      }
-    }
-    if (owing.length) {
-      const who = namesList(owing.map((item) => nameOf(item.userId)));
-      const minor = owing.reduce((total, item) => total + item.minor, 0);
-      waiting.push({ ...base, kind: "owed", when: `${who.charAt(0).toUpperCase()}${who.slice(1)} ${owing.length === 1 ? "owes" : "owe"} you`,
-        amount: money(minor, currency), minor, people: owing.map((item) => item.userId) });
-    }
-  }
-  for (const item of snapshot.operations ?? []) {
-    if (item.kind !== "task" || item.status !== "open" || item.assigneeId !== viewerId || item.date > today) continue;
-    const late = item.date < today;
-    actions.push({ kind: "task", go: "operation", title: item.title, when: late ? "Overdue · your turn" : "Your turn today",
-      operationId: item.id, dueOn: item.date, late });
-  }
-  // Pledges wait while Funds is switched off.
-  for (const fund of FEATURES.funds ? snapshot.funds : []) {
-    if (fund.archivedAt) continue;
-    for (const pledge of fund.commitments) {
-      if (pledge.cancelledAt || pledge.userId !== viewerId || pledge.amountMinor <= pledge.contributedMinor || pledge.dueOn > today) continue;
-      const late = pledge.dueOn < today;
-      const remaining = pledge.amountMinor - pledge.contributedMinor;
-      actions.push({ kind: "pledge", go: "funds", title: fund.name, when: `Remaining on your pledge${late ? " · overdue" : ""}`,
-        amount: money(remaining, currency), minor: remaining, fundId: fund.id, dueOn: pledge.dueOn, late });
-    }
-  }
-  return { actions: actions.sort(compareNeeds), waiting: waiting.sort(compareNeeds) };
-}
 export type ActivityEventKind = "funds" | "members" | "recurring" | "templates" | "notes" | "operations" | "expenses" | "announcements";
 /** The record type an event's area suggests, while the database does not name one (before 0039). */
 const EVENT_TYPES: Record<ActivityEventKind, ActivityType> = {
@@ -618,7 +472,6 @@ export function hubFromSnapshot(
   const moves: Hub["moves"] = [];
   let youOwe = 0;
   let youAreOwed = 0;
-  const owingYou = new Set<string>();
   for (const expense of snapshot.expenses) {
     for (const share of expense.shares) {
       if (share.userId === expense.paidByUserId) continue;
@@ -636,7 +489,6 @@ export function hubFromSnapshot(
         });
       } else if (expense.paidByUserId === viewer.id) {
         youAreOwed += due;
-        owingYou.add(share.userId);
         moves.push({
           go: "settle",
           arrow: "→",
@@ -698,7 +550,6 @@ export function hubFromSnapshot(
     title: note.title,
     when: notePreview(note),
   }));
-  const needs = needsYou(source, viewer.id, today);
   return {
     id: commune.id,
     currency,
@@ -732,13 +583,7 @@ export function hubFromSnapshot(
       // A date that has passed says so rather than reading as still to come.
       { go: "expenses", tone: "ink", kicker: "Next due", num: nextDue?.dueOn ? nextDue.dueOn < today ? `Overdue since ${dateLabel(nextDue.dueOn, today)}` : dateLabel(nextDue.dueOn, today) : "-", hint: nextDue?.name ?? "No dated open bills" },
     ],
-    now: needs.actions,
-    waiting: needs.waiting,
-    youOweMinor: youOwe,
-    owedToYouMinor: youAreOwed,
-    owingYou: [...owingYou],
     coming: comingUp(source, viewer.id, today),
-    pulse: communePulse(snapshot, today),
     moves,
     members,
     activity: [...snapshot.expenses.map((expense) => ({

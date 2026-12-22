@@ -415,7 +415,7 @@ function ExpensePaid() {
   if (!selectedExpense) {
     return (
       <section className="a-window">
-        <p className="a-window-note">That expense isn’t in this hub.</p>
+        <p className="a-window-note">That bill isn’t in this commune.</p>
       </section>
     );
   }

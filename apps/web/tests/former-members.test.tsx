@@ -75,7 +75,7 @@ beforeEach(() => {
     splitTemplates: [{ id: "template-1", name: "Thirds", method: "Equal", createdBy: user.id, archivedAt: null,
       participants: [{ userId: user.id, value: "" }, { userId: "user-3", value: "" }] }],
     announcements: [{ id: "announcement-1", title: "Boiler service", body: "", authorId: "user-3",
-      createdAt: "2026-10-06T09:00:00.000Z", needsAcknowledgement: false, acknowledgements: [] }],
+      createdAt: new Date().toISOString(), needsAcknowledgement: false, acknowledgements: [] }],
     notifications: [{
       id: "notice-1", kind: "payment-reported", sourceId: "share-3", amountMinor: 500, communeId: commune.id, senderUserId: "user-3",
       expenseId: "expense-1", title: "Cleaner", detail: null, createdAt: "2026-10-02T09:00:00Z", readAt: null,
@@ -112,12 +112,11 @@ describe("naming people", () => {
 
   it("names someone who has left on Settle, in what they owe and what they paid back", async () => {
     mount("/settle");
-    const owed = await screen.findByRole("region", { name: "You’re owed" });
-    expect(within(owed).getByText("Lee Lane (left) owes you")).toBeTruthy();
-    expect(within(owed).getByRole("button", { name: "Confirm received from Lee Lane for Cleaner" })).toBeTruthy();
-    const owe = screen.getByRole("region", { name: "You owe" });
-    expect(within(owe).getByText("You owe Lee Lane (left)")).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Recent repayments" })).getByText("Lee Lane (left) to you")).toBeTruthy();
+    expect(within(await screen.findByRole("region", { name: "Recent repayments" })).getByText("Lee paid you back")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lee Lane" }));
+    const person = screen.getByRole("dialog", { name: "You and Lee" });
+    expect(within(within(person).getByRole("region", { name: "Lee owes you" })).getByText("Cleaner")).toBeTruthy();
+    expect(within(within(person).getByRole("region", { name: "You owe Lee" })).getByText("Paint")).toBeTruthy();
     expect(screen.queryByText(/former member/i)).toBeNull();
   });
 
@@ -126,10 +125,10 @@ describe("naming people", () => {
     await screen.findByRole("heading", { name: "Expenses" });
     await act(async () => app.go("expense", { expense: "expense-2" }));
     const paint = await screen.findByRole("dialog", { name: "Paint" });
-    expect(within(paint).getByText(/^Lee Lane \(left\) paid £20\.00/)).toBeTruthy();
+    expect(within(paint).getByText("Lee (left)")).toBeTruthy();
     await act(async () => app.go("expense", { expense: "expense-1" }));
     const cleaner = await screen.findByRole("dialog", { name: "Cleaner" });
-    expect(within(cleaner).getByText("Lee Lane (left)")).toBeTruthy();
+    expect(within(cleaner).getByText("Lee (left)")).toBeTruthy();
   });
 
   it("names them on recurring bills and pledges", async () => {
@@ -140,7 +139,7 @@ describe("naming people", () => {
       { id: "pledge-1", userId: "user-3", amountMinor: 5000, contributedMinor: 1000, dueOn: "2026-10-01", cancelledAt: null, contributions: [] },
     ] }];
     mount("/recurring");
-    expect(await screen.findByText(/paid by Lee Lane \(left\)/)).toBeTruthy();
+    expect(await screen.findByText(/Lee pays/)).toBeTruthy();
     await act(async () => app.go("funds"));
     fireEvent.click(await screen.findByRole("button", { name: "View fund Boiler fund" }));
     const fund = await screen.findByRole("dialog", { name: "Boiler fund" });
@@ -152,9 +151,9 @@ describe("naming people", () => {
     expect(await screen.findByText(/Equal · Maya Chen, Lee Lane \(left\)/)).toBeTruthy();
     await act(async () => app.go("hub"));
     const announcements = await screen.findByRole("region", { name: "Announcements" });
-    expect(within(announcements).getByText(/^Lee Lane · /)).toBeTruthy();
+    expect(within(announcements).getByText(/^Lee · /)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
-    const notices = await screen.findByRole("dialog", { name: "Notices" });
-    expect(within(notices).getByText(/Lee Lane says they sent £5\.00/)).toBeTruthy();
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    expect(within(notices).getByText(/Lee \(left\) · £5\.00/)).toBeTruthy();
   });
 });

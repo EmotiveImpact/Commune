@@ -6,7 +6,8 @@ import { App } from "../src/App";
 import { preloadAll } from "../src/shell/lazyComponent";
 import { AppProvider } from "../src/state";
 import { api, loadCommunes, loadSnapshot, post } from "../src/live/api";
-import { comingUp, needsYou, type Commune, type PaymentReport, type Snapshot } from "../src/live/model";
+import { comingUp, type Commune, type PaymentReport, type Snapshot } from "../src/live/model";
+import { needs, needsYou, recorded, waiting } from "../src/data/standing";
 import { toastText } from "./toast";
 
 vi.mock("../src/live/api", async (importOriginal) => ({
@@ -14,9 +15,10 @@ vi.mock("../src/live/api", async (importOriginal) => ({
   api: vi.fn(), post: vi.fn(), loadCommunes: vi.fn(), loadSnapshot: vi.fn(),
 }));
 
-// "Needs you" is one rule on Home and This Hub: payments someone says they
-// have sent (only the bill payer can confirm them), your unpaid shares, your
-// late jobs, then your pledges due. What others owe you waits separately.
+// What needs you is one rule on Home and This Hub (data/standing.ts), the
+// phone app's: what is overdue, then payments someone says they have sent
+// (only the bill payer can confirm them), then the rest by date. What others
+// owe you waits separately.
 // It is Friday 9 October 2026.
 const today = "2026-10-09";
 const user = { id: "me", name: "Maya Chen", email: "maya@example.test", emailVerified: true };
@@ -77,33 +79,31 @@ const tripSummary = () => ({ ...snapshotOf(trip, {
   expenses: [expense("ferry", "Ferry", "me", "2026-10-30", [share("me", 2500, 2500), share("ben", 2500, 0, [pending("ben", 2500)])])],
 }), detail: "summary" as const });
 
-const rows = (need: { title: string; kind: string; when: string; amount?: string }[]) => need.map((item) => [item.kind, item.title, item.when, item.amount]);
-
 // The screens and windows a browser loads on first use are loaded up front,
 // so each test sees them drawn at once.
 beforeAll(preloadAll);
-describe("the Needs you rule", () => {
-  it("puts payments to confirm first, then shares to pay, late and today's tasks, then pledges due", () => {
-    const { actions } = needsYou(homeSnapshot(), "me", today);
-    expect(rows(actions)).toEqual([
-      ["confirm", "Electricity", "Ben Baker says they sent it", "£20.00"],
-      ["pay", "Internet", "You owe Ben Baker · overdue", "£15.00"],
-      ["pay", "Water", "You owe Cat Cole", "£8.00"],
-      ["task", "Bins", "Overdue · your turn", undefined],
-      ["task", "Hoover", "Your turn today", undefined],
-      ["pledge", "Boiler", "Remaining on your pledge · overdue", "£60.00"],
+describe("what needs you", () => {
+  const snapshots = () => [homeSnapshot()];
+
+  it("puts what is overdue first, then payments to confirm, then the rest, with undated bills apart", () => {
+    const { items, undated } = needsYou(needs(snapshots(), "me", today), waiting(snapshots(), "me", today));
+    expect(items.map((item) => item.kind === "confirm"
+      ? ["confirm", item.entry.title, item.entry.debtors.filter((debtor) => debtor.pending).map((debtor) => debtor.name).join()]
+      : [item.need.kind, item.need.title, item.need.status.text])).toEqual([
+      ["share", "Internet", "8 days overdue"],
+      ["task", "Bins", "2 days overdue"],
+      ["confirm", "Electricity", "Ben Baker"],
+      ["task", "Hoover", "Today"],
     ]);
-    expect(actions.map((item) => item.late)).toEqual([false, true, false, true, false, true]);
+    expect(undated.map((need) => [need.title, need.payerName, need.amountMinor])).toEqual([["Water", "Cat Cole", 800]]);
   });
 
   it("keeps what others owe you, and what you said you sent, waiting on them", () => {
-    const { waiting } = needsYou(homeSnapshot(), "me", today);
-    expect(rows(waiting)).toEqual([
-      // Ben's report is to confirm; Cat's share is still owed.
-      ["owed", "Electricity", "Cat Cole owes you", "£20.00"],
-      ["owed", "Takeaway", "3 people owe you", "£30.00"],
-      ["reported", "Rent", "You said you sent it · waiting for Cat Cole", "£500.00"],
+    expect(waiting(snapshots(), "me", today).map((entry) => [entry.title, entry.debtors.map((debtor) => [debtor.name, debtor.amountMinor, Boolean(debtor.pending)])])).toEqual([
+      ["Electricity", [["Ben Baker", 2000, true], ["Cat Cole", 2000, false]]],
+      ["Takeaway", [["Ben Baker", 1000, false], ["Cat Cole", 1000, false], ["Lee Lane", 1000, false]]],
     ]);
+    expect(recorded(snapshots(), "me").map((item) => [item.title, item.payerName, item.amountMinor])).toEqual([["Rent", "Cat Cole", 50000]]);
   });
 });
 
@@ -180,58 +180,45 @@ afterEach(() => {
 
 const readAgain = () => vi.mocked(loadSnapshot).mock.calls.map(([commune]) => commune.id);
 
-// A Home row: its title, commune, who and what, amount and when.
-const row = (item: HTMLElement) => [item.querySelector(".c-home-row-title")?.textContent, item.querySelector(".c-home-place")?.textContent,
-  item.querySelector(".c-home-row-meta > span:last-child")?.textContent, item.querySelector(".c-home-row-fig strong")?.textContent ?? null,
-  item.querySelector(".c-home-state")?.textContent ?? null];
+/** A list's rows: the title, everything under it, and what the button on the right says. */
+const rows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((item) => item.matches(".r-row")).map((item) => [
+  item.querySelector(".r-row-title")?.textContent, item.querySelector(".r-row-meta")?.textContent, item.querySelector(".r-row-right")?.textContent ?? ""]);
 
-describe("Needs you on Home", () => {
-  it("puts the first thing first, then every commune's actions by when, then what others owe, more quietly", async () => {
+describe("What needs you on Home", () => {
+  it("puts the first thing on its own, then every commune's list, then what others owe", async () => {
     mount("/");
-    const next = await screen.findByRole("article", { name: "Electricity" });
-    expect(within(next).getByText("1 of 7")).toBeTruthy();
-    expect(within(next).getByText("Our home · Ben Baker says they sent it")).toBeTruthy();
-    expect(within(next).getByRole("button", { name: "Confirm £20.00 received" })).toBeTruthy();
-    expect(within(next).getByRole("button", { name: "Not received" })).toBeTruthy();
+    const next = await screen.findByRole("article", { name: "Internet" });
+    expect(within(next).getByText("1 of 4")).toBeTruthy();
+    expect(within(next).getByText("Our home · your share")).toBeTruthy();
+    expect(within(next).getByText("8 days overdue")).toBeTruthy();
+    expect(within(next).getByRole("button", { name: "I’ve paid Ben £15.00" })).toBeTruthy();
 
-    // Chores due are ticked off from Home, in whichever commune they are.
-    const chores = screen.getByRole("region", { name: "Today" });
-    expect([...chores.querySelectorAll<HTMLElement>(".c-home-row-title")].map((title) => title.textContent)).toEqual(["Bins", "Hoover"]);
-    expect(within(chores).getByRole("checkbox", { name: "Mark Bins done" })).toBeTruthy();
-    expect(within(chores).getByRole("checkbox", { name: "Mark Hoover done" })).toBeTruthy();
-    expect(within(chores).getByText("2 days overdue")).toBeTruthy();
+    const list = screen.getByRole("region", { name: /^Also needs you/ });
+    await within(list).findByText("Ferry");
+    expect(rows(list)).toEqual([
+      ["Bins", "Our home · 2 days overdue", "Mark Bins done"],
+      ["Electricity", "Sent by BenOur home", "Confirm £20.00"],
+      ["Ferry", "Sent by BenLisbon trip", "Confirm €25.00"],
+      ["Hoover", "Our home · today", "Mark Hoover done"],
+    ]);
+    // Chores are ticked off from Home, in whichever commune they are.
+    expect(within(list).getByRole("checkbox", { name: "Mark Bins done" })).toBeTruthy();
+    expect(within(list).getByRole("checkbox", { name: "Mark Hoover done" })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Water, £8.00, has no due date." })).toBeTruthy();
 
-    const needs = screen.getByRole("region", { name: "Still to pay" });
-    const groups = [...needs.querySelectorAll<HTMLElement>(".c-home-group")].map((group) =>
-      [group.querySelector("h3")?.firstChild?.textContent?.trim(), [...group.querySelectorAll<HTMLElement>(".c-home-row")].map(row)]);
-    expect(groups).toEqual([
-      ["Overdue", [
-        ["Internet", "Our home", "You owe Ben Baker", "£15.00", "8 days overdue"],
-        ["Boiler", "Our home", "Remaining on your pledge", "£60.00", "4 days overdue"],
-      ]],
-      ["No due date", [["Water", "Our home", "You owe Cat Cole", "£8.00", null]]],
-    ]);
-    // Payments act where they are; a pledge opens its record.
-    expect(within(needs).getAllByRole("button").filter((button) => button.classList.contains("c-home-btn")).map((button) => button.textContent)).toEqual([
-      "I’ve paid Ben Baker for Internet", "Open Boiler", "I’ve paid Cat Cole for Water",
-    ]);
-    // Three rows fit a phone, so nothing is folded away.
-    expect(needs.querySelectorAll(".is-extra-phone")).toHaveLength(0);
-    expect(within(needs).queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
+    const others = screen.getByRole("region", { name: /^Waiting on others/ });
+    expect(rows(others)).toEqual([["Takeaway", "No due date", "£30.00"]]);
+  });
 
-    // A payment someone says they sent sits with what others owe, with Confirm on the row.
-    const waiting = screen.getByRole("region", { name: "Waiting on others" });
-    await within(waiting).findByText("Ferry");
-    expect(within(waiting).getByText("£50.00")).toBeTruthy();
-    expect([...waiting.querySelectorAll<HTMLElement>(".c-home-row")].map(row)).toEqual([
-      // The trip's report waits on Maya now, whenever its bill is due.
-      ["Ferry", "Lisbon trip", "Ben Baker says they sent it", "€25.00", null],
-      ["Electricity", "Our home", "Cat Cole owes you", "£20.00", "Due 20 Oct"],
-      ["Takeaway", "Our home", "3 people owe you", "£30.00", null],
-      ["Rent", "Our home", "You said you sent it · waiting for Cat Cole", "£500.00", "Due Thu"],
-    ]);
-    expect(within(waiting).getAllByRole("button").filter((button) => button.classList.contains("c-home-btn")).map((button) => button.textContent))
-      .toEqual(["Confirm €25.00 from Ben Baker"]);
+  it("steps through what needs you, one at a time", async () => {
+    mount("/");
+    await screen.findByRole("article", { name: "Internet" });
+    fireEvent.click(screen.getByRole("button", { name: "Next step" }));
+    const chore = screen.getByRole("article", { name: "Bins" });
+    expect(within(chore).getByText("2 of 4")).toBeTruthy();
+    expect(within(chore).getByRole("button", { name: "Mark Bins done" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
+    expect(screen.getByRole("article", { name: "Internet" })).toBeTruthy();
   });
 
   it("says where Maya stands per currency, never adding pounds to euros", async () => {
@@ -239,27 +226,25 @@ describe("Needs you on Home", () => {
     vi.mocked(loadSnapshot).mockImplementation(async (commune) => commune.id === home.id ? homeSnapshot() : { ...tripSummary(),
       expenses: [...tripSummary().expenses, expense("tram", "Tram passes", "ben", "2026-10-12", [share("ben", 1200, 1200), share("me", 1200)])] });
     mount("/");
-    const standing = await screen.findByRole("heading", { name: "You owe £523.00 and €12.00 across two communes." });
-    expect(standing.parentElement?.querySelector(".c-home-sub")?.textContent)
-      .toBe("You’re owed £70.00 and €25.00, so in pounds you owe £453.00 and in euros you’re €13.00 ahead. Three things are overdue, the oldest eight days.");
+    const standing = await screen.findByRole("heading", { name: "You owe £23.00 and €12.00." });
+    expect(standing.parentElement?.querySelector(".c-home-sub")?.textContent).toBe("You’re owed £70.00 and €25.00, so in pounds you’re £47.00 ahead and in euros you’re €13.00 ahead. Two things are overdue.");
     // The bar names the page; the sentence is Home's own heading.
     expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
     // A phone's bar shows the wordmark on every page, as the phone app does; the h1 names the page.
     expect(within(screen.getByRole("banner")).getByRole("button", { name: "Commune, Home" }).textContent).toBe("commune.");
-    // Home's top bar adds an expense, as drawn (a phone adds from the Hub).
-    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Add expense" }));
-    expect(await screen.findByRole("dialog", { name: "Add expense" })).toBeTruthy();
+    // Home's top bar adds a bill, as drawn (a phone adds from the Hub).
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Add a bill" }));
+    expect(await screen.findByRole("dialog", { name: "Add a bill" })).toBeTruthy();
   });
 
   it("tells the bill payer from Home, then reads the share's own commune again", async () => {
     vi.mocked(post).mockResolvedValue({ duplicate: false });
     mount("/");
     await screen.findByText("Ferry");
-    const needs = screen.getByRole("region", { name: "Still to pay" });
     vi.mocked(loadSnapshot).mockClear();
-    fireEvent.click(within(needs).getByRole("button", { name: "I’ve paid Ben Baker for Internet" }));
-    const dialog = await screen.findByRole("dialog", { name: "Tell Ben Baker you’ve paid" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tell Ben Baker" }));
+    fireEvent.click(within(screen.getByRole("article", { name: "Internet" })).getByRole("button", { name: "I’ve paid Ben £15.00" }));
+    const dialog = await screen.findByRole("dialog", { name: "Tell Ben you’ve paid" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tell Ben" }));
     await waitFor(() => expect(toastText()).toBe("Recorded. Ben will confirm your £15.00."));
     expect(post).toHaveBeenCalledWith("/shares/share-me-1500/payment-reports", expect.objectContaining({ amountMinor: 1500, sentOn: today }));
     expect(readAgain()).toEqual(["home-1"]);
@@ -268,10 +253,9 @@ describe("Needs you on Home", () => {
   it("confirms a payment in another commune where it sits, and reads that commune again", async () => {
     vi.mocked(post).mockResolvedValue({ outstandingMinor: 0 });
     mount("/");
-    const waiting = await screen.findByRole("region", { name: "Waiting on others" });
-    await within(waiting).findByText("Ferry");
+    const confirm = await screen.findByRole("button", { name: "Confirm Ben paid €25.00 for Ferry" });
     vi.mocked(loadSnapshot).mockClear();
-    fireEvent.click(within(waiting).getByRole("button", { name: "Confirm €25.00 from Ben Baker" }));
+    fireEvent.click(confirm);
     const dialog = await screen.findByRole("dialog", { name: "Confirm €25.00 received?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm Ben’s €25.00" }));
     await waitFor(() => expect(toastText()).toBe("Confirmed. Ben’s €25.00 is recorded as received."));
@@ -280,14 +264,14 @@ describe("Needs you on Home", () => {
   });
 });
 
-describe("Today on Home", () => {
+describe("Doing it from Home", () => {
   it("ticks off a chore in its own commune, checked against the date Home showed, with Undo", async () => {
     vi.mocked(post).mockResolvedValue({ id: "occurrence-bins", date: "2026-10-14", assigneeId: "me", turnOwnerId: "me", status: "open" });
     mount("/");
-    const chores = await screen.findByRole("region", { name: "Today" });
+    const list = await screen.findByRole("region", { name: /^Also needs you/ });
     vi.mocked(loadSnapshot).mockClear();
-    fireEvent.click(within(chores).getByRole("checkbox", { name: "Mark Bins done" }));
-    await waitFor(() => expect(toastText()).toBe("Bins is done."));
+    fireEvent.click(within(list).getByRole("checkbox", { name: "Mark Bins done" }));
+    await waitFor(() => expect(toastText()).toBe("Bins marked done."));
     expect(post).toHaveBeenCalledWith("/operations/bins/occurrences", expect.objectContaining({ action: "completed", expectedDate: "2026-10-07", today }));
     expect(readAgain()).toEqual(["home-1"]);
   });
@@ -303,13 +287,13 @@ describe("Today on Home", () => {
     withLinks([monzo, bank]);
     mount("/");
     const next = await screen.findByRole("article", { name: "Internet" });
-    expect(within(next).getByText("Monzo · Bank transfer")).toBeTruthy();
     fireEvent.click(within(next).getByRole("button", { name: "Pay Ben £15.00" }));
     const sheet = await screen.findByRole("dialog", { name: "Pay Ben £15.00" });
-    expect(within(sheet).getByRole("link", { name: "Open Monzo" }).getAttribute("href")).toBe("https://monzo.me/benbaker/15.00?d=Internet");
+    expect(within(sheet).getByRole("link", { name: "Pay £15.00 with Monzo" }).getAttribute("href")).toBe("https://monzo.me/benbaker/15.00?d=Internet");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Bank transfer/ }));
     expect(within(sheet).getByRole("button", { name: "Copy details" })).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("button", { name: "I’ve already paid, tell Ben" }));
-    expect(await screen.findByRole("dialog", { name: "Tell Ben Baker you’ve paid" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Already paid? Tell Ben" }));
+    expect(await screen.findByRole("dialog", { name: "Tell Ben you’ve paid" })).toBeTruthy();
   });
 
   it("with a favourite, one button opens it, and coming back asks whether it went", async () => {
@@ -320,8 +304,8 @@ describe("Today on Home", () => {
     const open = within(next).getByRole("link", { name: /^Pay £15\.00 with Monzo/ });
     expect(open.getAttribute("href")).toBe("https://monzo.me/benbaker/15.00?d=Internet");
     expect(open.getAttribute("target")).toBe("_blank");
-    expect(within(next).getByRole("button", { name: "Other ways (1)" })).toBeTruthy();
-    expect(within(next).getByRole("button", { name: "Already paid" })).toBeTruthy();
+    expect(within(next).getByRole("button", { name: "Other ways to pay Ben" })).toBeTruthy();
+    expect(within(next).getByRole("button", { name: "Already paid Ben" })).toBeTruthy();
     fireEvent.click(open);
     // Nothing is asked until the person has been away and come back.
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -343,9 +327,8 @@ describe("Today on Home", () => {
 });
 
 describe("Coming up on Home", () => {
-  // Nothing needs Maya: Ben owes her for the bins bags, and the trip's gutters need someone.
+  // All square: nothing needs Maya, nobody owes her, and the trip's gutters need someone.
   const calm = () => snapshotOf(home, {
-    expenses: [expense("bags", "Bin bags", "me", "2026-10-20", [share("me", 400, 400), share("ben", 400)])],
     operations: [task("dust", "Dust", "2026-10-12", "ben")],
     recurringBills: [bill("netflix", "Netflix", "me", "2026-10-11", [{ userId: "me", amountMinor: 1000 }, { userId: "ben", amountMinor: 1000 }])],
   });
@@ -355,18 +338,17 @@ describe("Coming up on Home", () => {
     vi.mocked(loadSnapshot).mockImplementation(async (commune) => commune.id === home.id ? calm() : tripWithGutters());
     vi.mocked(post).mockResolvedValue({ id: "occurrence-1", date: "2026-10-14", assigneeId: "me", turnOwnerId: "me", status: "open" });
     mount("/");
-    const coming = await screen.findByRole("region", { name: "Coming up" });
+    const coming = await screen.findByRole("region", { name: /^Coming up/ });
     await within(coming).findByRole("button", { name: "Clear the gutters" });
-    expect([...coming.querySelectorAll<HTMLElement>(".c-home-row")].map(row)).toEqual([
-      ["Netflix", "Our home", "£20.00, you pay · £10.00 each", null, null],
-      ["Dust", "Our home", "Ben Baker’s turn", null, null],
-      ["Clear the gutters", "Lisbon trip", "nobody yet", null, null],
+    expect(rows(coming)).toEqual([
+      ["Netflix", "Our home · £20.00, you pay · £10.00 each", ""],
+      ["Dust", "Our home · Ben Baker’s turn", ""],
+      ["Clear the gutters", "Lisbon trip · nobody yet", "I’ll do it"],
     ]);
-    expect(within(coming).getByRole("button", { name: "Operations" })).toBeTruthy();
     // Only the task nobody holds can be taken from here.
-    expect(within(coming).getAllByRole("button", { name: /I’ll do it/ })).toHaveLength(1);
+    expect(within(coming).getAllByRole("button", { name: /I’ll do/ })).toHaveLength(1);
     vi.mocked(loadSnapshot).mockClear();
-    fireEvent.click(within(coming).getByRole("button", { name: "I’ll do it Clear the gutters" }));
+    fireEvent.click(within(coming).getByRole("button", { name: "I’ll do Clear the gutters" }));
     expect(await screen.findByText("Clear the gutters is yours now. Open the task to undo this.")).toBeTruthy();
     // A handover to Maya, checked against the task as Home saw it.
     expect(post).toHaveBeenCalledWith("/operations/gutters/handovers", expect.objectContaining({
@@ -376,23 +358,20 @@ describe("Coming up on Home", () => {
   });
 });
 
-describe("Your part on This Hub", () => {
-  it("leads with the first payment to act on, in Home's order, and keeps what others owe apart", async () => {
+describe("Money here on This Hub", () => {
+  it("lists what needs you in this commune in Home's order, then the week's chores", async () => {
     mount("/hub");
-    const part = await screen.findByRole("region", { name: "Your part" });
-    await within(part).findByText("Electricity");
-    // A payment someone says they sent comes first, with the answer on the button.
-    expect(within(part).getByText("Ben Baker says they sent it")).toBeTruthy();
-    expect(within(part).getByRole("button", { name: "Confirm £20.00 received" })).toBeTruthy();
-    expect(within(part).getByRole("button", { name: "Not received" })).toBeTruthy();
-    expect(within(part).getByRole("button", { name: "2 more to settle" })).toBeTruthy();
-    // Pledges stay with the viewer's part; tasks live in the week.
-    const pledge = within(part).getByRole("button", { name: /Boiler/ });
-    expect(pledge.querySelector("small")?.textContent).toBe("Remaining on your pledge · overdue · £60.00");
-    expect(within(part).getByText("3 waiting on others")).toBeTruthy();
+    const money = await screen.findByRole("region", { name: "Money here" });
+    await within(money).findByText("Electricity");
+    expect([...money.querySelectorAll("dl > div")].map((side) => side.textContent)).toEqual(["You owe£23.00", "Owed to you£70.00"]);
+    expect(rows(money)).toEqual([["Internet", "Ben · 8 days overdue", "Paid £15.00"], ["Electricity", "Sent by Ben", "Confirm £20.00"]]);
+    // The first is the card's one filled button.
+    expect([...money.querySelectorAll(".r-btn")].map((button) => button.classList.contains("is-primary"))).toEqual([true, false]);
     const week = screen.getByRole("region", { name: "This week" });
+    // What is late has the first place in the strip.
+    expect(within(week).getByRole("button", { name: "Late, 2 to do", pressed: true })).toBeTruthy();
     expect(within(week).getByRole("checkbox", { name: "Mark Bins done" })).toBeTruthy();
+    fireEvent.click(within(week).getByRole("button", { name: /^Today/ }));
     expect(within(week).getByRole("checkbox", { name: "Mark Hoover done" })).toBeTruthy();
   });
 });
-

@@ -90,7 +90,6 @@ export type Hub = {
   oweCta: string;
   credit: boolean;
   kpis: Array<{ go: ScreenId | WindowId; tone: string; kicker: string; num: string; hint: string }>;
-  now: Array<{ go: ScreenId | WindowId; pill: string; tag: string; title: string; when: string; expenseId?: string; operationId?: string; dueOn?: string }>;
   moves: SettlementMove[];
   members: Array<{
     userId?: string;

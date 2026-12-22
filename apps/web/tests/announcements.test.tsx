@@ -16,7 +16,7 @@ vi.mock("../src/live/api", async (importOriginal) => ({
 const user = { id: "user-1", name: "Test Person", email: "test@example.test", emailVerified: true };
 const notice: Announcement = {
   id: "notice-1", title: "Boiler service Thursday", body: "Please be in from 8.", authorId: "user-2",
-  createdAt: "2026-10-06T09:00:00.000Z", needsAcknowledgement: true, acknowledgements: [],
+  createdAt: new Date().toISOString(), needsAcknowledgement: true, acknowledgements: [],
 };
 let current: Snapshot;
 let app: AppState;
@@ -115,7 +115,7 @@ describe("announcements on This Hub", () => {
     expect(within(dialog).getByText("Add a title before posting.")).toBeTruthy();
     expect(vi.mocked(post)).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: " Window cleaner Friday " } });
-    fireEvent.change(within(dialog).getByLabelText("Details"), { target: { value: "Close the windows." } });
+    fireEvent.change(within(dialog).getByLabelText(/^Details/), { target: { value: "Close the windows." } });
     fireEvent.click(within(dialog).getByRole("checkbox"));
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Post announcement" })); });
     expect(within(dialog).getByRole("alert").textContent).toBe("Network failure");

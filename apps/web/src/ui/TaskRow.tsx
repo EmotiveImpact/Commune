@@ -29,7 +29,7 @@ export function useTaskActions() {
     busy, error, me,
     async done(item: OperationItem, communeId: string, doneBy?: DoneBy) {
       const result = await run(() => toggleOperation(item.id, doneBy, { communeId, date: item.date }), "Could not update the task. Please try again.");
-      if (result) showToast({ text: taskDoneCopy(item, doneBy, result), action: { label: "Undo", busyLabel: "Undoing…", undo: true, run: () => undo(result.occurrenceId, communeId) } });
+      if (result) showToast({ text: taskDoneCopy(item, doneBy, result), action: { label: "Undo", busyLabel: "Undoing…", undo: true, run: () => undo(result.occurrenceId, communeId, item.id) } });
     },
     async take(item: OperationItem, communeId: string) {
       // Taking a task nobody holds is a handover to yourself, checked against the task as it was seen.
@@ -37,10 +37,14 @@ export function useTaskActions() {
       if (result) showToast({ text: `${item.title} is yours now. Open the task to undo this.` });
     },
   };
-  async function undo(occurrenceId: string, communeId: string) {
+  async function undo(occurrenceId: string, communeId: string, taskId: string) {
     try {
       await undoOperation(occurrenceId, communeId);
       showToast({ text: "Undone. The task is back as it was." });
+      // Undo's own button has gone, so focus goes back to the one that ticked the task off.
+      window.setTimeout(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-task-done="${CSS.escape(taskId)}"]`)?.focus();
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not undo that. Please try again.");
     }
@@ -70,7 +74,7 @@ export function TaskRow({ communeId, operationId, meta, late = false, tinted = f
     title={item.title} late={tinted && late} onOpen={() => go("operation", { hub: communeId, operation: item.id })}
     meta={<>{late ? <State text={meta} tone="late" /> : <span>{meta}</span>}{task.error ? <span className="r-stand is-late" role="alert">{task.error}</span> : null}</>}
     right={open ? <label className="r-tick">
-      <input type="checkbox" checked={task.busy} disabled={task.busy} onChange={() => needsDoneBy(item, task.me) ? setAsking((value) => !value) : void task.done(item, communeId)} />
+      <input type="checkbox" data-task-done={item.id} checked={task.busy} disabled={task.busy} onChange={() => needsDoneBy(item, task.me) ? setAsking((value) => !value) : void task.done(item, communeId)} />
       {task.busy ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : null}
       <span className="c-visually-hidden">Mark {item.title} done</span>
     </label> : null}>

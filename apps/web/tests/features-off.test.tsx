@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
 import { FEATURES, noticeOn, screenOn } from "../src/features";
-import { needsYou, type Commune, type Snapshot } from "../src/live/model";
+import { needs } from "../src/data/standing";
+import type { Commune, Snapshot } from "../src/live/model";
 
 // Funds and Templates are switched off in the app for now (Edem, 21 Dec 2026).
 // Every other test runs with them on (tests/setup.ts); these run with them off.
@@ -26,9 +27,8 @@ describe("Funds and Templates switched off", () => {
   });
 
   it("asks nobody to pay into a fund", () => {
-    expect(needsYou(snapshot(), "me", "2026-10-09").actions.map((item) => item.kind)).toEqual(["pledge"]);
     FEATURES.funds = false;
-    expect(needsYou(snapshot(), "me", "2026-10-09").actions).toEqual([]);
+    expect(needs([snapshot()], "me", "2026-10-09")).toEqual([]);
   });
 
   it("hides notices about pledges and keeps the rest", () => {

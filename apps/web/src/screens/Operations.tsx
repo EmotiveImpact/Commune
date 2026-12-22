@@ -316,7 +316,7 @@ function ChoreRow({ item, today }: { item: OperationItem; today: string }) {
       </>}
       right={chore && unassigned
         ? <RowButton busy={task.busy} aria-label={`I’ll do ${item.title}`} onClick={() => void task.take(item, hub.id)}>I’ll do it</RowButton>
-        : due ? <RowButton busy={task.busy} aria-label={`Mark ${item.title} done`} onClick={() => void task.done(item, hub.id)}>Mark done</RowButton> : null}
+        : due ? <RowButton busy={task.busy} data-task-done={item.id} aria-label={`Mark ${item.title} done`} onClick={() => void task.done(item, hub.id)}>Mark done</RowButton> : null}
     />
   );
 }

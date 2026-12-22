@@ -146,18 +146,16 @@ describe("the activity log", () => {
     ]);
   });
 
-  it("gives Home's recent records their type, day and time", async () => {
+  it("says on Home what other people did lately, and when", async () => {
     mount("/");
-    const recent = (await screen.findByRole("heading", { name: "Recent activity" })).closest("section") as HTMLElement;
-    await within(recent).findByText("Ferry");
-    const rows = within(recent).getAllByRole("listitem");
-    expect(rows.map((row) => [row.querySelector("b")?.textContent, row.querySelector("b + span")?.textContent, row.querySelector("time")?.textContent]))
-      .toEqual([
-        ["Inspection", "Our home · Event · Created · Housemate Two", "Today, 14:05"],
-        ["Ferry", "Lisbon trip · Repayment · Repayment of €20.00 recorded · Housemate Two", "Today, 10:10"],
-        ["Router", "Our home · Note · Created · Housemate Two", "Yesterday, 09:30"],
-        ["Gas", "Our home · Expense · Housemate Two paid", "5 Oct, 19:45"],
-        ["Boiler", "Our home · Fund · Created · Housemate Two", "30 Dec 2025, 10:00"],
-      ]);
+    const recent = (await screen.findByRole("heading", { name: "Since you last looked" })).closest("section") as HTMLElement;
+    await within(recent).findByText(/Router/);
+    // The initials, then who, what and where. Repayments are said on the bill itself.
+    expect(within(recent).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "HTHousemate · Inspection: Created · Our homeToday",
+      "HTHousemate · Router: Created · Our homeWed",
+      "HTHousemate added Gas, £30.00, to Our home.Sun",
+      "HTHousemate · Boiler: Created · Our home30 Dec 2025",
+    ]);
   });
 });

@@ -633,14 +633,14 @@ export function aheadBy(owe: Totals, owed: Totals): Array<{ currency: CurrencyCo
     .map((currency) => ({ currency, netMinor: (owed[currency] ?? 0) - (owe[currency] ?? 0) }));
 }
 
-/** "so you’re £92.45 ahead overall", or "so in pounds you’re £92.45 ahead" when more than one currency is in play. */
+/** "you’re £92.45 ahead overall", or "in pounds you’re £92.45 ahead" when more than one currency is in play. */
 export function standingClause(net: { currency: CurrencyCode; netMinor: number }, manyCurrencies: boolean): string {
   const amount = money(Math.abs(net.netMinor), net.currency);
   const where = manyCurrencies ? `in ${currencyWord(net.currency)} ` : "";
   const end = manyCurrencies ? "" : " overall";
-  if (net.netMinor > 0) return `so ${where}you’re ${amount} ahead${end}`;
-  if (net.netMinor < 0) return `so ${where}you owe ${amount}${end}`;
-  return `so ${where}you’re even${end}`;
+  if (net.netMinor > 0) return `${where}you’re ${amount} ahead${end}`;
+  if (net.netMinor < 0) return `${where}you owe ${amount}${end}`;
+  return `${where}you’re even${end}`;
 }
 
 /**
