@@ -8,6 +8,8 @@
 
 /** Links in a message go to the web app, which works for people without the phone app. */
 export const APP_ORIGIN = "https://app.ourcommune.io";
+export const PRIVACY_URL = `${APP_ORIGIN}/privacy`;
+export const TERMS_URL = `${APP_ORIGIN}/terms`;
 
 /** The only kind of link the database stores (0045): a group invite link. */
 export const GROUP_LINK = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;

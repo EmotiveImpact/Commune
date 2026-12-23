@@ -30,8 +30,8 @@ export function OpeningCards() {
   const toAdd = useBillsToAdd();
   // One prompt for the first bill: the ones picked while setting up, or the story's nudge when none were.
   const showStory = !toAdd && !!story && !!snapshot && snapshot.expenses.length === 0;
-  // A commune whose plan has ended (or never started) on a real account: nothing is locked or deleted, it just asks.
-  const ended = plan && !plan.covered && (plan.status === "lapsed" || (plan.status === "none" && backend.mode === "server")) ? plan : null;
+  // A commune whose plan has ended (or never started) on a real account: nothing is locked or deleted, it just asks, once there are plans to pick.
+  const ended = billing.mode !== "closed" && plan && !plan.covered && (plan.status === "lapsed" || (plan.status === "none" && backend.mode === "server")) ? plan : null;
   if (!showStory && !toAdd && !day && !ended) return null;
   const pale = dark ? c.settled : "#dce8d3";
   return <Still index={0} style={{ gap: 12 }}>

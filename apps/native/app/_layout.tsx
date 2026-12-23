@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useFonts } from "expo-font";
@@ -20,6 +20,8 @@ import { SHEET_SCREEN } from "../src/ui/sheet";
 import { useTheme } from "../src/ui/theme";
 import { setFaceState } from "../src/ui/faces";
 import { usePrefs } from "../src/prefs";
+import { settleWorld, worldOf } from "../src/lib/thisPhone";
+import { useToast } from "../src/ui/toast";
 
 /**
  * After a pay link opens another app, coming back asks whether the money
@@ -60,6 +62,20 @@ function PayReturn() {
   return null;
 }
 
+/** Says so when a record saved with no signal was turned down once it was sent, so nobody thinks it is on the books. */
+function RefusedNote() {
+  const { refused, clearRefused } = useApp();
+  const toast = useToast();
+  useEffect(() => {
+    if (!refused.length) return;
+    const [first] = refused;
+    toast(refused.length > 1 ? `${refused.length} records you saved offline weren’t added. ${first.reason}`
+      : `${first.label ? `“${first.label}”` : "A record you saved offline"} wasn’t added. ${first.reason}`);
+    clearRefused();
+  }, [refused, clearRefused, toast]);
+  return null;
+}
+
 /** Tells avatars and cover photos whose account this is and which photos were chosen on this phone. */
 function useFaceState() {
   const { backend, user, snapshots } = useApp();
@@ -90,6 +106,7 @@ function Screens() {
   return <>
     <StatusBar style="light" />
     <PayReturn />
+    <RefusedNote />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
@@ -146,7 +163,13 @@ function Screens() {
 export default function Root() {
   // The design language's faces; the first frame waits for them so text never jumps.
   const [ready, fontError] = useFonts({ CommuneWordmark25: require("../assets/fonts/commune-wordmark-25.ttf"), CommuneWordmark36: require("../assets/fonts/commune-wordmark-36.ttf"), DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
-  if (!ready && !fontError) return null;
+  // Nothing reads the phone's storage until it is known to belong to the data this build shows.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    settleWorld(worldOf({ authUrl: process.env.EXPO_PUBLIC_NEON_AUTH_URL, api: process.env.EXPO_PUBLIC_COMMUNE_API }))
+      .catch(() => undefined).finally(() => setSettled(true));
+  }, []);
+  if ((!ready && !fontError) || !settled) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}>
     <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><BillingProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></BillingProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
   </GestureHandlerRootView>;

@@ -58,8 +58,9 @@ export function MenuShell({ children }: { children: ReactNode }) {
 
   // The menu pushes the screen left, flat, with no shrinking or rounding
   // (Edem, 7 Nov: clean animation, no morphs). Sheets leave the screen as it is.
+  // With Reduce Motion it fades where it stands, and moves aside once it can't be seen so taps reach the menu.
   const main = useAnimatedStyle(() => ({
-    transform: calm ? [] : [{ translateX: -travel * progress.value }],
+    transform: calm ? [{ translateX: progress.value === 1 ? -width : 0 }] : [{ translateX: -travel * progress.value }],
     opacity: calm ? interpolate(progress.value, [0, 1], [1, 0]) : 1,
   }));
   const dim = useAnimatedStyle(() => ({ opacity: progress.value * 0.35 }));

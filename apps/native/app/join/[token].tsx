@@ -50,7 +50,7 @@ export default function Join() {
     return () => { live = false; };
   }, [app.backend, token]);
 
-  const leave = () => router.replace(app.status === "signed-out" ? "/sign-in" : "/");
+  const leave = () => router.replace("/");
   const accept = async () => {
     setBusy(true); setError("");
     try {

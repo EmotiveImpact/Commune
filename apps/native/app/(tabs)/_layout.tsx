@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { ArrowRightLeft, House, LayoutGrid, ReceiptText } from "lucide-react-native";
 import { useApp } from "../../src/state";
+import { launchTo } from "../../src/opening/engine";
 import { useOpening } from "../../src/opening/store";
 import { Avatar, Button, T } from "../../src/ui/kit";
 import { MenuShell } from "../../src/ui/menu";
@@ -65,9 +66,15 @@ export default function TabsLayout() {
   const { c } = useTheme();
   const { status, error, refresh } = useApp();
   const opening = useOpening();
-  // The first time Commune opens, the opening flow comes first.
-  if (opening.loaded && !opening.done) return <Redirect href="/opening" />;
-  if (status === "signed-out") return <Redirect href="/sign-in" />;
+  const { backend, user } = useApp();
+  const go = launchTo({ mode: backend.mode, status, openingLoaded: opening.loaded, openingDone: opening.done, named: !!user?.name.trim() });
+  // Signed in from before (put back on the phone, or closed halfway through setting up): the opening is behind them. Not while signing out, which asks for the opening again.
+  const { save } = opening;
+  const settled = opening.loaded && !opening.done && !opening.signedOut && backend.mode === "server" && go === "stay" && status === "ready";
+  useEffect(() => { if (settled) save({ done: true, signedOut: false }); }, [settled, save]);
+  if (go === "opening") return <Redirect href="/opening" />;
+  if (go === "welcome-back") return <Redirect href="/opening?at=signin" />;
+  if (go === "sample-sign-in") return <Redirect href="/sign-in" />;
   if (status === "starting" || status === "loading" || !opening.loaded) {
     return <View style={{ flex: 1, backgroundColor: c.frame, alignItems: "center", justifyContent: "center", gap: 16 }}>
       <Text style={{ color: c.onFrame, fontSize: 34, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>

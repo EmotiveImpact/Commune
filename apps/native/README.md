@@ -171,11 +171,20 @@ for all three.
 - `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
   makes of them without building the app.
 
-TestFlight builds set none of the `EXPO_PUBLIC_NEON_*` values yet, so they run
-on the demo communes: sign-up and joining by code or QR work there against
-demo data, no email is sent (the code to type, 482913, shows on the code
-screen), and nothing reaches the hosted database. Pointing
-a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
+The `testflight` profile in `eas.json` names the live service (Neon Auth, the
+Data API and the email sender), so a TestFlight build signs in to real
+accounts: codes are emailed and what people record is saved for everyone.
+Builds up to 55 ran on the demo communes, where the code to type, 482913,
+shows on the code screen. For a sample build again, take the
+`EXPO_PUBLIC_NEON_*` and `EXPO_PUBLIC_COMMUNE_EMAIL_URL` lines out.
+
+What only makes sense beside one set of communes (the opening's picks, records
+waiting for a signal, receipts, covers, your own photo) is cleared when a
+phone moves between the demo and a server; light or dark, the lock and the
+Hub's layout stay (`src/lib/thisPhone.ts`). A second account signing in on the
+same phone starts without the first one's photo and covers, and a record saved
+offline is only ever sent by the account that made it (`src/lib/outbox.ts`).
+Coming back to the app reads everything again.
 
 Every new account confirms a number at sign-up, by sending Commune one
 WhatsApp message (`src/opening/screensNumber.tsx`) or, without WhatsApp, a
@@ -255,7 +264,10 @@ Standard, Pro and Collective are monthly subscriptions sold through the App
 Store and Google Play, with a one-week free introductory offer, managed by
 RevenueCat (`react-native-purchases` 11.1.1, the line that supports React
 Native 0.81). `src/billing.tsx` uses the store when the build has a key, and
-a pretend store (nothing charged) when it has none:
+a pretend store (nothing charged) on the demo when it has none. On real
+accounts without a key plans are "closed": the opening leaves out the plan
+steps, Your plan says plans aren't open yet, and nobody sees a pretend
+purchase. The keys:
 
 | Variable | What it is |
 | --- | --- |

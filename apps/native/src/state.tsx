@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { type Backend, type DeclinedInvite, type MyInvite, routedBackend, serverBackend } from "./lib/backend";
@@ -14,7 +14,9 @@ import { requestId, todayIso } from "./lib/format";
 import { usePrefs } from "./prefs";
 import { useReceipts } from "./receipts";
 import { parseBillItems, type BillItems } from "./lib/billItems";
-import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "./lib/outbox";
+import { OUTBOX_STORE, enqueue, flush, isNetworkError, ownQueue, parseOutbox, queuedPhotos, type Queued } from "./lib/outbox";
+import { OWNER_STORE, someoneElse } from "./lib/thisPhone";
+import { useOpening } from "./opening/store";
 import type { PayLink, PayLinkInput, PayProvider } from "./lib/payLinks";
 import { EMPTY_JOIN, type JoinCode, type JoinCodeKind, type JoinMode, type JoinState } from "./lib/joinCodes";
 import type { Commune, Snapshot, User } from "./lib/types";
@@ -47,6 +49,9 @@ export function chooseBackend(): Backend {
   const base = process.env.EXPO_PUBLIC_COMMUNE_API?.trim();
   return base ? serverBackend(base) : demoBackend();
 }
+
+/** Coming back to the app asks for what changed, but not more often than this. */
+const FRESH_FOR_MS = 5_000;
 
 type Status = "starting" | "signed-out" | "loading" | "ready" | "error";
 
@@ -86,6 +91,9 @@ type App = {
   online: boolean;
   /** Records made offline, waiting to send. */
   outbox: Queued[];
+  /** Waiting records the server said no to, with its reason, until they have been shown. */
+  refused: Array<{ label: string; reason: string }>;
+  clearRefused(): void;
   /** True while the outbox is sending. */
   sending: boolean;
   nudge(communeId: string, shareId: string): Promise<void>;
@@ -131,7 +139,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   const [status, setStatus] = useState<Status>("starting");
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
-  const { displayName } = usePrefs();
+  const prefs = usePrefs();
+  const { displayName } = prefs;
+  const opening = useOpening();
   // Read through a ref: keeping a photo redraws the receipts list, which must not restart the effects below.
   const receiptsNow = useReceipts();
   const receiptsRef = useRef(receiptsNow);
@@ -148,6 +158,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   const userRef = useRef<User | null>(null);
   const [online, setOnline] = useState(true);
   const [outbox, setOutbox] = useState<Queued[]>([]);
+  const [refused, setRefused] = useState<Array<{ label: string; reason: string }>>([]);
   const [sending, setSending] = useState(false);
   const outboxRef = useRef<Queued[]>([]);
   const keepOutbox = useCallback((next: Queued[]) => {
@@ -175,7 +186,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     setStatus("ready");
   }, [backend]);
 
+  const askedAt = useRef(0);
   const refresh = useCallback(async () => {
+    askedAt.current = Date.now();
     try {
       setError("");
       const viewer = await backend.me();
@@ -189,6 +202,34 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   }, [backend, loadAll]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // Other people change things while Commune is in the background, so coming back to it looks again.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => {
+    const back = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || Date.now() - askedAt.current < FRESH_FOR_MS) return;
+      if (statusRef.current === "ready" || statusRef.current === "error") void refresh();
+    });
+    return () => back.remove();
+  }, [refresh]);
+
+  // A different account on this phone starts without the last person's photo, covers and unfinished set-up.
+  const accountId = backend.mode === "server" ? user?.id ?? null : null;
+  const phoneRef = useRef({ prefs, opening });
+  phoneRef.current = { prefs, opening };
+  const phoneRead = prefs.loaded && opening.loaded;
+  useEffect(() => {
+    if (!accountId || !phoneRead) return;
+    AsyncStorage.getItem(OWNER_STORE).then((owner) => {
+      if (owner === accountId) return;
+      if (someoneElse(owner, accountId)) {
+        phoneRef.current.prefs.forgetPerson();
+        phoneRef.current.opening.save({ storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [], asked: null });
+      }
+      return AsyncStorage.setItem(OWNER_STORE, accountId);
+    }).catch(() => undefined);
+  }, [accountId, phoneRead]);
 
   // Records saved with no signal survive the app closing.
   useEffect(() => {
@@ -213,16 +254,18 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   // Back online: send what waited, oldest first, each once.
   const flushing = useRef(false);
   useEffect(() => {
-    if (!online || !outbox.length || !user || flushing.current) return;
+    const mine = ownQueue(outboxRef.current, user?.id);
+    if (!online || !outbox.length || !mine.length || flushing.current) return;
     flushing.current = true;
     setSending(true);
-    void flush(outboxRef.current, (item) => item.kind === "report"
+    void flush(mine, (item) => item.kind === "report"
       ? backend.reportPayment(item.shareId, item.input)
       : backend.addExpense(item.communeId, item.input).then((expenseId) => { const photos = queuedPhotos(item); if (photos.length) receiptsRef.current.attach(expenseId, photos); const kept = parseBillItems(item.items); if (kept) receiptsRef.current.attachItems(expenseId, kept); })).then(async (result) => {
       // A bill the server refused leaves no photo behind.
       for (const { item } of result.failed) if (queuedPhotos(item).length) receiptsRef.current.drop(queuedPhotos(item));
+      if (result.failed.length) setRefused((list) => [...list, ...result.failed.map(({ item, cause }) => ({ label: item.label, reason: failure(cause, "Commune said no.") }))]);
       const done = new Set([...result.sent, ...result.failed.map((entry) => entry.item)].map((item) => item.id));
-      keepOutbox(outboxRef.current.filter((item) => !done.has(item.id)));
+      if (done.size) keepOutbox(outboxRef.current.filter((item) => !done.has(item.id)));
       if (result.sent.length || result.failed.length) await refresh();
     }).finally(() => { flushing.current = false; setSending(false); });
   }, [online, outbox, user, backend, keepOutbox, refresh]);
@@ -246,8 +289,8 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     const owed = waiting(snapshots, viewerId, today);
     return {
       backend, status, error, today, communes, snapshots,
-      // A name chosen in Edit profile shows on this phone in place of the account's.
-      user: user && displayName ? { ...user, name: displayName } : user,
+      // The sample account's name can't be changed, so one chosen in Edit profile is shown over it on this phone.
+      user: user && displayName && backend.mode === "demo" ? { ...user, name: displayName } : user,
       current: snapshots.find((item) => item.commune.id === currentId) ?? snapshots[0],
       setCurrent: setCurrentId,
       snapshotOf: (communeId) => snapshots.find((item) => item.commune.id === communeId),
@@ -272,7 +315,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
       },
       async reportPayment(communeId, shareId, amountMinor, sentOn, reference, label = "") {
         const input = { amountMinor, sentOn, reference, requestId: requestId() };
-        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "report", communeId, shareId, input, label })); return "queued" as const; };
+        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, account: viewerId, kind: "report", communeId, shareId, input, label })); return "queued" as const; };
         if (!online) return save();
         try { await backend.reportPayment(shareId, input); } catch (cause) { if (isNetworkError(cause)) return save(); throw cause; }
         await reload(communeId);
@@ -304,7 +347,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         // The photos are copied into the app's own folder first, so they are still there if the bill has to wait for a signal.
         const receipts = receiptsRef.current;
         const receipt = receiptUris?.length ? receipts.keep(receiptUris, input.requestId) : null;
-        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
+        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, account: viewerId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
         if (!online) return save();
         let expenseId: string;
         try { expenseId = await backend.addExpense(communeId, input); } catch (cause) {
@@ -318,7 +361,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         return "sent";
       },
       online,
-      outbox,
+      outbox: ownQueue(outbox, viewerId),
+      refused,
+      clearRefused() { setRefused([]); },
       sending,
       async nudge(communeId, shareId) {
         await backend.nudge(shareId, requestId());
@@ -393,7 +438,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         if (decision === "approve") await reload(communeId);
       },
     };
-  }, [backend, status, error, user, displayName, today, communes, snapshots, currentId, myPayLinks, payingAway, refresh, loadAll, reload, loadMyPayLinks, online, outbox, sending, keepOutbox, joins, keepJoin, myInvites, declinedInvites]);
+  }, [backend, status, error, user, displayName, today, communes, snapshots, currentId, myPayLinks, payingAway, refresh, loadAll, reload, loadMyPayLinks, online, outbox, refused, sending, keepOutbox, joins, keepJoin, myInvites, declinedInvites]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

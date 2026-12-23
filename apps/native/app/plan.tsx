@@ -14,12 +14,31 @@ import { useTheme } from "../src/ui/theme";
 
 const STORE_NAME = { app_store: "the App Store", play_store: "Google Play", web: "ourcommune.io", demo: "the App Store", other: "the store" } as const;
 
+/** Your plan before the store is set up. */
+function PlansClosed() {
+  const { c } = useTheme();
+  return <View style={{ flex: 1, backgroundColor: c.canvas }}>
+    <Body refresh={false}>
+      <Pad gap={20}>
+        <Rise index={0}><Panel pad>
+          <T kind="section">Plans aren’t open yet</T>
+          <T kind="label" muted>Everything in Commune works for you and your people without one. Nothing is charged until you choose a plan yourself.</T>
+        </Panel></Rise>
+      </Pad>
+    </Body>
+  </View>;
+}
+
+export default function PlanScreen() {
+  return useBilling().mode === "closed" ? <PlansClosed /> : <Plans />;
+}
+
 /**
  * Settings > Your plan. The host sees their plan, the free week, the three
  * plans and the store's own page for changing or cancelling. Someone whose
  * commune is covered by another person's plan is told so and pays nothing.
  */
-export default function PlanScreen() {
+function Plans() {
   const { c } = useTheme();
   const toast = useToast();
   const confirm = useConfirm();

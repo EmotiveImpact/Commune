@@ -7,6 +7,26 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Next build, not sent yet
+
+The first build on real accounts. It needs the owner's yes.
+
+- **Real accounts and the live database.** Signing up emails a six-digit code, and what you record is saved for everyone
+  in the commune. Your own name is saved to your account, so everyone sees a change to it.
+- **A phone that had the sample build starts clean.** The sample's bills, photo and covers are cleared the first time;
+  light or dark, the lock and the Hub's layout are kept. A second person signing in on the same phone doesn't get the
+  first one's photo or covers.
+- **Coming back to the app shows what changed** while you were away, without pulling down.
+- **Records saved with no signal** are only sent by the account that made them, are kept if the sign-in has ended or the
+  server is having trouble, and say so if the server turns one down. Before, that went unmentioned.
+- **Plans are closed** until the App Store products exist: no plan steps when setting up, and nothing to buy.
+- **Opening Commune again** after putting it back on the phone, or after stopping halfway through signing up, goes
+  straight in. A sign-in that has ended opens on "Welcome back".
+- You name your own commune; the sample's "14 Park Street" is no longer filled in for you.
+- Terms and Privacy Policy under the sign-up button open, and Privacy in Settings no longer opens a missing page.
+- With Reduce Motion on, the story when Commune first opens raced through its slides without stopping. Fixed.
+- Tests 279.
+
 ## Build 55, 22 December
 
 From main at `efe59f3`, the first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65

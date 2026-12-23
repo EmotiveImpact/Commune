@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "../src/lib/outbox";
+import { enqueue, flush, isNetworkError, ownQueue, parseOutbox, tryAgainLater, queuedPhotos, type Queued } from "../src/lib/outbox";
 
 const report = (id: string): Queued => ({
   id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Theo",
@@ -56,5 +56,21 @@ describe("outbox", () => {
     expect(queuedPhotos(bill("receipt-e.jpg"))).toEqual(["receipt-e.jpg"]);
     expect(queuedPhotos(bill())).toEqual([]);
     expect(queuedPhotos(report("a"))).toEqual([]);
+  });
+
+  it("keeps a record when nobody has said no to it: a sign-in that ended, too many tries or a server fault", async () => {
+    for (const status of [401, 429, 500, 503]) {
+      const result = await flush([report("a"), report("b")], async () => { throw Object.assign(new Error("Later"), { status }); });
+      expect(result.failed).toEqual([]);
+      expect(result.left).toHaveLength(2);
+    }
+    expect(tryAgainLater(refused)).toBe(false);
+    expect(tryAgainLater(new Error("odd"))).toBe(false);
+  });
+
+  it("sends only what the signed-in account made", () => {
+    const list = [{ ...report("a"), account: "u1" }, { ...report("b"), account: "u2" }, report("c")];
+    expect(ownQueue(list, "u1").map((item) => item.id)).toEqual(["a", "c"]);
+    expect(ownQueue(list, null)).toEqual([]);
   });
 });
