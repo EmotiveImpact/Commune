@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ChevronDown, Clock, MapPin, Pencil } from "lucide-react";
 import { formatDay } from "@commune/core";
 import { match, myPledge, previewTerms, YOU, type Agg, type Plan, type Verb } from "../../../../packages/core/src/local/match";
@@ -10,6 +10,9 @@ import tools from "./tools.webp";
 import "./Local.css";
 
 import { Progress } from "./Progress";
+
+const Pantry = import.meta.env.DEV && import.meta.env.VITE_COMMUNE_PANTRY === "1"
+  ? lazy(() => import("./pantry/Pantry")) : null;
 
 function Location({ region, change, close }: { region: Region; change: (r: Region) => void; close: () => void }) {
   const [search, setSearch] = useState("");
@@ -109,6 +112,7 @@ const listings = [
 ] as const;
 
 export default function Local() {
+  const [pantry, showPantry] = useState<boolean | null>(null);
   const [region, setRegion] = useState<Region>({ area: "Brixton", radius: 1 });
   const [locationOpen, showLocation] = useState(false);
   const [agg, update] = useState(() => barber(Date.now()));
@@ -119,9 +123,16 @@ export default function Local() {
   return <div className="lb">
     <div className="lb-row"><small>Local Beta · Demo</small>
       <button className="lb-text" onClick={() => showLocation(!locationOpen)}><MapPin /> {region.area} · {region.radius} mi <ChevronDown /></button></div>
+    {Pantry && !verb && !locationOpen && <div className="lb-options">
+      <button aria-pressed={!pantry} onClick={() => showPantry(false)}>All Local</button>
+      <button aria-pressed={!!pantry} onClick={() => showPantry(true)}>Pantry</button>
+    </div>}
+    {Pantry && pantry !== null && <div hidden={!pantry || locationOpen}>
+      <Suspense fallback={<p>Loading Pantry…</p>}><Pantry region={region} /></Suspense>
+    </div>}
     {locationOpen ? <Location region={region} close={() => showLocation(false)}
       change={next => { setRegion(next); showLocation(false); }} />
-      : verb ? <Start verb={verb} area={region.area} cancel={() => start(null)}
+      : pantry ? null : verb ? <Start verb={verb} area={region.area} cancel={() => start(null)}
         publish={plan => { setPlans([plan, ...plans]); start(null); }} />
       : <>
         <h2>What would you make happen?</h2>
