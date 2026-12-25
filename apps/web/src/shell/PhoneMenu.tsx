@@ -7,6 +7,7 @@ import { crossFadeContent } from "../ui/motion";
 import { showToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
 import { screenOn } from "../features";
+import { enabledPreviews } from "../previews";
 
 const count = (n: number, one: string, many: string, none: string) => (n ? `${n} ${n === 1 ? one : many}` : none);
 
@@ -27,7 +28,7 @@ export function PhoneMenu() {
   const templates = splitTemplates.filter((item) => !item.archivedAt).length;
 
   const row = (key: GoTarget, Icon: LucideIcon, label: string, sub?: string): ReactNode => (
-    <button key={key} className="c-pmenu-row" type="button" onClick={() => open(key)}>
+    <button key={key} className="c-pmenu-row" aria-label={sub === "Beta" ? label + " Beta" : undefined} type="button" onClick={() => open(key)}>
       <span className="c-pmenu-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.7} /></span>
       <span className="c-pmenu-copy"><strong>{label}</strong>{sub ? <small>{sub}</small> : null}</span>
     </button>
@@ -77,6 +78,7 @@ export function PhoneMenu() {
 
         <hr className="c-pmenu-rule" />
         {hasCommunes && hub.role === "admin" ? row("member-invite", UsersRound, "Invite people", `To ${hub.name}`) : null}
+        {enabledPreviews.map(({ id, label, Icon, badge }) => row(id, Icon, label, badge))}
         {row("settings", Settings, "Settings", "Layout, pay links and sign out")}
       </div>
     </aside>
