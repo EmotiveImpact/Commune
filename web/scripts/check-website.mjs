@@ -22,4 +22,6 @@ check(chunks.includes('https://app.ourcommune.io/signup'),'Original signup desti
 check(!chunks.includes('There is no free plan, and no catch.'),'No contradictory pricing claim');
 check(!chunks.includes('Start your 7-day free trial'),'No promised live trial CTA');
 check(!existsSync(`${dist}/business-mock.html`),'Study pages excluded');
+check(!existsSync('dist/pricing-preview.html'), 'Local proposal excluded');
+check(!chunks.includes('Sponsor a home. Residents run it.') && !chunks.includes('pricing-preview-main'), 'No proposal in production chunks');
 console.log(`${checks} website artifact checks passed`);
