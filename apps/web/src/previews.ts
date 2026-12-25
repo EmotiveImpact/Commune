@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { MapPin, type LucideIcon } from "lucide-react";
+import { Gamepad2, MapPin, type LucideIcon } from "lucide-react";
 
 // The allowlist is shared by direct addresses, the sidebar and the phone menu.
 // DEV is inlined by Vite. Even a production build with every flag set must
@@ -17,6 +17,11 @@ export const previews = {
     label: "Local", badge: "Beta", path: "/local", Icon: MapPin,
     Page: import.meta.env.DEV && import.meta.env.VITE_COMMUNE_LOCAL === "1"
       ? lazy(() => import("./local/Local")) : null,
+  },
+  arcade: {
+    label: "Arcade", path: "/arcade", Icon: Gamepad2,
+    Page: import.meta.env.DEV && import.meta.env.VITE_COMMUNE_ARCADE === "1"
+      ? lazy(() => import("./arcade/Arcade")) : null,
   },
 } satisfies Record<string, Entry>;
 
