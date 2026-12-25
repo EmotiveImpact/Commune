@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Who's picking it up? | Commune review</title>
+<style>
+@font-face{font-family:Inter;src:url("../../src/styles/fonts/inter-latin.woff2") format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:Wordmark;src:url("../../src/styles/fonts/dm-sans-wordmark.woff2") format("woff2");font-weight:100 1000;font-display:swap}
+:root{--paper:#f5f1ea;--surface:white;--ink:#1a1e2b;--sage:#2d6a4f;--soft:#e4eee7;--muted:#60706b;--line:#dddfd8;--cream:#f8f5f0;--amber:#875b21}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}button,input{font:inherit}
+button{color:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.5}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
+button{min-height:44px}button.primary,button.quiet,button.secondary{border-radius:999px;padding:11px 18px;font-weight:550}
+.primary{background:var(--sage);border:1px solid var(--sage);color:white}
+.secondary{background:var(--surface);border:1px solid #a5b1a6;color:var(--ink)}
+.quiet{background:none;border:0;color:var(--sage);text-decoration:underline;text-underline-offset:4px}
+.shell{display:grid;grid-template-columns:248px 1fr;min-height:100svh}
+.sidebar{padding:28px 24px;background:var(--ink);color:white;display:flex;flex-direction:column;gap:28px}
+.brand{font:600 32px/1 Wordmark,"DM Sans",sans-serif;letter-spacing:-1.9px}
+.context-card{display:flex;gap:12px;align-items:center;padding:12px 10px;border:1px solid #ffffff31;border-radius:12px}
+.context-card svg{flex:none}.context-card strong{display:block;font-weight:550}.context-card small{color:#ced6d4}
+.nav{display:grid;gap:7px}.nav span{padding:9px 12px;border-radius:999px;display:flex;align-items:center;gap:12px;color:#d8dedb}
+.nav svg,.account svg{width:18px;height:18px}
+.nav .active{background:#ffffff1d;color:white}
+.account{margin-top:auto;display:flex;align-items:center;gap:12px;padding-top:18px;border-top:1px solid #ffffff25;color:#e2e8e4}
+.avatar{width:36px;height:36px;flex:none;display:inline-grid;place-items:center;background:var(--soft);color:var(--sage);border-radius:50%;font-weight:600;font-size:13px}
+.phone-top{display:none}
+.workspace{min-width:0}.header{height:60px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;border-bottom:1px solid #d8dbd4}
+.header strong{font-weight:550}.header small{font-weight:500;color:var(--muted)}
+.layout{max-width:1180px;margin:auto;padding:26px 22px 38px}
+.context-label{font-weight:500;color:var(--muted);display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
+.context-label b{font-weight:550;color:var(--ink)}
+.page-title{margin:12px 0 6px;font-size:32px;line-height:1.12;letter-spacing:-1.15px;font-weight:550}
+.lede{margin:0 0 22px;color:var(--muted);max-width:720px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,300px);gap:22px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:24px;min-width:0}
+.aside{display:grid;gap:16px}
+h2,h3,p{margin:0}h2{font-size:20px;font-weight:550;letter-spacing:-.45px}h3{font-size:15px;font-weight:550}
+.kicker{font-size:12px;color:var(--muted);font-weight:500}.topline{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.step-counter{white-space:nowrap;color:var(--muted);font-size:12px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 22px}.steps i{height:4px;background:#e5e7e2;border-radius:8px}.steps .on{background:var(--sage)}
+.stage-heading:focus{outline:none}
+.copy{color:var(--muted);font-size:13px;line-height:1.6;margin-top:6px}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 12px}
+.person{display:flex;align-items:center;gap:11px;padding:11px;border:1px solid var(--line);border-radius:14px;min-width:0;min-height:58px;cursor:pointer}
+.person:has(input:checked){border-color:#7ca28a;background:#f3f8f4}
+.person .name{flex:1;min-width:0;font-weight:550;overflow-wrap:anywhere}
+.person small{display:block;font-size:11px;color:var(--muted);font-weight:400}
+.person input{accent-color:var(--sage);width:19px;height:19px;flex:none}
+.notice{color:#415d4d;background:#edf4ee;border:1px solid #d9e6db;border-radius:14px;padding:11px 14px;font-size:12px;display:flex;align-items:flex-start;gap:10px;margin:12px 0}
+.notice svg{width:17px;height:17px;flex:none}.notice p{line-height:1.5}.notice strong{font-weight:600}
+.methods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.method{border:1px solid var(--line);border-radius:16px;background:var(--surface);text-align:left;padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.method[aria-pressed=true]{border-color:var(--sage);outline:1px solid var(--sage);outline-offset:-1px;background:#fbfdfb}
+.illustration{height:92px;border-radius:12px;display:grid;place-items:center;overflow:hidden}
+.illustration svg{width:100%;height:100%;max-width:145px}
+.draw-art{background:#e5eee3}.vote-art{background:#e7eaf0}.turn-art{background:#f3e8d6}
+.method span{display:inline-flex;align-items:center;justify-content:space-between;font-weight:550;gap:6px}
+.method small{font-size:11px;line-height:1.5;color:var(--muted)}
+.chosen{font-size:11px;color:var(--sage);font-weight:550}.method:not([aria-pressed=true]) .chosen{visibility:hidden}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}
+.actions button.primary{margin-left:auto}
+.split-alt{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.split-alt p{font-size:12px;color:var(--muted)}
+.split-alt .quiet{white-space:normal;text-align:left;padding-left:0}
+.amount-card{background:var(--ink);color:white;border:0;padding:20px}
+.amount-card .kicker{color:#d9e3dd}.amount-card h2{margin-top:6px;font-weight:500;font-size:17px}
+.money{font-size:36px;font-weight:500;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1.25;margin:7px 0}
+.money small{font-size:12px;letter-spacing:0;color:#d9e3dd}
+.amount-card .rule{height:1px;background:#ffffff29;margin:14px 0}
+.share{display:flex;justify-content:space-between;font-size:13px}.share strong{font-weight:550;font-variant-numeric:tabular-nums}
+.aside .panel:not(.amount-card){padding:20px}
+.aside h3{margin-bottom:9px}.aside p{color:var(--muted);font-size:13px}
+.rulelist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}
+.rulelist li{display:flex;gap:9px;font-size:12px;color:var(--muted);align-items:flex-start}
+.rulelist svg{width:16px;height:16px;color:var(--sage);flex:none}
+.game-area{background:var(--cream);border:1px solid var(--line);border-radius:18px;padding:24px;margin-top:18px;min-height:194px;display:grid;place-items:center;text-align:center}
+.deck{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:8px 0 18px}
+.deck-card{display:grid;width:66px;height:92px;place-items:center;border-radius:12px;background:var(--sage);color:white;border:2px solid #fff;outline:1px solid #90ab98;transform:rotate(var(--turn,0deg))}
+.deck-card:nth-child(even){transform:rotate(5deg)}
+.deck-card .avatar{background:transparent;color:white;font-size:16px}
+.game-area .vote-options{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.vote-options button{border:1px solid var(--line);border-radius:999px;background:white;padding:8px 14px;font-weight:500}
+.vote-options button:hover{border-color:var(--sage)}
+.status{min-height:20px;font-size:12px;color:var(--muted);margin-top:10px}
+.suggestion{display:flex;align-items:center;gap:14px;padding:18px;border-radius:18px;background:var(--soft);margin:18px 0}
+.suggestion .avatar{width:48px;height:48px;background:white;font-size:17px}.suggestion p{font-size:12px;color:#415d4d}
+.review-people{display:grid;gap:7px;margin:14px 0}
+.review-row{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line);padding:7px 0;flex-wrap:wrap}
+.review-row .name{margin-right:auto;font-weight:550}.review-row .avatar{width:30px;height:30px;font-size:11px}
+.response{display:flex;gap:4px}
+.response button{padding:5px 10px;border:1px solid var(--line);border-radius:20px;background:white;font-size:11px;min-height:44px}
+.response button[aria-pressed=true][data-value=agree]{background:var(--soft);color:var(--sage);border-color:#8baa93}
+.response button[aria-pressed=true][data-value=decline]{background:#f5eadb;color:#81571f;border-color:#c4aa85}
+.result-message{font-size:13px;line-height:1.6;margin:12px 0 0}
+.result-message.error{color:#81571f}.finish{padding:25px 0 12px;text-align:center}
+.finish .marker{display:grid;place-items:center;background:var(--soft);color:var(--sage);border-radius:50%;width:56px;height:56px;margin:0 auto 15px}.finish .marker svg{width:28px;height:28px}
+.finish p{margin:12px auto;color:var(--muted);max-width:480px}
+.manual-choices{display:grid;gap:8px;margin-top:16px}.manual-choices button{border:1px solid var(--line);border-radius:999px;padding:12px 16px;background:white;text-align:left;display:flex;align-items:center;gap:8px}
+.footer{padding-top:22px;font-size:11px;color:var(--muted);text-align:center}
+.phone-context{display:none}@media(max-width:1050px){.grid{grid-template-columns:1fr 240px}.methods{grid-template-columns:1fr}.method{display:grid;grid-template-columns:90px 1fr;gap:6px 12px}.method .illustration{grid-row:span 2;height:66px}.method span{align-self:end}.method small{align-self:start}}
+@media(max-width:820px){.shell{display:block}.sidebar,.header{display:none}.phone-top{padding:14px 16px;height:58px;display:flex;background:var(--ink);color:white;align-items:center;justify-content:space-between}.phone-top .brand{font-size:25px}.phone-top small{color:#d9e3dd;font-size:11px}.layout{padding:20px 16px 28px}.page-title{font-size:28px}.grid{display:flex;flex-direction:column}.aside{order:-1;display:block;width:100%}.aside .panel:not(.amount-card){display:none}.amount-card{padding:14px 18px;border-radius:18px}.amount-card .rule{margin:9px 0}.amount-card .money{font-size:29px;margin:2px 0}.support{display:none}.panel{width:100%;padding:20px}.methods{grid-template-columns:repeat(3,1fr)}.method{display:flex;flex-direction:column;gap:8px}.method .illustration{height:70px;min-height:70px}.method span{align-self:stretch}.method small{align-self:stretch}}
+@media(max-width:500px){.page-title{font-size:26px}.lede{font-size:13px;margin-bottom:16px}.grid{gap:14px}.panel{padding:17px}.methods{grid-template-columns:1fr}.method{display:grid;grid-template-columns:88px 1fr;gap:4px 12px;padding:9px}.method .illustration{grid-row:span 2;height:62px;min-height:62px}.method span{align-self:end}.method small{align-self:start}.people{gap:6px}.person{padding:8px;gap:7px}.person .avatar{height:29px;width:29px;font-size:11px}.person small{font-size:10px}.person input{width:16px;height:16px}.game-area{padding:15px}.deck-card{width:46px;height:67px}.actions button.primary{margin-left:auto}.actions .quiet{padding-left:0}.review-row .response{margin-left:auto}.step-counter{font-size:11px}.split-alt{display:block}.split-alt p{margin-bottom:4px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+ <aside class="sidebar" aria-label="Illustrative Commune navigation">
+  <div class="brand">commune.</div>
+  <div class="context-card"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#3d5a4c"/><path d="M7 16 16 8l9 8v10H7V16Z" stroke="#e7f2e9" stroke-width="1.4"/><path d="M14 25v-6h4v6" stroke="#e7f2e9" stroke-width="1.4"/></svg><div><strong>14 Park Street</strong><small>Household · sample</small></div></div>
+  <div class="nav"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 10 9-7 9 7v11H3zM9 21v-7h6v7"/></svg>Home</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>Hub</span><span class="active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8"/></svg>Expenses</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18m0 0-4-4m4 4-4 4M21 16H3m0 0 4-4m-4 4 4 4"/></svg>Settle</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 11h16"/></svg>Operations</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8"/></svg>Notes</span></div>
+  <div class="account"><span class="avatar">S</span><div>Sam<br><small>Illustrative account</small></div></div>
+ </aside>
+ <main class="workspace">
+  <header class="header"><strong>Expenses</strong><small>Private design review</small></header>
+  <header class="phone-top"><span class="brand">commune.</span><small>Expenses · Design review</small></header>
+  <div class="layout">
+    <div class="context-label">14 Park Street <span aria-hidden="true">›</span> Expenses <span aria-hidden="true">›</span> <b>Sunday dinner</b></div>
+    <h1 class="page-title">Who's picking it up?</h1><p class="lede">A little play to decide who offers to pay upfront. Your agreed shares stay exactly as they are.</p>
+    <div class="grid">
+     <section class="panel" id="main-panel" aria-label="Who pays review">
+      <div class="topline"><span class="kicker">Optional decision tool</span><span class="step-counter" id="step-count">1 of 3</span></div>
+      <div class="steps" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <section id="setup">
+        <h2 class="stage-heading" tabindex="-1">Who's happy to volunteer?</h2>
+        <p class="copy">Pass the phone around. Each person may opt in or sit this one out. These are fictional demo members.</p>
+        <div class="people" id="people"></div>
+        <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><p><strong>Nothing on the line.</strong> No entry fee, prize, debt or payment. The result is only a suggestion.</p></div>
+        <h2>Pick a way to decide</h2><p class="copy">Three quick ways to make an ordinary decision together.</p>
+        <div class="methods" aria-label="Decision method">
+          <button type="button" class="method" data-method="draw" aria-pressed="true"><div class="illustration draw-art"><svg viewBox="0 0 150 90" fill="none" aria-hidden="true"><g transform="rotate(-13 58 45)"><rect x="29" y="11" width="51" height="67" rx="7" fill="#deae79" stroke="#fff8ec" stroke-width="2"/><path d="M40 23h28l-14 13z" fill="#f8e5c6"/></g><g transform="rotate(11 91 44)"><rect x="66" y="11" width="49" height="68" rx="7" fill="#2d6a4f" stroke="#fff" stroke-width="2"/><rect x="72" y="17" width="37" height="56" rx="4" stroke="#d7eadc"/><circle cx="90" cy="44" r="9" stroke="#d7eadc"/><path d="M90 30v28m-14-14h28" stroke="#d7eadc"/></g></svg></div><span>Draw a name <b class="chosen">✓</b></span><small>Reveal one willing person at random.</small></button>
+          <button type="button" class="method" data-method="vote" aria-pressed="false"><div class="illustration vote-art"><svg viewBox="0 0 150 90" fill="none" aria-hidden="true"><rect x="28" y="28" width="94" height="50" rx="10" fill="#3f4b5a"/><path d="M55 36h40" stroke="#b7c7d4" stroke-width="3" stroke-linecap="round"/><g transform="rotate(12 77 26)"><rect x="62" y="6" width="34" height="42" rx="4" fill="#fff" stroke="#637689" stroke-width="1.5"/><path d="m70 26 6 6 12-14" stroke="#2d6a4f" stroke-width="2.5" stroke-linecap="round"/></g><path d="M44 57h64" stroke="#8496a5" stroke-width="1.5"/><circle cx="75" cy="65" r="4" fill="#e3eddf"/></svg></div><span>Table vote <b class="chosen">✓</b></span><small>Nominate a volunteer, one at a time.</small></button>
+          <button type="button" class="method" data-method="turn" aria-pressed="false"><div class="illustration turn-art"><svg viewBox="0 0 150 90" fill="none" aria-hidden="true"><circle cx="75" cy="45" r="30" stroke="#b79a6e" stroke-width="2" stroke-dasharray="4 5"/><circle cx="75" cy="16" r="12" fill="#2d6a4f"/><circle cx="104" cy="45" r="12" fill="#d0b684"/><circle cx="75" cy="74" r="12" fill="#8fa69a"/><circle cx="46" cy="45" r="12" fill="#d0b684"/><path d="M64 38a15 15 0 1 1 3 18" stroke="#2d6a4f" stroke-width="2.6" stroke-linecap="round"/><path d="m68 48-1 9 10-1" stroke="#2d6a4f" stroke-width="2.6" stroke-linecap="round"/></svg></div><span>Take a turn <b class="chosen">✓</b></span><small>Keep it simple. Offer the next turn in order.</small></button>
+        </div>
+        <p class="status" id="ready" role="status">Choose willing volunteers to continue.</p>
+        <div class="actions"><button type="button" class="secondary" id="manual">Choose manually</button><button type="button" class="primary" id="start" disabled>Continue to draw</button></div>
+        <div class="split-alt"><p>Prefer not to choose a single payer?</p><button type="button" class="quiet" id="setup-split">Keep the existing split</button></div>
+      </section>
+      <section id="game" hidden>
+        <h2 id="game-title" class="stage-heading" tabindex="-1"></h2><p class="copy" id="game-copy"></p>
+        <div class="game-area" id="game-area"></div>
+        <p class="status" id="game-status" role="status"></p>
+        <div class="actions"><button type="button" class="secondary" id="game-back">Back to the table</button><button type="button" class="quiet" id="game-split">Use existing split</button></div>
+      </section>
+      <section id="review" hidden>
+        <h2 class="stage-heading" tabindex="-1">Check everyone agrees</h2><p class="copy">An activity suggests a volunteer. It cannot decide anyone's money. The person paying upfront and the others can say no.</p>
+        <div class="suggestion" id="suggestion"></div>
+        <h3>Simulated responses</h3><p class="copy">One screen, fictional demo members. In a real app, each person would need to confirm their own choice.</p>
+        <div class="review-people" id="review-people"></div>
+        <p class="result-message" id="review-result" role="status">Waiting for each person's agreement.</p>
+        <div class="actions"><button type="button" class="secondary" id="review-manual">Choose manually instead</button><button type="button" class="primary" id="confirm" disabled>Accept demo suggestion</button></div>
+        <div class="split-alt"><p>If anyone is unsure, do nothing new.</p><button type="button" class="quiet" id="review-split">Keep the existing split</button></div>
+      </section>
+      <section id="done" hidden><div class="finish"><div class="marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 5 5L20 7" stroke-linecap="round"/></svg></div><h2 class="stage-heading" tabindex="-1" id="done-title"></h2><p id="done-copy"></p><button type="button" class="primary" id="reset">Back to the table</button></div></section>
+     </section>
+     <aside class="aside" aria-label="Example expense and rules">
+       <article class="panel amount-card"><span class="kicker">Example expense · not a real bill</span><h2>Sunday dinner</h2><div class="money">£48.00 <small>total</small></div><div class="rule"></div><div class="share"><span>Already agreed</span><strong>£12.00 each × 4</strong></div></article>
+       <article class="panel support"><h3>Every person stays in control.</h3><p>This is a small moment of play, not a payment or a new financial agreement.</p><ul class="rulelist"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 5 5 9-10"/></svg>Only willing people can be suggested.</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 5 5 9-10"/></svg>No result changes shares or records.</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 5 5 9-10"/></svg>Manual choice and existing split always available.</li></ul></article>
+     </aside>
+    </div>
+    <p class="footer">Private design concept · No account, payment, ledger, network or storage connection. Nothing is saved.</p>
+  </div>
+ </main>
+</div>
+<script>
+"use strict";
+const members=Object.freeze([{id:"sam",name:"Sam",initials:"S"},{id:"maya",name:"Maya",initials:"M"},{id:"alex",name:"Alex",initials:"A"},{id:"leah",name:"Leah",initials:"L"}]);
+const $=id=>document.getElementById(id);
+const member=id=>members.find(m=>m.id===id);
+const methods={draw:"draw",vote:"vote",turn:"take a turn"};
+let willing=new Set(),method="draw",candidate=null,responses=new Map(),votes=[],voteIndex=0;
+function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el}
+function button(label,cls,callback){const el=node("button",cls,label);el.type="button";el.addEventListener("click",callback);return el}
+function avatar(m){return node("span","avatar",m.initials)}
+function stage(name,step,focus=true){for(const id of ["setup","game","review","done"])$(id).hidden=id!==name;$("step-count").textContent=name==="done"?"Complete":step+" of 3";document.querySelectorAll(".steps i").forEach((el,i)=>el.classList.toggle("on",i<step));if(focus)$(name).querySelector(".stage-heading").focus()}
+function clearReview(){candidate=null;responses=new Map();votes=[];voteIndex=0}
+function renderSetup(){clearReview();const container=$("people");container.replaceChildren();for(const m of members){const label=node("label","person");const txt=node("span","name",m.name);txt.append(node("small","",willing.has(m.id)?"Willing":"Not yet opted in"));const input=node("input");input.type="checkbox";input.checked=willing.has(m.id);input.setAttribute("aria-label",m.name+" volunteers");input.dataset.member=m.id;input.addEventListener("change",()=>{if(input.checked)willing.add(m.id);else willing.delete(m.id);txt.querySelector("small").textContent=input.checked?"Willing":"Not yet opted in";ready()});label.append(avatar(m),txt,input);container.append(label)}ready()}
+function ready(){const n=willing.size;$("ready").textContent=n===0?"Choose willing volunteers to continue.":n===1?"1 willing person. You can choose them manually.":n+" willing volunteers."; $("start").disabled=n<2;$("start").textContent="Continue to "+methods[method]}
+function selectMethod(id){if(!(id in methods))return;method=id;document.querySelectorAll("[data-method]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.method===id)));ready()}
+function eligible(){return members.filter(m=>willing.has(m.id))}
+function resetSetup(){willing=new Set();selectMethod("draw");renderSetup();stage("setup",1)}
+function backSetup(){renderSetup();stage("setup",1)}
+function noChange(){clearReview();$("done-title").textContent="No new agreement";$("done-copy").textContent="The existing £12.00 shares stay exactly as they were. Nobody is assigned a payer, and nothing has been recorded or charged.";stage("done",3)}
+function uniformIndex(n){if(!Number.isInteger(n)||n<1||n>members.length||!globalThis.crypto?.getRandomValues)throw new Error("Draw unavailable");const limit=2**32-(2**32%n);const values=new Uint32Array(1);for(let attempts=0;attempts<32;attempts++){globalThis.crypto.getRandomValues(values);if(values[0]<limit)return values[0]%n}throw new Error("Draw unavailable")}
+function suggest(id){if(!willing.has(id)||!member(id)){showManual();return}clearReview();candidate=id;renderReview();stage("review",3)}
+function setGame(title,copy){$("game-title").textContent=title;$("game-copy").textContent=copy;$("game-area").replaceChildren();$("game-status").textContent="";stage("game",2)}
+function showDraw(){setGame("Draw a name","Every volunteer has the same chance of being suggested. No one is committed by the reveal.");const area=$("game-area");const wrap=node("div");const deck=node("div","deck");for(let i=0;i<eligible().length;i++){const card=node("div","deck-card");card.style.setProperty("--turn",(i%2===0?-5:5)+"deg");card.append(node("span","avatar","?"));deck.append(card)}const go=button("Reveal a suggestion","primary",()=>{go.disabled=true;try{const pool=eligible();suggest(pool[uniformIndex(pool.length)].id)}catch{$("game-status").textContent="The draw is unavailable. Please choose manually instead.";area.append(button("Choose manually","secondary",showManual))}});wrap.append(deck,go);area.append(wrap)}
+function showVote(){votes=[];voteIndex=0;setGame("Table vote","Pass the phone around. Each willing volunteer can nominate one willing person or abstain. Votes are kept only in this demo.");renderVote()}
+function renderVote(){const pool=eligible(),area=$("game-area");area.replaceChildren();if(voteIndex>=pool.length){const counts=new Map(pool.map(m=>[m.id,0]));for(const v of votes)if(v!==null)counts.set(v,counts.get(v)+1);const highest=Math.max(...counts.values());const leaders=pool.filter(m=>counts.get(m.id)===highest);if(highest===0||leaders.length!==1){area.append(node("h3","","No single suggestion"),node("p","copy","A tie or all abstentions means the group can choose manually."),button("Choose manually","secondary",showManual));$("game-status").textContent="No person is selected automatically.";return}suggest(leaders[0].id);return}const voter=pool[voteIndex];area.append(node("h3","",voter.name+"'s turn"),node("p","copy","Choose a person or sit out this vote."));const options=node("div","vote-options");function record(id){votes.push(id);voteIndex++;renderVote();const next=area.querySelector("button");if(next)next.focus()}for(const m of pool)options.append(button(m.name,"",()=>record(m.id)));options.append(button("Abstain","",()=>record(null)));area.append(options);$("game-status").textContent=(voteIndex+1)+" of "+pool.length+" volunteer votes."}
+function showTurn(){setGame("Take a turn","Use the example order from the table. In this fixture, Sam was last to pay. Skip anyone who did not volunteer.");const order=[...members.slice(1),members[0]];const next=order.find(m=>willing.has(m.id));const area=$("game-area");const wrap=node("div");const deck=node("div","deck");for(const m of order){const el=node("div","deck-card");el.append(avatar(m));if(!willing.has(m.id))el.style.opacity=".38";deck.append(el)}wrap.append(deck,node("p","copy","Fixed order: Maya, Alex, Leah, Sam."),button("Suggest "+next.name,"primary",()=>suggest(next.id)));area.append(wrap)}
+function showManual(){clearReview();setGame("Choose together","No game needed. Choose someone who has volunteered, or leave the existing split untouched.");const area=$("game-area");const choices=node("div","manual-choices");for(const m of eligible()){const b=button(m.name,"",()=>suggest(m.id));b.prepend(avatar(m));choices.append(b)}if(eligible().length===0)choices.append(node("p","copy","Nobody has volunteered. Go back to invite volunteers, or keep the existing split."));choices.append(button("Keep the existing split","",noChange));area.append(choices)}
+function start(){if(willing.size<2)return;clearReview();if(method==="draw")showDraw();else if(method==="vote")showVote();else showTurn()}
+function renderReview(){const m=member(candidate),s=$("suggestion");s.replaceChildren(avatar(m));const words=node("div");words.append(node("h3","",m.name+" is suggested"),node("p","","Pays upfront only if everyone independently agrees. Shares remain £12.00 each."));s.append(words);const rows=$("review-people");rows.replaceChildren();for(const person of members){const row=node("div","review-row");const controls=node("div","response");row.append(avatar(person),node("span","name",person.name));for(const val of ["agree","decline"]){const b=button(val==="agree"?"Agree":"Decline","",()=>{responses.set(person.id,val);refreshResponses()});b.dataset.person=person.id;b.dataset.value=val;b.setAttribute("aria-label",person.name+" "+val);b.setAttribute("aria-pressed","false");controls.append(b)}row.append(controls);rows.append(row)}refreshResponses()}
+function refreshResponses(){document.querySelectorAll(".response button").forEach(el=>el.setAttribute("aria-pressed",String(responses.get(el.dataset.person)===el.dataset.value)));const declined=[...responses.values()].includes("decline"),count=[...responses.values()].filter(v=>v==="agree").length;const status=$("review-result");status.classList.toggle("error",declined);status.textContent=declined?"Someone declined. No agreement; choose another option or keep the existing split.":count===members.length?"All four demo members agreed. Still no money changes.":count+" of "+members.length+" demo members agreed.";$("confirm").disabled=declined||count!==members.length||!candidate||!willing.has(candidate)}
+function finishSuggestion(){if(!candidate||!willing.has(candidate)||!members.every(m=>responses.get(m.id)==="agree"))return;$("done-title").textContent="Demo agreement only";$("done-copy").textContent=member(candidate).name+" offered to put their card up for the example dinner. The original £12.00 shares remain. No expense, confirmation, payment, debt or account record was created.";stage("done",3)}
+document.querySelectorAll("[data-method]").forEach(el=>el.addEventListener("click",()=>selectMethod(el.dataset.method)));$("start").addEventListener("click",start);$("manual").addEventListener("click",showManual);$("setup-split").addEventListener("click",noChange);$("game-back").addEventListener("click",backSetup);$("game-split").addEventListener("click",noChange);$("review-manual").addEventListener("click",showManual);$("review-split").addEventListener("click",noChange);$("confirm").addEventListener("click",finishSuggestion);$("reset").addEventListener("click",resetSetup);renderSetup();
+</script>
+</body>
+</html>
