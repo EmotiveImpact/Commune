@@ -10,8 +10,14 @@ import './story-notes.css';
 import './pages.css';
 import './polish.css';
 import './pricing-preview.css';
+import { OperatorEnquiry } from './OperatorEnquiry';
 
 const tiers = Object.keys(proposals) as Plan[];
+const benefits: Record<Plan, [string, string]> = {
+  standard: ['Split costs and track repayments', 'Share chores and reminders'],
+  pro: ['Track recurring bills', 'Keep notes for each group'],
+  collective: ['Optional group overview (proposed)', 'Delegated roles (proposed)'],
+};
 const details: Record<Plan, { lead: string; example: string; action: string }> = {
   standard: { lead: 'One home, team or trip.', example: 'Room for you and seven others in one group.', action: 'See how places count' },
   pro: { lead: 'For the groups in your life.', example: 'All 30 in one group, or 18, 8 and 4 across three.', action: 'Try a different split' },
@@ -29,6 +35,7 @@ function Plans() {
       <ul>
         <li><b>{p.groups === 1 ? '1 group' : `Up to ${p.groups} groups`}</b></li>
         <li><b>{p.places} {p.groups > 1 ? 'pooled ' : ''}member places</b></li>
+        {benefits[id].map(point => <li key={point}>{point}</li>)}
       </ul>
       <p className="pp-example">{example}</p>
       <LinkButton variant={featured ? 'white' : ''} href={id === 'collective' ? '#collective' : '#places'}>{action}</LinkButton>
@@ -84,7 +91,7 @@ function Operators() {
         <p>Residents would keep their group and its history. They could hand over leadership to another willing member or move to their own plan.</p>
       </details>
     </div>
-    <LinkButton href="mailto:support@ourcommune.io?subject=Commune%20Operator%20proposal">Talk to us</LinkButton>
+    <OperatorEnquiry />
   </article>;
 }
 
