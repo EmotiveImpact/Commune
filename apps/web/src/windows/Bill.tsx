@@ -16,6 +16,7 @@ import { LatestReportAnswer, useReceiptActions } from "../ui/Receipts";
 import { WhatsAppShare } from "../ui/WhatsAppShare";
 import { appLink, billMessage } from "../data/whatsapp";
 import { addressOf } from "../nav";
+import { KeptReceipt } from "../receipts/KeptReceipt";
 import { describeChanges, useExpenseChange } from "../ui/ExpenseChange";
 import "./Bill.css";
 
@@ -171,6 +172,8 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
 
     {iPaid && !voided && back.people.some((person) => person.state === "owes") ? <ReminderAllowanceNotice usage={reminderUsage} /> : null}
     {message ? <p className="r-note" role="status">{message}</p> : null}
+
+    <KeptReceipt key={bill.id} expenseId={bill.id} title={bill.name} currency={currency} />
 
     {history.length ? <section className="r-section is-tight">
       <h3 className="r-kicker" id="bill-history">History</h3>

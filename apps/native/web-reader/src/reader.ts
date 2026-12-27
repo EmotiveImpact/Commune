@@ -9,7 +9,7 @@
  * It answers with each piece of text and its four corners; the app turns that
  * into the same shape the phones give (src/lib/receiptText.ts, seenFromCorners).
  *
- * Message in:  { id, photo: Blob }
+ * Message in:  { id, photo: Blob }, or { warm: true } to load the reader ahead of a photo
  * Message out: { id, width, height, boxes: [{ text, corners }] } or { id, error, started }
  */
 import { PaddleOCR, type OcrResultItem } from "@paddleocr/paddleocr-js";
@@ -18,7 +18,7 @@ import cvModule from "@techstark/opencv-js";
 declare const self: DedicatedWorkerGlobalScope;
 
 type Corner = [number, number];
-type Ask = { id: number; photo: Blob };
+type Ask = { id: number; photo: Blob } | { warm: true };
 /** The one part of OpenCV.js used here: a picture made from RGBA pixels, freed by hand. */
 type OpenCv = { matFromImageData(pixels: ImageData): { delete(): void } };
 type Reader = { ocr: PaddleOCR; cv: OpenCv };
@@ -70,6 +70,8 @@ async function pixelsOf(photo: Blob): Promise<ImageData> {
 }
 
 self.addEventListener("message", async (event: MessageEvent<Ask>) => {
+  // Nothing is answered: a reader that can't load says so when there is a photo.
+  if ("warm" in event.data) { reader().catch(() => undefined); return; }
   const { id, photo } = event.data;
   let started = false;
   try {

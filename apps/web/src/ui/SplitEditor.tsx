@@ -13,12 +13,20 @@ import "./BillSlip.css";
 const METHOD_NAME: Record<SplitMethod, string> = { Equal: "Equally", Exact: "By amount", Percentage: "By percentage", Shares: "By shares" };
 const PLACEHOLDER: Record<SplitMethod, string> = { Equal: "", Exact: "0.00", Percentage: "%", Shares: "1" };
 
+/** A bill split by the lines of its receipt: each person's part, how far it has got, and the way into the list. */
+export type ByItem = {
+  on: boolean; choose: () => void; leave: () => void;
+  lines: Array<{ id: string; name: string; label: string; words: string; minor: number | null }>;
+  status: string; tone: "todo" | "wrong" | "done";
+  open: () => void; openLabel: string;
+};
+
 /**
  * Who shares a bill, as lines on the phone app's slip
  * (apps/native/src/ui/billslip.tsx): equally, or by the amount typed beside
  * each. Percentages and shares are the web's own extra, one quiet link away.
  */
-export function SplitEditor({ members, includedIds, onIncludedIds, method, onMethod, values, onValues, amountMinor, currency, disabled = false, paidByUserId, children }: {
+export function SplitEditor({ members, includedIds, onIncludedIds, method, onMethod, values, onValues, amountMinor, currency, disabled = false, paidByUserId, byItem, children }: {
   members: LiveHub["members"];
   includedIds: string[];
   onIncludedIds: (ids: string[]) => void;
@@ -31,6 +39,8 @@ export function SplitEditor({ members, includedIds, onIncludedIds, method, onMet
   disabled?: boolean;
   /** Who paid, so each line can say whom that person owes. */
   paidByUserId?: string;
+  /** Offered when the bill's receipt was read line by line. */
+  byItem?: ByItem;
   children?: ReactNode;
 }) {
   const { you } = useApp();
@@ -50,6 +60,7 @@ export function SplitEditor({ members, includedIds, onIncludedIds, method, onMet
   const words = (userId: string, on: boolean) => !on ? "Not sharing" : !payerName ? "" : userId === paidByUserId ? "Paid the bill" : `Owes ${payerName}`;
 
   function choose(next: SplitMethod) {
+    byItem?.leave();
     if (next === method) return;
     onMethod(next);
     if (next === "Shares") onValues(Object.fromEntries(includedIds.map((id) => [id, values[id] || "1"])));
@@ -77,11 +88,16 @@ export function SplitEditor({ members, includedIds, onIncludedIds, method, onMet
       <div className="c-split-head">
         <strong aria-hidden="true">Who shares it</strong>
         <div className="c-split-methods" role="group" aria-label="How to split it">
-          {shown.map((choice) => <button key={choice} type="button" aria-pressed={method === choice} onClick={() => choose(choice)}>{METHOD_NAME[choice]}</button>)}
+          {shown.map((choice) => <button key={choice} type="button" aria-pressed={!byItem?.on && method === choice} onClick={() => choose(choice)}>{METHOD_NAME[choice]}</button>)}
+          {byItem ? <button type="button" aria-pressed={byItem.on} onClick={byItem.choose}>By item</button> : null}
         </div>
       </div>
       <hr />
-      {members.map((member) => {
+      {byItem?.on ? byItem.lines.map((line) => <div className={cx("c-split-person", "is-fixed", line.minor === null && "is-off")} key={line.id}>
+        <Face userId={line.id} name={line.name} size={36} />
+        <span className="c-slip-who"><strong>{line.label}</strong><span>{line.words}</span></span>
+        <span className="r-amount c-split-amount">{line.minor === null ? "–" : money(line.minor, currency)}</span>
+      </div>) : members.map((member) => {
         const on = includedIds.includes(member.userId);
         const allocation = allocations.find((item) => item.userId === member.userId);
         const about = words(member.userId, on);
@@ -109,10 +125,13 @@ export function SplitEditor({ members, includedIds, onIncludedIds, method, onMet
         );
       })}
       <hr />
-      <div className="c-split-foot">
+      {byItem?.on ? <div className="c-split-foot">
+        <p className={cx("c-split-hint", byItem.tone === "done" ? "is-paid" : byItem.tone === "todo" ? "is-sent" : "is-late")} role="status">{byItem.status}</p>
+        <p className="c-split-more"><button className="r-link is-quiet" type="button" data-who-had="" onClick={byItem.open}>{byItem.openLabel}</button></p>
+      </div> : <div className="c-split-foot">
         <p className={cx("c-split-hint", tone)} role={tone === "is-late" ? "status" : undefined}>{hint}</p>
         <p className="c-split-more">{more.map((choice) => <button key={choice} className="r-link is-quiet" type="button" onClick={() => choose(choice)}>{METHOD_NAME[choice]}</button>)}</p>
-      </div>
+      </div>}
       {children}
     </fieldset>
   );

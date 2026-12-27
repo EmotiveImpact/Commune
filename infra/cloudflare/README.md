@@ -82,13 +82,21 @@ root directory to the folder that holds its `wrangler.jsonc`:
 | Worker | Root directory | Build command |
 | --- | --- | --- |
 | `commune-website` | `web` | `npm install --no-audit --no-fund --no-package-lock && npm run build:website && npm run check:website` |
-| `commune-app` | `apps/web` | `pnpm install --frozen-lockfile --filter @commune/web && pnpm run build` |
+| `commune-app` | `apps/web` | `pnpm install --frozen-lockfile --filter @commune/web && pnpm run build:reader && pnpm run build` |
 | `commune-email` | `apps/reminder-worker` | `pnpm install --frozen-lockfile --filter @commune/reminder-worker` |
 
 The app's build reads `VITE_NEON_AUTH_URL`, `VITE_NEON_DATA_API_URL` and
 `VITE_REMINDER_FUNCTION_URL` as build variables, as on Vercel, and
 `VITE_GOOGLE_OAUTH_ENABLED=true` to show the Google button. Its release id
 comes from `WORKERS_CI_COMMIT_SHA`, which Workers Builds sets.
+
+`build:reader` makes the receipt reader (`apps/native/web-reader`, the phone
+app's own) in `public/receipt-reader`, about 31 MB that is not committed. It
+downloads two free model files and checks them against pinned sums. It is
+needed once in a checkout, then again when the reader changes; a release
+refuses a build without it. In `public/_headers` its files have a policy of
+their own, because the reader's worker builds code as it starts; the page's
+policy is unchanged.
 
 ### Releasing the app without breaking pages
 
@@ -97,7 +105,7 @@ The new version does not reach all of Cloudflare at once, so a page from one
 version can ask for a file only the other one has (seen live on 22 December
 2026; Cloudflare calls it version skew). Release the app with:
 
-    pnpm run build && pnpm run release
+    pnpm run build:reader && pnpm run build && pnpm run release
 
 in `apps/web`, with the build variables above. `scripts/release.ts` deploys
 twice, about three minutes apart: first the new files behind today's page, then

@@ -11,7 +11,8 @@
     "noUnusedLocals": true,
     "paths": {
       "@commune/core": ["../../packages/core/src/index.ts"],
-      "@commune/core/stories": ["../../packages/core/src/stories/index.ts"]
+      "@commune/core/stories": ["../../packages/core/src/stories/index.ts"],
+      "@commune/receipt/*": ["../native/src/lib/*"]
     }
   },
   "include": ["src"]
