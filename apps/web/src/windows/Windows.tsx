@@ -70,6 +70,14 @@ export function Windows() {
   const frameRef = useRef<HTMLDivElement>(null);
   const inlineNote = window === "note" && screen === "notes" && Boolean(notes[noteKey]);
   const isOpen = Boolean(window) && !inlineNote;
+  // What had focus when the window opened. Read as it first draws: a form that
+  // takes focus itself, as Add a bill does, has it before the effects run.
+  const opener = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
+  if (wasOpen.current !== isOpen) {
+    wasOpen.current = isOpen;
+    if (isOpen) opener.current = document.activeElement;
+  }
   // Escape, the backdrop and the close button ask first when typed text
   // would be lost. Cancel in a form is a choice already made.
   const typed = useTypedText();
@@ -89,7 +97,7 @@ export function Windows() {
   useEffect(() => isOpen ? watchTypedText(typed.hasTyped) : undefined, [isOpen, typed.hasTyped, watchTypedText]);
   useEffect(() => {
     if (!isOpen) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const openedFrom = opener.current;
     const frame = frameRef.current;
     if (!frame) return;
     frame.focus();
@@ -117,7 +125,7 @@ export function Windows() {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (opener?.isConnected) opener.focus();
+      if (openedFrom instanceof HTMLElement && openedFrom.isConnected) openedFrom.focus();
     };
   }, [isOpen]);
   useEffect(() => { if (window) frameRef.current?.focus(); }, [window]);
