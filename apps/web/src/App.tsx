@@ -27,7 +27,10 @@ export function App() {
   const [path] = useLocation();
   const [atSignIn] = useRoute("/login");
   const [atOnboard] = useRoute("/onboard");
-  const asksSignIn = (atOnboard || isAppPage(path)) && !session && (authStatus === "guest" || (authStatus === "loading" && !expectsSession()));
+  // Decided once, as the page opens: the Neon client takes Google's code out of
+  // the address while the check is still running.
+  const [expected] = useState(expectsSession);
+  const asksSignIn = (atOnboard || isAppPage(path)) && !session && (authStatus === "guest" || (authStatus === "loading" && !expected));
   if (atSignIn || asksSignIn) return <SignInPage />;
   return <Pages />;
 }

@@ -99,6 +99,22 @@ describe("while the session is being checked", () => {
   });
 });
 
+describe("coming back from Google", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("opens the app without showing the sign-in form again, though the code leaves the address", async () => {
+    window.history.replaceState(null, "", "/?neon_auth_session_verifier=one-time-code");
+    mount("/hub");
+    expect(appLoading()).not.toBeNull();
+    window.history.replaceState(null, "", "/");
+    act(() => app.setTheme("dark"));
+    expect(form()).toBeNull();
+    expect(appLoading()).not.toBeNull();
+    await answer(user);
+    await screen.findByRole("heading", { name: commune.name });
+  });
+});
+
 describe("a browser someone signed in on", () => {
   it("opens straight into the app on the next visit, and forgets that on signing out", async () => {
     mount("/hub");
