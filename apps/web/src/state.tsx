@@ -47,6 +47,8 @@ import {
   accountKey,
   adoptTabPrefs,
   forgetAccountPrefs,
+  noteSignedIn,
+  noteSignedOut,
   readAccountPrefs,
   readDevicePrefs,
   saveAccountPrefs,
@@ -947,6 +949,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Device preferences stay; the account's go with it.
     setPrefs(DEFAULT_ACCOUNT);
     if (userId) forgetAccountPrefs(userId);
+    noteSignedOut();
     setSessionNotice(notice);
     setAuthStatus("guest");
     loadedRef.current = true;
@@ -1026,6 +1029,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         invites, reminderUsage: previous?.reminderUsage ?? null,
         older: Object.fromEntries(Object.entries(previous?.older ?? {}).filter(([id]) => listed(id))),
       });
+      noteSignedIn();
       setAuthStatus("authenticated");
       setHubId((current) => communes.some((commune) => commune.id === current)
         ? current : communes.find((commune) => commune.id === readAccountPrefs(viewer.id)?.activeHubId)?.id ?? communes[0]?.id ?? "");
