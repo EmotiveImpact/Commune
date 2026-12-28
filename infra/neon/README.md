@@ -164,8 +164,40 @@ and this switch does not control it. It starts with the first build that has a
 store key. Depends on 0054. Tests: `tests/plan_notices.sql`, and
 `tests/plan-notices.mjs` and `tests/plan-emails.mjs` in `apps/reminder-worker`.
 
+Operators, **0057**: a landlord or letting agent who pays for Commune in the
+homes they look after. Their tables are in `commune_private` with no client
+grants, and only `home_tenancies` joins one to a commune. **What an operator
+can learn about a home is what `operator_account()` and `operator_work()`
+return**: the home's own reference, whether it said yes, how many people live
+there and the names of those marked as living there. Never the commune's id or
+name, its bills, balances, chores, notes or activity, or who sent or answered
+something. A "no" and an invitation that ran out look the same. Invitations are
+answered by the account with that verified email; the email carries no secret.
+Nobody on an operator's team can be in a commune it pays for. A home it pays
+for takes no place in the host's own plan, holds 8 people, and pauses
+(`uncovered_reason` says `sponsor`) two weeks after a payment fails; what pays
+is not built. An operator cannot invite anybody until someone in
+`commune_private.approvers` has checked them, and that table starts empty, so
+**nothing works for anybody until the owner adds the first approver**:
+
+```sql
+INSERT INTO commune_private.approvers (user_id) SELECT id::text FROM neon_auth."user" WHERE email = '<address>';
+```
+
+Release it after 0054 and with the web app and email worker from the same code.
+Depends on 0053. Tests: `tests/operators.sql` and, for the emails and files,
+`tests/operators.mjs` in `apps/reminder-worker`.
+
+What passes between them, **0058**: repairs, visits (at least 24 hours ahead),
+notices, certificates with their reminders, home packs, and the records of
+stored files. New residents of a home start an empty commune and see its
+certificates and home pack, never the last residents' messages. The files
+themselves are kept by the email worker (`src/homeFiles.ts`) in a private
+bucket that does not exist yet; until it does, everything but photos and
+certificates works. Depends on 0057. Test: `tests/home_work.sql`.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0055, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0058, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

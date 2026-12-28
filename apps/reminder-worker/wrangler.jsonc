@@ -21,6 +21,10 @@
   "kv_namespaces": [
     { "binding": "EMAIL_FLAGS", "id": "5656a3ecc1b24ba68c308fbb193e8abc" }
   ],
+  // Repair photos, certificates and operators' documents (src/homeFiles.ts).
+  // The bucket is not made yet. Once `wrangler r2 bucket create commune-home-files`
+  // has run (private, no public address), take the next line's slashes away.
+  // "r2_buckets": [{ "binding": "HOME_FILES", "bucket_name": "commune-home-files" }],
   // Addresses, not secrets. RESEND_API_KEY, RESEND_FROM, RESEND_INVITES_FROM,
   // UNSUBSCRIBE_SECRET and RESEND_WEBHOOK_SECRET are set with `wrangler secret put`.
   "vars": {

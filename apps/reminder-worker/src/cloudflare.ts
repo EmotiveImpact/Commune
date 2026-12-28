@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import type { FileStore } from "./homeFiles.ts";
 import { type Flags, markRetryDue, tick } from "./timer.ts";
 import { createWorker, type WorkerEnv } from "./worker.ts";
 
@@ -15,6 +16,8 @@ type CloudflareEnv = {
   /** Hyperdrive's pooled route to the database. Query caching must be off. */
   HYPERDRIVE: { connectionString: string };
   EMAIL_FLAGS: Flags;
+  /** The private R2 bucket for repair photos and certificates, once it exists. */
+  HOME_FILES?: FileStore;
   [setting: string]: unknown;
 };
 
@@ -38,7 +41,7 @@ function connect(env: CloudflareEnv): Pool {
 export default {
   async fetch(request: Request, env: CloudflareEnv, context: Context): Promise<Response> {
     const pool = connect(env);
-    const worker = createWorker(pool, settings(env));
+    const worker = createWorker(pool, settings(env), env.HOME_FILES ?? null);
     try {
       // Nothing over HTTP starts a sweep here: only the timer below does.
       return await worker.route(request) ?? new Response("Not found", { status: 404 });
