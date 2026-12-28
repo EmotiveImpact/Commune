@@ -7,9 +7,12 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Next build, not sent yet
+## Build 56, 28 December
 
-The first build on real accounts. It needs the owner's yes.
+The first build on real accounts, sent on the owner's yes of 28 December. Before it went, the app's own client ran a
+whole commune on the live service with three throwaway accounts: sign-up by emailed code, joining by code, bills,
+"I've paid" and its answers, chores, notes, a nudge and an invitation by email. All 38 steps passed and the accounts were
+deleted. The screens themselves were checked on a private copy of the live set-up, not on an iPhone.
 
 - **Real accounts and the live database.** Signing up emails a six-digit code, and what you record is saved for everyone
   in the commune. Your own name is saved to your account, so everyone sees a change to it.
