@@ -93,8 +93,19 @@ functions call them, so nobody can ask whether a number has an account. What
 proves a number (the WhatsApp webhook, the texted code) is not built yet.
 Test: `tests/confirmed_phones.sql`.
 
+Shared plan limits, **0052**, replace the limit on people in
+each commune with one total per plan: Standard 1 commune and 8 people, Pro 3
+communes and 30 people, Collective 5 communes and 100 people. `commune_plan`
+adds `peopleUsed`, the places taken across the host's covered communes, which
+only the host is given. It still reports and enforces nothing. Earlier clients
+ignore the new field, and the new ones work without it, so the order does not
+matter; release them together all the same, so nobody reads two sets of limits.
+Before applying it, check that nobody already pays for a plan
+(`commune_private.host_plans`): Collective covers fewer communes than it did.
+Depends on 0049. Test: `tests/store_plans.sql`.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

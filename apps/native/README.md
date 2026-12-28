@@ -273,5 +273,6 @@ Names the store set-up must match: entitlements `standard`, `pro`,
 whose week is used). Signed in to a real account, the store customer id is the
 Neon Auth user id. RevenueCat's webhook goes to the email worker at
 `/webhooks/revenuecat` with `REVENUECAT_WEBHOOK_AUTH` as its Authorization
-header, and migration 0049 records the plan. Adding the package needs a new
+header, and migration 0049 records the plan. What each plan holds is in
+`src/lib/plans.ts` and migration 0052, which must agree. Adding the package needs a new
 native build.

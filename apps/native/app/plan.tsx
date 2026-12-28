@@ -118,7 +118,7 @@ export default function PlanScreen() {
                 accessibilityLabel={`${p.name}, ${o.price} a month. ${p.lead}${current ? " Your plan." : ""}`}
                 onPress={() => { tap("select"); if (has) { if (!current) void buy(p.id); } else setPicked(p.id); }}
                 title={p.name}
-                meta={<T kind="label" muted>{`${p.communes} commune${p.communes === 1 ? "" : "s"} · ${p.people} people`}</T>}
+                meta={<T kind="label" muted>{p.communes === 1 ? `1 commune · ${p.people} people` : `${p.communes} communes\n${p.people} people shared`}</T>}
                 right={<View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <T kind="amount">{o.price}<T kind="note" muted>{" /month"}</T></T>
                   <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 6 : 1.5, borderColor: on ? c.action : c.outline }} />

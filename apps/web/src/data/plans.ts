@@ -11,10 +11,11 @@ export type PlanStatus = "none" | "trial" | "active" | "ending" | "billing_issue
 export type PlanInfo = { id: PlanId; name: string; gbp: string; communes: number; people: number; line: string };
 
 // Locked prices (Standard £4.99, Pro £9.99, Collective £29.99), one free week.
+// `people` is one total for the plan, shared by the communes it covers (0052).
 export const PLAN_LIST: PlanInfo[] = [
   { id: "standard", name: "Standard", gbp: "4.99", communes: 1, people: 8, line: "1 commune · 8 people" },
-  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 15, line: "3 communes · 15 people" },
-  { id: "collective", name: "Collective", gbp: "29.99", communes: 10, people: 20, line: "10 communes · 20 people" },
+  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 30, line: "3 communes · 30 people shared" },
+  { id: "collective", name: "Collective", gbp: "29.99", communes: 5, people: 100, line: "5 communes · 100 people shared" },
 ];
 export const TRIAL_DAYS = 7;
 
@@ -26,7 +27,13 @@ export type HostRecord = { plan: PlanId | null; status: PlanStatus; endsOn: stri
 /** Whose plan covers a commune (public.commune_plan). */
 export type CommunePlan = {
   hostName: string; youAreHost: boolean; plan: PlanId | null; status: PlanStatus; endsOn: string | null;
-  covered: boolean; people: number; peopleLimit: number | null;
+  covered: boolean;
+  /** Members of this commune. */
+  people: number;
+  /** Places taken across every commune the plan covers. Only the host is told; null to anyone else, and before 0052. */
+  peopleUsed: number | null;
+  /** The plan's total places. */
+  peopleLimit: number | null;
 };
 
 const STATUSES: PlanStatus[] = ["none", "trial", "active", "ending", "billing_issue", "lapsed"];
@@ -48,8 +55,17 @@ export function parseCommunePlan(raw: unknown): CommunePlan {
     hostName: typeof v.hostName === "string" && v.hostName.trim() ? v.hostName.trim() : "The host",
     youAreHost: v.youAreHost === true, plan: isPlanId(v.plan) ? v.plan : null, status: asStatus(v.status), endsOn: asDay(v.endsAt),
     covered: v.covered === true, people: typeof v.people === "number" ? v.people : 0,
+    peopleUsed: typeof v.peopleUsed === "number" ? v.peopleUsed : null,
     peopleLimit: typeof v.peopleLimit === "number" ? v.peopleLimit : null,
   };
+}
+
+/** How full the plan is, for its host; otherwise how many live in the open commune. */
+export function peopleLine(commune: CommunePlan | null, members: number): string {
+  if (commune?.covered && commune.peopleUsed !== null && commune.peopleLimit !== null) {
+    return `${commune.peopleUsed} of ${commune.peopleLimit} people`;
+  }
+  return `${members} ${members === 1 ? "member" : "members"}`;
 }
 
 /** Where a plan is managed, in words, for "change or cancel it ...". */

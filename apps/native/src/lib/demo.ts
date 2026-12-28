@@ -3,6 +3,7 @@ import type { Backend, WaitingInvite } from "./backend";
 import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
 import { demoPlan } from "./demoPlan";
+import { covers, planById } from "./plans";
 import { FEATURES } from "./features";
 import { CODE_MINUTES, whatsAppLink, whatsAppMessage } from "./whatsapp";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
@@ -467,11 +468,14 @@ export function demoBackend(now: () => string = todayIso): Backend {
     async communePlan(communeId) {
       const snapshot = data.find((item) => item.commune.id === communeId);
       const people = snapshot?.members.length ?? 1;
+      const sample = communeId.startsWith("demo-");
+      // The plan's total: everyone in this host's communes, not only this one.
+      const peopleUsed = data.filter((item) => item.commune.id.startsWith("demo-") === sample).reduce((sum, item) => sum + item.members.length, 0);
       // The sample communes are Maya's, on Pro. A commune made in this build is yours, on the plan you picked here.
-      if (communeId.startsWith("demo-")) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, people, peopleLimit: 15 };
+      if (sample) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, people, peopleUsed, peopleLimit: planById("pro").people };
       const p = demoPlan.get();
-      const covered = p.status === "trial" || p.status === "active" || p.status === "ending" || p.status === "billing_issue";
-      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, people, peopleLimit: p.plan === "standard" ? 8 : p.plan === "pro" ? 15 : p.plan ? 20 : null };
+      const covered = covers(p);
+      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, people, peopleUsed: covered ? peopleUsed : null, peopleLimit: p.plan ? planById(p.plan).people : null };
     },
     async savePayLink(provider: PayProvider, input: PayLinkInput) {
       const handle = (input.handle ?? "").trim().replace(/^(https?:\/\/)?(www\.)?(monzo\.me|paypal\.me|revolut\.me)\//i, "").replace(/^@/, "").replace(/\/.*$/, "");

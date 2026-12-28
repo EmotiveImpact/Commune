@@ -50,12 +50,17 @@ describe("one free week per host", () => {
       .toEqual({ plan: "pro", status: "trial", endsOn: "2026-12-28", trialUsed: true });
     expect(parseHostRecord(null)).toEqual({ plan: null, status: "none", endsOn: null, trialUsed: false });
     expect(parseCommunePlan({ hostName: "Maya", youAreHost: false, plan: "standard", status: "active", covered: true, people: 4, peopleLimit: 8 }))
-      .toMatchObject({ hostName: "Maya", covered: true, people: 4, peopleLimit: 8 });
+      .toMatchObject({ hostName: "Maya", covered: true, people: 4, peopleUsed: null, peopleLimit: 8 });
+    expect(parseCommunePlan({ hostName: "Maya", youAreHost: true, plan: "pro", status: "active", covered: true, people: 4, peopleUsed: 11, peopleLimit: 30 }))
+      .toMatchObject({ people: 4, peopleUsed: 11, peopleLimit: 30 });
   });
   it("knows what each plan holds", () => {
     expect(fits("standard", { communes: 1, people: 8 })).toBe(true);
     expect(fits("standard", { people: 9 })).toBe(false);
-    expect(fits("pro", { communes: 3, people: 15 })).toBe(true);
+    expect(fits("pro", { communes: 3, people: 30 })).toBe(true);
+    expect(fits("pro", { communes: 3, people: 31 })).toBe(false);
+    expect(fits("collective", { communes: 5, people: 100 })).toBe(true);
+    expect(fits("collective", { communes: 6 })).toBe(false);
     expect(fits(null, { people: 1 })).toBe(false);
   });
 });

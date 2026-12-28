@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../live/api";
 import { todayIso } from "../data/operations";
 import {
-  PLAN_LIST, parseCommunePlan, parseHostRecord, planCard, webPurchaseUrl,
+  PLAN_LIST, parseCommunePlan, parseHostRecord, peopleLine, planCard, webPurchaseUrl,
   type CommunePlan, type HostRecord, type PlanId,
 } from "../data/plans";
 import { cx } from "./cx";
@@ -70,7 +70,6 @@ export function PlanCard({ userId, email, communeId, people, places }: {
   const card = planCard(loaded.host, loaded.commune, todayIso());
   const chosen = PLAN_LIST.find((p) => p.id === pick)!;
   const url = card.canBuy && userId ? webPurchaseUrl(LINKS, userId, email, pick, card.freeWeek) : null;
-  const limit = loaded.commune?.covered ? loaded.commune.peopleLimit : null;
   return (
     <div className="r-panel a-plan">
       <p className="r-kicker">{card.kicker}</p>
@@ -106,7 +105,7 @@ export function PlanCard({ userId, email, communeId, people, places }: {
         </>
       ) : null}
       <div className="a-plan-meta">
-        <span>{limit ? `${people} of ${limit} people` : `${people} ${people === 1 ? "member" : "members"}`}</span>
+        <span>{peopleLine(loaded.commune, people)}</span>
         <span>{places} {places === 1 ? "commune" : "communes"}</span>
       </div>
       {card.note ? <p className="r-note">{card.note}</p> : null}

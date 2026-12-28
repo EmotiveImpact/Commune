@@ -951,8 +951,8 @@ CREATE FUNCTION commune_private.plan_limits(p_plan text) RETURNS TABLE(communes 
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $$
-  SELECT CASE p_plan WHEN 'standard' THEN 1 WHEN 'pro' THEN 3 WHEN 'collective' THEN 10 END,
-         CASE p_plan WHEN 'standard' THEN 8 WHEN 'pro' THEN 15 WHEN 'collective' THEN 20 END;
+  SELECT CASE p_plan WHEN 'standard' THEN 1 WHEN 'pro' THEN 3 WHEN 'collective' THEN 5 END,
+         CASE p_plan WHEN 'standard' THEN 8 WHEN 'pro' THEN 30 WHEN 'collective' THEN 100 END;
 $$;
 
 
@@ -1929,33 +1929,41 @@ CREATE FUNCTION public.commune_plan(p_commune_id uuid) RETURNS jsonb
     AS $$
 DECLARE
   v_host text;
+  v_is_host boolean;
   v_plan commune_private.host_plans;
+  v_paid boolean;
   v_rank integer;
   v_limits record;
   v_people integer;
-  v_covers boolean;
+  v_used integer;
 BEGIN
   IF NOT public.is_commune_member(p_commune_id) THEN
     RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
   END IF;
   SELECT created_by INTO v_host FROM public.communes WHERE id = p_commune_id;
+  v_is_host := v_host = commune_private.data_api_user_id();
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
+  v_paid := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at);
+  SELECT * INTO v_limits FROM commune_private.plan_limits(v_plan.plan);
   SELECT n INTO v_rank FROM (SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id) n
     FROM public.communes c WHERE c.created_by = v_host) x WHERE x.id = p_commune_id;
-  SELECT * INTO v_limits FROM commune_private.plan_limits(v_plan.plan);
   SELECT count(*) INTO v_people FROM public.commune_members WHERE commune_id = p_commune_id AND active;
-  v_covers := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
-    AND v_rank <= v_limits.communes;
+  IF v_is_host AND v_paid THEN
+    SELECT count(*) INTO v_used
+    FROM (SELECT c.id FROM public.communes c WHERE c.created_by = v_host
+      ORDER BY c.created_at, c.id LIMIT v_limits.communes) covered
+    JOIN public.commune_members m ON m.commune_id = covered.id AND m.active;
+  END IF;
   RETURN jsonb_build_object(
     'hostUserId', v_host,
     'hostName', commune_private.member_name(v_host),
-    'youAreHost', v_host = commune_private.data_api_user_id(),
+    'youAreHost', v_is_host,
     'plan', v_plan.plan,
-    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
-      THEN 'lapsed' ELSE v_plan.status END, 'none'),
+    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT v_paid THEN 'lapsed' ELSE v_plan.status END, 'none'),
     'endsAt', v_plan.period_ends_at,
-    'covered', coalesce(v_covers, false),
+    'covered', coalesce(v_paid AND v_rank <= v_limits.communes, false),
     'people', v_people,
+    'peopleUsed', v_used,
     'peopleLimit', v_limits.people,
     'communeLimit', v_limits.communes);
 END;

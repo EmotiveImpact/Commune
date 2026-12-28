@@ -25,6 +25,7 @@ export type PlanInfo = {
   /** UK list price, pounds and pence. */
   gbp: string;
   communes: number;
+  /** One total, shared by the communes the plan covers. */
   people: number;
   lead: string;
   line: string;
@@ -33,8 +34,8 @@ export type PlanInfo = {
 
 export const PLAN_LIST: PlanInfo[] = [
   { id: "standard", name: "Standard", gbp: "4.99", communes: 1, people: 8, lead: "Up to 8 people · 1 commune.", line: "For a flatshare or a family.", product: "commune_standard_monthly" },
-  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 15, lead: "3 communes · 15 people each.", line: "For a home, a trip and a team.", product: "commune_pro_monthly" },
-  { id: "collective", name: "Collective", gbp: "29.99", communes: 10, people: 20, lead: "10 communes · 20 people each.", line: "For every group you look after.", product: "commune_collective_monthly" },
+  { id: "pro", name: "Pro", gbp: "9.99", communes: 3, people: 30, lead: "3 communes · 30 people shared.", line: "For a home, a trip and a team.", product: "commune_pro_monthly" },
+  { id: "collective", name: "Collective", gbp: "29.99", communes: 5, people: 100, lead: "5 communes · 100 people shared.", line: "For every group you look after.", product: "commune_collective_monthly" },
 ];
 
 export const TRIAL_DAYS = 7;
@@ -144,7 +145,7 @@ export function planSummary(s: PlanState, longDate: (iso: string) => string): st
   }
 }
 
-/** Whether one more commune or person fits the plan. */
+/** Whether this many communes, and people across all of them, fit the plan. */
 export function fits(plan: PlanId | null, what: { communes?: number; people?: number }): boolean {
   if (!plan) return false;
   const p = planById(plan);
@@ -153,10 +154,14 @@ export function fits(plan: PlanId | null, what: { communes?: number; people?: nu
 
 /** The caller's plan as Commune's own records have it (public.my_plan, 0049). */
 export type HostRecord = { plan: PlanId | null; status: PlanStatus; endsOn: string | null; trialUsed: boolean };
-/** Whose plan covers a commune (public.commune_plan, 0049). */
+/**
+ * Whose plan covers a commune (public.commune_plan, 0052). `people` lives in
+ * this commune; `peopleUsed` is the plan's total across the host's communes,
+ * which only the host is given; `peopleLimit` is the most that total can be.
+ */
 export type CommunePlan = {
   hostName: string; youAreHost: boolean; plan: PlanId | null; status: PlanStatus; endsOn: string | null;
-  covered: boolean; people: number; peopleLimit: number | null;
+  covered: boolean; people: number; peopleUsed: number | null; peopleLimit: number | null;
 };
 
 const STATUSES: PlanStatus[] = ["none", "trial", "active", "ending", "billing_issue", "lapsed"];
@@ -174,6 +179,7 @@ export function parseCommunePlan(raw: unknown): CommunePlan {
     hostName: typeof v.hostName === "string" && v.hostName.trim() ? v.hostName : "The host",
     youAreHost: v.youAreHost === true, plan: isPlanId(v.plan) ? v.plan : null, status: asStatus(v.status), endsOn: asDay(v.endsAt),
     covered: v.covered === true, people: typeof v.people === "number" ? v.people : 0,
+    peopleUsed: typeof v.peopleUsed === "number" ? v.peopleUsed : null,
     peopleLimit: typeof v.peopleLimit === "number" ? v.peopleLimit : null,
   };
 }

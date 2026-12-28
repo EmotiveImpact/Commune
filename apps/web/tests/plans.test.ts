@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { parseCommunePlan, parseHostRecord, planCard, trialDayOf, webPurchaseUrl } from "../src/data/plans";
+import { PLAN_LIST, parseCommunePlan, parseHostRecord, peopleLine, planCard, trialDayOf, webPurchaseUrl } from "../src/data/plans";
 
 const host = (over: Record<string, unknown> = {}) => parseHostRecord({ plan: null, status: "none", endsAt: null, store: null, trialUsed: false, ...over });
 const today = "2026-12-22";
@@ -26,10 +26,24 @@ describe("web plans", () => {
   });
 
   it("shows a member whose host pays", () => {
-    const commune = parseCommunePlan({ hostName: "Maya", youAreHost: false, plan: "pro", status: "active", covered: true, people: 4, peopleLimit: 15 });
+    const commune = parseCommunePlan({ hostName: "Maya", youAreHost: false, plan: "pro", status: "active", covered: true, people: 4, peopleUsed: null, peopleLimit: 30 });
     expect(planCard(host(), commune, today)).toMatchObject({ title: "Maya's Pro plan", canBuy: false });
     const ended = parseCommunePlan({ hostName: "Maya", youAreHost: false, plan: "pro", status: "lapsed", covered: false });
     expect(planCard(host(), ended, today).title).toBe("Maya's plan has ended");
+  });
+
+  it("holds one total of people for each plan", () => {
+    expect(PLAN_LIST.map((p) => [p.id, p.communes, p.people])).toEqual([["standard", 1, 8], ["pro", 3, 30], ["collective", 5, 100]]);
+  });
+
+  it("shows how full the plan is to its host alone", () => {
+    const raw = { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", covered: true, people: 4, peopleUsed: 11, peopleLimit: 30 };
+    expect(peopleLine(parseCommunePlan(raw), 4)).toBe("11 of 30 people");
+    expect(peopleLine(parseCommunePlan({ ...raw, youAreHost: false, peopleUsed: null }), 4)).toBe("4 members");
+    // A database without the shared total yet, an uncovered commune, and none open.
+    expect(peopleLine(parseCommunePlan({ ...raw, peopleUsed: undefined, peopleLimit: 15 }), 4)).toBe("4 members");
+    expect(peopleLine(parseCommunePlan({ ...raw, covered: false }), 1)).toBe("1 member");
+    expect(peopleLine(null, 2)).toBe("2 members");
   });
 
   it("builds RevenueCat's payment link only from a pay.rev.cat link", () => {

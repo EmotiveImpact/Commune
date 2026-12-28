@@ -1,5 +1,5 @@
 -- Run only in an empty disposable local DB after local_auth_stub.sql and
--- every migration through 0049. Store events are recorded as the owner (the
+-- every migration through 0052. Store events are recorded as the owner (the
 -- email worker's login); plans are read as authenticated callers.
 BEGIN;
 
@@ -156,6 +156,65 @@ END;
 $$;
 RESET ROLE;
 
+-- Pooled people (0052). Limits are one total per plan, shared by the communes
+-- it covers; someone in two of them counts twice, and a past member not at all.
+DO $$
+DECLARE v text;
+BEGIN
+  SELECT string_agg(p || ' ' || l.communes || '/' || l.people, ', ' ORDER BY n) INTO v
+  FROM unnest(ARRAY['standard', 'pro', 'collective']) WITH ORDINALITY u (p, n), commune_private.plan_limits(p) l;
+  IF v <> 'standard 1/8, pro 3/30, collective 5/100' THEN RAISE EXCEPTION 'Plan limits: %', v; END IF;
+END;
+$$;
+DO $$
+DECLARE
+  v_id uuid;
+  i integer;
+BEGIN
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'plan-host-0001', 'role', 'authenticated')::text, true);
+  FOR i IN 3..4 LOOP
+    v_id := public.create_commune('Plan extra ' || i, 'household', 'GBP');
+    UPDATE public.communes SET created_at = created_at + make_interval(mins => i) WHERE id = v_id;
+    PERFORM set_config('test.extra' || i, v_id::text, true);
+  END LOOP;
+  INSERT INTO public.commune_members (commune_id, user_id, role, active) VALUES
+    (current_setting('test.second')::uuid, 'plan-mate-0002', 'member', true),
+    (current_setting('test.second')::uuid, 'plan-new-00004', 'member', false),
+    (current_setting('test.extra4')::uuid, 'plan-twin-0003', 'member', true);
+END;
+$$;
+
+SET ROLE authenticated;
+DO $$
+DECLARE v jsonb;
+BEGIN
+  -- Home has Hana and Mo, the trip Hana and Mo, the third Hana: five places.
+  -- The fourth commune is past Pro's three, so its two people are not in it.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'plan-host-0001', 'role', 'authenticated')::text, true);
+  v := public.commune_plan(current_setting('test.home')::uuid);
+  IF (v->>'people')::int <> 2 OR (v->>'peopleUsed')::int <> 5 OR (v->>'peopleLimit')::int <> 30 OR (v->>'communeLimit')::int <> 3 THEN
+    RAISE EXCEPTION 'Host view of the pool: %', v;
+  END IF;
+  v := public.commune_plan(current_setting('test.extra4')::uuid);
+  IF (v->>'covered')::boolean OR (v->>'peopleUsed')::int <> 5 THEN RAISE EXCEPTION 'A fourth commune on Pro: %', v; END IF;
+
+  -- Mo sees this home's own count and nothing about the host's other communes.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'plan-mate-0002', 'role', 'authenticated')::text, true);
+  v := public.commune_plan(current_setting('test.home')::uuid);
+  IF NOT v ? 'peopleUsed' OR v->>'peopleUsed' IS NOT NULL OR (v->>'people')::int <> 2 THEN
+    RAISE EXCEPTION 'A member was told about other communes: %', v;
+  END IF;
+  -- A former member is not a member.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', 'plan-new-00004', 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM public.commune_plan(current_setting('test.second')::uuid);
+    RAISE EXCEPTION 'A former member read a commune plan';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$$;
+RESET ROLE;
+
 DO $$
 DECLARE v_now bigint := (extract(epoch FROM now()) * 1000)::bigint;
 BEGIN
@@ -176,6 +235,7 @@ DECLARE v jsonb := public.my_plan();
 BEGIN
   IF v->>'status' <> 'lapsed' OR NOT (v->>'trialUsed')::boolean THEN RAISE EXCEPTION 'After expiry: %', v; END IF;
   IF (public.commune_plan(current_setting('test.home')::uuid)->>'covered')::boolean THEN RAISE EXCEPTION 'A lapsed plan still covers'; END IF;
+  IF public.commune_plan(current_setting('test.home')::uuid)->>'peopleUsed' IS NOT NULL THEN RAISE EXCEPTION 'A lapsed plan still has a pool'; END IF;
 END;
 $$;
 RESET ROLE;
