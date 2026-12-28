@@ -1,0 +1,72 @@
+/* Receipts: adding one to a bill, who had what, and the photo kept with it. */
+@layer screens {
+.c-receipt-panel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 16px; border-radius: 16px; background: var(--r-surface); box-shadow: inset 0 0 0 1px var(--r-line); color: var(--r-ink); }
+.c-receipt-panel.is-empty { background: none; box-shadow: none; outline: 1.5px dashed var(--r-line-strong); outline-offset: -1.5px; }
+.c-receipt-panel.is-dropping { background: var(--r-settled); outline: 1.5px dashed var(--action); outline-offset: -1.5px; }
+.c-receipt-icon { color: var(--r-ink-2); }
+.c-receipt-words { display: grid; justify-items: start; gap: 1px; min-width: 0; }
+.c-receipt-words strong { display: flex; align-items: center; gap: 8px; font: 600 14px/20px var(--font); }
+.c-receipt-words p { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+.c-receipt-words .r-btn { margin-top: 8px; }
+.c-receipt-act { display: flex; gap: 8px; }
+.c-receipt-act.is-stacked { flex-direction: column; align-items: flex-end; gap: 12px; }
+.c-receipt-problem { grid-column: 1 / -1; margin: 6px 0 0; font: 500 13px/18px var(--font); color: var(--r-late); }
+.c-receipt-thumb { position: relative; width: 44px; height: 58px; padding: 0; border: 0; border-radius: 6px; background: var(--r-recessed); cursor: zoom-in; }
+.c-receipt-thumb img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: top; }
+.c-receipt-thumb i { position: absolute; right: -7px; bottom: -7px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid var(--r-surface); border-radius: 11px; background: var(--r-ink); color: var(--r-surface); font: 600 12px/16px var(--font); }
+.c-receipt-spin { width: 14px; height: 14px; border: 2px solid var(--r-line-strong); border-top-color: var(--action); border-radius: 50%; animation: c-receipt-spin 0.9s linear infinite; }
+@keyframes c-receipt-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .c-receipt-spin { animation-duration: 3s; } }
+.c-receipt-links { display: grid; justify-items: center; }
+.c-receipt-links > p:first-of-type { display: flex; justify-content: center; gap: 24px; margin: 0; }
+
+.c-had { display: grid; gap: 14px; }
+.c-had-off { display: grid; gap: 1px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--r-surface); font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+.c-had-off strong { font: 600 14px/20px var(--font); color: var(--r-attention); }
+.c-had-slip .c-slip-paper { padding: 8px 16px 6px; }
+.c-had-slip ul, .c-kept-items { margin: 0; padding: 0; list-style: none; }
+.c-had-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.c-had-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; font: 500 14px/20px var(--font); }
+.c-had-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-open > .c-had-line .c-had-name { font-weight: 600; }
+.is-open > .c-had-line .c-had-name > span { overflow-wrap: anywhere; white-space: normal; }
+.c-had-name small { flex: none; font: 400 12px/16px var(--font); color: var(--r-ink-2); }
+.c-had-line .r-amount { min-width: 56px; font-weight: 500; text-align: right; }
+.c-had-nobody { display: grid; place-items: center; width: 28px; height: 28px; border: 1.5px dashed var(--r-line-strong); border-radius: 50%; color: var(--r-ink-2); }
+.c-had-open { display: grid; gap: 14px; padding: 4px 0 16px; }
+.c-had-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.c-had-people .c-pill { display: inline-flex; align-items: center; gap: 7px; padding: 0 13px 0 6px; }
+.c-had-fields { display: flex; align-items: center; gap: 8px; }
+.a-body .c-had input { flex: 1; min-width: 0; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--r-line-strong); border-radius: 10px; background: var(--c-window); color: var(--r-ink); font: 400 16px/21px var(--font); }
+.a-body .c-had input.c-had-price { flex: none; width: 96px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.c-had-links { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 0; }
+.c-had-slip .c-slip-paper > .c-had-links { padding: 12px 0; }
+.c-had-slip hr { margin: 2px 0 6px; }
+.c-had-extra { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; min-height: 52px; padding: 4px 0; }
+.c-had-extra .c-slip-who { display: grid; justify-items: start; gap: 2px; }
+.c-had-extra > .c-had-links { grid-column: 1 / -1; justify-content: flex-end; }
+.c-had-amount { font: 500 14px/20px var(--font); font-variant-numeric: tabular-nums; color: var(--r-ink); }
+.c-had-form { display: grid; gap: 14px; }
+.c-had-form:focus { outline: none; }
+.c-had-foot { position: sticky; z-index: 1; bottom: -24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 -24px -24px; padding: 14px 24px 24px; background: var(--c-window); }
+.c-had-foot > p { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+
+.c-kept-items li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; }
+.c-kept-items li + li { box-shadow: inset 0 1px 0 var(--r-line); }
+.c-kept-items .c-slip-who { display: grid; min-width: 0; color: var(--r-ink); }
+.c-kept-items .is-extra strong { font-weight: 500; color: var(--r-ink-2); }
+.c-kept-thumb { display: block; width: 34px; height: 44px; border-radius: 6px; background: var(--r-recessed); object-fit: cover; object-position: top; }
+
+.c-product-dialog.c-receipt-viewer { width: min(640px, calc(100vw - 32px)); }
+.c-receipt-pictures { display: grid; gap: 8px; max-height: calc(100dvh - 240px); overflow: auto; border-radius: 12px; }
+.c-receipt-pictures img { display: block; width: 100%; }
+.c-receipt-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-height: 34px; margin-top: 14px; }
+.c-receipt-foot p { margin: 0 auto 0 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+@media (max-width: 560px) {
+  .c-receipt-panel.is-empty { grid-template-columns: auto minmax(0, 1fr); }
+  .c-receipt-panel.is-empty .c-receipt-act { grid-column: 1 / -1; justify-content: flex-end; margin-top: 8px; }
+  .c-had-foot { display: grid; justify-content: stretch; gap: 8px; margin: 0 -16px -24px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--r-line); }
+  .c-had-foot > p { text-align: center; }
+  .c-had-foot .r-btn { height: 48px; font-size: 15.5px; }
+}
+}

@@ -14,7 +14,9 @@ function files(dir: string): string[] {
 describe("published files", () => {
   it("publishes only the app's own files", () => {
     const root = join(process.cwd(), "public");
-    expect(files(root).map((file) => relative(root, file)).sort())
+    expect(files(root).map((file) => relative(root, file))
+      // The receipt reader is built into public/ before a release (`pnpm run build:reader`) and is not in the repository.
+      .filter((file) => !file.startsWith("receipt-reader/")).sort())
       // _headers is Cloudflare's header rules (infra/cloudflare/README.md): Cloudflare reads
       // it and does not serve it.
       .toEqual(["_headers", "apple-touch-icon.png", "favicon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",

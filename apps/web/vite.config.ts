@@ -108,14 +108,26 @@ export function releaseId(env: Record<string, string | undefined>): string {
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit.slice(0, 12) : "local";
 }
 
-/** packages/core by name, as tsconfig.json's paths and vitest.config.ts name it, with the opening stories as an entry of their own. */
+/**
+ * packages/core by name, as tsconfig.json's paths and vitest.config.ts name it, with the opening stories as an entry of their own.
+ * @commune/receipt is the phone app's own reading of a receipt (its total, shop, date and lines) and the split by item, so
+ * both apps read the same receipt the same way.
+ */
 export const sharedCode = [
   { find: /^@commune\/core$/, replacement: fileURLToPath(new URL("../../packages/core/src/index.ts", import.meta.url)) },
   { find: /^@commune\/core\/stories$/, replacement: fileURLToPath(new URL("../../packages/core/src/stories/index.ts", import.meta.url)) },
+  { find: /^@commune\/receipt\/(receiptText|itemSplit|billItems)$/, replacement: `${fileURLToPath(new URL("../native/src/lib", import.meta.url))}/$1.ts` },
 ];
+
+/**
+ * How TypeScript is compiled, the same for every file (tsconfig.base.json's target; the React plugin sets JSX). Without it
+ * Vite reads the tsconfig.json nearest each file, and the phone app's extends Expo's, which is only there once that app is installed.
+ */
+export const compile = { tsconfigRaw: JSON.stringify({ compilerOptions: { target: "es2022", useDefineForClassFields: true, alwaysStrict: true } }) };
 
 export default defineConfig(({ mode }) => ({
   resolve: { alias: sharedCode },
+  esbuild: compile,
   plugins: [
     react(),
     listenIpv6Too(),

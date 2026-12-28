@@ -100,6 +100,8 @@ async function main(args: string[]) {
   if (!host) throw new Error("wrangler.jsonc names no live address");
   const site = `https://${host}`;
   if (!existsSync(join(build, "index.html"))) throw new Error("There is no build in dist. Run the build first.");
+  // Not made by the build itself, because its models are downloaded.
+  if (!existsSync(join(build, "receipt-reader", "reader.js"))) throw new Error("This build has no receipt reader. Run build:reader, then the build again.");
   const page = readFileSync(join(build, "index.html"), "utf8");
   // The app only reaches its data when it was built with these addresses.
   if (!/Content-Security-Policy" content="connect-src 'self' https:/.test(page)) {

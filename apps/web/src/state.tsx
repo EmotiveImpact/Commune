@@ -38,6 +38,7 @@ import { newRequestId } from "./data/requestId";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./data/payLinks";
 import { COMMUNE_SCREENS, FORM_WINDOWS, addressOf, isNativeNow, keepSearch, readAddress, withCommune } from "./nav";
 import { api, post, loadCommunes, loadExpensePage, loadExpenseRecords, loadSnapshot, ApiError } from "./live/api";
+import { forgetReceipts } from "./receipts/store";
 import { announceSession, currentViewer, onOtherTabSession, setViewer } from "./live/session";
 import {
   DEFAULT_ACCOUNT,
@@ -1245,6 +1246,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // server says. If it does not confirm, the sign-in page says so and offers
   // to try again, so no one leaves a shared device thinking they are out.
   const signOut = useCallback(async () => {
+    const leaving = dataRef.current?.user.id;
+    if (leaving) void forgetReceipts(leaving);
     forgetSession();
     setApiError(null);
     announceSession(null);

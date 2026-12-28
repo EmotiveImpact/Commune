@@ -1,7 +1,8 @@
 // Builds the browser receipt reader into ../public/receipt-reader, which the
-// web export serves as it is (/receipt-reader/...). Run before
-// `expo export --platform web`; the phones have their own readers and never
-// load this.
+// phone app's web export serves as it is (/receipt-reader/...), or into the
+// folder named: `node build.mjs ../../web/public/receipt-reader` is the web
+// app's. Run before building either; the phones have their own readers and
+// never load this.
 //
 //   reader.js                      the worker (PaddleOCR.js + OpenCV.js), built from src/reader.ts
 //   ort-wasm-simd-threaded.{mjs,wasm}  ONNX Runtime Web, the plain WebAssembly build
@@ -13,11 +14,11 @@ import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "..", "public", "receipt-reader");
+const out = resolve(process.argv[2] ?? join(here, "..", "public", "receipt-reader"));
 const cache = join(here, ".cache");
 
 const MODELS = {
@@ -44,6 +45,8 @@ await rm(out, { recursive: true, force: true });
 await mkdir(join(out, "models"), { recursive: true });
 
 await build({
+  // Wherever it is run from, packages come from this folder.
+  absWorkingDir: here,
   entryPoints: [join(here, "src", "reader.ts")],
   outfile: join(out, "reader.js"),
   bundle: true,

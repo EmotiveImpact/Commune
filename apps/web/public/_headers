@@ -10,6 +10,13 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The receipt reader (src/receipts/reader.ts) runs in a worker of its own, which takes its rules from here, not from
+# the page: it may run WebAssembly and the code OpenCV.js writes for itself ('unsafe-eval'), and can fetch only the
+# app's own files. The page never gets either permission.
+/receipt-reader/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self'
+
 # Keep the workers.dev address out of search results; the app's own domain is unaffected.
 https://:worker.:account.workers.dev/*
   X-Robots-Tag: noindex
