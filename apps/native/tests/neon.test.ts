@@ -311,4 +311,36 @@ describe("reading and changing records", () => {
     expect(kept.value).toBeNull();
     expect(await backend.me()).toBeNull();
   });
+
+  it("asks the database's own functions about a landlord, and the email sender for the files", async () => {
+    const svc = service();
+    const asked: Array<[string, string, string | undefined]> = [];
+    const kept = { value: null as string | null };
+    const call = neonCall({
+      authUrl: AUTH, dataUrl: DATA, site: SITE, emailUrl: "https://email.example.test/", ownCookies: true, now: () => svc.state.now,
+      store: { read: async () => kept.value, write: async (value) => { kept.value = value; } },
+      fetch: (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (!String(input).startsWith("https://email.example.test")) return svc.fetchLike(input, init);
+        asked.push([init.method ?? "GET", String(input), (init.headers as Record<string, string>).Authorization]);
+        return init.method === "PUT" ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ error: "That file isn’t here." }), { status: 404 });
+      }) as typeof fetch,
+    });
+    const backend = routedBackend(call, { code: true, password: true, apple: false, google: false, number: false, whatsapp: false });
+    await backend.sendCode("ada@example.test");
+    await backend.signInWithCode("ada@example.test", "482913");
+    svc.state.rpc.set("new_home_file", (args) => { expect(args).toEqual({ p_kind: "repair", p_content_type: "image/jpeg", p_size_bytes: 3 }); return "f1"; });
+    svc.state.rpc.set("send_home_repair", (args) => { expect(args.p_file_id).toBe("f1"); return "r1"; });
+    const fileId = await backend.homes.keepPhoto("cGlj");
+    await backend.homes.report("c1", { title: "Tap drips", detail: "", urgent: false, fileId, requestId: "q1" });
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked.map(([method, url]) => `${method} ${url}`)).toEqual(["PUT https://email.example.test/files/f1", "POST https://email.example.test/dispatch-operator"]);
+    expect(asked.every(([, , token]) => token?.startsWith("Bearer "))).toBe(true);
+    await expect(backend.homes.file("f1")).rejects.toMatchObject({ status: 404, message: "That file isn’t here." });
+  });
+
+  it("says plainly that photos are off when there is nowhere to keep them", async () => {
+    const { svc, backend } = await signedIn();
+    svc.state.rpc.set("new_home_file", () => "f1");
+    await expect(backend.homes.keepPhoto("cGlj")).rejects.toMatchObject({ status: 503 });
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { BellOff, CreditCard, Settings } from "lucide-react-native";
+import { BellOff, CreditCard, KeyRound, Settings } from "lucide-react-native";
 import { memberName } from "../src/lib/derive";
 import { feedTime, firstName, money } from "../src/lib/format";
 import type { Notification, Snapshot } from "../src/lib/types";
@@ -10,12 +10,17 @@ import { Body, Pad } from "../src/ui/chrome";
 import { Avatar, Button, Empty, Kicker, Panel, Row, State, T } from "../src/ui/kit";
 import { DeclinedInvites, JoinWaitingCard, MyInviteCards } from "../src/ui/joins";
 import { PressScale } from "../src/ui/motion";
+import { HomeInviteNote } from "../src/ui/homeInvite";
+import { useHomeInvites } from "../src/homes";
 import { useTheme } from "../src/ui/theme";
 import { FEATURES } from "../src/lib/features";
 
 type PlanKind = "trial-ending" | "commune-pausing";
+/** From the landlord who pays for the commune. */
+type HomeKind = Extract<Notification["kind"], `home-${string}`>;
+type PersonKind = Exclude<Notification["kind"], PlanKind | HomeKind>;
 
-const WORDS: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amount: string, title: string) => string> = {
+const WORDS: Record<PersonKind, (name: string, amount: string, title: string) => string> = {
   "nudge": (name, amount, title) => `${name} nudged you about ${title}${amount ? `, ${amount}` : ""}.`,
   "chase": (name, amount, title) => `${name} reminded you about your pledge to ${title}${amount ? `, ${amount}` : ""}.`,
   "payment-reported": (name, amount, title) => `${name} says they’ve paid you ${amount} for ${title}.`,
@@ -27,7 +32,7 @@ const WORDS: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amou
 };
 
 /** What happened, in a few words under the bill's name, so the button fits on the right. */
-const SHORT: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amount: string) => string> = {
+const SHORT: Record<PersonKind, (name: string, amount: string) => string> = {
   "nudge": (name) => `${name} nudged you`,
   "chase": (name) => `${name} reminded you`,
   "payment-reported": (name, amount) => `Sent by ${name}${amount ? ` · ${amount}` : ""}`,
@@ -41,6 +46,10 @@ const SHORT: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amou
 /** A notice about your own plan rather than something another person did. */
 const aboutPlan = (kind: Notification["kind"]): kind is PlanKind => kind === "trial-ending" || kind === "commune-pausing";
 
+const aboutHome = (kind: Notification["kind"]): kind is HomeKind => kind.startsWith("home-");
+/** Not something another person here did: its title and detail say it all. */
+const byItself = (kind: Notification["kind"]): kind is PlanKind | HomeKind => aboutPlan(kind) || aboutHome(kind);
+
 type Item = { snapshot: Snapshot; item: Notification };
 
 /**
@@ -50,7 +59,8 @@ type Item = { snapshot: Snapshot; item: Notification };
 export default function Notifications() {
   const { c } = useTheme();
   const router = useRouter();
-  const { snapshots, today, waiting, markAllRead, joinWaiting, myInvites, declinedInvites } = useApp();
+  const { setCurrent, snapshots, today, waiting, markAllRead, joinWaiting, myInvites, declinedInvites } = useApp();
+  const homeInvites = useHomeInvites().invites?.length ?? 0;
   // What was new when the page opened keeps its dot until you leave.
   const [fresh] = useState(() => new Set(snapshots.flatMap((snapshot) => snapshot.notifications.filter((item) => !item.readAt).map((item) => item.id))));
   // Seeing the list counts as reading it.
@@ -72,7 +82,9 @@ export default function Notifications() {
     <Settings size={21} color={c.onFrame} strokeWidth={1.8} />
   </PressScale>;
 
-  function open({ item }: Item): (() => void) | undefined {
+  const openHome = (snapshot: Snapshot) => { setCurrent(snapshot.commune.id); router.push("/your-home"); };
+  function open({ snapshot, item }: Item): (() => void) | undefined {
+    if (aboutHome(item.kind)) return () => openHome(snapshot);
     if (item.kind === "chase") return () => router.push("/funds");
     if (aboutPlan(item.kind)) return () => router.push("/plan");
     return item.expenseId ? () => router.push(`/expense/${item.expenseId}`) : undefined;
@@ -88,6 +100,7 @@ export default function Notifications() {
     }
     if (item.kind === "chase") return <Button size="sm" variant="secondary" label="Open Funds" onPress={() => router.push("/funds")} />;
     if (aboutPlan(item.kind)) return <Button size="sm" variant="secondary" label="Open" accessibilityLabel="Open your plan" onPress={() => router.push("/plan")} />;
+    if (aboutHome(item.kind)) return <Button size="sm" variant="secondary" label="Open" accessibilityLabel="Open Your home" onPress={() => openHome(snapshot)} />;
     if (item.expenseId) return <Button size="sm" variant="secondary" label="Open" onPress={() => router.push(`/expense/${item.expenseId}`)} />;
     return null;
   }
@@ -99,27 +112,28 @@ export default function Notifications() {
       const title = item.title ?? snapshot.expenses.find((expense) => expense.id === item.expenseId || expense.shares.some((share) => share.id === item.sourceId))?.title ?? "an expense";
       const next = action(entry);
       return <Row key={item.id} first={index === 0} onPress={open(entry)}
-        accessibilityLabel={aboutPlan(item.kind) ? `${title}. ${item.detail}.` : WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
+        accessibilityLabel={byItself(item.kind) ? `${title}. ${item.detail}.` : WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
         left={<View>
-          {aboutPlan(item.kind) ? <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><CreditCard size={18} color={c.onSettled} /></View>
+          {byItself(item.kind) ? <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}>{aboutPlan(item.kind) ? <CreditCard size={18} color={c.onSettled} /> : <KeyRound size={18} color={c.onSettled} />}</View>
             : <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />}
           {!fresh.has(item.id) ? null : <View accessibilityLabel="New" style={{ position: "absolute", top: -1, right: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: c.dot, borderWidth: 2, borderColor: c.surface }} />}
         </View>}
         title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "500" }}>{title}</T>}
         meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
-          <T kind="label" lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{(aboutPlan(item.kind) ? null : SHORT[item.kind]?.(name, amount)) ?? item.detail ?? "Something changed"}</T>
+          <T kind="label" lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{(byItself(item.kind) ? null : SHORT[item.kind]?.(name, amount)) ?? item.detail ?? "Something changed"}</T>
           <T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
         </View>}
         right={next ? <View style={{ alignSelf: "center" }}>{next}</View> : undefined} />;
     })}</Panel>;
   }
-  const nothing = !items.length && !toConfirm.length && !joinWaiting.length && !myInvites.length && !declinedInvites.length;
+  const nothing = !items.length && !toConfirm.length && !joinWaiting.length && !myInvites.length && !declinedInvites.length && !homeInvites;
   return <View style={{ flex: 1, backgroundColor: c.canvas }}>
     <Stack.Screen options={{ headerRight: gear }} />
     <Body>
       <Pad gap={18}>
-        {toConfirm.length || joinWaiting.length || myInvites.length ? <View style={{ gap: 8 }}>
+        {toConfirm.length || joinWaiting.length || myInvites.length || homeInvites ? <View style={{ gap: 8 }}>
           <Kicker>Needs you</Kicker>
+          <HomeInviteNote />
           <MyInviteCards />
           <JoinWaitingCard />
           {toConfirm.length ? <Panel>{toConfirm.map(({ entry, debtor }, index) => {

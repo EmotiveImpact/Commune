@@ -7,11 +7,12 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, type Href } from "expo-router";
 import {
-  Check, CircleHelp, FileText, Files, LogOut, MessageCircle, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
+  Check, CircleHelp, FileText, Files, KeyRound, LogOut, MessageCircle, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
 } from "lucide-react-native";
 import { ownEmail } from "../lib/account";
 import { standing } from "../lib/derive";
 import { yourCommunes } from "../lib/format";
+import { useLandlord } from "../homes";
 import { useApp } from "../state";
 import { haptic, springs, useCalm, PressScale } from "./motion";
 import { useConfirm } from "./confirm";
@@ -100,6 +101,7 @@ function MenuPanel() {
   const { snapshots, current, setCurrent, needs, waiting, recorded, user } = useApp();
   const coverOf = useCovers();
   const signOut = useSignOut();
+  const landlord = useLandlord();
   const go = (href: Href) => { close(); router.push(href); };
   async function askSignOut() {
     if (!(await confirm({ title: "Sign out of Commune on this phone?", message: "Your records stay in Commune. You’ll sign in again to see them.", yes: "Sign out", destructive: true }))) return;
@@ -164,6 +166,7 @@ function MenuPanel() {
         {row("tasks", SquareCheck, "Chores and tasks", () => go("/tasks"), ops ? `${ops} on the list` : "Nothing on the list")}
         {row("notes", FileText, "Notes", () => go("/notes"), notes ? `${notes} written down` : "Nothing written down yet")}
         {row("members", UsersRound, "Members", () => go("/members"), current ? `${people} ${people === 1 ? "person" : "people"}` : undefined)}
+        {landlord ? row("your-home", KeyRound, "Your home", () => go("/your-home"), `With ${landlord}`) : null}
         {row("group-chat", MessageCircle, "Group chat", () => go("/group-chat"), current.commune.chatLink ? "WhatsApp group linked" : current.commune.role === "admin" ? "Link your WhatsApp group" : "No group chat linked yet")}
         {row("recurring", Repeat2, "Recurring", () => go("/recurring"), bills ? `${bills} repeating ${bills === 1 ? "bill" : "bills"}` : "Nothing repeats here")}
         {FEATURES.funds ? row("funds", ShoppingBag, "Funds", () => go("/funds"), funds ? `${funds} shared ${funds === 1 ? "pot" : "pots"}` : "No shared pots yet") : null}

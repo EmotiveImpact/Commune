@@ -212,7 +212,7 @@ export function neonCall(config: NeonConfig): Call {
   }
 
   /** The email sender's own two doors, opened with the same short-lived token. */
-  async function email(path: "/dispatch" | "/invite", body: Row, must: boolean): Promise<void> {
+  async function email(path: "/dispatch" | "/dispatch-operator" | "/invite", body: Row, must: boolean): Promise<void> {
     const found = await current();
     if (!config.emailUrl || !found) {
       if (must) throw new ApiError("Emails from Commune aren’t switched on yet. Share the link instead.", 503);
@@ -228,6 +228,21 @@ export function neonCall(config: NeonConfig): Call {
       if (cause instanceof ApiError) throw cause;
       if (must) throw new ApiError(UNREACHABLE, 0);
     }
+  }
+
+  /** A photo or file kept for a home: the email sender's service stores it, once the database says this account may. */
+  async function file(path: string, init: RequestInit): Promise<Blob> {
+    const found = await current();
+    if (!found?.user.emailVerified) throw new ApiError("Sign in required", 401);
+    if (!config.emailUrl) throw new ApiError("Photos and files are not switched on yet.", 503);
+    let response: Response;
+    try {
+      response = await doFetch(`${config.emailUrl.replace(/\/+$/, "")}${path}`, {
+        method: init.method ?? "GET", credentials: "omit", headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${found.jwt}` }, body: init.body,
+      });
+    } catch { throw new ApiError(UNREACHABLE, 0); }
+    if (!response.ok) throw new ApiError(str(asObject(await response.json().catch(() => null)).error) || "That file couldn’t be opened. Try again.", response.status);
+    return response.blob();
   }
 
   async function route(method: string, path: string, body: Row): Promise<unknown> {
@@ -444,6 +459,14 @@ export function neonCall(config: NeonConfig): Call {
       return { ok: true };
     }
 
+    // ---- The landlord who pays for a commune (migrations 0057 and 0058) ----
+    if (method === "POST" && (m = at(/^\/operators\/call\/([a-z_]+)$/))) {
+      const value = await rpc(m[1], body);
+      // The landlord's email about a repair. The sender's own timer sends any that this misses.
+      if (m[1] === "send_home_repair") void email("/dispatch-operator", {}, false);
+      return { value };
+    }
+
     // ---- Joining by code (migrations 0044 and 0048) ----
     if (method === "GET" && (m = at(/^\/communes\/([^/]+)\/join$/))) return asObject(await rpc("commune_join_state", { p_commune_id: m[1] }));
     if (method === "POST" && (m = at(/^\/communes\/([^/]+)\/join-mode$/))) {
@@ -477,6 +500,7 @@ export function neonCall(config: NeonConfig): Call {
   }
 
   return async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (path.startsWith("/files/")) return await file(path, init) as T;
     let body: Row = {};
     if (typeof init.body === "string") {
       try { body = asObject(JSON.parse(init.body)); } catch { throw new ApiError("Commune couldn’t read that request.", 400); }

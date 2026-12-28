@@ -152,8 +152,11 @@ export function fits(plan: PlanId | null, what: { communes?: number; people?: nu
   return (what.communes ?? 0) <= p.communes && (what.people ?? 0) <= p.people;
 }
 
-/** Why a commune is paused (0054): its host never had a plan, had one that ended, or has more communes than it covers. */
-export type Paused = "not_started" | "ended" | "over";
+/**
+ * Why a commune is paused (0054): its host never had a plan, had one that ended, or has more communes than it covers;
+ * or the landlord who pays for it hasn't paid for two weeks (0057).
+ */
+export type Paused = "not_started" | "ended" | "over" | "sponsor";
 
 /** The caller's plan as Commune's own records have it (public.my_plan, 0049). */
 export type HostRecord = { plan: PlanId | null; status: PlanStatus; endsOn: string | null; trialUsed: boolean };
@@ -166,11 +169,13 @@ export type HostRecord = { plan: PlanId | null; status: PlanStatus; endsOn: stri
 export type CommunePlan = {
   hostName: string; youAreHost: boolean; plan: PlanId | null; status: PlanStatus; endsOn: string | null;
   covered: boolean; paused: Paused | null; people: number; peopleUsed: number | null; peopleLimit: number | null;
+  /** The landlord who pays for it instead of the host (0057), and the day that ends once they have said so. */
+  paidBy: { name: string; endsOn: string | null } | null;
 };
 
 const STATUSES: PlanStatus[] = ["none", "trial", "active", "ending", "billing_issue", "lapsed"];
 const asStatus = (v: unknown): PlanStatus => (STATUSES.includes(v as PlanStatus) ? (v as PlanStatus) : "none");
-const asPaused = (v: unknown): Paused | null => (v === "not_started" || v === "ended" || v === "over" ? v : null);
+const asPaused = (v: unknown): Paused | null => (v === "not_started" || v === "ended" || v === "over" || v === "sponsor" ? v : null);
 const asDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
 export function parseHostRecord(raw: unknown): HostRecord {
@@ -180,18 +185,24 @@ export function parseHostRecord(raw: unknown): HostRecord {
 
 export function parseCommunePlan(raw: unknown): CommunePlan {
   const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const payer = (v.paidBy && typeof v.paidBy === "object" ? v.paidBy : {}) as Record<string, unknown>;
   return {
     hostName: typeof v.hostName === "string" && v.hostName.trim() ? v.hostName : "The host",
     youAreHost: v.youAreHost === true, plan: isPlanId(v.plan) ? v.plan : null, status: asStatus(v.status), endsOn: asDay(v.endsAt),
     covered: v.covered === true, paused: asPaused(v.paused), people: typeof v.people === "number" ? v.people : 0,
     peopleUsed: typeof v.peopleUsed === "number" ? v.peopleUsed : null,
     peopleLimit: typeof v.peopleLimit === "number" ? v.peopleLimit : null,
+    paidBy: typeof payer.name === "string" && payer.name ? { name: payer.name, endsOn: asDay(payer.endsOn) } : null,
   };
 }
 
 /** What a paused commune says (0054), to its host and to everyone else, or null when it isn't paused. */
 export function pausedNotice(commune: CommunePlan | null): { title: string; line: string } | null {
   if (!commune?.paused) return null;
+  // Theirs to fix, so nobody here is asked for a plan.
+  if (commune.paused === "sponsor") {
+    return { title: "This commune is paused", line: `It starts again as soon as ${commune.paidBy?.name ?? "your landlord"} pays for it. Everything here is kept, and you can still pay each other back.` };
+  }
   if (!commune.youAreHost) {
     return commune.paused === "not_started"
       ? { title: "This commune hasn’t started yet", line: `${commune.hostName} needs to pick a plan before anyone can add to it.` }

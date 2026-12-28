@@ -11,6 +11,7 @@ import { PAY_PROVIDERS, PAY_PROVIDER_NAME } from "../../src/lib/payLinks";
 import { useOpening } from "../../src/opening/store";
 import { usePrefs } from "../../src/prefs";
 import { failure, useApp } from "../../src/state";
+import { useLandlordLine } from "../../src/ui/homeInvite";
 import { Avatar, Button, Cal, ErrorText, Panel, Row, T, TextLink } from "../../src/ui/kit";
 import { PayMark } from "../../src/ui/marks";
 import { PhotoPage } from "../../src/ui/chrome";
@@ -43,6 +44,7 @@ export default function Join() {
   const [communeId, setCommuneId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const landlordLine = useLandlordLine(token);
 
   useEffect(() => {
     let live = true;
@@ -126,6 +128,7 @@ export default function Join() {
             </View>
           </Rise> : null}
           <Rise index={2}><T kind="body" muted>{invite === null ? "Ask whoever sent it for a new one." : <>Commune is where {kind === "household" ? "the house records" : "everyone records"} bills, chores and the notes. You’ll see only what you share from the day you join.</>}</T></Rise>
+          {invite && landlordLine ? <T kind="body" muted>{landlordLine}</T> : null}
           <ErrorText>{error}</ErrorText>
           <Rise index={3} style={{ gap: 8, alignItems: "center" }}>
             {invite === null ? <Button size="lg" block label="Done" onPress={leave} /> : <>

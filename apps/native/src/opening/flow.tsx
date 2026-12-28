@@ -145,7 +145,11 @@ export function OpeningFlow({ arrived, link = null, signingIn = false, screens, 
   });
   const dataRef = useRef(data);
   dataRef.current = data;
-  const set = useCallback((patch: Partial<FlowData>) => setData((d) => ({ ...d, ...patch })), []);
+  const set = useCallback((patch: Partial<FlowData>) => {
+    // The ref keeps up at once: "Use a password instead" sets its answer and finishes in the same press.
+    dataRef.current = { ...dataRef.current, ...patch };
+    setData((d) => ({ ...d, ...patch }));
+  }, []);
 
   const markSeen = useCallback((id: string) => {
     if (seenRef.current.includes(id)) return;

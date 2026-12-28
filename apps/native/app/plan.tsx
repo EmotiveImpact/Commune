@@ -41,7 +41,9 @@ export default function PlanScreen() {
   const day = trialDayOf(state, today);
   const store = STORE_NAME[state.store ?? "app_store"];
   const offer = offerFor(billing.offers, picked);
-  const coveredBySomeone = covering && !covering.youAreHost && covering.covered && !has;
+  // The landlord who pays for the commune on screen, if one does.
+  const payer = has ? null : covering?.paidBy;
+  const coveredBySomeone = payer || (covering && !covering.youAreHost && covering.covered && !has);
 
   async function buy(plan: PlanId) {
     const o = offerFor(billing.offers, plan);
@@ -80,8 +82,8 @@ export default function PlanScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Users size={17} color={c.onSettled} /></View>
             <View style={{ flex: 1 }}>
-              <T kind="strong">{`Covered by ${covering!.hostName}`}</T>
-              <T kind="label" muted>{`${commune?.name ?? "This commune"} is on ${covering!.hostName}’s ${covering!.plan ? planById(covering!.plan).name : ""} plan. You pay nothing.`}</T>
+              <T kind="strong">{payer ? `${payer.name} pays` : `Covered by ${covering!.hostName}`}</T>
+              <T kind="label" muted>{payer ? `${payer.name} pays for ${commune?.name ?? "this commune"}${payer.endsOn ? ` until ${dayMonth(payer.endsOn)}` : ""}. Nothing to pay from you.` : `${commune?.name ?? "This commune"} is on ${covering!.hostName}’s ${covering!.plan ? planById(covering!.plan).name : ""} plan. You pay nothing.`}</T>
             </View>
           </View>
         </Panel></Rise> : null}

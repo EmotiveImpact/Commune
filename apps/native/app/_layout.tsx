@@ -117,6 +117,11 @@ function Screens() {
       <Stack.Screen name="funds" options={{ ...pushed, title: "Funds" }} />
       <Stack.Screen name="templates" options={{ ...pushed, title: "Templates" }} />
       <Stack.Screen name="commune-settings" options={{ ...pushed, title: "Commune settings" }} />
+      <Stack.Screen name="your-home" options={{ ...pushed, title: "Your home" }} />
+      <Stack.Screen name="home-report" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-repair/[id]" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-visit/[id]" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-words/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="record/[shareId]" options={SHEET_SCREEN} />
       <Stack.Screen name="pay/[shareId]" options={SHEET_SCREEN} />
       <Stack.Screen name="paid/[shareId]" options={SHEET_SCREEN} />

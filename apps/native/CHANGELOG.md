@@ -7,6 +7,14 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Not in a build yet
+
+- **Your home**, only for a commune whose landlord pays for it: the invitation and what the landlord can and can't see,
+  repairs with a photo, visits, notices, certificates, the home pack, who lives there, and stopping it. Every other
+  commune's app stays as it was. It needs migrations 0057 and 0058, and the email sender's file store for photos.
+- "Use a password instead" no longer makes an unwanted commune for someone the phone still has signed in.
+- Adds `expo-image-manipulator` and `expo-sharing`, so it needs a new TestFlight build.
+
 ## Build 55, 22 December
 
 From main at `efe59f3`, the first build with every finished phone pull request in it: #44, #61, #62, #63, #56, #64, #65

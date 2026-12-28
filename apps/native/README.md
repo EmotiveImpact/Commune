@@ -66,6 +66,10 @@ validated database functions with a request id.
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
 
+The sample data has no landlord in it. Build with
+`EXPO_PUBLIC_SAMPLE_LANDLORD=true` to start it with an invitation from one, and
+see "Your home" (`app/your-home.tsx`).
+
 Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
 and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
 HTTP for sign-in, the Data API with the short-lived token for everything else,

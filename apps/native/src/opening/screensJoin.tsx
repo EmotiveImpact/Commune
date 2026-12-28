@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
+import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,8 +18,11 @@ import { KIND_NAME } from "../ui/theme";
 import { requestId } from "../lib/format";
 import { joinCodeUrl, readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
 import { failure, useApp } from "../state";
+import { useLandlordLine } from "../ui/homeInvite";
+import { useHomeInvites } from "../homes";
 import { addsEmail } from "./engine";
 import { useFlow } from "./flow";
+import { useOpening } from "./store";
 import type { ImageKey } from "./images";
 import { Chevron, CloseX, Foot, O, Pill, Shade, St, TopBar, FILL, img, type } from "./ui";
 
@@ -31,11 +35,27 @@ const WAYS: Array<{ to: "kind" | "join"; img: ImageKey; title: string; sub: stri
 
 export function Start() {
   const flow = useFlow();
+  const router = useRouter();
+  const { save } = useOpening();
+  const invite = useHomeInvites().invites?.[0];
+  // Their landlord's invitation is the whole of setting up, so it opens over Home.
+  const look = () => {
+    save({ done: true, signedOut: false });
+    router.replace("/");
+    setTimeout(() => router.push("/your-home"), 30);
+  };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
     <View style={{ flex: 1, paddingHorizontal: 24, paddingBottom: 30 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{`Start a commune, ${flow.first}, or join one?`}</Text></St>
       <St i={1}><Text style={type.lede}>Either way you can do the other later, and be in more than one.</Text></St>
+      {invite ? <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, paddingVertical: 12, paddingLeft: 16, paddingRight: 12, borderRadius: 18, backgroundColor: O.surface, borderWidth: 1, borderColor: O.outline2 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: O.ink }}>{`${invite.operator} would like to pay for your commune`}</Text>
+          <Text style={{ fontSize: 13, lineHeight: 18, color: O.ink2 }}>{`For ${invite.reference}`}</Text>
+        </View>
+        <SmallOutline label="Look" accessibilityLabel={`Look at the invitation from ${invite.operator}`} onPress={look} />
+      </View> : null}
       <View style={{ flex: 1, gap: 12, marginTop: 22 }}>
         {WAYS.map((way, i) => <St key={way.to} i={2 + i} style={{ flex: 1, maxHeight: 230 }}>
           <PressScale accessibilityRole="button" accessibilityLabel={`${way.title}. ${way.sub}`} scaleTo={0.985} onPress={() => { haptic.select(); flow.go(way.to); }}
@@ -194,6 +214,7 @@ export function Join() {
   const [found, setFound] = useState<{ token: string; preview: JoinCodePreview } | null>(null);
   // One id for this screen's ask, so a retry after a dropped connection cannot ask twice.
   const [ask] = useState(requestId);
+  const landlordLine = useLandlordLine(found?.token);
   const join = async () => {
     if (!found || busy) return;
     setBusy(true); setProblem("");
@@ -226,6 +247,7 @@ export function Join() {
           : preview.waiting ? "You've already asked. An admin still needs to approve you."
           : instant ? "You join as soon as you tap, and see what you share from today."
           : `An admin approves you. Until then you see nothing of the group, and they see only your name${addsEmail(flow) ? "" : " and email"}.`}</Text></St>
+        {landlordLine && !preview.alreadyMember ? <Text style={type.lede}>{landlordLine}</Text> : null}
         <Problem text={problem} />
       </View>
       <View style={{ flex: 1 }} />

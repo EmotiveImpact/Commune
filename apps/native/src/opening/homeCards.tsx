@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Text } from "../ui/text";
 import { PressScale, Still, haptic } from "../ui/motion";
 import { useTheme } from "../ui/theme";
+import { useLandlord } from "../homes";
 import { useApp } from "../state";
 import { billInSentence, storyById } from "./engine";
 import { IMAGES } from "./images";
@@ -23,7 +24,7 @@ export function OpeningCards() {
   const { today, snapshotOf, setCurrent, backend, current } = useApp();
   const opening = useOpening();
   const billing = useBilling();
-  const plan = useCommunePlan(current?.commune.id, billing.state);
+  const plan = useCommunePlan(current?.commune.id, billing.state, useLandlord());
   const story = opening.storyId ? storyById(opening.storyId) : undefined;
   const snapshot = opening.communeId ? snapshotOf(opening.communeId) : undefined;
   const day = trialDayOf(billing.state, today);
@@ -54,7 +55,7 @@ export function OpeningCards() {
         <Text style={{ fontSize: 15, lineHeight: 19, fontWeight: "600", color: c.ink }}>{paused ? paused.title : ended!.youAreHost ? (ended!.status === "lapsed" ? "Your plan has ended" : "Pick a plan to keep going") : `${ended!.hostName}’s plan has ended`}</Text>
         <Text style={{ fontSize: 12.5, lineHeight: 17.5, color: c.ink2, marginTop: 3 }}>{paused ? paused.line : ended!.youAreHost ? "Everything here is kept. A plan lets everyone add bills and chores again." : `Everything here is kept. ${ended!.hostName} can pick a plan in Settings.`}</Text>
       </View>
-      {plan!.youAreHost ? <PressScale accessibilityRole="button" onPress={() => { haptic.light(); router.push("/plan"); }}
+      {plan!.youAreHost && plan!.paused !== "sponsor" ? <PressScale accessibilityRole="button" onPress={() => { haptic.light(); router.push("/plan"); }}
         style={{ paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.action }}>
         <Text style={{ fontSize: 13, fontWeight: "600", color: c.onAction }}>See plans</Text>
       </PressScale> : null}
@@ -72,7 +73,7 @@ export function OpeningCards() {
 }
 
 /** Whose plan covers the commune on screen, asked again when this phone's own plan changes. */
-function useCommunePlan(communeId: string | undefined, mine: unknown): CommunePlan | null {
+function useCommunePlan(communeId: string | undefined, mine: unknown, landlord: string | null): CommunePlan | null {
   const { backend } = useApp();
   const [plan, setPlan] = useState<CommunePlan | null>(null);
   useEffect(() => {
@@ -80,6 +81,6 @@ function useCommunePlan(communeId: string | undefined, mine: unknown): CommunePl
     setPlan(null);
     if (communeId) backend.communePlan(communeId).then((p) => { if (live) setPlan(p); }, () => undefined);
     return () => { live = false; };
-  }, [backend, communeId, mine]);
+  }, [backend, communeId, mine, landlord]);
   return plan;
 }
