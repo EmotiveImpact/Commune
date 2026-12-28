@@ -1,13 +1,27 @@
 {
   // The website on Cloudflare: the built files in dist, served as static
-  // assets. infra/cloudflare/README.md explains the set-up and what is live.
+  // assets, and one address that emails an operator enquiry (cloudflare/site.ts). infra/cloudflare/README.md explains the set-up and what is live.
   "name": "commune-website",
   "compatibility_date": "2026-12-01",
+  "main": "cloudflare/site.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
     // /pricing serves pricing.html and /pricing.html redirects to it.
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
+  },
+  "observability": { "enabled": true },
+  // How many enquiries went today. Resend's daily allowance is shared with the
+  // sign-in codes, so the form stops well short of it.
+  "kv_namespaces": [{ "binding": "ENQUIRY_COUNT", "id": "2d0a8d75c664433fb00340c0a11b828a" }],
+  // Three tries a minute from one connection.
+  "ratelimits": [{ "name": "ENQUIRY_LIMIT", "namespace_id": "4101", "simple": { "limit": 3, "period": 60 } }],
+  // Addresses, not secrets. RESEND_API_KEY is set with `wrangler secret put`.
+  "vars": {
+    "ENQUIRY_TO": "support@ourcommune.io",
+    "RESEND_FROM": "Commune <notify@ourcommune.io>"
   },
   // The live address. www.ourcommune.io is sent here by a redirect rule on the zone.
   "routes": [{ "pattern": "ourcommune.io", "custom_domain": true }],

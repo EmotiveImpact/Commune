@@ -30,11 +30,20 @@ Journal, full guide articles, all 12 stories, illustrated repayment walkthrough,
 mobile header spacing and narrow-screen overflow fixes.
 
 The walkthrough uses fictional fixed examples, makes no requests and changes
-no accounts or financial records. Prices and trial/cancellation terms remain
-explicitly proposed. The signup link still goes to the existing app; this
+no accounts or financial records. Since 28 December 2026 the prices are shown
+as the agreed plans, with a note that payments have not opened. The signup link still goes to the existing app; this
 website integration does not repair or certify production signup. Native app
 availability and current compiled-app screenshots remain unverified. QR/sticker
 joining is not presented as shipped.
+
+## Operators
+
+`src/green/Operators.tsx` is the card for landlords and agents under the plans
+on the homepage and the pricing page, and `OperatorEnquiry.tsx` its form. The
+rules for an answer are in `operator-rules.ts`, read by the form and by the
+Worker that emails it (`cloudflare/enquiry.ts`). The operator account itself is
+not built. See "The operator form on the website" in
+`infra/cloudflare/README.md`.
 
 ## Release scope
 

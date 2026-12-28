@@ -26,8 +26,8 @@ test('All four fixed walkthrough examples total £60 and retain four participant
 test('Walkthrough starts as an explicit illustration, not an account or payment flow',()=>{
  const html=render(CommuneWalkthrough); for(const text of ['Add the shared cost','Add example expense','Nothing is saved and no money moves.','£60.00']) assert.ok(html.includes(text),text);
 });
-test('Company pages show proposed prices and no promise of an active trial or QR joining',()=>{
- const price=render(GreenPages,{page:'pricing'});for(const text of ['Proposed pricing','Proposed group price','Who would pay for a plan?','Planned'])assert.ok(price.includes(text),text);
+test('Company pages show the agreed plans and no promise of an active trial or QR joining',()=>{
+ const price=render(GreenPages,{page:'pricing'});for(const text of ['Up to 8 people','30 people, shared across them','100 people, shared across them','Payments have not opened yet','Planned'])assert.ok(price.includes(text),text);
  assert.ok(!price.includes('There is no free plan')); assert.ok(!price.includes('Start your free trial'));
  const how=render(GreenPages,{page:'how'}); assert.ok(how.includes('QR and sticker joining are planned'));assert.ok(how.includes('Illustrated Commune walkthrough'));
 });
@@ -53,4 +53,16 @@ test('Mobile menu preserves the measured header origin and stable toggle width',
  assert.ok(css.includes('top:var(--menu-open-top,0px)'));
  assert.ok(css.includes('width:84px;flex:0 0 84px'));
  assert.ok(!css.includes('animation:site-menu-in .25s'));
+});
+
+test('No page calls the prices proposed or offers a yearly plan',()=>{
+ for(const [Component,props] of [[Home],...['how','life','pricing','about'].map(page=>[GreenPages,{page}])]){
+  const html=render(Component,props);for(const old of [/propos/i,/for review/i,/yearly/i,/10 communes/,/20 people/])assert.ok(!old.test(html),String(old));
+ }
+});
+test('Operators sits under the plans on the homepage and the pricing page',()=>{
+ for(const html of [render(Home),render(GreenPages,{page:'pricing'})]){
+  assert.equal(html.split('Sponsor a home. Residents run it.').length,2);assert.ok(html.includes('id="operators"'));assert.ok(html.includes('Talk to us'));
+  assert.ok(!/sample|walkthrough\. Nothing|demo/i.test(html.slice(html.indexOf('class="oe"'),html.indexOf('</dialog>'))));
+ }
 });

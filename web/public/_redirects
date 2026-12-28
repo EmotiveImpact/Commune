@@ -1,2 +1,4 @@
 # Redirects on Cloudflare (Workers static assets).
 /editorial / 301
+# An address short enough to say to a landlord.
+/operators /pricing#operators 302

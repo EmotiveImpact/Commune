@@ -2,6 +2,7 @@ import { CommuneWalkthrough } from './CommuneWalkthrough';
 import { useRef, useState, type ReactNode } from 'react';
 import { BrandWordmark } from '../BrandWordmark';
 import { SiteMenu, useSiteMenu } from './SiteMenu';
+import { Operators } from './Operators';
 import { Avatar, Faq, LinkButton, helps, plans } from './TogetherMock';
 
 export type GreenPage = 'how' | 'life' | 'pricing' | 'about';
@@ -72,7 +73,7 @@ function HowPage() {
       </div></section>
 
       <section className="l-section g-card g-card--navy" aria-labelledby="example-title"><div className="l-container g-split">
-        <div className="g-split__copy"><span className="l-eyebrow">Try the walkthrough</span><h2 id="example-title">From the shop to settled.</h2><p>Add a shared cost, choose a fair split, then follow a repayment from reported to confirmed. Try it here without creating an account.</p><p className="g-small">This short illustrated tour uses example data and the product’s supported split and repayment flows. It is not a live account.</p><div className="g-actions"><LinkButton variant="white" href="/pricing.html">See proposed plans</LinkButton></div></div>
+        <div className="g-split__copy"><span className="l-eyebrow">Try the walkthrough</span><h2 id="example-title">From the shop to settled.</h2><p>Add a shared cost, choose a fair split, then follow a repayment from reported to confirmed. Try it here without creating an account.</p><p className="g-small">This short illustrated tour uses example data and the product’s supported split and repayment flows. It is not a live account.</p><div className="g-actions"><LinkButton variant="white" href="/pricing.html">See the plans</LinkButton></div></div>
         <CommuneWalkthrough />
       </div></section>
 
@@ -104,7 +105,7 @@ const lives = [
   { tone: 'navy', eyebrow: 'Couples', title: 'Fair, without keeping score.', copy: 'Moving in together brings rent, bills and a weekly shop. Split them the way you both agreed, by halves or by what each of you earns, and get back to the good bits.', photo: '/t/g-real-sofa-couple.jpg', alt: 'A couple laughing at a phone on the sofa', tags: ['Shared bills', 'Custom splits', 'Saving up'], story: ['/s/movein', 'Watch Moving day'] },
   { tone: 'green', eyebrow: 'At work', title: 'Room to make things together.', copy: 'A studio, a workshop, a side project. Share the rent and the supplies, give the regular jobs an owner and keep the space details where everyone can find them.', photo: '/lifestyle-work.jpg', alt: 'Three makers laughing in a shared pottery studio', tags: ['Shared costs', 'Team jobs', 'Space details'], story: ['/s/lunch', 'Watch The team lunch'] },
   { tone: 'sky', eyebrow: 'On a trip', title: 'More of the trip. Less of the tally.', copy: 'The villa, the train and the dinners, added as they happen. Everyone sees their share before you go and while you are away, so the last night is not spent doing maths.', photo: '/lifestyle-trip.jpg', alt: 'Four friends walking a coast path above a blue sea', tags: ['Travel costs', 'Shared checklists', 'Stay details'], story: ['/s/villa', 'Watch The villa'] },
-  { tone: 'white', eyebrow: 'Homes you look after', title: 'Every house, its own commune.', copy: 'For people looking after several shared homes. Keep each house, its people and its details separate. The proposed Collective plan is shown on the pricing page; paid limits are not live yet.', photo: '/t/g-new-landlady.jpg', alt: 'A landlady at the door of a shared house', tags: ['Proposed: up to 10 communes', 'House details', 'Bills for each home'], story: ['/pricing.html', 'See the proposed Collective plan'] },
+  { tone: 'white', eyebrow: 'Homes you look after', title: 'Every house, its own commune.', copy: 'For people looking after several shared homes. Keep each house, its people and its details separate.', photo: '/t/g-new-landlady.jpg', alt: 'A landlady at the door of a shared house', tags: ['Up to 5 communes', 'House details', 'Bills for each home'], story: ['/pricing.html', 'See the Collective plan'] },
 ];
 
 function LifePage() {
@@ -146,25 +147,26 @@ function PricingPage() {
   const planScroll = () => { const r = plansRef.current; const c = r?.children[0] as HTMLElement | undefined; if (!r || !c) return; setPlanAt(Math.max(0, Math.min(2, Math.round(r.scrollLeft / (c.offsetWidth + 12))))); };
   const planGo = (i: number) => { const r = plansRef.current; const c = r?.children[i] as HTMLElement | undefined; if (!r || !c) return; r.scrollTo({ left: c.offsetLeft - r.offsetLeft - (r.clientWidth - c.offsetWidth) / 2, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setPlanAt(i); };
   return <>
-    <Hero page="pricing" eyebrow="Proposed pricing" title={<>Clarity that fits<br />your group.</>} copy="Explore the proposed plans for homes, studios and groups. These prices and limits are for review. Paid subscriptions and trial terms are not live yet." photo="/t/g-real-train.jpg" pos="center 45%" alt="Friends on a train">
+    <Hero page="pricing" eyebrow="Pricing" title={<>Clarity that fits<br />your group.</>} copy="Choose how many communes you need, then share your places between them however you like. One person pays, and everyone they invite is included." photo="/t/g-real-train.jpg" pos="center 45%" alt="Friends on a train">
       <LinkButton variant="white">Get started</LinkButton><a className="l-text-link" href="#plans">Compare plans</a>
     </Hero>
     <main>
       <section className="l-section t-pricing g-pricing" id="plans" aria-labelledby="plans-title"><div className="l-container">
-        <div className="l-section-heading"><div><span className="l-eyebrow">Pricing preview</span><h2 id="plans-title">Find your fit.</h2></div></div>
+        <div className="l-section-heading"><div><span className="l-eyebrow">Monthly plans</span><h2 id="plans-title">Find your fit.</h2></div></div>
         <div className="t-plan-pick" role="tablist" aria-label="Choose a plan">{plans.map((plan, i) => <button key={plan.name} role="tab" aria-selected={planAt === i} onClick={() => planGo(i)}>{plan.name}</button>)}<span className="t-plan-pick__pill" style={{ transform: `translateX(${planAt * 100}%)` }} aria-hidden="true" /></div>
         <div className="t-plans g-plans" ref={plansRef} onScroll={planScroll}>{plans.map((plan, i) => <article className={`t-plan ${i === 1 ? 't-plan--navy' : ''} ${planAt === i ? 'is-at' : ''}`} key={plan.name}>
           <div className="t-plan__top"><h3>{plan.name}</h3><p>{plan.detail}</p></div>
           <div className="t-plan__price"><span>£{plan.monthly}</span><small>/ month</small></div>
-          <span className="t-plan__note">Proposed group price · monthly</span>
+          <span className="t-plan__note">Billed monthly · one person pays</span>
           <ul><li><b>{plan.groups}</b></li><li><b>{plan.people}</b></li><li>Shared costs and who's paid</li><li>Jobs, turns and checklists</li><li>House details and pinned notes</li></ul>
           <LinkButton variant={i === 1 ? 'white' : ''}>Get started</LinkButton>
         </article>)}</div>
-        <p className="t-plans__line">Proposed pricing for review. Paid plans and trial terms are not live yet. Commune records repayments; it never moves your money.</p>
+        <p className="t-plans__line">One person pays, and everyone they invite is included. Commune keeps the record of who's paid; it never moves your money.</p>
+        <Operators />
       </div></section>
 
       <section className="l-section g-card g-card--white" aria-labelledby="compare-title"><div className="l-container">
-        <Head id="compare-title" eyebrow="Proposed plans, side by side" title="The same Commune. More room." copy="The proposed plans share the same core tools, with different group sizes. These limits are not currently enforced as paid entitlements." />
+        <Head id="compare-title" eyebrow="Side by side" title="The same Commune. More room." copy="Every plan has the same tools. What changes is how many communes and people it covers." />
         <div className="g-table" role="table" aria-label="Compare plans">
           <div className="g-table__row g-table__head" role="row"><span role="columnheader" />{plans.map(p => <span role="columnheader" key={p.name}>{p.name}<small>£{p.monthly} / month</small></span>)}</div>
           {compare.map(([label, ...cells]) => <div className="g-table__row" role="row" key={label}><span role="rowheader">{label}</span>{cells.map((c, i) => <span role="cell" key={i}>{c === 'yes' ? <i className="g-tick" aria-label="Included" /> : c}</span>)}</div>)}
@@ -172,11 +174,11 @@ function PricingPage() {
       </div></section>
 
       <section className="l-faq l-section" aria-labelledby="faq-title"><div className="l-container l-faq__layout"><div><span className="l-eyebrow">Good to know</span><h2 id="faq-title">Questions, answered.</h2></div><Faq items={[
-        ['Is a free trial available now?', 'A 7-day trial was proposed, but the subscription system is not connected. Trial length, card requirements and what happens at the end have not been confirmed. This preview does not start a trial or take payment.'],
-        ['Who would pay for a plan?', 'The proposed model is one plan holder for the group, with invited members included within its limit. This is a proposal, not a live subscription offer.'],
-        ['How will cancellation and changes work?', 'Cancellation timing, refunds, renewals and plan changes have not been finalised. There is no subscription checkout in this preview. Those terms must be shown clearly before any paid plan launches.'],
+        ['Do we pay today?', 'No. Payments have not opened yet, so you can start now and nothing is charged. When they open, you get 7 days free first, and we email you two days before the first payment.'],
+        ['Who pays for a plan?', 'One person holds the plan. Everyone they invite is included, up to the number of people the plan covers.'],
+        ['How do places work on Pro and Collective?', 'Your places are one pool. On Pro you could have all 30 people in one commune, or 18, 8 and 4 across three. Someone who is in two of your communes uses two places, and a place is free again when they leave.'],
         ['Does Commune handle our payments?', 'No. You pay each other the way you already do, mark your share as paid, and the person you paid confirms it.'],
-        ['What does Collective include?', 'The current proposal is up to 5 communes, with 100 people shared between them however you like. It is intended for people looking after several communes. The price, limits and billing terms are not a live offer.'],
+        ['What does Collective include?', 'Up to 5 communes, with 100 people shared between them however you like. It suits people who look after several communes. If you are a landlord or agent paying for homes other people run, talk to us about Operators instead.'],
       ]} /></div></section>
     </main>
     <End />
@@ -212,7 +214,7 @@ function AboutPage() {
       <section className="l-moment" aria-labelledby="moment-title"><div className="l-moment__frame l-container"><img src="/scene-blue-day.jpg" alt="Friends enjoying a clear day in the park with their dog" loading="lazy" /><div className="l-moment__content"><div><span className="l-eyebrow">Wherever your together happens</span><h2 id="moment-title">For people who do life together.</h2></div><p>At home, at work or somewhere new.{' '}<br />Commune keeps the shared stuff clear.</p></div></div></section>
 
       <section className="l-section g-card g-card--green" aria-labelledby="contact-title"><div className="l-container g-split">
-        <div className="g-split__copy"><span className="l-eyebrow">Say hello</span><h2 id="contact-title">We'd love to hear from you.</h2><p>Questions about the product, feedback on this preview or a shared-life problem we should understand? Get in touch with Commune. The web app is the current product; native mobile and paid plans remain in development.</p><div className="g-actions"><LinkButton href="mailto:support@ourcommune.io">support@ourcommune.io</LinkButton><a className="g-link" href="/how-it-works.html">See how Commune works</a></div></div>
+        <div className="g-split__copy"><span className="l-eyebrow">Say hello</span><h2 id="contact-title">We'd love to hear from you.</h2><p>Questions about the product, feedback or a shared-life problem we should understand? Get in touch with Commune. The web app is the current product; the phone app is on its way.</p><div className="g-actions"><LinkButton href="mailto:support@ourcommune.io">support@ourcommune.io</LinkButton><a className="g-link" href="/how-it-works.html">See how Commune works</a></div></div>
         <div className="g-life__photo g-contact"><img src="/t/g-new-kitchen-pair.jpg" alt="Two friends laughing over coffee at a kitchen table" loading="lazy" /></div>
       </div></section>
     </main>
