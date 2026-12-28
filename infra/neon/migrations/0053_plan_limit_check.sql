@@ -16,11 +16,13 @@
 -- smaller plan, or a plan that ended) keeps every commune, person and record.
 -- Leaving, roles, bills and settling up are never checked.
 --
--- What a plan covers. A host's communes are the ones they started and are still
--- in, oldest first. Leaving one frees its place on their plan; it then stands
--- alone, with Standard's room for people. A host with no current plan is held
--- to Standard's size too. That is a limit on size, not a free plan: whether a
--- commune can go on without a plan at all is not decided here.
+-- Who the host is. The person who started a commune, while they are in it.
+-- Once they leave, the admin who has been in it longest, so a commune always
+-- has somebody who can pay for it. If the first host comes back it is theirs
+-- again. A plan covers the communes a host started first, oldest first, and
+-- then any passed to them, so being passed one never pushes out their own.
+-- A host with no current plan is held to Standard's size. That is a limit on
+-- size, not a free plan: 0054 pauses a commune nobody pays for.
 --
 -- What people are told. The host is told what their plan covers. Anyone else
 -- learns only that this commune is full, never the host's plan or their other
@@ -41,14 +43,22 @@ CREATE TABLE commune_private.plan_settings (
 REVOKE ALL ON commune_private.plan_settings FROM PUBLIC;
 INSERT INTO commune_private.plan_settings DEFAULT VALUES;
 
--- The communes on a host's plan, oldest first: started by them, and they are
--- still in it. The plan covers the first plan_limits(plan).communes of them.
+-- Whose plan a commune is on: see the top.
+CREATE FUNCTION commune_private.commune_host(p_commune_id uuid)
+RETURNS text LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT m.user_id FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.commune_id = p_commune_id AND m.active
+  ORDER BY m.user_id = c.created_by DESC, m.role = 'admin' DESC, m.joined_at, m.user_id
+  LIMIT 1;
+$$;
+
+-- The communes on a host's plan in the order it covers them: the first
+-- plan_limits(plan).communes of these.
 CREATE FUNCTION commune_private.host_communes(p_host text)
 RETURNS TABLE (commune_id uuid, place bigint) LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
-  SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id)
-  FROM public.communes c
-  JOIN public.commune_members m ON m.commune_id = c.id AND m.user_id = c.created_by AND m.active
-  WHERE c.created_by = p_host;
+  SELECT c.id, row_number() OVER (ORDER BY c.created_by = p_host DESC, c.created_at, c.id)
+  FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.user_id = p_host AND m.active AND commune_private.commune_host(c.id) = p_host;
 $$;
 
 -- Places taken across the first p_communes of them: one for each active member
@@ -60,7 +70,7 @@ RETURNS bigint LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   WHERE h.place <= p_communes;
 $$;
 
--- As 0052, but reading the host's communes from the same place as the check.
+-- As 0052, but with the host and their communes read the same way as the check.
 CREATE OR REPLACE FUNCTION public.commune_plan(p_commune_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -76,7 +86,7 @@ BEGIN
   IF NOT public.is_commune_member(p_commune_id) THEN
     RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
   END IF;
-  SELECT created_by INTO v_host FROM public.communes WHERE id = p_commune_id;
+  v_host := commune_private.commune_host(p_commune_id);
   v_is_host := v_host = commune_private.data_api_user_id();
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
   v_paid := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at);
@@ -110,7 +120,6 @@ DECLARE
   v_plan text;
   v_limits record;
   v_place bigint;
-  v_full text := 'This commune is full for now.';
   -- The next plan up, and nothing on the biggest.
   v_bigger text;
   v_next record;
@@ -120,19 +129,10 @@ BEGIN
   IF NOT coalesce((SELECT enforce_limits FROM commune_private.plan_settings), false) THEN
     RETURN NULL;
   END IF;
-  SELECT created_by INTO v_host FROM public.communes WHERE id = NEW.commune_id;
+  v_host := commune_private.commune_host(NEW.commune_id);
   PERFORM pg_advisory_xact_lock(hashtextextended('plan-limits:' || v_host, 0));
 
-  -- The host has left this commune: it is on nobody's plan and stands alone.
   SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = NEW.commune_id;
-  IF v_place IS NULL THEN
-    SELECT * INTO v_limits FROM commune_private.plan_limits('standard');
-    IF (SELECT count(*) FROM public.commune_members WHERE commune_id = NEW.commune_id AND active) > v_limits.people THEN
-      RAISE EXCEPTION '%', v_full USING ERRCODE = 'P0001';
-    END IF;
-    RETURN NULL;
-  END IF;
-
   SELECT p.plan INTO v_plan FROM commune_private.host_plans p
     WHERE p.user_id = v_host AND commune_private.plan_covers(p.status, p.period_ends_at);
   SELECT * INTO v_limits FROM commune_private.plan_limits(coalesce(v_plan, 'standard'));
@@ -156,7 +156,7 @@ BEGIN
     RETURN NULL;
   END IF;
   IF commune_private.data_api_user_id() IS DISTINCT FROM v_host THEN
-    v_reason := v_full || ' Ask the person who started it to make room.';
+    v_reason := 'This commune is full for now. Whoever pays for it can make room.';
   END IF;
   RAISE EXCEPTION '%', v_reason USING ERRCODE = 'P0001';
 END;
@@ -167,6 +167,7 @@ CREATE TRIGGER plan_limits_join AFTER INSERT ON public.commune_members
 CREATE TRIGGER plan_limits_return AFTER UPDATE OF active ON public.commune_members
   FOR EACH ROW WHEN (NEW.active AND NOT OLD.active) EXECUTE FUNCTION commune_private.check_plan_limits();
 
+REVOKE ALL ON FUNCTION commune_private.commune_host(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.host_communes(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.host_places(text, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.check_plan_limits() FROM PUBLIC;

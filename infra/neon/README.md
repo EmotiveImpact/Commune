@@ -112,8 +112,7 @@ before payments open, look at who would already be over,
 
 ```sql
 SELECT h.host, count(DISTINCT h.commune_id) AS communes, count(*) AS people
-FROM (SELECT c.created_by AS host, x.commune_id FROM (SELECT DISTINCT created_by FROM public.communes) c,
-  commune_private.host_communes(c.created_by) x) h
+FROM (SELECT id AS commune_id, commune_private.commune_host(id) AS host FROM public.communes) h
 JOIN public.commune_members m ON m.commune_id = h.commune_id AND m.active
 GROUP BY h.host HAVING count(DISTINCT h.commune_id) > 1 OR count(*) > 8;
 ```
@@ -121,13 +120,33 @@ GROUP BY h.host HAVING count(DISTINCT h.commune_id) > 1 OR count(*) > 8;
 then, as the owner, `UPDATE commune_private.plan_settings SET enforce_limits =
 true;` (and `false` to stop). Only growth is refused: nobody over a limit loses
 a commune, a person or a record. A host with no current plan is held to
-Standard's size. A commune its host has left is on nobody's plan and stands
-alone at Standard's size, and `commune_plan` now counts the same way. Depends
-on 0052. Tests: `tests/plan_limit_check.sql` and, for two people taking the
-last place at once, `tests/plan_limit_order.mjs`.
+Standard's size. The host is whoever started the commune while they are in it;
+once they leave it is the admin who has been in it longest, so somebody can
+always pay for it. Depends on 0052. Tests: `tests/plan_limit_check.sql` and,
+for two people taking the last place at once, `tests/plan_limit_order.mjs`.
+
+The pause, **0054**: there is no free plan, so a commune
+nobody pays for is paused. It also arrives **switched off**. On the day
+payments open, with 0053 switched on and the web build's payment link set, as
+the owner:
+
+```sql
+UPDATE commune_private.plan_settings SET pause_from = now() + interval '7 days';
+```
+
+Everyone already here then has a week to pick a plan (`NULL` turns it off
+again at once). Paused, nothing new goes in: bills, repeating bills coming
+round, notes, chores, funds, pledges, announcements and saved splits. Reading,
+paying each other back, putting a bill right, removing things and leaving
+always work. Until a host's first plan starts people can still be invited and
+join; once a plan has ended they can't. It carries on as soon as the host's
+plan covers it. `commune_plan` gains `paused`, and refusals are 42501 with
+words both apps already show. Before switching it on, the reminder that a free
+week is about to end has to be sending. Depends on 0053. Test:
+`tests/pause_without_plan.sql`.
 
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 and 0053, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0054, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

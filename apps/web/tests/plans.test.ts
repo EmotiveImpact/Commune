@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { PLAN_LIST, parseCommunePlan, parseHostRecord, peopleLine, planCard, trialDayOf, webPurchaseUrl } from "../src/data/plans";
+import { PLAN_LIST, parseCommunePlan, parseHostRecord, pausedNotice, peopleLine, planCard, trialDayOf, webPurchaseUrl } from "../src/data/plans";
 
 const host = (over: Record<string, unknown> = {}) => parseHostRecord({ plan: null, status: "none", endsAt: null, store: null, trialUsed: false, ...over });
 const today = "2026-12-22";
@@ -44,6 +44,19 @@ describe("web plans", () => {
     expect(peopleLine(parseCommunePlan({ ...raw, peopleUsed: undefined, peopleLimit: 15 }), 4)).toBe("4 members");
     expect(peopleLine(parseCommunePlan({ ...raw, covered: false }), 1)).toBe("1 member");
     expect(peopleLine(null, 2)).toBe("2 members");
+  });
+
+  it("says why a commune is paused, and who can start it again", () => {
+    const plan = (over: Record<string, unknown>) => parseCommunePlan({ hostName: "Maya", youAreHost: true, plan: "pro", status: "lapsed", covered: false, ...over });
+    expect(pausedNotice(null)).toBeNull();
+    // Switched off, a database before 0054, and a word this build doesn't know.
+    for (const paused of [null, undefined, "later"]) expect(pausedNotice(plan({ paused }))).toBeNull();
+    expect(pausedNotice(plan({ paused: "not_started" }))?.title).toBe("Pick a plan to get started");
+    expect(pausedNotice(plan({ paused: "ended" }))?.title).toBe("Your plan has ended");
+    expect(pausedNotice(plan({ paused: "over" }))?.line).toContain("covers 3 communes");
+    expect(pausedNotice(plan({ paused: "over", plan: "standard" }))?.line).toContain("covers 1 commune,");
+    expect(pausedNotice(plan({ paused: "ended", youAreHost: false }))?.line).toContain("Maya can start it again");
+    expect(pausedNotice(plan({ paused: "not_started", youAreHost: false }))?.line).toContain("Maya needs to pick a plan");
   });
 
   it("builds RevenueCat's payment link only from a pay.rev.cat link", () => {

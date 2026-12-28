@@ -83,7 +83,7 @@ try {
   const [ama, mei] = [randomUUID(), randomUUID()];
   const refused = await race({ as: ama, run: (client) => join(client, communes[0], ama) }, { as: mei, run: (client) => join(client, communes[1], mei) });
   assert.equal(refused?.code, "P0001", refused?.message ?? "Both people took the last place");
-  assert.equal(refused.message, "This commune is full for now. Ask the person who started it to make room.");
+  assert.equal(refused.message, "This commune is full for now. Whoever pays for it can make room.");
   const { rows } = await owner.query("SELECT user_id FROM public.commune_members WHERE user_id = ANY($1) AND active", [[ama, mei]]);
   assert.deepEqual(rows.map((row) => row.user_id), [ama]);
 

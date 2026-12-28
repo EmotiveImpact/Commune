@@ -50,6 +50,7 @@
   .a-body .c-home { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; gap: 28px 24px; max-width: 1240px; padding-top: 0; }
   .a-body .c-home:not(.is-square, .wide-places) > .c-home-col { display: contents; }
   .a-body .c-home-top { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 40px; align-items: center; padding: 16px 16px 16px 32px; border-radius: var(--radius-surface); }
+  .a-body .c-home-top > .c-paused { grid-column: 1 / -1; }
   .a-body .c-home-top > .c-home-standing { padding: 8px 0; }
   .a-body .c-home-top > .c-home-next { border-radius: 18px; box-shadow: none; }
   .a-body .c-home .c-home-message { grid-column: 1 / -1; }

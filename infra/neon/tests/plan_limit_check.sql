@@ -63,6 +63,7 @@ DO $$
 BEGIN
   IF (SELECT enforce_limits FROM commune_private.plan_settings) THEN RAISE EXCEPTION 'The check was released switched on'; END IF;
   IF has_table_privilege('authenticated', 'commune_private.plan_settings', 'SELECT, INSERT, UPDATE, DELETE')
+    OR has_function_privilege('authenticated', 'commune_private.commune_host(uuid)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'commune_private.host_communes(text)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'commune_private.host_places(text, integer)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'commune_private.check_plan_limits()', 'EXECUTE') THEN
@@ -93,7 +94,7 @@ BEGIN
   v_link := public.create_commune_invite(v_home, 'nia@limits.test', 'member');
   PERFORM pg_temp.be('limit-new-0003');
   PERFORM pg_temp.refused(format('SELECT public.accept_commune_invite(%L)', v_link),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
   -- Bills, roles and leaving carry on.
   PERFORM pg_temp.be('limit-host-001');
   PERFORM public.manage_commune_member(v_home, 'limit-crowd-1', 'admin');
@@ -128,7 +129,7 @@ BEGIN
   v_link := public.create_commune_invite(v_third, 'nia@limits.test', 'member');
   PERFORM pg_temp.be('limit-new-0003');
   PERFORM pg_temp.refused(format('SELECT public.accept_commune_invite(%L)', v_link),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
   -- An invitation inside the app.
   PERFORM pg_temp.be('limit-host-001');
   PERFORM public.create_personal_invite(v_third, 'Crowd', 'link');
@@ -136,7 +137,7 @@ BEGIN
   INSERT INTO commune_private.invite_addressees (invite_id, user_id) VALUES (v_personal, 'limit-crowd-60');
   PERFORM pg_temp.be('limit-crowd-60');
   PERFORM pg_temp.refused(format('SELECT public.accept_my_invite(%L)', v_personal),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
   IF (SELECT accepted_at FROM public.commune_invites WHERE id = v_personal) IS NOT NULL THEN RAISE EXCEPTION 'A refused invitation was used'; END IF;
   -- A join code: asking is allowed, and the answer needs a place. The host is
   -- told why; another admin is told only that it is full.
@@ -150,16 +151,16 @@ BEGIN
     'Your plan has room for 30 people, and every place is taken. Collective has room for 100.');
   PERFORM pg_temp.be('limit-admin-02');
   PERFORM pg_temp.refused(format('SELECT public.decide_join_request(%L, ''approve'')', v_request),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
   IF (SELECT status FROM public.commune_join_requests WHERE id = v_request) <> 'pending' THEN RAISE EXCEPTION 'A refused request was closed'; END IF;
   -- A code that lets people straight in.
   UPDATE public.communes SET join_mode = 'instant' WHERE id = v_home;
   PERFORM pg_temp.be('limit-crowd-61');
   PERFORM pg_temp.refused(format('SELECT public.request_to_join(%L, gen_random_uuid())', v_code),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
   -- Coming back.
   PERFORM pg_temp.refused(format('UPDATE public.commune_members SET active = true WHERE commune_id = %L AND user_id = ''limit-crowd-9''', v_home),
-    'This commune is full for now. Ask the person who started it to make room.');
+    'This commune is full for now. Whoever pays for it can make room.');
 
   -- Someone leaving one commune makes room in another.
   PERFORM pg_temp.be('limit-other-04');
@@ -191,18 +192,33 @@ BEGIN
   PERFORM pg_temp.refused(format('INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (%L, ''limit-new-0003'', ''member'')', v_old),
     'This commune isn''t covered. Your plan covers 3 communes.');
 
-  -- Leaving a commune takes it off the plan, and the next one moves up.
+  -- Leaving a commune takes it off the plan, and the next one moves up. The
+  -- admin who has been in it longest is its host now, with no plan of their
+  -- own, so it is past the size they are held to and nobody new gets in.
+  UPDATE public.commune_members SET joined_at = now() - interval '5 days' WHERE commune_id = v_home AND user_id = 'limit-admin-02';
   PERFORM public.manage_commune_member(v_home, 'limit-host-001', 'leave');
   IF NOT (public.commune_plan(v_old)->>'covered')::boolean THEN RAISE EXCEPTION 'The next commune did not move up'; END IF;
-  -- Home now stands alone, already past Standard's eight people.
   PERFORM pg_temp.be('limit-admin-02');
+  v := public.commune_plan(v_home);
+  IF (v->>'covered')::boolean OR v->>'hostUserId' <> 'limit-admin-02' OR NOT (v->>'youAreHost')::boolean THEN RAISE EXCEPTION 'After the host left: %', v; END IF;
   PERFORM public.create_join_code(v_home, 'now', gen_random_uuid());
   SELECT token INTO v_code FROM public.commune_join_codes WHERE commune_id = v_home AND created_by = 'limit-admin-02';
   PERFORM pg_temp.be('limit-crowd-62');
-  PERFORM pg_temp.refused(format('SELECT public.request_to_join(%L, gen_random_uuid())', v_code), 'This commune is full for now.');
+  PERFORM pg_temp.refused(format('SELECT public.request_to_join(%L, gen_random_uuid())', v_code),
+    'This commune is full for now. Whoever pays for it can make room.');
+  -- With Standard and a commune of their own, theirs comes first and this one
+  -- is not covered. With Pro both are, and people can join again.
+  PERFORM pg_temp.plan('limit-admin-02', 'standard');
   PERFORM pg_temp.be('limit-admin-02');
-  v := public.commune_plan(v_home);
-  IF (v->>'covered')::boolean THEN RAISE EXCEPTION 'A commune its host left is still covered: %', v; END IF;
+  UPDATE commune_private.plan_settings SET enforce_limits = false;
+  v_extra := public.create_commune('Ade home', 'household', 'GBP');
+  UPDATE commune_private.plan_settings SET enforce_limits = true;
+  IF NOT (public.commune_plan(v_extra)->>'covered')::boolean OR (public.commune_plan(v_home)->>'covered')::boolean THEN
+    RAISE EXCEPTION 'A commune passed on pushed out their own';
+  END IF;
+  PERFORM pg_temp.plan('limit-admin-02', 'pro');
+  PERFORM pg_temp.be('limit-crowd-62');
+  IF public.request_to_join(v_code, gen_random_uuid())->>'status' <> 'joined' THEN RAISE EXCEPTION 'The new host''s plan did not cover it'; END IF;
 
   -- A plan that ended: held to Standard's size, everything still there.
   PERFORM pg_temp.plan('limit-host-001', 'pro', 'lapsed');

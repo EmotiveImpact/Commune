@@ -3,7 +3,7 @@ import { api } from "../live/api";
 import { todayIso } from "../data/operations";
 import {
   PLAN_LIST, parseCommunePlan, parseHostRecord, peopleLine, planCard, webPurchaseUrl,
-  type CommunePlan, type HostRecord, type PlanId,
+  pausedNotice, type CommunePlan, type HostRecord, type PlanId,
 } from "../data/plans";
 import { cx } from "./cx";
 
@@ -53,7 +53,7 @@ export function PlanCard({ userId, email, communeId, people, places }: {
   const [pick, setPick] = useState<PlanId>("standard");
   if (failed) {
     return (
-      <div className="r-panel a-plan">
+      <div id="your-plan" className="r-panel a-plan">
         <p className="r-kicker">Plan</p>
         <p className="a-plan-lede">Your plan couldn’t be loaded. Reload to try again.</p>
       </div>
@@ -61,17 +61,18 @@ export function PlanCard({ userId, email, communeId, people, places }: {
   }
   if (!loaded) {
     return (
-      <div className="r-panel a-plan" aria-busy="true">
+      <div id="your-plan" className="r-panel a-plan" aria-busy="true">
         <p className="r-kicker">Plan</p>
         <p className="a-plan-lede">Loading your plan…</p>
       </div>
     );
   }
   const card = planCard(loaded.host, loaded.commune, todayIso());
+  const paused = pausedNotice(loaded.commune);
   const chosen = PLAN_LIST.find((p) => p.id === pick)!;
   const url = card.canBuy && userId ? webPurchaseUrl(LINKS, userId, email, pick, card.freeWeek) : null;
   return (
-    <div className="r-panel a-plan">
+    <div id="your-plan" className="r-panel a-plan">
       <p className="r-kicker">{card.kicker}</p>
       <h2 className="a-plan-name">{card.title}</h2>
       <p className="a-plan-lede">{card.lede}</p>
@@ -108,6 +109,7 @@ export function PlanCard({ userId, email, communeId, people, places }: {
         <span>{peopleLine(loaded.commune, people)}</span>
         <span>{places} {places === 1 ? "commune" : "communes"}</span>
       </div>
+      {loaded.commune?.paused === "over" && loaded.commune.youAreHost && paused ? <p className="r-note">{paused.title}. {paused.line}</p> : null}
       {card.note ? <p className="r-note">{card.note}</p> : null}
     </div>
   );

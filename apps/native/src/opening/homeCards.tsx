@@ -11,7 +11,7 @@ import { useOpening } from "./store";
 import { BillsToAdd, useBillsToAdd } from "./billsToAdd";
 import { useEffect, useState } from "react";
 import { useBilling } from "../billing";
-import { trialDayOf, type CommunePlan } from "../lib/plans";
+import { pausedNotice, trialDayOf, type CommunePlan } from "../lib/plans";
 
 /**
  * Home after the opening flow: the story card ("From the story you saw")
@@ -30,9 +30,10 @@ export function OpeningCards() {
   const toAdd = useBillsToAdd();
   // One prompt for the first bill: the ones picked while setting up, or the story's nudge when none were.
   const showStory = !toAdd && !!story && !!snapshot && snapshot.expenses.length === 0;
-  // A commune whose plan has ended (or never started) on a real account: nothing is locked or deleted, it just asks.
-  const ended = plan && !plan.covered && (plan.status === "lapsed" || (plan.status === "none" && backend.mode === "server")) ? plan : null;
-  if (!showStory && !toAdd && !day && !ended) return null;
+  // A commune that is paused (0054), or whose plan has ended or never started on a real account: nothing is deleted, it asks.
+  const paused = pausedNotice(plan);
+  const ended = plan && !paused && !plan.covered && (plan.status === "lapsed" || (plan.status === "none" && backend.mode === "server")) ? plan : null;
+  if (!showStory && !toAdd && !day && !ended && !paused) return null;
   const pale = dark ? c.settled : "#dce8d3";
   return <Still index={0} style={{ gap: 12 }}>
     {toAdd ? <BillsToAdd communeId={toAdd.communeId} names={toAdd.names} /> : null}
@@ -48,12 +49,12 @@ export function OpeningCards() {
         </PressScale>
       </View>
     </View> : null}
-    {ended ? <View style={{ backgroundColor: c.surface, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: c.outline2, flexDirection: "row", alignItems: "center", gap: 12 }}>
+    {ended || paused ? <View style={{ backgroundColor: c.surface, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: c.outline2, flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ fontSize: 15, lineHeight: 19, fontWeight: "600", color: c.ink }}>{ended.youAreHost ? (ended.status === "lapsed" ? "Your plan has ended" : "Pick a plan to keep going") : `${ended.hostName}’s plan has ended`}</Text>
-        <Text style={{ fontSize: 12.5, lineHeight: 17.5, color: c.ink2, marginTop: 3 }}>{ended.youAreHost ? "Everything here is kept. A plan lets everyone add bills and chores again." : `Everything here is kept. ${ended.hostName} can pick a plan in Settings.`}</Text>
+        <Text style={{ fontSize: 15, lineHeight: 19, fontWeight: "600", color: c.ink }}>{paused ? paused.title : ended!.youAreHost ? (ended!.status === "lapsed" ? "Your plan has ended" : "Pick a plan to keep going") : `${ended!.hostName}’s plan has ended`}</Text>
+        <Text style={{ fontSize: 12.5, lineHeight: 17.5, color: c.ink2, marginTop: 3 }}>{paused ? paused.line : ended!.youAreHost ? "Everything here is kept. A plan lets everyone add bills and chores again." : `Everything here is kept. ${ended!.hostName} can pick a plan in Settings.`}</Text>
       </View>
-      {ended.youAreHost ? <PressScale accessibilityRole="button" onPress={() => { haptic.light(); router.push("/plan"); }}
+      {plan!.youAreHost ? <PressScale accessibilityRole="button" onPress={() => { haptic.light(); router.push("/plan"); }}
         style={{ paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.action }}>
         <Text style={{ fontSize: 13, fontWeight: "600", color: c.onAction }}>See plans</Text>
       </PressScale> : null}

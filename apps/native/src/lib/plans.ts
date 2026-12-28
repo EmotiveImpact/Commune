@@ -152,20 +152,25 @@ export function fits(plan: PlanId | null, what: { communes?: number; people?: nu
   return (what.communes ?? 0) <= p.communes && (what.people ?? 0) <= p.people;
 }
 
+/** Why a commune is paused (0054): its host never had a plan, had one that ended, or has more communes than it covers. */
+export type Paused = "not_started" | "ended" | "over";
+
 /** The caller's plan as Commune's own records have it (public.my_plan, 0049). */
 export type HostRecord = { plan: PlanId | null; status: PlanStatus; endsOn: string | null; trialUsed: boolean };
 /**
  * Whose plan covers a commune (public.commune_plan, 0052). `people` lives in
  * this commune; `peopleUsed` is the plan's total across the host's communes,
  * which only the host is given; `peopleLimit` is the most that total can be.
+ * `paused` is null when it isn't, while pausing is switched off, and before 0054.
  */
 export type CommunePlan = {
   hostName: string; youAreHost: boolean; plan: PlanId | null; status: PlanStatus; endsOn: string | null;
-  covered: boolean; people: number; peopleUsed: number | null; peopleLimit: number | null;
+  covered: boolean; paused: Paused | null; people: number; peopleUsed: number | null; peopleLimit: number | null;
 };
 
 const STATUSES: PlanStatus[] = ["none", "trial", "active", "ending", "billing_issue", "lapsed"];
 const asStatus = (v: unknown): PlanStatus => (STATUSES.includes(v as PlanStatus) ? (v as PlanStatus) : "none");
+const asPaused = (v: unknown): Paused | null => (v === "not_started" || v === "ended" || v === "over" ? v : null);
 const asDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
 export function parseHostRecord(raw: unknown): HostRecord {
@@ -178,8 +183,22 @@ export function parseCommunePlan(raw: unknown): CommunePlan {
   return {
     hostName: typeof v.hostName === "string" && v.hostName.trim() ? v.hostName : "The host",
     youAreHost: v.youAreHost === true, plan: isPlanId(v.plan) ? v.plan : null, status: asStatus(v.status), endsOn: asDay(v.endsAt),
-    covered: v.covered === true, people: typeof v.people === "number" ? v.people : 0,
+    covered: v.covered === true, paused: asPaused(v.paused), people: typeof v.people === "number" ? v.people : 0,
     peopleUsed: typeof v.peopleUsed === "number" ? v.peopleUsed : null,
     peopleLimit: typeof v.peopleLimit === "number" ? v.peopleLimit : null,
   };
+}
+
+/** What a paused commune says (0054), to its host and to everyone else, or null when it isn't paused. */
+export function pausedNotice(commune: CommunePlan | null): { title: string; line: string } | null {
+  if (!commune?.paused) return null;
+  if (!commune.youAreHost) {
+    return commune.paused === "not_started"
+      ? { title: "This commune hasn’t started yet", line: `${commune.hostName} needs to pick a plan before anyone can add to it.` }
+      : { title: "This commune is paused", line: `Everything here is kept, and you can still pay each other back. ${commune.hostName} can start it again by picking a plan.` };
+  }
+  if (commune.paused === "not_started") return { title: "Pick a plan to get started", line: "You can invite people now. Bills, chores and notes start with your plan." };
+  if (commune.paused === "ended") return { title: "Your plan has ended", line: "Everything here is kept, and you can still pay each other back. Pick a plan to carry on." };
+  const covers = commune.plan ? planById(commune.plan).communes : 1;
+  return { title: "This commune is paused", line: `Your plan covers ${covers} ${covers === 1 ? "commune" : "communes"}, and this is one more. A bigger plan brings it back.` };
 }

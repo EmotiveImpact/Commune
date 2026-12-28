@@ -186,7 +186,6 @@ DECLARE
   v_plan text;
   v_limits record;
   v_place bigint;
-  v_full text := 'This commune is full for now.';
   -- The next plan up, and nothing on the biggest.
   v_bigger text;
   v_next record;
@@ -196,19 +195,10 @@ BEGIN
   IF NOT coalesce((SELECT enforce_limits FROM commune_private.plan_settings), false) THEN
     RETURN NULL;
   END IF;
-  SELECT created_by INTO v_host FROM public.communes WHERE id = NEW.commune_id;
+  v_host := commune_private.commune_host(NEW.commune_id);
   PERFORM pg_advisory_xact_lock(hashtextextended('plan-limits:' || v_host, 0));
 
-  -- The host has left this commune: it is on nobody's plan and stands alone.
   SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = NEW.commune_id;
-  IF v_place IS NULL THEN
-    SELECT * INTO v_limits FROM commune_private.plan_limits('standard');
-    IF (SELECT count(*) FROM public.commune_members WHERE commune_id = NEW.commune_id AND active) > v_limits.people THEN
-      RAISE EXCEPTION '%', v_full USING ERRCODE = 'P0001';
-    END IF;
-    RETURN NULL;
-  END IF;
-
   SELECT p.plan INTO v_plan FROM commune_private.host_plans p
     WHERE p.user_id = v_host AND commune_private.plan_covers(p.status, p.period_ends_at);
   SELECT * INTO v_limits FROM commune_private.plan_limits(coalesce(v_plan, 'standard'));
@@ -232,7 +222,7 @@ BEGIN
     RETURN NULL;
   END IF;
   IF commune_private.data_api_user_id() IS DISTINCT FROM v_host THEN
-    v_reason := v_full || ' Ask the person who started it to make room.';
+    v_reason := 'This commune is full for now. Whoever pays for it can make room.';
   END IF;
   RAISE EXCEPTION '%', v_reason USING ERRCODE = 'P0001';
 END;
@@ -291,6 +281,49 @@ BEGIN
       FROM public.expense_shares s WHERE s.id = r.share_id AND s.expense_id = NEW.id AND r.status = 'pending';
   END IF;
   RETURN NULL;
+END;
+$$;
+
+
+--
+-- Name: commune_host(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_host(p_commune_id uuid) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT m.user_id FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.commune_id = p_commune_id AND m.active
+  ORDER BY m.user_id = c.created_by DESC, m.role = 'admin' DESC, m.joined_at, m.user_id
+  LIMIT 1;
+$$;
+
+
+--
+-- Name: commune_pause(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_pause(p_commune_id uuid) RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_from timestamptz;
+  v_host text;
+  v_plan commune_private.host_plans;
+BEGIN
+  SELECT pause_from INTO v_from FROM commune_private.plan_settings;
+  IF v_from IS NULL OR now() < v_from THEN RETURN NULL; END IF;
+  v_host := commune_private.commune_host(p_commune_id);
+  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
+  IF v_plan.user_id IS NULL THEN RETURN 'not_started'; END IF;
+  IF NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at) THEN RETURN 'ended'; END IF;
+  IF (SELECT h.place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id)
+    <= (SELECT l.communes FROM commune_private.plan_limits(v_plan.plan) l) THEN
+    RETURN NULL;
+  END IF;
+  RETURN 'over';
 END;
 $$;
 
@@ -507,10 +540,9 @@ CREATE FUNCTION commune_private.host_communes(p_host text) RETURNS TABLE(commune
     LANGUAGE sql STABLE
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id)
-  FROM public.communes c
-  JOIN public.commune_members m ON m.commune_id = c.id AND m.user_id = c.created_by AND m.active
-  WHERE c.created_by = p_host;
+  SELECT c.id, row_number() OVER (ORDER BY c.created_by = p_host DESC, c.created_at, c.id)
+  FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.user_id = p_host AND m.active AND commune_private.commune_host(c.id) = p_host;
 $$;
 
 
@@ -1390,6 +1422,47 @@ $$;
 
 
 --
+-- Name: refuse_while_paused(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.refuse_while_paused() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_commune uuid;
+  v_actor text;
+  v_host text;
+  v_pause text;
+  v_words text;
+BEGIN
+  IF (SELECT pause_from FROM commune_private.plan_settings) IS NULL THEN RETURN NEW; END IF;
+  IF TG_ARGV[0] = 'pledge' THEN
+    SELECT f.commune_id INTO v_commune FROM public.funds f WHERE f.id = NEW.fund_id;
+  ELSE
+    v_commune := NEW.commune_id;
+  END IF;
+  v_pause := commune_private.commune_pause(v_commune);
+  IF v_pause IS NULL OR (v_pause = 'not_started' AND TG_ARGV[0] = 'people') THEN RETURN NEW; END IF;
+  v_actor := commune_private.data_api_user_id();
+  v_host := commune_private.commune_host(v_commune);
+  -- Starting one more commune than the plan covers is 0053's to refuse, in
+  -- words that say which plan has room.
+  IF v_pause = 'over' AND TG_TABLE_NAME = 'commune_members' AND to_jsonb(NEW)->>'user_id' = v_host THEN RETURN NEW; END IF;
+  v_words := CASE
+    WHEN v_actor = v_host THEN CASE v_pause
+      WHEN 'not_started' THEN 'Pick a plan to start using this commune.'
+      WHEN 'ended' THEN 'Your plan has ended. Pick one to carry on.'
+      ELSE 'This commune is paused. It isn''t one of those your plan covers.' END
+    -- Only the people already in it are told who can start it again.
+    WHEN TG_TABLE_NAME IN ('commune_members', 'commune_join_requests') AND to_jsonb(NEW)->>'user_id' = v_actor THEN 'This commune is paused, so nobody new can join for now.'
+    ELSE format('This commune is paused. %s can start it again by picking a plan.', commune_private.member_name(v_host)) END;
+  RAISE EXCEPTION '%', v_words USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: reminder_email_state(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -2035,7 +2108,7 @@ BEGIN
   IF NOT public.is_commune_member(p_commune_id) THEN
     RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
   END IF;
-  SELECT created_by INTO v_host FROM public.communes WHERE id = p_commune_id;
+  v_host := commune_private.commune_host(p_commune_id);
   v_is_host := v_host = commune_private.data_api_user_id();
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
   v_paid := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at);
@@ -2053,6 +2126,7 @@ BEGIN
     'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT v_paid THEN 'lapsed' ELSE v_plan.status END, 'none'),
     'endsAt', v_plan.period_ends_at,
     'covered', coalesce(v_paid AND v_place <= v_limits.communes, false),
+    'paused', commune_private.commune_pause(p_commune_id),
     'people', v_people,
     'peopleUsed', v_used,
     'peopleLimit', v_limits.people,
@@ -5961,6 +6035,7 @@ CREATE TABLE commune_private.invite_addressees (
 CREATE TABLE commune_private.plan_settings (
     only_row boolean DEFAULT true NOT NULL,
     enforce_limits boolean DEFAULT false NOT NULL,
+    pause_from timestamp with time zone,
     CONSTRAINT plan_settings_only_row_check CHECK (only_row)
 );
 
@@ -7861,6 +7936,118 @@ CREATE TRIGGER operation_version BEFORE UPDATE ON public.commune_operations FOR 
 
 
 --
+-- Name: commune_announcements paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_announcements FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_notes paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_notes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_operations paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_operations FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: expenses paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.expenses FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: fund_commitments paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.fund_commitments FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('pledge');
+
+
+--
+-- Name: funds paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.funds FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: operation_occurrences paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.operation_occurrences FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: recurring_bills paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.recurring_bills FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: split_templates paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.split_templates FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_notes paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.commune_notes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_operations paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.commune_operations FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: recurring_bills paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.recurring_bills FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: split_templates paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF name ON public.split_templates FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_invites paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_invites FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_join_codes paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_join_codes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_join_requests paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_join_requests FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
 -- Name: commune_members plan_limits_join; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -7872,6 +8059,20 @@ CREATE TRIGGER plan_limits_join AFTER INSERT ON public.commune_members FOR EACH 
 --
 
 CREATE TRIGGER plan_limits_return AFTER UPDATE OF active ON public.commune_members FOR EACH ROW WHEN ((new.active AND (NOT old.active))) EXECUTE FUNCTION commune_private.check_plan_limits();
+
+
+--
+-- Name: commune_members plan_pause_join; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_pause_join AFTER INSERT ON public.commune_members FOR EACH ROW WHEN (new.active) EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_members plan_pause_return; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_pause_return AFTER UPDATE OF active ON public.commune_members FOR EACH ROW WHEN ((new.active AND (NOT old.active))) EXECUTE FUNCTION commune_private.refuse_while_paused('people');
 
 
 --
@@ -8762,6 +8963,20 @@ REVOKE ALL ON FUNCTION commune_private.close_payment_reports() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION commune_host(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_host(p_commune_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION commune_pause(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_pause(p_commune_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION confirm_phone(p_user_id text, p_phone text, p_by text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9105,6 +9320,13 @@ REVOKE ALL ON FUNCTION commune_private.recurring_next_due(p_frequency text, p_du
 --
 
 REVOKE ALL ON FUNCTION commune_private.recurring_period_result(p_bill_id uuid, p_due date, p_duplicate boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION refuse_while_paused(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.refuse_while_paused() FROM PUBLIC;
 
 
 --

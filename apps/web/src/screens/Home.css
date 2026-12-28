@@ -196,6 +196,7 @@
   .c-home-col { display: contents; }
   .c-home-top { order: -4; }
   .c-home-square { order: -4; }
+  .c-home > .c-home-col > .c-paused { order: -3; }
   .c-home-message { order: -3; }
   .c-home-needs { order: -2; }
   .c-home-communes { order: -1; }
@@ -225,6 +226,7 @@
   .c-home-display { font-size: 31px; line-height: 35px; letter-spacing: -0.024em; text-wrap: wrap; }
   .c-home-next { gap: 14px; padding: 18px; }
   .c-home-top > .c-home-next { position: relative; margin-top: -46px; box-shadow: var(--home-overlay); }
+  .c-home-top > .c-paused { margin-top: 16px; }
 
   /* One sideways row of photos, however many communes there are. */
   .c-home .c-home-tiles {

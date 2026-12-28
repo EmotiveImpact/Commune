@@ -472,10 +472,10 @@ export function demoBackend(now: () => string = todayIso): Backend {
       // The plan's total: everyone in this host's communes, not only this one.
       const peopleUsed = data.filter((item) => item.commune.id.startsWith("demo-") === sample).reduce((sum, item) => sum + item.members.length, 0);
       // The sample communes are Maya's, on Pro. A commune made in this build is yours, on the plan you picked here.
-      if (sample) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, people, peopleUsed, peopleLimit: planById("pro").people };
+      if (sample) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, paused: null, people, peopleUsed, peopleLimit: planById("pro").people };
       const p = demoPlan.get();
       const covered = covers(p);
-      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, people, peopleUsed: covered ? peopleUsed : null, peopleLimit: p.plan ? planById(p.plan).people : null };
+      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, paused: null, people, peopleUsed: covered ? peopleUsed : null, peopleLimit: p.plan ? planById(p.plan).people : null };
     },
     async savePayLink(provider: PayProvider, input: PayLinkInput) {
       const handle = (input.handle ?? "").trim().replace(/^(https?:\/\/)?(www\.)?(monzo\.me|paypal\.me|revolut\.me)\//i, "").replace(/^@/, "").replace(/\/.*$/, "");
