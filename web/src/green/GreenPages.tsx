@@ -130,8 +130,8 @@ function LifePage() {
 /* Pricing ----------------------------------------------------------------- */
 
 const compare: Array<[string, string, string, string]> = [
-  ['Communes', '1', '3', 'Up to 10'],
-  ['People in each', 'Up to 8', 'Up to 15', 'Up to 20'],
+  ['Communes', '1', 'Up to 3', 'Up to 5'],
+  ['People in total', 'Up to 8', '30 shared', '100 shared'],
   ['Shared costs and splits', 'yes', 'yes', 'yes'],
   ['Pay links and "I\'ve paid"', 'yes', 'yes', 'yes'],
   ['Jobs, turns and reminders', 'yes', 'yes', 'yes'],
@@ -177,7 +177,7 @@ function PricingPage() {
         ['Who would pay for a plan?', 'The proposed model is one plan holder for the group, with invited members included within its limit. This is a proposal, not a live subscription offer.'],
         ['How will cancellation and changes work?', 'Cancellation timing, refunds, renewals and plan changes have not been finalised. There is no subscription checkout in this preview. Those terms must be shown clearly before any paid plan launches.'],
         ['Does Commune handle our payments?', 'No. You pay each other the way you already do, mark your share as paid, and the person you paid confirms it.'],
-        ['What does Collective include?', 'The current proposal is up to 10 communes with up to 20 people in each. It is intended for people looking after several groups or homes. The price, limits and billing terms are not a live offer.'],
+        ['What does Collective include?', 'The current proposal is up to 5 communes, with 100 people shared between them however you like. It is intended for people looking after several communes. The price, limits and billing terms are not a live offer.'],
       ]} /></div></section>
     </main>
     <End />

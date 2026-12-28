@@ -17,9 +17,9 @@ const lives = [
   { label: 'On a trip', title: 'More of the adventure.', body: 'The booking details, the shared budget, who’s sorting what. Give your trip one home before you even leave.', photo: '/lifestyle-trip-muted.jpg', alt: 'Four friends enjoying a walk above a bright blue sea', caption: 'Go somewhere. Together.', costs: ['Travel costs', 'Shared checklists', 'Stay details'] },
 ];
 export const plans = [
-  { name: 'Standard', monthly: '4.99', annual: '49.99', detail: 'For your shared everyday.', groups: '1 group', people: 'Up to 8 members', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
-  { name: 'Pro', monthly: '9.99', annual: '99.99', detail: 'For all the parts of your life.', groups: '3 groups', people: 'Up to 15 members per group', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
-  { name: 'Collective', monthly: '29.99', annual: '299.99', detail: 'For everyone and everything you look after.', groups: 'Up to 10 groups', people: 'Up to 20 members per group', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
+  { name: 'Standard', monthly: '4.99', annual: '49.99', detail: 'For your shared everyday.', groups: '1 commune', people: 'Up to 8 people', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
+  { name: 'Pro', monthly: '9.99', annual: '99.99', detail: 'For all the parts of your life.', groups: 'Up to 3 communes', people: '30 people, shared across them', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
+  { name: 'Collective', monthly: '29.99', annual: '299.99', detail: 'For everyone and everything you look after.', groups: 'Up to 5 communes', people: '100 people, shared across them', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
 ];
 const steps = [
   { title: 'See your group at a glance.', body: 'Your people, pinned updates and recent activity. A shared starting point for the day.' },
