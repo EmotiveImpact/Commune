@@ -1,5 +1,5 @@
 -- Run only in an empty disposable local DB after local_auth_stub.sql and
--- every migration through 0052. Store events are recorded as the owner (the
+-- every migration through 0053. Store events are recorded as the owner (the
 -- email worker's login); plans are read as authenticated callers.
 BEGIN;
 

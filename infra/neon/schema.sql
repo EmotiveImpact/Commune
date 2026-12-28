@@ -174,6 +174,72 @@ $$;
 
 
 --
+-- Name: check_plan_limits(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.check_plan_limits() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_host text;
+  v_plan text;
+  v_limits record;
+  v_place bigint;
+  v_full text := 'This commune is full for now.';
+  -- The next plan up, and nothing on the biggest.
+  v_bigger text;
+  v_next record;
+  v_covers text;
+  v_reason text;
+BEGIN
+  IF NOT coalesce((SELECT enforce_limits FROM commune_private.plan_settings), false) THEN
+    RETURN NULL;
+  END IF;
+  SELECT created_by INTO v_host FROM public.communes WHERE id = NEW.commune_id;
+  PERFORM pg_advisory_xact_lock(hashtextextended('plan-limits:' || v_host, 0));
+
+  -- The host has left this commune: it is on nobody's plan and stands alone.
+  SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = NEW.commune_id;
+  IF v_place IS NULL THEN
+    SELECT * INTO v_limits FROM commune_private.plan_limits('standard');
+    IF (SELECT count(*) FROM public.commune_members WHERE commune_id = NEW.commune_id AND active) > v_limits.people THEN
+      RAISE EXCEPTION '%', v_full USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NULL;
+  END IF;
+
+  SELECT p.plan INTO v_plan FROM commune_private.host_plans p
+    WHERE p.user_id = v_host AND commune_private.plan_covers(p.status, p.period_ends_at);
+  SELECT * INTO v_limits FROM commune_private.plan_limits(coalesce(v_plan, 'standard'));
+  v_bigger := CASE coalesce(v_plan, 'standard') WHEN 'standard' THEN 'Pro' WHEN 'pro' THEN 'Collective' END;
+  SELECT * INTO v_next FROM commune_private.plan_limits(lower(v_bigger));
+  v_covers := format('%s %s commune%s', CASE WHEN v_plan IS NULL THEN 'Without a plan you can have' ELSE 'Your plan covers' END,
+    v_limits.communes, CASE WHEN v_limits.communes = 1 THEN '' ELSE 's' END);
+
+  -- One commune too many: the host starting or rejoining one, or anyone joining
+  -- one the plan does not reach.
+  IF v_place > v_limits.communes
+    OR (NEW.user_id = v_host AND (SELECT count(*) FROM commune_private.host_communes(v_host)) > v_limits.communes) THEN
+    v_reason := CASE
+      WHEN NEW.user_id <> v_host THEN format('This commune isn''t covered. %s.', v_covers)
+      ELSE format('%s.%s', v_covers, ' ' || v_bigger || ' covers up to ' || v_next.communes || '.') END;
+  ELSIF commune_private.host_places(v_host, v_limits.communes) > v_limits.people THEN
+    v_reason := format('%s for %s people, and every place is taken.%s',
+      CASE WHEN v_plan IS NULL THEN 'Without a plan there is room' ELSE 'Your plan has room' END, v_limits.people,
+      ' ' || v_bigger || ' has room for ' || v_next.people || '.');
+  ELSE
+    RETURN NULL;
+  END IF;
+  IF commune_private.data_api_user_id() IS DISTINCT FROM v_host THEN
+    v_reason := v_full || ' Ask the person who started it to make room.';
+  END IF;
+  RAISE EXCEPTION '%', v_reason USING ERRCODE = 'P0001';
+END;
+$$;
+
+
+--
 -- Name: check_share_settlement(); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -431,6 +497,35 @@ CREATE FUNCTION commune_private.format_money(p_minor bigint, p_currency text) RE
   SELECT CASE p_currency WHEN 'GBP' THEN '£' WHEN 'USD' THEN '$' WHEN 'EUR' THEN '€' ELSE '' END
     || to_char(p_minor / 100.0, 'FM999,999,999,999,990.00');
 $_$;
+
+
+--
+-- Name: host_communes(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.host_communes(p_host text) RETURNS TABLE(commune_id uuid, place bigint)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id)
+  FROM public.communes c
+  JOIN public.commune_members m ON m.commune_id = c.id AND m.user_id = c.created_by AND m.active
+  WHERE c.created_by = p_host;
+$$;
+
+
+--
+-- Name: host_places(text, integer); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.host_places(p_host text, p_communes integer) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT count(*) FROM commune_private.host_communes(p_host) h
+  JOIN public.commune_members m ON m.commune_id = h.commune_id AND m.active
+  WHERE h.place <= p_communes;
+$$;
 
 
 SET default_table_access_method = heap;
@@ -1932,10 +2027,10 @@ DECLARE
   v_is_host boolean;
   v_plan commune_private.host_plans;
   v_paid boolean;
-  v_rank integer;
+  v_place bigint;
   v_limits record;
-  v_people integer;
-  v_used integer;
+  v_people bigint;
+  v_used bigint;
 BEGIN
   IF NOT public.is_commune_member(p_commune_id) THEN
     RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
@@ -1945,14 +2040,10 @@ BEGIN
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
   v_paid := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at);
   SELECT * INTO v_limits FROM commune_private.plan_limits(v_plan.plan);
-  SELECT n INTO v_rank FROM (SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id) n
-    FROM public.communes c WHERE c.created_by = v_host) x WHERE x.id = p_commune_id;
+  SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id;
   SELECT count(*) INTO v_people FROM public.commune_members WHERE commune_id = p_commune_id AND active;
   IF v_is_host AND v_paid THEN
-    SELECT count(*) INTO v_used
-    FROM (SELECT c.id FROM public.communes c WHERE c.created_by = v_host
-      ORDER BY c.created_at, c.id LIMIT v_limits.communes) covered
-    JOIN public.commune_members m ON m.commune_id = covered.id AND m.active;
+    v_used := commune_private.host_places(v_host, v_limits.communes);
   END IF;
   RETURN jsonb_build_object(
     'hostUserId', v_host,
@@ -1961,7 +2052,7 @@ BEGIN
     'plan', v_plan.plan,
     'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT v_paid THEN 'lapsed' ELSE v_plan.status END, 'none'),
     'endsAt', v_plan.period_ends_at,
-    'covered', coalesce(v_paid AND v_rank <= v_limits.communes, false),
+    'covered', coalesce(v_paid AND v_place <= v_limits.communes, false),
     'people', v_people,
     'peopleUsed', v_used,
     'peopleLimit', v_limits.people,
@@ -5864,6 +5955,17 @@ CREATE TABLE commune_private.invite_addressees (
 
 
 --
+-- Name: plan_settings; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.plan_settings (
+    only_row boolean DEFAULT true NOT NULL,
+    enforce_limits boolean DEFAULT false NOT NULL,
+    CONSTRAINT plan_settings_only_row_check CHECK (only_row)
+);
+
+
+--
 -- Name: store_events; Type: TABLE; Schema: commune_private; Owner: -
 --
 
@@ -6645,6 +6747,14 @@ ALTER TABLE ONLY commune_private.host_plans
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
+-- Name: plan_settings plan_settings_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_settings
+    ADD CONSTRAINT plan_settings_pkey PRIMARY KEY (only_row);
 
 
 --
@@ -7751,6 +7861,20 @@ CREATE TRIGGER operation_version BEFORE UPDATE ON public.commune_operations FOR 
 
 
 --
+-- Name: commune_members plan_limits_join; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_limits_join AFTER INSERT ON public.commune_members FOR EACH ROW WHEN (new.active) EXECUTE FUNCTION commune_private.check_plan_limits();
+
+
+--
+-- Name: commune_members plan_limits_return; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_limits_return AFTER UPDATE OF active ON public.commune_members FOR EACH ROW WHEN ((new.active AND (NOT old.active))) EXECUTE FUNCTION commune_private.check_plan_limits();
+
+
+--
 -- Name: expense_share_receipts receipt_event; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8617,6 +8741,13 @@ REVOKE ALL ON FUNCTION commune_private.change_mark(p_commune_id uuid) FROM PUBLI
 
 
 --
+-- Name: FUNCTION check_plan_limits(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.check_plan_limits() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION check_share_settlement(); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8706,6 +8837,20 @@ REVOKE ALL ON FUNCTION commune_private.expense_window_start() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.format_money(p_minor bigint, p_currency text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION host_communes(p_host text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.host_communes(p_host text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION host_places(p_host text, p_communes integer); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.host_places(p_host text, p_communes integer) FROM PUBLIC;
 
 
 --

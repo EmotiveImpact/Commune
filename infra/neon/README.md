@@ -97,15 +97,37 @@ Shared plan limits, **0052**, replace the limit on people in
 each commune with one total per plan: Standard 1 commune and 8 people, Pro 3
 communes and 30 people, Collective 5 communes and 100 people. `commune_plan`
 adds `peopleUsed`, the places taken across the host's covered communes, which
-only the host is given. It still reports and enforces nothing. Earlier clients
+only the host is given. It reports and enforces nothing; 0053 does that. Earlier clients
 ignore the new field, and the new ones work without it, so the order does not
 matter; release them together all the same, so nobody reads two sets of limits.
 Before applying it, check that nobody already pays for a plan
 (`commune_private.host_plans`): Collective covers fewer communes than it did.
 Depends on 0049. Test: `tests/store_plans.sql`.
 
+The plan limit check, **0053**, holds a host to those
+limits when a commune is started or someone joins one, whichever way they come
+in: a trigger on `commune_members` checks every new or returning member. It
+arrives **switched off**, so applying it changes nothing for anyone. Just
+before payments open, look at who would already be over,
+
+```sql
+SELECT h.host, count(DISTINCT h.commune_id) AS communes, count(*) AS people
+FROM (SELECT c.created_by AS host, x.commune_id FROM (SELECT DISTINCT created_by FROM public.communes) c,
+  commune_private.host_communes(c.created_by) x) h
+JOIN public.commune_members m ON m.commune_id = h.commune_id AND m.active
+GROUP BY h.host HAVING count(DISTINCT h.commune_id) > 1 OR count(*) > 8;
+```
+
+then, as the owner, `UPDATE commune_private.plan_settings SET enforce_limits =
+true;` (and `false` to stop). Only growth is refused: nobody over a limit loses
+a commune, a person or a record. A host with no current plan is held to
+Standard's size. A commune its host has left is on nobody's plan and stands
+alone at Standard's size, and `commune_plan` now counts the same way. Depends
+on 0052. Tests: `tests/plan_limit_check.sql` and, for two people taking the
+last place at once, `tests/plan_limit_order.mjs`.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 and 0053, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
