@@ -16,6 +16,7 @@ browser code sends same-origin `/api` requests. Non-2xx errors are
 | POST | `/api/auth/signup` | `{name,email,password}` (12+ chars) | `{user}` + cookie |
 | POST | `/api/auth/login` | `{email,password}` | `{user}` + cookie |
 | POST | `/api/auth/logout` | `{}` | `{ok:true}` + cleared cookie |
+| DELETE | `/api/auth/account` | signed in | `{ok:true}` + cleared cookie; the account is gone (0056) |
 | GET | `/api/auth/me` | public | `{user}` or `{user:null}` |
 | GET | `/api/communes` | | `{communes:[{id,name,kind,currency,role,memberCount,address,destination,stayName,stayAddress,changeMark,unreadNotices}]}`; a commune's `changeMark` moves whenever anything in it changes; `unreadNotices` is the reader's unread notices there (0039) |
 | GET | `/api/search?q=...&commune=...&limit=8` | session required; optional commune UUID; 2–80 chars, 1–25 results per type | `{query,items,total,hasMore}`; only active memberships, safe note excerpts; since 0040 each item also carries `label` and `date` (YYYY-MM-DD or null), and `meta` is the older text |

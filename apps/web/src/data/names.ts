@@ -4,7 +4,8 @@ export const FORMER_MEMBER = "A former member";
 const TWO_WORD_GIVEN = /^(jean[ -]phil)\b/i;
 export function firstName(name: string): string {
   const clean = name.trim().replace(/\s+/g, " ");
-  if (clean === FORMER_MEMBER) return clean;
+  // The server says it without the article, for someone who has deleted their account.
+  if (clean === FORMER_MEMBER || clean === "Former member") return clean;
   const whole = TWO_WORD_GIVEN.exec(clean);
   return whole ? clean.slice(0, whole[0].length) : clean.split(" ")[0] || name;
 }

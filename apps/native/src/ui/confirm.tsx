@@ -37,7 +37,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 }
 
 function Card({ ask, answer }: { ask: Ask; answer: (yes: boolean) => void }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   const calm = useCalm();
   const shown = useSharedValue(0);
   useEffect(() => { shown.value = calm ? withTiming(1, { duration: 160 }) : withSpring(1, springs.snappy); }, []);
@@ -46,7 +46,7 @@ function Card({ ask, answer }: { ask: Ask; answer: (yes: boolean) => void }) {
   const button = (label: string, filled: boolean, onPress: () => void) => <PressScale accessibilityRole="button" onPress={onPress}
     style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1,
       backgroundColor: filled ? (ask.destructive ? c.late : c.action) : c.recessed })}>
-    <Text style={{ color: filled ? "#ffffff" : c.ink, fontSize: 15.5, fontWeight: "600" }}>{label}</Text>
+    <Text style={{ color: filled ? (ask.destructive && dark ? c.canvas : "#ffffff") : c.ink, fontSize: 15.5, fontWeight: "600" }}>{label}</Text>
   </PressScale>;
   return <View style={styles.fill}>
     <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#0e1018" }, dim]} />

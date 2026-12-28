@@ -106,10 +106,11 @@ BEGIN
   END IF;
 
   -- Every other function looks accounts up through commune_private.accounts.
+  -- erase_sign_in (0056) is not a lookup: it deletes the one account it is given.
   SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_stray
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname IN ('public', 'commune_private') AND p.prosrc LIKE '%neon_auth%'
-      AND p.oid <> 'commune_private.accounts(text[])'::regprocedure;
+      AND p.oid NOT IN ('commune_private.accounts(text[])'::regprocedure, 'commune_private.erase_sign_in(text, text)'::regprocedure);
   IF v_stray IS NOT NULL THEN
     RAISE EXCEPTION 'These functions still read neon_auth directly: %', v_stray;
   END IF;

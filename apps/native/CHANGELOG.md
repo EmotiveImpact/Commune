@@ -7,6 +7,19 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Next build
+
+Needs migration 0056 on the live database first (see [infra/neon/README.md](../../infra/neon/README.md)). Until then the
+button says to write to support.
+
+- **Delete account**, at the end of Settings, which the App Store requires. It says what happens to each commune, what is
+  deleted, what stays for the people you shared with and what Commune keeps, then asks once. Communes only you are in go
+  too; the others carry on, with a new admin if you were the only one. Money still owed, and a plan the store is still
+  charging for, are pointed out and never stop it. Everything this phone kept is cleared, and the app opens as new.
+- **Paying someone who has left** is recorded straight away. Nobody is there to confirm it, so before it would have
+  waited for good.
+- The Delete, Void and other red buttons on questions are readable in dark mode.
+
 ## Build 56, 28 December
 
 The first build on real accounts, sent on the owner's yes of 28 December. Before it went, the app's own client ran a
