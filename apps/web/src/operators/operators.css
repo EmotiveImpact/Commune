@@ -96,6 +96,7 @@
   .op .nx .mid { margin: 12px 0 16px; }
   .op .nx .mid h3 { font-size: 17px; font-weight: 500; line-height: 22px; }
   .op .nx .btn { width: 100%; }
+  .op .nx .alt { margin-top: 10px; }
   .op .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; margin-top: 28px; }
   .op .cols.two { grid-template-columns: minmax(0, 1fr) 340px; }
   .op .cols.flush { margin-top: 0; }

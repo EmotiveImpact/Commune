@@ -209,7 +209,9 @@ SELECT commune_private.set_operator_prices('[{"upTo": 10, "eachMinor": <pence>},
 
 A home stopped before its first bill is on the next one once. A payment that
 fails leaves every home working for two weeks, with an email that day and a
-week before the end, and then pauses those communes until it is paid. Amounts
+week before the end, and then pauses those communes until it is paid. The
+pause itself is 0054's, so `pause_from` has to be set as well, or an unpaid
+landlord's homes simply carry on. Amounts
 are worked out in the database; the worker refuses to charge a Stripe invoice
 whose total differs. VAT is not handled: settle it with the company that sells
 Commune before setting a price. The Stripe webhook is `/webhooks/stripe` on the

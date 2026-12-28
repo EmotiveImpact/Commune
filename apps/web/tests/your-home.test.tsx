@@ -4,7 +4,7 @@ import type { HomeInvite, MyHome, MyHomeWork } from "../src/live/operators";
 
 const held = vi.hoisted(() => ({
   app: {} as Record<string, unknown>, home: null as unknown, work: null as unknown, homes: [] as unknown[] | Error, answer: {} as unknown,
-  made: [] as [string, Record<string, unknown>][], refuse: "", stored: 0,
+  made: [] as [string, Record<string, unknown>][], refuse: "", stored: 0, plan: null as unknown, asked: [] as string[],
 }));
 vi.mock("../src/state", () => ({ useApp: () => held.app }));
 vi.mock("../src/live/operators", async (original) => ({
@@ -14,9 +14,14 @@ vi.mock("../src/live/operators", async (original) => ({
   storeHomeFile: async () => `file-${++held.stored}`,
   callOperator: async (name: string, args: Record<string, unknown> = {}) => { held.made.push([name, args]); if (held.refuse) throw new Error(held.refuse); return held.answer; },
 }));
+vi.mock("../src/live/api", async (original) => ({
+  ...await original<typeof import("../src/live/api")>(),
+  api: async (path: string) => { held.asked.push(path); return path === "/plan" ? { plan: null } : held.plan; },
+}));
 vi.mock("../src/operators/files", () => ({ keptFile: async (file: Blob) => file }));
 import { YourHomeScreen } from "../src/screens/YourHome";
 import { forgetHomeInvites, HomeInviteNote } from "../src/ui/HomeInvite";
+import { PausedCard } from "../src/ui/PausedCard";
 
 const originals = [HTMLDialogElement.prototype.showModal, HTMLDialogElement.prototype.close] as const;
 beforeAll(() => {
@@ -40,7 +45,7 @@ const invite = (over: Partial<HomeInvite> = {}): HomeInvite => ({
 const go = vi.fn(), refresh = vi.fn(async () => {});
 beforeEach(() => {
   go.mockClear(); refresh.mockClear();
-  Object.assign(held, { home: home(), work: work(), homes: [], answer: {}, made: [], refuse: "", stored: 0 });
+  Object.assign(held, { home: home(), work: work(), homes: [], answer: {}, made: [], refuse: "", stored: 0, plan: null, asked: [] });
   const park = place("park", "The Kitchen Table");
   held.app = {
     hub: park, hubId: "park", places: [park, place("studio", "Studio")], landlords: { park: "Maple Housing" }, session: { userId: "priya" }, you: { id: "priya", initials: "PN" },
@@ -191,5 +196,19 @@ describe("a landlord's invitation", () => {
     forgetHomeInvites();
     await open(<HomeInviteNote />);
     expect(document.body.textContent).toBe("");
+  });
+});
+
+describe("a landlord who hasn’t paid", () => {
+  it("tells the people living there why nothing can be added, and asks nobody else", async () => {
+    held.plan = { hostName: "Priya Nair", youAreHost: true, covered: false, paused: "sponsor", paidBy: { name: "Maple Housing" }, people: 2, plan: null, status: null };
+    await open(<PausedCard communeId="park" />);
+    const card = screen.getByRole("region", { name: "This commune is paused" });
+    expect(card.textContent).toContain("It starts again as soon as Maple Housing pays for it. Everything here is kept");
+    expect(within(card).queryByRole("button")).toBeNull();
+    cleanup();
+    held.asked = [];
+    await open(<PausedCard communeId="studio" />);
+    expect(held.asked).toEqual([]);
   });
 });
