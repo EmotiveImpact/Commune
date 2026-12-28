@@ -182,12 +182,14 @@ shows on the code screen. For a sample build again, take the
 `EXPO_PUBLIC_NEON_*` and `EXPO_PUBLIC_COMMUNE_EMAIL_URL` lines out.
 
 What only makes sense beside one set of communes (the opening's picks, records
-waiting for a signal, receipts, covers, your own photo) is cleared when a
-phone moves between the demo and a server; light or dark, the lock and the
-Hub's layout stay (`src/lib/thisPhone.ts`). A second account signing in on the
-same phone starts without the first one's photo and covers, and a record saved
-offline is only ever sent by the account that made it (`src/lib/outbox.ts`).
-Coming back to the app reads everything again.
+waiting for a signal, receipts) is put aside when a phone moves between the
+demo and a server, and comes back with it; covers and your own photo are
+cleared, and light or dark, the lock and the Hub's layout stay
+(`src/lib/thisPhone.ts`). A second account signing in on the same phone starts
+without the first one's photo and covers, and with its own receipts. A record
+saved offline is only ever sent by the account that made it, tries again when
+the server had trouble, and stays until its owner has seen why if the server
+says no (`src/lib/outbox.ts`). Coming back to the app reads everything again.
 
 Every new account confirms a number at sign-up, by sending Commune one
 WhatsApp message (`src/opening/screensNumber.tsx`) or, without WhatsApp, a

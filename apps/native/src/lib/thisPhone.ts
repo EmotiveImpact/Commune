@@ -7,9 +7,11 @@ import { DEFAULT_SAVED, readPrefs } from "./prefsStore";
  * Some things live on the phone and never reach the server: what was picked
  * in the opening, records waiting for a signal, receipt photos, commune
  * covers. They only make sense beside the communes they were made with, so
- * a phone that moves from the sample data to real accounts (or back) starts
- * those afresh, and keeps the choices that are about the phone itself: light
- * or dark, the Hub's tabs, the lock and which notifications to send.
+ * a phone that moves from the sample data to real accounts (or back) puts
+ * those aside until it returns to the same data, because a record waiting for
+ * a signal is nowhere else. It keeps the choices that are about the phone
+ * itself: light or dark, the Hub's tabs, the lock and which notifications to
+ * send.
  */
 const WORLD_STORE = "commune.world.v1";
 const PREFS_STORE = "commune.prefs.v1";
@@ -27,17 +29,33 @@ export function worldOf(env: { authUrl?: string; api?: string }): string {
   return address ? address.replace(/\/+$/, "") : SAMPLE_WORLD;
 }
 
-type Store = Pick<typeof AsyncStorage, "getItem" | "setItem" | "multiRemove">;
+type Store = Pick<typeof AsyncStorage, "getItem" | "setItem" | "removeItem">;
+
+/** Where something is put aside while another person, or other data, has the phone. */
+const asideFor = (key: string, whose: string) => `${key}@${whose}`;
+
+/** Puts what is kept under these names aside for one, and brings back what the other left. From nobody, what is there goes to the newcomer. */
+export async function changeHands(keys: readonly string[], from: string | null, to: string, store: Store = AsyncStorage): Promise<void> {
+  for (const key of keys) {
+    const now = await store.getItem(key);
+    if (now != null && from) await store.setItem(asideFor(key, from), now);
+    const before = await store.getItem(asideFor(key, to));
+    if (before != null) {
+      await store.setItem(key, before);
+      await store.removeItem(asideFor(key, to));
+    } else if (now != null && from) await store.removeItem(key);
+  }
+}
 
 /**
- * Run once before anything reads the phone's storage. True when something
- * was started afresh. Builds before this one left no mark, and all of them
+ * Run once before anything reads the phone's storage. True when the phone
+ * moved to other data. Builds before this one left no mark, and all of them
  * showed the sample communes.
  */
 export async function settleWorld(world: string, store: Store = AsyncStorage): Promise<boolean> {
   const last = (await store.getItem(WORLD_STORE)) ?? SAMPLE_WORLD;
   if (last !== world) {
-    await store.multiRemove([...TIED_STORES]);
+    await changeHands(TIED_STORES, last, world, store);
     const prefs = await store.getItem(PREFS_STORE);
     if (prefs) await store.setItem(PREFS_STORE, JSON.stringify({ ...readPrefs(prefs), ...PERSONAL_PREFS }));
   }

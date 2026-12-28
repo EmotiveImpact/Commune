@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Fingerprint, LockKeyhole, ScanFace } from "lucide-react-native";
@@ -16,9 +16,10 @@ import { useToast } from "./toast";
  * without either). When it is on, Commune opens behind this cover and asks, and asks again once it has been away for the
  * time chosen in Settings (straight away, a minute or five). The moment the
  * app leaves the screen the cover goes up, so the app switcher's snapshot
- * shows the wordmark, never your bills.
+ * shows the wordmark, never your bills. What is put inside waits until Commune
+ * is open, so that nothing is said behind the cover.
  */
-export function LockGate() {
+export function LockGate({ children }: { children?: ReactNode }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { faceId, lockAfter, loaded } = usePrefs();
@@ -63,7 +64,7 @@ export function LockGate() {
     return () => sub.remove();
   }, [faceId, lockAfter, ask]);
 
-  if (loaded && !locked && !covered) return null;
+  if (loaded && !locked && !covered) return <>{children}</>;
   return <View accessibilityViewIsModal style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.frame, alignItems: "center", justifyContent: "center", paddingBottom: insets.bottom, zIndex: 1000 }}>
     {loaded && faceId ? <View style={{ alignItems: "center", gap: 28 }}>
       <Text accessibilityRole="header" style={{ color: c.onFrame, fontSize: 40, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>

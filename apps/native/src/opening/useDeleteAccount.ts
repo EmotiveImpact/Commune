@@ -8,12 +8,14 @@ import { useOpening } from "./store";
  * its first page. If it fails, nothing moves and the reason is thrown.
  */
 export function useDeleteAccount(): () => Promise<void> {
-  const { deleteAccount } = useApp();
+  const { deleteAccount, user } = useApp();
   const opening = useOpening();
   const router = useRouter();
   return useCallback(async () => {
     await deleteAccount();
-    opening.save({ done: false, signedOut: false, storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [], asked: null });
+    opening.save({ done: false, signedOut: false, storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [],
+      // Someone else on this phone may still be waiting to hear about theirs.
+      asked: opening.asked && opening.asked.account !== user?.id ? opening.asked : null });
     router.replace("/opening");
-  }, [deleteAccount, opening, router]);
+  }, [deleteAccount, opening, router, user]);
 }

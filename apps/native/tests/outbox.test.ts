@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { enqueue, flush, isNetworkError, ownQueue, parseOutbox, tryAgainLater, queuedPhotos, type Queued } from "../src/lib/outbox";
+import { enqueue, flush, isNetworkError, ownQueue, parseOutbox, tryAgainLater, queuedPhotos, retryAfter, toSend, turnedDown, type Queued } from "../src/lib/outbox";
 
 const report = (id: string): Queued => ({
   id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Theo",
@@ -10,6 +10,16 @@ const offline = Object.assign(new Error("Commune can’t be reached."), { status
 const refused = Object.assign(new Error("Already settled"), { status: 409 });
 
 describe("outbox", () => {
+  it("never sends a refused record again, and keeps it until its owner is told", () => {
+    const list = parseOutbox(JSON.stringify([{ ...report("a"), refused: "Already settled" }, report("b")]));
+    expect(toSend(list).map((item) => item.id)).toEqual(["b"]);
+    expect(turnedDown(list)).toEqual([{ label: "Theo", reason: "Already settled" }]);
+  });
+
+  it("waits longer after each try that didn't get through, up to five minutes", () => {
+    expect([0, 1, 2, 3, 40].map(retryAfter)).toEqual([5_000, 15_000, 60_000, 300_000, 300_000]);
+  });
+
   it("queues a request id only once", () => {
     const once = enqueue([], report("a"));
     expect(enqueue(once, report("a"))).toHaveLength(1);
