@@ -389,6 +389,34 @@ describe("Back, in the browser's own history", () => {
     expect(screen.queryByRole("dialog", { name: "Add a note" })).toBeNull();
   });
 
+  it.each([
+    ["/", "Home"],
+    ["/hub?commune=home-1", "This Hub"],
+    ["/settle?commune=home-1", "Settle"],
+    ["/expenses?commune=home-1", "Expenses"],
+  ])("Cancel on Add a bill goes back to %s, which stays behind it", async (path, title) => {
+    start(path);
+    await screen.findByRole("heading", { name: title, level: 1 });
+    const entries = window.history.length;
+    act(() => app.go("add-expense"));
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
+    expect(document.querySelector(".a-header-title h1")?.textContent).toBe(title);
+    const moved = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and close" })); await moved; });
+    expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull();
+    expect(here()).toBe(path);
+    // Back, not another entry: only the window's own is left ahead.
+    expect(window.history.length).toBe(entries + 1);
+  });
+
+  it("keeps Add a bill open over Home through a reload", async () => {
+    start("/?window=add-expense");
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel and close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
+    expect(here()).toBe("/");
+  });
+
   it("asks before Back discards typed text, and goes on when told to", async () => {
     start("/expenses?commune=home-1");
     await screen.findByRole("button", { name: /^Rent/ });

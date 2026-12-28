@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { App } from "../src/App";
 import { AppProvider } from "../src/state";
+import { preloadAll } from "../src/shell/lazyComponent";
 import { api, loadCommunes, loadSnapshot, post } from "../src/live/api";
 import type { Commune, Expense, LiveNote, Snapshot } from "../src/live/model";
 
@@ -94,6 +95,9 @@ const records: Record<string, Snapshot> = {
 };
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
+// With every screen's code already here, a page finishes drawing before the
+// count starts. Code that arrives late leaves a first render to be counted.
+beforeAll(preloadAll);
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();

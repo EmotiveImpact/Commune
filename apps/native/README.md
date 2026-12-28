@@ -157,6 +157,9 @@ for all three.
   Runtime's WebAssembly and the two model files (checked against pinned sums) into `public/receipt-reader`, which is not
   committed. The first reading fetches about 13 MB, which the browser then keeps. A page served cross-origin isolated
   (COOP and COEP headers) reads on several threads, about twice as fast. Without the files the bill is typed in as before.
+- The web app (`apps/web/src/receipts`) reads receipts with this same reader, built into its own `public` folder by
+  `pnpm run build:reader`, and uses `receiptText.ts`, `itemSplit.ts` and `billItems.ts` from here as they are (imported as
+  `@commune/receipt/…`), so a change to them changes both apps: run both sets of tests.
 - A small picture (a receipt saved from a web page, or a screenshot) is drawn 2000 pixels long before it is read, on all
   three readers: at a few pixels a line, the readers run the lines together and only one item is left.
 - Tills print prices in different ways, and the reading allows for the common ones: one figure after the point ("39.0")

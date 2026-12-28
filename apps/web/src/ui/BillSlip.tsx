@@ -40,7 +40,7 @@ export function PillSelect({ label, text, value, onChange, disabled, children }:
  * choices (who paid, category, due date), then who shares it. The amount sits
  * above the slip, so the slip never says the total again.
  */
-export function BillSlip({ title, onTitle, titleProps, titleError, payer, onPayer, payerFixed, people, youId, category, onCategory, due, onDue, repeat, onRepeat, disabled, children }: {
+export function BillSlip({ title, onTitle, titleProps, titleError, payer, onPayer, payerFixed, people, youId, category, onCategory, due, onDue, receiptDay, repeat, onRepeat, disabled, children }: {
   title: string; onTitle: (value: string) => void;
   titleProps?: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }; titleError?: ReactNode;
   payer: string; onPayer: (userId: string) => void; payerFixed: boolean;
@@ -48,6 +48,8 @@ export function BillSlip({ title, onTitle, titleProps, titleError, payer, onPaye
   /** A repeating bill has no category; it says how often instead. */
   category?: string; onCategory?: (value: string) => void;
   due: string; onDue: (value: string) => void;
+  /** The day on the receipt the bill was read from, offered beside the usual choices. */
+  receiptDay?: string | null;
   repeat?: "weekly" | "monthly"; onRepeat?: (value: "weekly" | "monthly") => void;
   disabled: boolean; children: ReactNode;
 }) {
@@ -56,7 +58,7 @@ export function BillSlip({ title, onTitle, titleProps, titleError, payer, onPaye
   const [picking, setPicking] = useState(false);
   const dueWord = repeat ? "Next" : "Due";
   const payerName = payer === youId ? "you" : (people.find((person) => person.userId === payer)?.name ?? "someone").split(" ")[0];
-  const listed = (due === "" && !repeat) || due === today || due === week;
+  const listed = (due === "" && !repeat) || due === today || due === week || due === receiptDay;
   return <Slip className="c-bill-slip">
     <input className="c-slip-title is-large" type="text" aria-label="What was it for?" placeholder="What was it for?" maxLength={LIMITS.expenseTitle} value={title}
       disabled={disabled} onChange={(event) => onTitle(event.target.value)} {...titleProps} />
@@ -77,6 +79,7 @@ export function BillSlip({ title, onTitle, titleProps, titleError, payer, onPaye
         onChange={(next) => { setPicking(next === "pick"); if (next !== "pick") onDue(next); }}>
         <option value={today}>Today</option>
         <option value={week}>In a week, {formatReminderDay(week)}</option>
+        {receiptDay && receiptDay !== today && receiptDay !== week ? <option value={receiptDay}>Receipt date, {formatReminderDay(receiptDay)}</option> : null}
         {repeat ? null : <option value="">No due date</option>}
         {listed || !due ? null : <option value={due}>{formatReminderDay(due)}</option>}
         <option value="pick">Pick a date</option>

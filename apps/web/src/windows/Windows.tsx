@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronLeft } from "lucide-react";
 import { LIMITS } from "../data/limits";
 import type { OperationKind } from "../data/operations";
@@ -22,7 +22,14 @@ import { allocateExpense, formatMoney, netBalances, type SplitMethod } from "@co
 import { FEATURES } from "../features";
 import { addDays, todayIso } from "../data/operations";
 import { AmountField, BillSlip } from "../ui/BillSlip";
-import { SplitEditor } from "../ui/SplitEditor";
+import { SplitEditor, type ByItem } from "../ui/SplitEditor";
+import { ReceiptPanel } from "../receipts/ReceiptPanel";
+import { WhoHad, type Eater } from "../receipts/WhoHad";
+import { keepReceipt } from "../receipts/store";
+import { useReceipt } from "../receipts/useReceipt";
+import { billItems, guestName, isGuest, itemShares } from "@commune/receipt/billItems";
+import { itemSplit } from "@commune/receipt/itemSplit";
+import type { ReceiptReading } from "@commune/receipt/receiptText";
 import { PersonalInvite } from "./PersonalInvite";
 import { moneyInputError, parseMoneyInput } from "../data/moneyInput";
 import { lazyComponent } from "../shell/lazyComponent";
@@ -70,26 +77,42 @@ export function Windows() {
   const frameRef = useRef<HTMLDivElement>(null);
   const inlineNote = window === "note" && screen === "notes" && Boolean(notes[noteKey]);
   const isOpen = Boolean(window) && !inlineNote;
+  // What had focus when the window opened. Read as it first draws: a form that
+  // takes focus itself, as Add a bill does, has it before the effects run.
+  const opener = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
+  if (wasOpen.current !== isOpen) {
+    wasOpen.current = isOpen;
+    if (isOpen) opener.current = document.activeElement;
+  }
   // Escape, the backdrop and the close button ask first when typed text
   // would be lost. Cancel in a form is a choice already made.
   const typed = useTypedText();
+  // A receipt chosen for a bill is as much work to lose as typed text.
+  const holding = useRef(false);
+  const { hasTyped: typedText } = typed;
+  const hasTyped = useCallback(() => holding.current || typedText(), [typedText]);
   const [asking, setAsking] = useState(false);
   // What is being added to the calendar, so the title can say so.
   const [adding, setAdding] = useState<OperationKind>("task");
   useEffect(() => { if (window !== "operation-new") setAdding("task"); }, [window]);
+  // Add a bill has a second page, for who had what on its receipt.
+  const [pickingItems, setPickingItems] = useState(false);
   const dismiss = () => {
     if (mutationPending) return;
-    if (typed.hasTyped()) setAsking(true);
+    // From who had what, closing goes back to the bill it belongs to.
+    if (pickingItems) setPickingItems(false);
+    else if (hasTyped()) setAsking(true);
     else closeWindow();
   };
   const dismissRef = useRef(dismiss);
   useEffect(() => { dismissRef.current = dismiss; });
   useEffect(() => { if (!isOpen) setAsking(false); }, [isOpen]);
   // Back asks too (see heldUrl in state.tsx).
-  useEffect(() => isOpen ? watchTypedText(typed.hasTyped) : undefined, [isOpen, typed.hasTyped, watchTypedText]);
+  useEffect(() => isOpen ? watchTypedText(hasTyped) : undefined, [isOpen, hasTyped, watchTypedText]);
   useEffect(() => {
     if (!isOpen) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const openedFrom = opener.current;
     const frame = frameRef.current;
     if (!frame) return;
     frame.focus();
@@ -117,7 +140,7 @@ export function Windows() {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (opener?.isConnected) opener.focus();
+      if (openedFrom instanceof HTMLElement && openedFrom.isConnected) openedFrom.focus();
     };
   }, [isOpen]);
   useEffect(() => { if (window) frameRef.current?.focus(); }, [window]);
@@ -133,6 +156,7 @@ export function Windows() {
         ? selectedOperation?.title ?? "Schedule item"
         : window === "operation-edit" ? selectedOperation?.kind === "event" ? "Edit event" : "Edit chore"
         : window === "member-invite" ? `Invite to ${hub.name}`
+        : window === "add-expense" && pickingItems ? "Who had what"
         : window === "operation-new" && adding === "event" ? "Add an event"
         : titleFor(window);
   const sheetLine = window === "note-new" || window === "note-edit" ? `Everyone in ${hub.name} can see it.` : window === "profile" ? you.email
@@ -152,8 +176,8 @@ export function Windows() {
           {barLabel ? <h2 id="commune-window-title"><span className="c-visually-hidden">{title}</span><span aria-hidden="true">{barLabel}</span></h2>
             : SHEETS.has(window) ? <div className="a-window-title"><h2 id="commune-window-title">{title}</h2><p>{sheetLine}</p></div>
             : <h2 id="commune-window-title">{title}</h2>}
-          <button className="a-window-x" type="button" aria-label={window === "add-expense" ? "Cancel and close" : "Close"} disabled={mutationPending} onClick={dismiss}>
-            {window === "add-expense" ? <span className="c-window-cancel">Cancel</span> : null}
+          <button className="a-window-x" type="button" aria-label={window !== "add-expense" ? "Close" : pickingItems ? "Back to the bill" : "Cancel and close"} disabled={mutationPending} onClick={dismiss}>
+            {window === "add-expense" ? <span className="c-window-cancel">{pickingItems ? "Back" : "Cancel"}</span> : null}
             {PAGES.has(window) ? <ChevronLeft className="a-window-chevron" size={24} aria-hidden="true" /> : null}
             <Icon name="close" size={16} />
           </button>
@@ -168,7 +192,7 @@ export function Windows() {
           <Suspense fallback={<div className="c-window-record-loading" role="status" aria-label="Loading"><span /><span /><span /></div>}>
           {window === "notices" && <Notifications />}
           {window === "reminder-preview" && <ReminderPreview />}
-          {window === "add-expense" && <AddExpense />}
+          {window === "add-expense" && <AddExpense holding={holding} picking={pickingItems} onPicking={setPickingItems} />}
           {window === "expense" && <Bill />}
           {window === "expense-paid" && <ExpensePaid />}
           {window === "commune-new" && <CommuneNew />}
@@ -247,7 +271,12 @@ function ReminderPreview() {
   );
 }
 
-function AddExpense() {
+function AddExpense({ holding, picking, onPicking }: {
+  /** Set while there is a receipt here that closing the window would lose. */
+  holding: RefObject<boolean>;
+  /** Whether "Who had what" is open in place of the bill. */
+  picking: boolean; onPicking: (open: boolean) => void;
+}) {
   const {
     go,
     closeWindow,
@@ -267,11 +296,26 @@ function AddExpense() {
   const [payer, setPayer] = useState(session?.userId ?? "");
   const [category, setCategory] = useState("Other");
   const [templateId,setTemplateId] = useState(initialTemplate?.id ?? "");
-  const [includedIds, setIncludedIds] = useState<string[]>(() => initialTemplate?.participants.map(item => item.userId) ?? members.map(member => member.userId));
+  // Everyone, until someone is left out: opened straight from a link, the form is here before the people are.
+  const [includedIds, setIncludedIds] = useState<string[] | null>(() => initialTemplate?.participants.map(item => item.userId) ?? null);
   const [method, setMethod] = useState<SplitMethod>(initialTemplate?.method ?? "Equal");
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(initialTemplate?.participants.map(item => [item.userId, item.value]) ?? []));
   const [saving, setSaving] = useState(false);
   const { error, setError, invalid, message } = useFormError();
+  // What the last receipt put in, so another photo may replace it but never what was typed.
+  const filled = useRef({ what: "", due: "" });
+  const receipt = useReceipt(hub.currency, (found: ReceiptReading) => {
+    const title = found.title, day = found.date;
+    if (found.amountMinor) { setAmount((found.amountMinor / 100).toFixed(2)); setAmountOnly(false); setError(""); }
+    if (title) setWhat((now) => !now.trim() || now === filled.current.what ? title : now);
+    if (title) filled.current.what = title;
+    if (found.category) setCategory((now) => now === "Other" ? found.category! : now);
+    // A receipt from today is due today. An older one keeps the usual week, with its own date offered beside it.
+    if (day === todayIso()) setDue(day);
+  });
+  const { pictures, items, byItem, setByItem } = receipt;
+  useEffect(() => { holding.current = pictures.length > 0; }, [holding, pictures.length]);
+  useEffect(() => () => { holding.current = false; onPicking(false); }, [holding, onPicking]);
   const [amountOnly, setAmountOnly] = useState(() => globalThis.matchMedia?.("(max-width: 560px)").matches === true && !amount);
   const amountRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -288,12 +332,51 @@ function AddExpense() {
   const amountMinor = parseMoneyInput(amount, hub.currency);
   // Someone who leaves while the form is open drops out of the preview as well
   // as the save, so the two always split between the same people.
-  const included = members.filter((member) => includedIds.includes(member.userId));
+  const included = members.filter((member) => !includedIds || includedIds.includes(member.userId));
   const includedUserIds = included.map(member => member.userId);
   let allocations: ReturnType<typeof allocateExpense> = [];
   let splitError = "";
   try { allocations = allocateExpense(amountMinor ?? 0, includedUserIds, method, values, hub.currency); }
   catch (cause) { splitError = cause instanceof Error ? cause.message : "Check the split."; }
+
+  // Split by the receipt's lines: each person's part is what they had, with a guest's added to whoever paid.
+  const memberIds = members.map((member) => member.userId);
+  const byLines = items && amountMinor ? itemShares(items, receipt.claims, amountMinor, memberIds, receipt.guests, payer, receipt.extrasBy) : null;
+  const offByMinor = items && amountMinor ? itemSplit(items, {}, amountMinor, []).offByMinor : 0;
+  const lineCount = items?.lines.length ?? 0;
+  const untaken = byLines?.split.untaken ?? lineCount;
+  const toGo = `${untaken} ${untaken === 1 ? "item" : "items"} to go`;
+  const splitByItem = byItem && Boolean(items);
+  const eaters: Eater[] = [
+    ...members.map((member) => ({ id: member.userId, name: member.name, label: member.userId === you.id ? "You" : firstWord(member.name) })),
+    ...receipt.guests.map((id) => ({ id, name: guestName(id), label: guestName(id) })),
+  ];
+  const payerName = payer === you.id ? "you" : firstWord(members.find((member) => member.userId === payer)?.name ?? "whoever paid");
+  const openItems = () => { setError(""); onPicking(true); };
+  const itemsSplit: ByItem | undefined = items ? {
+    on: splitByItem,
+    choose: () => { setByItem(true); if (!Object.keys(receipt.claims).length) openItems(); },
+    leave: () => setByItem(false),
+    // Only people who had something, and whoever paid, so the slip stays short.
+    lines: eaters.filter((eater) => byLines?.split.parts[eater.id] || eater.id === payer).map((eater) => {
+      const part = byLines?.split.parts[eater.id];
+      return { ...eater, minor: part ? part.itemsMinor + part.extrasMinor : null,
+        words: isGuest(eater.id) ? `Not on Commune, pays ${payerName} back` : eater.id === payer ? "Paid the bill" : `Owes ${payerName}` };
+    }),
+    status: untaken ? toGo : offByMinor ? "The items don’t add up to the total yet." : `All ${lineCount} picked${items.extras.some((extra) => extra.kind === "service" && extra.minor > 0) ? ", service included" : ""}.`,
+    tone: untaken ? "todo" : offByMinor ? "wrong" : "done",
+    open: openItems, openLabel: untaken || offByMinor ? "Who had what" : "See the items",
+  } : undefined;
+  const formRef = useRef<HTMLFormElement>(null);
+  const wasPicking = useRef(picking);
+  useEffect(() => {
+    if (wasPicking.current === picking) return;
+    wasPicking.current = picking;
+    formRef.current?.closest(".a-window-body")?.scrollTo?.({ top: 0 });
+    // Back on the bill, focus returns to the way in.
+    if (!picking) formRef.current?.querySelector<HTMLElement>("[data-who-had]")?.focus();
+    else formRef.current?.focus();
+  }, [picking]);
 
   function done() {
     if (amountMinor) { setError(""); setAmountOnly(false); }
@@ -302,7 +385,7 @@ function AddExpense() {
   function applyTemplate(id: string) {
     setTemplateId(id);
     const template = splitTemplates.find((item) => item.id === id);
-    if (!template) { setIncludedIds(members.map((member) => member.userId)); setMethod("Equal"); setValues({}); return; }
+    if (!template) { setIncludedIds(null); setMethod("Equal"); setValues({}); return; }
     if (template.participants.some((item) => !members.some((member) => member.userId === item.userId))) {
       setError("This template includes a former member. Update it in Templates first."); setTemplateId(""); return;
     }
@@ -319,16 +402,22 @@ function AddExpense() {
       setError("Say what it was for.", "exp-what");
       return;
     }
-    if (amountMinor === null || amountMinor < included.length) {
+    if (amountMinor === null || (!splitByItem && amountMinor < included.length)) {
       setError(moneyInputError(amount, hub.currency, "Enter a valid amount of at least one penny per selected person."), "exp-amt");
       return;
     }
     // The split has no single field: its message, just after it, takes focus.
-    if (!included.length) {
+    if (splitByItem && !byLines?.shares) {
+      setError(untaken ? `Say who had ${untaken === 1 ? "the last item" : `the last ${untaken} items`}, or split it another way.` : offByMinor ? "Fix a price in Who had what, or split it another way." : "Someone’s part comes to nothing. Check the items, or split it another way.", "exp-split");
+      return;
+    }
+    if (!splitByItem && !included.length) {
       setError("Choose at least one person in the split.", "exp-split");
       return;
     }
-    if (splitError) { setError(splitError, "exp-split"); return; }
+    if (!splitByItem && splitError) { setError(splitError, "exp-split"); return; }
+    const shares = splitByItem ? byLines!.shares! : allocations;
+    const sharing = members.filter((member) => shares.some((share) => share.userId === member.userId));
     setSaving(true);
     setError("");
     try {
@@ -336,18 +425,21 @@ function AddExpense() {
         name,
         amountMinor,
         dueOn: due || null,
-        shareUserIds: included.map((member) => member.userId),
-        allocations,
+        shareUserIds: sharing.map((member) => member.userId),
+        allocations: shares,
         paidByUserId:payer,
         category,
         requestId: requestId.current,
       });
       // The form closes on save, and the line says who can now see it.
-      const others = included.filter((member) => member.userId !== you.id).map((member) => firstWord(member.name));
+      const others = sharing.filter((member) => member.userId !== you.id).map((member) => firstWord(member.name));
       const communeId = hub.id;
+      const kept = !pictures.length || !session?.userId || await keepReceipt(session.userId, id, {
+        photos: pictures, items: splitByItem ? billItems(items!, receipt.claims, receipt.extrasBy, (who) => eaters.find((eater) => eater.id === who)?.label ?? "") : null,
+      });
       closeSavedWindow();
       showToast({
-        text: others.length ? `${name} added. ${namesInWords(others)} can see their share.` : `${name} added.`,
+        text: `${name} added.${others.length ? ` ${namesInWords(others)} can see their share.` : ""}${kept ? "" : " This browser couldn’t keep the photo."}`,
         action: { label: "View", run: () => go("expense", { expense: id, hub: communeId }) },
       });
     } catch (cause) {
@@ -379,27 +471,43 @@ function AddExpense() {
     {message("exp-amt")}
   </div>;
 
+  const receiptPanel = (quiet: boolean) => <ReceiptPanel receipt={receipt} currency={hub.currency} amountMinor={amountMinor} offByMinor={offByMinor} disabled={saving || uncertain} quiet={quiet} />;
+
+  // "Who had what", in place of the bill: every line of the receipt, and who had it.
+  if (picking && items) return (
+    <form className="c-had-form" ref={formRef} tabIndex={-1} aria-label="Who had what" noValidate onSubmit={(event) => { event.preventDefault(); onPicking(false); }}>
+      <WhoHad receipt={receipt} items={items} people={eaters} communeName={hub.name} currency={hub.currency} totalMinor={amountMinor ?? 0} />
+      <div className="c-had-foot">
+        <p role="status">{untaken ? `${toGo}. Press one to say who had it.` : offByMinor ? "Fix the lines so they come to the total." : "Everything’s picked."}</p>
+        <button className="r-btn is-md is-primary" type="submit">Done</button>
+      </div>
+    </form>
+  );
+
   // On a phone the amount comes first, on its own, above the number keyboard.
   if (amountOnly) return (
     <form className="c-bill-form is-amount" onSubmit={(event) => { event.preventDefault(); done(); }}>
+      {pictures.length ? receiptPanel(false) : null}
       {amountField}
+      {pictures.length ? null : receiptPanel(true)}
       <button className="r-btn is-primary is-lg is-block" type="submit" disabled={!amountMinor}>Done</button>
     </form>
   );
 
   return (
-    <form className="c-bill-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!saving) void save(); }}>
+    <form className="c-bill-form" ref={formRef} noValidate onSubmit={(event) => { event.preventDefault(); if (!saving) void save(); }}>
+      {pictures.length || !openedOn.current ? receiptPanel(false) : null}
       {amountField}
       <BillSlip title={what} onTitle={setWhat} titleProps={{ id: "exp-what", ref: titleRef, ...invalid("exp-what") }} titleError={message("exp-what")}
         payer={payer} onPayer={setPayer} payerFixed={hub.role !== "admin"} people={members} youId={you.id}
-        category={category} onCategory={setCategory} due={due} onDue={setDue} disabled={saving || uncertain}>
+        category={category} onCategory={setCategory} due={due} onDue={setDue} receiptDay={receipt.day} disabled={saving || uncertain}>
         {FEATURES.templates && splitTemplates.some((template) => !template.archivedAt) ? <label className="c-slip-date c-slip-template">Saved split
           <select value={templateId} disabled={saving || uncertain} onChange={(event) => applyTemplate(event.target.value)}>
             <option value="">Custom split</option>
             {splitTemplates.filter((template) => !template.archivedAt).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
           </select></label> : null}
         <SplitEditor members={members} includedIds={includedUserIds} onIncludedIds={setIncludedIds} method={method} onMethod={setMethod} values={values} onValues={setValues}
-          amountMinor={amountMinor} currency={hub.currency} disabled={saving || uncertain} paidByUserId={payer} />
+          amountMinor={amountMinor} currency={hub.currency} disabled={saving || uncertain} paidByUserId={payer} byItem={itemsSplit} />
       </BillSlip>
       {message("exp-split")}
       {message()}

@@ -12,6 +12,9 @@ for (const line of readFileSync(new URL("../public/_headers", import.meta.url), 
   if (!line.trim() || line.startsWith("#")) continue;
   if (!/^\s/.test(line)) {
     blocks.set(line.trim(), block = new Map());
+  } else if (line.trim().startsWith("! ")) {
+    // A header an earlier block set, taken off for this path.
+    block?.set(line.trim(), "");
   } else {
     const at = line.indexOf(":");
     block?.set(line.slice(0, at).trim(), line.slice(at + 1).trim());
@@ -54,6 +57,19 @@ describe("hosted security headers", () => {
   });
 });
 
+describe("the receipt reader's own policy", () => {
+  // Its picture library builds functions as it starts, which the page itself never may (above). A worker follows
+  // the policy its own file is served with, so the reader has one: no pages, no pictures, and nothing off this site.
+  it("replaces the page's policy for its files alone, and reaches only this site", () => {
+    const reader = blocks.get("/receipt-reader/*")!;
+    expect([...reader]).toEqual([
+      ["! Content-Security-Policy", ""],
+      ["Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self'"],
+    ]);
+    expect([...blocks].filter(([, values]) => values.get("Content-Security-Policy")?.includes("unsafe-eval")).map(([path]) => path)).toEqual(["/receipt-reader/*"]);
+  });
+});
+
 describe("hosted files", () => {
   it("lets browsers keep built files, whose names change with their content", () => {
     expect([...blocks.get("/assets/*") ?? []]).toEqual([["Cache-Control", "public, max-age=31536000, immutable"]]);
@@ -77,6 +93,8 @@ describe("hosted files", () => {
     const env = { ASSETS: { fetch: async (request: Request) => { asked.push(request.url); return new Response("app page"); } } };
     const missing = await fallback.fetch(new Request("https://app.example.test/assets/index-old.js"), env);
     expect(missing.status).toBe(404);
+    // A build without the receipt reader: the bill is typed in, rather than the page read as a script.
+    expect((await fallback.fetch(new Request("https://app.example.test/receipt-reader/reader.js"), env)).status).toBe(404);
     expect(asked).toEqual([]);
     // A link preview asks for a page without saying it is navigating: it gets the app page.
     const preview = await fallback.fetch(new Request("https://app.example.test/invite/abc?x=1"), env);

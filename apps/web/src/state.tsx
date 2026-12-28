@@ -38,6 +38,7 @@ import { newRequestId } from "./data/requestId";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./data/payLinks";
 import { COMMUNE_SCREENS, FORM_WINDOWS, addressOf, isNativeNow, keepSearch, readAddress, withCommune } from "./nav";
 import { api, post, loadCommunes, loadExpensePage, loadExpenseRecords, loadSnapshot, ApiError } from "./live/api";
+import { forgetReceipts } from "./receipts/store";
 import { announceSession, currentViewer, onOtherTabSession, setViewer } from "./live/session";
 import {
   DEFAULT_ACCOUNT,
@@ -46,6 +47,8 @@ import {
   accountKey,
   adoptTabPrefs,
   forgetAccountPrefs,
+  noteSignedIn,
+  noteSignedOut,
   readAccountPrefs,
   readDevicePrefs,
   saveAccountPrefs,
@@ -946,6 +949,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Device preferences stay; the account's go with it.
     setPrefs(DEFAULT_ACCOUNT);
     if (userId) forgetAccountPrefs(userId);
+    noteSignedOut();
     setSessionNotice(notice);
     setAuthStatus("guest");
     loadedRef.current = true;
@@ -1025,6 +1029,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         invites, reminderUsage: previous?.reminderUsage ?? null,
         older: Object.fromEntries(Object.entries(previous?.older ?? {}).filter(([id]) => listed(id))),
       });
+      noteSignedIn();
       setAuthStatus("authenticated");
       setHubId((current) => communes.some((commune) => commune.id === current)
         ? current : communes.find((commune) => commune.id === readAccountPrefs(viewer.id)?.activeHubId)?.id ?? communes[0]?.id ?? "");
@@ -1245,6 +1250,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // server says. If it does not confirm, the sign-in page says so and offers
   // to try again, so no one leaves a shared device thinking they are out.
   const signOut = useCallback(async () => {
+    const leaving = dataRef.current?.user.id;
+    if (leaving) void forgetReceipts(leaving);
     forgetSession();
     setApiError(null);
     announceSession(null);
@@ -2039,7 +2046,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (commune !== hubId) setHubId(commune);
     const here = shownRef.current;
     const win = isWindowId(target) ? target : null;
-    const dest: ScreenId = win ? WINDOW_PAGE[win] ?? here.screen ?? "home"
+    // Add a bill opens over the page you are on, so Cancel leaves you there.
+    const under = win === "add-expense" ? here.screen : null;
+    const dest: ScreenId = win ? under ?? WINDOW_PAGE[win] ?? here.screen ?? "home"
       : target === "home-empty" ? "home" : target === "hub-empty" ? "hub"
         : target === "expenses-empty" ? "expenses" : target === "settle-even" ? "settle" : target as ScreenId;
     const record = win === "expense" || win === "expense-paid" || win === "pay" ? opts?.expense

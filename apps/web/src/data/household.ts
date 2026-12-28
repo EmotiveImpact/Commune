@@ -195,7 +195,7 @@ export const PAGE_LEDES: Record<string, string> = {
   "expense-paid": "A member share has been confirmed.",
   settle: "Outstanding shares involving you.",
   "settle-even": "Nothing to send this cycle.",
-  recurring: "Repeat a bill, check it, then record what was paid.",
+  recurring: "Check each repeating bill, then record it.",
   funds: "Pledges and recorded contributions.",
   templates: "Shared split preferences.",
   breakdown: "The ledger view of who owes whom.",

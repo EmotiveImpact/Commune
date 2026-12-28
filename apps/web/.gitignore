@@ -4,3 +4,5 @@ dist
 .vite
 # The two steps of a release (scripts/release.ts)
 .release
+# The receipt reader (pnpm run build:reader)
+/public/receipt-reader/

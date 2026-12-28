@@ -33,7 +33,7 @@
 .c-commune-files strong { display: block; font: 500 15px/21px var(--font); }
 .c-commune-files small { display: block; font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .c-set { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
 }
 @media (max-width: 560px) {

@@ -74,8 +74,8 @@ body,
   color: var(--ink);
 }
 
-/* The big amount is typed straight on the page, so it has no field behind it. */
-.a-body.is-dark .c-amount-field input.is-large {
+/* The big amount and a bill's name are typed straight on the page, so they have no field behind them. */
+.a-body.is-dark :is(.c-amount-field input, .c-slip-title).is-large {
   background: none;
 }
 
