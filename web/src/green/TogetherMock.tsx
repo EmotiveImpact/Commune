@@ -17,9 +17,9 @@ const lives = [
   { label: 'On a trip', title: 'More of the adventure.', body: 'The booking details, the shared budget, who’s sorting what. Give your trip one home before you even leave.', photo: '/lifestyle-trip-muted.jpg', alt: 'Four friends enjoying a walk above a bright blue sea', caption: 'Go somewhere. Together.', costs: ['Travel costs', 'Shared checklists', 'Stay details'] },
 ];
 export const plans = [
-  { name: 'Standard', monthly: '4.99', annual: '49.99', detail: 'For your shared everyday.', groups: '1 commune', people: 'Up to 8 people', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
-  { name: 'Pro', monthly: '9.99', annual: '99.99', detail: 'For all the parts of your life.', groups: 'Up to 3 communes', people: '30 people, shared across them', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
-  { name: 'Collective', monthly: '29.99', annual: '299.99', detail: 'For everyone and everything you look after.', groups: 'Up to 5 communes', people: '100 people, shared across them', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
+  { name: 'Standard', monthly: '4.99', detail: 'For your shared everyday.', groups: '1 commune', people: 'Up to 8 people', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
+  { name: 'Pro', monthly: '9.99', detail: 'For all the parts of your life.', groups: 'Up to 3 communes', people: '30 people, shared across them', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
+  { name: 'Collective', monthly: '29.99', detail: 'For everyone and everything you look after.', groups: 'Up to 5 communes', people: '100 people, shared across them', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
 ];
 const steps = [
   { title: 'See your group at a glance.', body: 'Your people, pinned updates and recent activity. A shared starting point for the day.' },
@@ -229,7 +229,6 @@ export default function TogetherMock() {
   const [life, setLife] = useState(0);
   const [step, setStep] = useState(0);
   const [completedJobs, setCompletedJobs] = useState<string[]>([]);
-  const [yearly, setYearly] = useState(false);
   const [menu, setMenu] = useState(false);
   const phoneMenu = useSiteMenu();
   const [heroScene, setHeroScene] = useState(0);
@@ -358,12 +357,12 @@ export default function TogetherMock() {
       </div>
 
       <section className="l-section t-pricing" id="plans" aria-labelledby="plans-title"><div className="l-container">
-        <div className="l-section-heading"><div><span className="l-eyebrow">Proposed plans</span><h2 id="plans-title">A little clarity. For every group.</h2></div><div className="l-billing" aria-label="Billing period"><button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button><button aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button></div></div>
+        <div className="l-section-heading"><div><span className="l-eyebrow">Proposed plans</span><h2 id="plans-title">A little clarity. For every group.</h2></div></div>
         <div className="t-plan-pick" role="tablist" aria-label="Choose a plan">{plans.map((plan, i) => <button key={plan.name} role="tab" aria-selected={planAt === i} onClick={() => planGo(i)}>{plan.name}</button>)}<span className="t-plan-pick__pill" style={{ transform: `translateX(${planAt * 100}%)` }} aria-hidden="true" /></div>
         <div className="t-plans" ref={plansRef} onScroll={planScroll}>{plans.map((plan, i) => <article className={`t-plan ${i === 1 ? 't-plan--navy' : ''} ${planAt === i ? 'is-at' : ''}`} key={plan.name}>
           <div className="t-plan__top"><h3>{plan.name}</h3><p>{plan.detail}</p></div>
-          <div className="t-plan__price"><span>£{yearly ? plan.annual : plan.monthly}</span><small>/ {yearly ? 'year' : 'month'}</small></div>
-          <span className="t-plan__note">Proposed group price · {yearly ? 'yearly' : 'monthly'}</span>
+          <div className="t-plan__price"><span>£{plan.monthly}</span><small>/ month</small></div>
+          <span className="t-plan__note">Proposed group price · monthly</span>
           <ul><li><b>{plan.groups}</b></li><li><b>{plan.people}</b></li><li>Shared costs and who's paid</li><li>Jobs, turns and checklists</li><li>House details and pinned notes</li></ul>
           <LinkButton variant={i === 1 ? 'white' : ''}>Get started</LinkButton>
         </article>)}</div>

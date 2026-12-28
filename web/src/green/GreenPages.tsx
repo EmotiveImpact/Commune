@@ -141,7 +141,6 @@ const compare: Array<[string, string, string, string]> = [
 ];
 
 function PricingPage() {
-  const [yearly, setYearly] = useState(false);
   const plansRef = useRef<HTMLDivElement>(null);
   const [planAt, setPlanAt] = useState(0);
   const planScroll = () => { const r = plansRef.current; const c = r?.children[0] as HTMLElement | undefined; if (!r || !c) return; setPlanAt(Math.max(0, Math.min(2, Math.round(r.scrollLeft / (c.offsetWidth + 12))))); };
@@ -152,12 +151,12 @@ function PricingPage() {
     </Hero>
     <main>
       <section className="l-section t-pricing g-pricing" id="plans" aria-labelledby="plans-title"><div className="l-container">
-        <div className="l-section-heading"><div><span className="l-eyebrow">Pricing preview</span><h2 id="plans-title">Find your fit.</h2></div><div className="l-billing" aria-label="Billing period"><button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button><button aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button></div></div>
+        <div className="l-section-heading"><div><span className="l-eyebrow">Pricing preview</span><h2 id="plans-title">Find your fit.</h2></div></div>
         <div className="t-plan-pick" role="tablist" aria-label="Choose a plan">{plans.map((plan, i) => <button key={plan.name} role="tab" aria-selected={planAt === i} onClick={() => planGo(i)}>{plan.name}</button>)}<span className="t-plan-pick__pill" style={{ transform: `translateX(${planAt * 100}%)` }} aria-hidden="true" /></div>
         <div className="t-plans g-plans" ref={plansRef} onScroll={planScroll}>{plans.map((plan, i) => <article className={`t-plan ${i === 1 ? 't-plan--navy' : ''} ${planAt === i ? 'is-at' : ''}`} key={plan.name}>
           <div className="t-plan__top"><h3>{plan.name}</h3><p>{plan.detail}</p></div>
-          <div className="t-plan__price"><span>£{yearly ? plan.annual : plan.monthly}</span><small>/ {yearly ? 'year' : 'month'}</small></div>
-          <span className="t-plan__note">Proposed group price · {yearly ? 'yearly' : 'monthly'}</span>
+          <div className="t-plan__price"><span>£{plan.monthly}</span><small>/ month</small></div>
+          <span className="t-plan__note">Proposed group price · monthly</span>
           <ul><li><b>{plan.groups}</b></li><li><b>{plan.people}</b></li><li>Shared costs and who's paid</li><li>Jobs, turns and checklists</li><li>House details and pinned notes</li></ul>
           <LinkButton variant={i === 1 ? 'white' : ''}>Get started</LinkButton>
         </article>)}</div>
@@ -167,7 +166,7 @@ function PricingPage() {
       <section className="l-section g-card g-card--white" aria-labelledby="compare-title"><div className="l-container">
         <Head id="compare-title" eyebrow="Proposed plans, side by side" title="The same Commune. More room." copy="The proposed plans share the same core tools, with different group sizes. These limits are not currently enforced as paid entitlements." />
         <div className="g-table" role="table" aria-label="Compare plans">
-          <div className="g-table__row g-table__head" role="row"><span role="columnheader" />{plans.map(p => <span role="columnheader" key={p.name}>{p.name}<small>£{yearly ? p.annual : p.monthly} / {yearly ? 'year' : 'month'}</small></span>)}</div>
+          <div className="g-table__row g-table__head" role="row"><span role="columnheader" />{plans.map(p => <span role="columnheader" key={p.name}>{p.name}<small>£{p.monthly} / month</small></span>)}</div>
           {compare.map(([label, ...cells]) => <div className="g-table__row" role="row" key={label}><span role="rowheader">{label}</span>{cells.map((c, i) => <span role="cell" key={i}>{c === 'yes' ? <i className="g-tick" aria-label="Included" /> : c}</span>)}</div>)}
         </div>
       </div></section>
