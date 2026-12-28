@@ -59,7 +59,8 @@ files in order using a database owner connection:
 53. `infra/neon/migrations/0052_pooled_plan_limits.sql`
 54. `infra/neon/migrations/0053_plan_limit_check.sql`
 55. `infra/neon/migrations/0054_pause_without_plan.sql`
-56. `infra/local/after-core.sql`
+56. `infra/neon/migrations/0055_plan_notices.sql`
+57. `infra/local/after-core.sql`
 
 `after-core.sql` is idempotent. Re-run it after applying a newer migration to
 an existing local database so the local-only reminder helpers stay current.

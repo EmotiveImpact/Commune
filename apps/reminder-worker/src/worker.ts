@@ -4,6 +4,7 @@ import { neonAuthWebhook } from "./authWebhook.ts";
 import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
 import { formatMoney } from "./money.ts";
+import { sendPlanNotices } from "./planNotices.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
 import { revenueCatWebhook } from "./storeWebhook.ts";
 import { resendWebhook } from "./webhooks.ts";
@@ -470,6 +471,8 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     }
     await expireUnsendable();
     const processed = await drainScheduled(config);
+    // The two-day notices about a host's own plan (0055). None until its switch is on.
+    const plans = await sendPlanNotices(pool, config);
     // Addresses and message bodies are kept only while a send may need them.
     // Tidying up never holds up the emails themselves.
     const pruned = await pool.query<{ pruned: unknown }>("SELECT commune_private.prune_delivery_records() AS pruned")
@@ -484,7 +487,7 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
       WHERE status IN ('pending', 'failed', 'sending') AND attempts < 5
         AND created_at > now() - interval '23 hours'
     `).then((result) => result.rows[0]?.waiting ?? 0, () => null);
-    return { processed, pruned, waiting };
+    return { processed: processed + plans.processed, pruned, waiting: waiting === null || plans.waiting === null ? null : waiting + plans.waiting };
   }
 
   return {

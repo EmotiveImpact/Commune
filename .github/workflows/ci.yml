@@ -141,9 +141,9 @@ jobs:
       - name: Reminder worker tests
         working-directory: apps/reminder-worker
         run: |
-          node --test tests/email.mjs tests/auth-emails.mjs tests/unsubscribe.mjs tests/cloudflare.mjs
+          node --test tests/email.mjs tests/auth-emails.mjs tests/unsubscribe.mjs tests/cloudflare.mjs tests/plan-emails.mjs
           status=0
-          for test in integration invitations webhooks store-webhook monthly-limits-concurrency; do
+          for test in integration invitations webhooks store-webhook monthly-limits-concurrency plan-notices; do
             db="${SQL_TEST_PREFIX}_worker_${test//-/_}"
             # The invitations test runs only on a database named for it.
             if [ "$test" = invitations ]; then db="${SQL_TEST_PREFIX}_invite_email_test"; fi

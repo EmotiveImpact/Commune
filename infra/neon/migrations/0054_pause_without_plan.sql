@@ -38,17 +38,13 @@ BEGIN;
 
 ALTER TABLE commune_private.plan_settings ADD COLUMN pause_from timestamptz;
 
--- Why a commune is paused now, or null when it is not.
-CREATE FUNCTION commune_private.commune_pause(p_commune_id uuid)
+-- Why nobody's plan covers a commune, or null when one does.
+CREATE FUNCTION commune_private.uncovered_reason(p_commune_id uuid)
 RETURNS text LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
 DECLARE
-  v_from timestamptz;
-  v_host text;
+  v_host text := commune_private.commune_host(p_commune_id);
   v_plan commune_private.host_plans;
 BEGIN
-  SELECT pause_from INTO v_from FROM commune_private.plan_settings;
-  IF v_from IS NULL OR now() < v_from THEN RETURN NULL; END IF;
-  v_host := commune_private.commune_host(p_commune_id);
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
   IF v_plan.user_id IS NULL THEN RETURN 'not_started'; END IF;
   IF NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at) THEN RETURN 'ended'; END IF;
@@ -58,6 +54,12 @@ BEGIN
   END IF;
   RETURN 'over';
 END;
+$$;
+
+-- Why a commune is paused now, or null when it is not.
+CREATE FUNCTION commune_private.commune_pause(p_commune_id uuid)
+RETURNS text LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT commune_private.uncovered_reason(p_commune_id) FROM commune_private.plan_settings WHERE pause_from <= now();
 $$;
 
 -- Refuses the row while its commune is paused. The first argument says what is
@@ -164,6 +166,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION commune_private.uncovered_reason(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.commune_pause(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.refuse_while_paused() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.commune_plan(uuid) FROM PUBLIC;

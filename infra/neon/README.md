@@ -141,12 +141,27 @@ paying each other back, putting a bill right, removing things and leaving
 always work. Until a host's first plan starts people can still be invited and
 join; once a plan has ended they can't. It carries on as soon as the host's
 plan covers it. `commune_plan` gains `paused`, and refusals are 42501 with
-words both apps already show. Before switching it on, the reminder that a free
-week is about to end has to be sending. Depends on 0053. Test:
-`tests/pause_without_plan.sql`.
+words both apps already show. Switch on 0055's
+notices first. Depends on 0053. Test: `tests/pause_without_plan.sql`.
+
+The two-day notices, **0055**: an email to a host two days or more before
+their free week becomes a paid month, and before a commune of theirs that no
+plan covers pauses. **Switched off** too. With the email worker released from
+the same code, as the owner and before payments open:
+
+```sql
+UPDATE commune_private.plan_settings SET remind_hosts = true;
+```
+
+The worker asks for due notices each time it sweeps (every six hours at
+least), so they go 48 to 54 hours ahead. They are about the host's own money,
+so turning reminder emails off does not stop them. Store sandbox purchases get
+none, so a TestFlight free week sends nothing. An older worker or database
+carries on without them. Depends on 0054. Tests: `tests/plan_notices.sql`, and
+`tests/plan-notices.mjs` and `tests/plan-emails.mjs` in `apps/reminder-worker`.
 
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0054, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0055, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

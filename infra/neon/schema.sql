@@ -305,26 +305,10 @@ $$;
 --
 
 CREATE FUNCTION commune_private.commune_pause(p_commune_id uuid) RETURNS text
-    LANGUAGE plpgsql STABLE
+    LANGUAGE sql STABLE
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE
-  v_from timestamptz;
-  v_host text;
-  v_plan commune_private.host_plans;
-BEGIN
-  SELECT pause_from INTO v_from FROM commune_private.plan_settings;
-  IF v_from IS NULL OR now() < v_from THEN RETURN NULL; END IF;
-  v_host := commune_private.commune_host(p_commune_id);
-  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
-  IF v_plan.user_id IS NULL THEN RETURN 'not_started'; END IF;
-  IF NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at) THEN RETURN 'ended'; END IF;
-  IF (SELECT h.place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id)
-    <= (SELECT l.communes FROM commune_private.plan_limits(v_plan.plan) l) THEN
-    RETURN NULL;
-  END IF;
-  RETURN 'over';
-END;
+  SELECT commune_private.uncovered_reason(p_commune_id) FROM commune_private.plan_settings WHERE pause_from <= now();
 $$;
 
 
@@ -1084,6 +1068,46 @@ $$;
 
 
 --
+-- Name: plan_notice_details(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.plan_notice_details(p_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_notice commune_private.plan_notices;
+  v_settings commune_private.plan_settings;
+  v_account record;
+  v_plan commune_private.host_plans;
+  v_event jsonb;
+  v_communes jsonb;
+BEGIN
+  SELECT * INTO v_notice FROM commune_private.plan_notices WHERE id = p_id;
+  SELECT * INTO v_settings FROM commune_private.plan_settings;
+  IF v_notice.id IS NULL OR NOT v_settings.remind_hosts OR v_notice.due_at <= now() THEN RETURN NULL; END IF;
+  SELECT * INTO v_account FROM commune_private.accounts(ARRAY[v_notice.user_id]);
+  IF v_account.email IS NULL OR EXISTS (SELECT 1 FROM public.email_suppressions x WHERE x.email = lower(v_account.email)) THEN RETURN NULL; END IF;
+
+  IF v_notice.kind = 'trial_ending' THEN
+    SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_notice.user_id;
+    IF v_plan.status IS DISTINCT FROM 'trial' OR v_plan.sandbox OR v_plan.period_ends_at IS DISTINCT FROM v_notice.due_at THEN RETURN NULL; END IF;
+    SELECT e.event INTO v_event FROM commune_private.store_events e WHERE e.event_id = v_plan.last_event_id;
+    RETURN jsonb_build_object('kind', v_notice.kind, 'email', v_account.email, 'name', v_account.name, 'dueAt', v_notice.due_at,
+      'plan', v_plan.plan, 'store', v_plan.store, 'currency', v_event ->> 'currency', 'country', v_event ->> 'country_code');
+  END IF;
+
+  IF v_settings.pause_from IS DISTINCT FROM v_notice.due_at OR v_account."emailVerified" IS NOT TRUE THEN RETURN NULL; END IF;
+  SELECT jsonb_agg(c.name ORDER BY c.created_at, c.id) INTO v_communes FROM public.communes c
+    WHERE commune_private.commune_host(c.id) = v_notice.user_id AND commune_private.uncovered_reason(c.id) IS NOT NULL;
+  IF v_communes IS NULL THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('kind', v_notice.kind, 'email', v_account.email, 'name', v_account.name, 'dueAt', v_notice.due_at,
+    'communes', v_communes);
+END;
+$$;
+
+
+--
 -- Name: project_share_settlement(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1112,7 +1136,7 @@ CREATE FUNCTION commune_private.prune_delivery_records() RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE v_payloads integer; v_invitations integer; v_changes integer; v_reports integer;
+DECLARE v_payloads integer; v_invitations integer; v_changes integer; v_reports integer; v_notices integer;
 BEGIN
   UPDATE public.reminder_email_outbox SET payload = NULL, payload_amount_minor = NULL
     WHERE payload IS NOT NULL AND created_at < now() - interval '30 days';
@@ -1125,8 +1149,44 @@ BEGIN
   GET DIAGNOSTICS v_changes = ROW_COUNT;
   DELETE FROM commune_private.client_reports WHERE created_at < now() - interval '30 days';
   GET DIAGNOSTICS v_reports = ROW_COUNT;
+  -- A sent notice is kept while its date could still come round again.
+  DELETE FROM commune_private.plan_notices WHERE due_at < now() - interval '30 days';
+  GET DIAGNOSTICS v_notices = ROW_COUNT;
   RETURN jsonb_build_object('reminderPayloads', v_payloads, 'invitationEmails', v_invitations, 'changeMarks', v_changes,
-    'clientReports', v_reports);
+    'clientReports', v_reports, 'planNotices', v_notices);
+END;
+$$;
+
+
+--
+-- Name: queue_plan_notices(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.queue_plan_notices() RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_settings commune_private.plan_settings;
+  v_ahead constant interval := interval '54 hours';
+  v_trials integer;
+  v_pauses integer := 0;
+BEGIN
+  SELECT * INTO v_settings FROM commune_private.plan_settings;
+  IF NOT v_settings.remind_hosts THEN RETURN 0; END IF;
+  INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
+    SELECT h.user_id, 'trial_ending', h.period_ends_at FROM commune_private.host_plans h
+    WHERE h.status = 'trial' AND NOT h.sandbox AND h.period_ends_at > now() AND h.period_ends_at <= now() + v_ahead
+    ON CONFLICT (user_id, kind, due_at) DO NOTHING;
+  GET DIAGNOSTICS v_trials = ROW_COUNT;
+  IF v_settings.pause_from > now() AND v_settings.pause_from <= now() + v_ahead THEN
+    INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
+      SELECT DISTINCT commune_private.commune_host(c.id), 'pausing', v_settings.pause_from FROM public.communes c
+      WHERE commune_private.commune_host(c.id) IS NOT NULL AND commune_private.uncovered_reason(c.id) IS NOT NULL
+      ON CONFLICT (user_id, kind, due_at) DO NOTHING;
+    GET DIAGNOSTICS v_pauses = ROW_COUNT;
+  END IF;
+  RETURN v_trials + v_pauses;
 END;
 $$;
 
@@ -1805,6 +1865,30 @@ CREATE FUNCTION commune_private.typed_join_code(p_code text) RETURNS text
     SET search_path TO 'public', 'pg_temp'
     AS $$
   SELECT translate(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), '01', 'OI');
+$$;
+
+
+--
+-- Name: uncovered_reason(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.uncovered_reason(p_commune_id uuid) RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_host text := commune_private.commune_host(p_commune_id);
+  v_plan commune_private.host_plans;
+BEGIN
+  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
+  IF v_plan.user_id IS NULL THEN RETURN 'not_started'; END IF;
+  IF NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at) THEN RETURN 'ended'; END IF;
+  IF (SELECT h.place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id)
+    <= (SELECT l.communes FROM commune_private.plan_limits(v_plan.plan) l) THEN
+    RETURN NULL;
+  END IF;
+  RETURN 'over';
+END;
 $$;
 
 
@@ -6029,6 +6113,28 @@ CREATE TABLE commune_private.invite_addressees (
 
 
 --
+-- Name: plan_notices; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.plan_notices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id text NOT NULL,
+    kind text NOT NULL,
+    due_at timestamp with time zone NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    provider_message_id text,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT plan_notices_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT plan_notices_kind_check CHECK ((kind = ANY (ARRAY['trial_ending'::text, 'pausing'::text]))),
+    CONSTRAINT plan_notices_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'suppressed'::text])))
+);
+
+
+--
 -- Name: plan_settings; Type: TABLE; Schema: commune_private; Owner: -
 --
 
@@ -6036,6 +6142,7 @@ CREATE TABLE commune_private.plan_settings (
     only_row boolean DEFAULT true NOT NULL,
     enforce_limits boolean DEFAULT false NOT NULL,
     pause_from timestamp with time zone,
+    remind_hosts boolean DEFAULT false NOT NULL,
     CONSTRAINT plan_settings_only_row_check CHECK (only_row)
 );
 
@@ -6822,6 +6929,22 @@ ALTER TABLE ONLY commune_private.host_plans
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
+-- Name: plan_notices plan_notices_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_notices
+    ADD CONSTRAINT plan_notices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: plan_notices plan_notices_user_id_kind_due_at_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_notices
+    ADD CONSTRAINT plan_notices_user_id_kind_due_at_key UNIQUE (user_id, kind, due_at);
 
 
 --
@@ -9246,6 +9369,13 @@ REVOKE ALL ON FUNCTION commune_private.plan_limits(p_plan text) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION plan_notice_details(p_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.plan_notice_details(p_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION project_share_settlement(p_share_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9257,6 +9387,13 @@ REVOKE ALL ON FUNCTION commune_private.project_share_settlement(p_share_id uuid)
 --
 
 REVOKE ALL ON FUNCTION commune_private.prune_delivery_records() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION queue_plan_notices(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.queue_plan_notices() FROM PUBLIC;
 
 
 --
@@ -9432,6 +9569,13 @@ REVOKE ALL ON FUNCTION commune_private.start_note_version() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.typed_join_code(p_code text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION uncovered_reason(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.uncovered_reason(p_commune_id uuid) FROM PUBLIC;
 
 
 --

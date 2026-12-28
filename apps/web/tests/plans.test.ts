@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { PLAN_PRICES } from "../../reminder-worker/src/planNotices";
 import { PLAN_LIST, parseCommunePlan, parseHostRecord, pausedNotice, peopleLine, planCard, trialDayOf, webPurchaseUrl } from "../src/data/plans";
 
 const host = (over: Record<string, unknown> = {}) => parseHostRecord({ plan: null, status: "none", endsAt: null, store: null, trialUsed: false, ...over });
@@ -34,6 +35,10 @@ describe("web plans", () => {
 
   it("holds one total of people for each plan", () => {
     expect(PLAN_LIST.map((p) => [p.id, p.communes, p.people])).toEqual([["standard", 1, 8], ["pro", 3, 30], ["collective", 5, 100]]);
+  });
+
+  it("charges what the email before the free week ends says", () => {
+    expect(Object.entries(PLAN_PRICES).map(([id, [name, gbp]]) => [id, name, gbp])).toEqual(PLAN_LIST.map((p) => [p.id, p.name, p.gbp]));
   });
 
   it("shows how full the plan is to its host alone", () => {
