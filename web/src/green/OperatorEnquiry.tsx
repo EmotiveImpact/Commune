@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useImperativeHandle, useReducer, useRef, type KeyboardEvent, type Ref } from 'react';
 import { fields, labels as emailLabels, limits, organisations, type Field } from './operator-rules';
 import { advance, fresh } from './operator-steps';
 import './operators.css';
@@ -25,7 +25,10 @@ const placeholders = { organisation: 'Maple Housing', homes: '24', contact: 'nam
 const letters = ['A', 'B', 'C', 'D', 'E'];
 const unsent = `That didn’t send. Your answers are still here, so please try again, or email ${support}.`;
 
-export function OperatorEnquiry() {
+/** Opens the form from elsewhere on the card, with a number of homes already in it. */
+export type OpenEnquiry = { open: (homes: number) => void };
+
+export function OperatorEnquiry({ ref }: { ref?: Ref<OpenEnquiry> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const trap = useRef<HTMLInputElement>(null);
@@ -36,6 +39,10 @@ export function OperatorEnquiry() {
   const done = step === 'done';
   const reviewing = step === 'review';
   const position = done || reviewing ? fields.length + 1 : fields.indexOf(step) + 1;
+
+  useImperativeHandle(ref, () => ({
+    open(homes) { dispatch({ type: 'homes', value: String(homes) }); dialog.current?.showModal(); focusStep(); },
+  }), []);
 
   function focusStep() {
     const node = dialog.current;

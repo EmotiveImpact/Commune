@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 const dir = await mkdtemp(join(tmpdir(), 'commune-operator-'));
 const outfile = join(dir, 'operator.mjs');
-await build({ stdin: { contents: `export * from './cloudflare/enquiry'; export { default } from './cloudflare/site'; export * from './src/green/operator-steps'; export * from './src/green/operator-rules';`, resolveDir: process.cwd(), loader: 'ts' }, outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
-const { default: site, enquiry, enquiryEmail, readAnswers, DAILY_LIMIT, advance, fresh, organisations, problem } = await import(pathToFileURL(outfile).href);
+await build({ stdin: { contents: `export * from './cloudflare/enquiry'; export { default } from './cloudflare/site'; export * from './src/green/operator-steps'; export * from './src/green/operator-rules'; export * from './src/green/operator-price';`, resolveDir: process.cwd(), loader: 'ts' }, outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
+const { default: site, enquiry, enquiryEmail, readAnswers, DAILY_LIMIT, advance, fresh, organisations, problem, quote, money } = await import(pathToFileURL(outfile).href);
 await rm(dir, { recursive: true });
 
 const good = { kind: 'Landlord', organisation: 'Maple Housing', homes: '24', contact: 'alex@example.com', context: 'Two streets.\nMostly students.' };
@@ -110,4 +110,17 @@ test('Landlords and agents are named choices, and ordinary addresses are accepte
   assert.ok(organisations[0] === 'Landlord' && organisations[1].includes('Letting agent'));
   for (const ok of ['sam@maple.co.uk', 'first.last+homes@uni.ac.uk', "o'neil@example.com"]) assert.equal(problem('contact', ok), '', ok);
   for (const bad of ['', 'sam', 'sam@maple', 'sam @maple.co.uk', 'a@b@c.com']) assert.notEqual(problem('contact', bad), '', bad);
+});
+
+test('The suggested price adds up, never falls as homes are added, and counts a big home more than once', () => {
+  assert.equal(quote(1, 5).total, 499);
+  assert.equal(quote(24, 5).total, 10 * 499 + 14 * 399);
+  assert.equal(quote(100, 8).total, 10 * 499 + 40 * 399 + 50 * 299);
+  assert.equal(quote(3, 9).total, quote(6, 8).total);
+  for (let homes = 1; homes < 300; homes++) assert.ok(quote(homes + 1, 6).total > quote(homes, 6).total);
+  assert.equal(money(10576), '£105.76'); assert.equal(money(88.1), '88p'); assert.equal(money(284050), '£2,840.50');
+});
+test('Homes from the calculator arrive in the form without disturbing it', () => {
+  const state = run(fresh(), { type: 'homes', value: '24' });
+  assert.equal(state.step, 'kind'); assert.equal(state.answers.homes, '24');
 });

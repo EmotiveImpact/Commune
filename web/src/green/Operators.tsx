@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { OperatorEnquiry } from './OperatorEnquiry';
+import { OperatorCost } from './OperatorCost';
+import { OperatorEnquiry, type OpenEnquiry } from './OperatorEnquiry';
 import './operators.css';
+
+/** Set in vite.website.config.ts. The calculator stays out of the build until its prices are agreed. */
+declare const __OPERATOR_PRICES__: boolean;
+const showCost = typeof __OPERATOR_PRICES__ !== 'undefined' && __OPERATOR_PRICES__;
 
 /** Landlords and agents paying for a home the residents run. Sits under the plans. */
 export function Operators() {
   const card = useRef<HTMLElement>(null);
+  const enquiry = useRef<OpenEnquiry>(null);
   // The page is drawn after the browser has looked for #operators, so a link
   // straight here has to be followed again.
   useEffect(() => { if (location.hash === '#operators') card.current?.scrollIntoView(); }, []);
@@ -20,6 +26,9 @@ export function Operators() {
         <p>Residents keep their commune and its history. They can hand over leadership to another willing member or move to their own plan.</p>
       </details>
     </div>
-    <OperatorEnquiry />
+    <div className="op-actions">
+      <OperatorEnquiry ref={enquiry} />
+      {showCost && <OperatorCost onTalk={homes => enquiry.current?.open(homes)} />}
+    </div>
   </article>;
 }

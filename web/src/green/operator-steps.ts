@@ -19,6 +19,7 @@ export const fresh = (): Enquiry => ({
 
 export type Action =
   | { type: 'answer'; value: string }
+  | { type: 'homes'; value: string }
   | { type: 'choose'; value: string }
   | { type: 'reset' | 'back' | 'next' | 'send' | 'sent' | 'skip' }
   | { type: 'failed'; error: string }
@@ -34,6 +35,7 @@ export function advance(state: Enquiry, action: Action): Enquiry {
     return state;
   }
   const clean = { ...state, error: '' };
+  if (action.type === 'homes') return { ...clean, answers: { ...state.answers, homes: action.value } };
   if (state.step === 'review') {
     if (action.type === 'edit') return { ...clean, editing: true, prior: state.answers[action.field], step: action.field };
     if (action.type === 'back') return { ...clean, step: 'context' };

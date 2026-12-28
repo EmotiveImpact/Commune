@@ -2,6 +2,7 @@
 .op-card { display: grid; grid-template-columns: 22% 1fr auto; gap: clamp(18px, 2.4vw, 40px); align-items: center; padding: 10px 30px 10px 10px; background: var(--green); border-radius: 27px; margin-top: 18px; }
 .op-card img { border-radius: 20px; min-height: 210px; height: 100%; }
 .op-card > div { padding-block: 18px; }
+.op-card > .op-actions { display: grid; gap: 10px; }
 .op-card .l-eyebrow { margin-bottom: 9px; }
 .op-card h3 { font-size: clamp(25px, 2.1vw, 34px); line-height: 1.1; }
 .op-card p, .op-card summary { margin-top: 10px; font-size: 14px; line-height: 1.52; }
@@ -17,12 +18,11 @@
   .op-card { padding: 9px 9px 22px; }
   .op-card img { display: block; height: 170px; min-height: 0; }
   .op-card > div { padding: 6px 14px; }
-  .op-card .l-button { margin-inline: 14px; }
 }
 .op-card p b { font-weight: 550; }
 
 html:has(.oe[open]) { overflow: hidden; }
-.op-card > .l-button { border: 0; }
+.op-actions > .l-button { border: 0; }
 .op-card .oe {
   width: min(960px, calc(100% - 40px)); max-width: none;
   max-height: calc(100dvh - 40px); margin: auto; padding: 0;
@@ -111,3 +111,25 @@ html:has(.oe[open]) { overflow: hidden; }
 .oe-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .oe-main button:disabled { opacity: .55; cursor: default; }
 .op-card #oe-notice a { text-decoration: underline; }
+
+/* The calculator: the same sheet, one column. */
+.op-card .oc { width: min(460px, calc(100% - 40px)); }
+.oc .oe-main { padding: 18px 28px 28px; }
+.op-card .oc h2 { font-size: 32px; line-height: 1.06; letter-spacing: -.04em; margin: 18px 0 22px; outline: 0; }
+.oc-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; margin-bottom: 16px; font-size: 15px; }
+.oc-field output, .oc-field input:not([type=range]) { width: 76px; min-height: 40px; box-sizing: border-box; font: inherit; font-size: 20px; text-align: right; color: var(--navy); font-variant-numeric: tabular-nums; }
+.oc-field output { display: grid; align-items: center; padding-right: 11px; }
+.oc-field input:not([type=range]) { padding: 6px 10px; border: 1px solid #b9c8bd; border-radius: 9px; background: white; }
+.oc-field input:not([type=range]):focus-visible { outline: 2px solid #467960; outline-offset: 2px; }
+.oc-field input[type=range] { grid-column: 1 / -1; width: 100%; min-height: 36px; margin: 0; accent-color: #2d6a4f; }
+.oc-total { background: var(--green); border-radius: 18px; padding: 16px 20px; }
+.op-card .oc-total p { margin: 0; font-size: 15px; }
+.oc-total strong { font-size: 38px; font-weight: 520; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.oc-lines { list-style: none; margin: 12px 0 4px; padding: 0; font-size: 14px; }
+.oc-lines li { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #d6ded8; }
+.op-card .oc-note { font-size: 13px; color: #475966; }
+.op-card .oc .l-button { width: 100%; margin-top: 18px; }
+@media (max-width: 740px) {
+  .op-card .oc { width: 100%; height: 100dvh; }
+  .oc .oe-main { padding: max(12px,env(safe-area-inset-top)) 22px max(18px,env(safe-area-inset-bottom)); }
+}
