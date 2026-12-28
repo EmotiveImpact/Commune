@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { formatDay } from "@commune/core";
 import { newRequestId } from "../data/requestId";
 import { keptFile } from "./files";
-import { callOperator, storeHomeFile, type CertificateKind, type OperatorAccount, type OperatorHome, type OperatorWork, type PackSection, type StaffRole } from "../live/operators";
+import { callOperator, storeHomeFile, type CertificateKind, type OperatorAccount, type OperatorBilling, type OperatorHome, type OperatorWork, type PackSection, type StaffRole } from "../live/operators";
 import {
   addDays, can, CERTIFICATE_NAMES, count, daysFrom, dueTag, EMAIL, groupOf, homeTag, longDay, nextReference, readHomes, repairTag, ROLE_WORDS, said, slot, SLOTS, visitTag, agoWords,
 } from "./logic";
@@ -21,10 +21,14 @@ export type Shown =
 export type Desk = {
   account: OperatorAccount;
   work: OperatorWork | null;
+  /** Null for a role that doesn't deal with money. */
+  billing: OperatorBilling | null;
   show: (shown: Shown | null) => void;
   /** Runs a command, loads the account again, and says so in a line at the foot of the page. */
   save: (name: string, args: Record<string, unknown>, done?: string) => Promise<unknown>;
   say: (words: string) => void;
+  /** Reads the account again. */
+  load: () => Promise<void>;
 };
 
 const hours = SLOTS.map((from) => [from, slot(from)] as const);
@@ -220,12 +224,12 @@ function Move({ desk, home }: { desk: Desk; home: OperatorHome }) {
 }
 
 function Stop({ desk, home }: { desk: Desk; home: OperatorHome }) {
-  const { account: { today }, show, save } = desk;
+  const { account: { today }, billing, show, save } = desk;
   const command = useCommand();
   const last = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
   return (
     <Window title={`Stop paying for ${home.reference}?`} close={() => show(null)}>
-      <ul className="k gap"><li>You stop paying on {longDay(last)}.</li><li>The residents keep their commune and everything in it.</li><li>They’re told, and can choose to pay for it themselves.</li></ul>
+      <ul className="k gap"><li>You stop paying on {longDay(last)}.</li>{billing?.started && home.since && home.since.slice(0, 7) === today.slice(0, 7) ? <li>This month goes on your next bill, as it’s their first.</li> : null}<li>The residents keep their commune and everything in it.</li><li>They’re told, and can choose to pay for it themselves.</li></ul>
       <Problem words={command.problem} />
       <Actions><Btn disabled={command.busy} onClick={() => command.run(async () => { await save("change_operator_home", { p_home_id: home.id, p_action: "stop" }, `You stop paying for ${home.reference} on ${formatDay(last, today)}.`); show(null); })}>Stop paying</Btn>
         <Btn main onClick={() => show(null)}>Keep paying</Btn></Actions>

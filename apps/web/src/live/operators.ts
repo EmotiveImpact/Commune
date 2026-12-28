@@ -75,6 +75,17 @@ export type OperatorCheck = {
   person: string | null; email: string | null; sentAt: string; decidedAt: string | null; note: string | null; homes: number; homesOn: number;
 };
 
+/** What an operator pays (0059). `next` is null until a price is set. */
+export type OperatorBilling = {
+  next: { on: string; homes: number; totalMinor: number; lines: { homes: number; eachMinor: number }[] } | null;
+  /** The first bills have been made, rather than only announced. */
+  started: boolean;
+  card: { brand: string; last4: string } | null;
+  /** Set while something hasn't been paid. Every home works until that day. */
+  failed: { until: string; paused: boolean; owedMinor: number } | null;
+  bills: { id: string; month: string; homes: number; totalMinor: number; state: "paid" | "failed" | "taking"; url: string | null }[];
+};
+
 // Commands that queue an email, sent as soon as the command is saved.
 const EMAILS = new Set(["start_operator", "decide_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit"]);
 
@@ -89,11 +100,22 @@ export async function callOperator<T>(name: string, args: Record<string, unknown
 }
 
 export const loadOperatorAccount = () => callOperator<OperatorAccount | null>("operator_account");
+export const loadOperatorBilling = () => callOperator<OperatorBilling | null>("operator_billing");
 export const loadOperatorWork = () => callOperator<OperatorWork>("operator_work");
 export const loadMyInvites = () => callOperator<MyInvites>("my_home_invites");
 export const loadMyHome = (communeId: string) => callOperator<MyHome | null>("my_home", { p_commune_id: communeId });
 export const loadMyHomeWork = (communeId: string) => callOperator<MyHomeWork | null>("my_home_work", { p_commune_id: communeId });
 export const loadOperatorChecks = () => callOperator<OperatorCheck[]>("operator_checks");
+
+/** "card" answers with the page of the payment service where the card is typed; "pay" tries what is owed again. */
+export async function pressBilling(action: "card" | "pay"): Promise<{ url?: string; paid?: boolean }> {
+  if (!import.meta.env.PROD) return post("/operators/billing", { action });
+  const { operatorBillingRequest } = await import("./neon");
+  const response = await operatorBillingRequest(action);
+  const answer = await response.json().catch(() => null) as { url?: string; paid?: boolean; error?: string } | null;
+  if (!response.ok || !answer) throw new ApiError(answer?.error ?? "That didn’t work. Try again.", response.status);
+  return answer;
+}
 
 // Files ----------------------------------------------------------------------------------
 

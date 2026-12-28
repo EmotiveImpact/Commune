@@ -7,6 +7,7 @@ import type { PoolClient } from "pg";
 import { changePassword, codeSignIn, createAccount, getUser, login, logout, logoutOthers, rename, setSessionCookie, type User } from "./auth.js";
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
+import { billingConfig, operatorBilling } from "../../reminder-worker/src/operatorBilling.js";
 import { type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
 import { invitationEmailSetting } from "./invitation-email.js";
 
@@ -1172,8 +1173,8 @@ route("POST", /^\/api\/client-reports$/, async (req, res) => {
   send(res, { stored: result.rows[0].stored });
 });
 
-// Operators, and what passes between them and the homes they pay for (0057 and
-// 0058). The hosted app calls these functions through Neon's Data API by name;
+// Operators, and what passes between them and the homes they pay for (0057 to
+// 0059). The hosted app calls these functions through Neon's Data API by name;
 // this stands in for it, for these functions only. The database checks every
 // value, and the caller is only ever the signed-in session.
 const OPERATOR_FUNCTIONS = new Set([
@@ -1183,7 +1184,7 @@ const OPERATOR_FUNCTIONS = new Set([
   "answer_home_invite", "my_home", "set_lives_here", "leave_landlord", "landlord_of_link",
   "new_home_file", "send_home_repair", "change_home_repair", "answer_home_repair", "ask_home_visit",
   "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
-  "operator_work", "my_home_work",
+  "operator_work", "my_home_work", "operator_billing",
 ]);
 route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
   const name = match[1];
@@ -1196,6 +1197,15 @@ route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => 
       ? JSON.stringify(value) : value)));
   // void comes back as an empty string.
   send(res, { value: result.rows[0].value === "" ? null : result.rows[0].value });
+});
+
+// The billing page's two buttons: the email worker's own code. Without test keys
+// for Stripe in the environment it says payments haven't opened.
+route("POST", /^\/api\/operators\/billing$/, async (req, res) => {
+  const user = await actor(req);
+  const input = JSON.stringify(await body(req));
+  const answer = await operatorBilling(pool, billingConfig(process.env), user.id, new Request(`http://${host}`, { method: "POST", body: input }), {});
+  send(res, await answer.json(), answer.status);
 });
 
 // Their photos and documents: the email worker's own code, with a folder on

@@ -63,6 +63,12 @@ ok(await landlord.call("decide_operator", { p_operator_id: account.operator.id, 
 assert.equal(ok(await resident.call("operator_account")).value, null);
 ok(await resident.call("add_operator_homes", { p_homes: [{ reference: "Flat 2" }], p_request_id: randomUUID() }), 403);
 
+// Paying: nothing to pay without a price, and no card taken without Stripe's keys.
+assert.deepEqual(ok(await landlord.call("operator_billing")).value, { next: null, started: false, card: null, failed: null, bills: [] });
+assert.equal(ok(await resident.call("operator_billing")).value, null);
+assert.equal(ok(await landlord.json("POST", "/operators/billing", { action: "card" }), 503).error, "Payments haven’t opened yet.");
+ok(await nobody.json("POST", "/operators/billing", { action: "card" }), 401);
+
 // A commune with no landlord has nothing extra.
 const communeId = ok(await resident.json("POST", "/communes", { name: `Plain ${suffix}`, kind: "household", currency: "GBP" }), 201).id;
 assert.equal(ok(await resident.json("GET", "/communes")).communes.find((item) => item.id === communeId).landlord, null);

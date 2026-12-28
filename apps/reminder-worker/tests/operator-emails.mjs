@@ -29,6 +29,10 @@ test("every other kind has its words, and each points into the app", () => {
     [mail("visit_asked", { why: "Gas safety check", when: "Tuesday 9 February, 10am to 12pm" }), /10am to 12pm\. The reason: Gas safety check/, "/your-home"],
     [mail("certificates_due", { certificates: [{ reference: "P-1", kind: "gas", dueOn: "2027-02-20" }] }), /P-1: Gas safety, by Saturday 20 February/, "/operators/certificates"],
     [mail("certificates_due", { certificates: [{ reference: "P-1", kind: "gas", dueOn: "2027-02-20" }, { reference: "P-2", kind: "electrics", dueOn: "2027-02-21" }] }), /P-2: Electrics/, "/operators/certificates"],
+    [mail("billing_opens", { opensOn: "2027-03-01", bands: [{ upTo: 10, eachMinor: 200 }, { upTo: 11, eachMinor: 150 }, { upTo: null, eachMinor: 100 }] }), /Monday 1 March.*Homes 1 to 10: £2\.00 each a month.*Home 11: £1\.50 each.*Home 12 and up: £1\.00 each/s, "/operators/billing"],
+    [mail("payment_failed", { totalMinor: 2400, card: "Visa ending 4242", until: "2027-03-15" }), /£24\.00 couldn’t be taken from Visa ending 4242\..*keeps working until Monday 15 March/s, "/operators/billing"],
+    [mail("payment_failed", { totalMinor: 2400, card: null, until: "2027-03-15" }), /£24\.00 is due, and there is no card to take it from/, "/operators/billing"],
+    [mail("payment_last_week", { totalMinor: 2400, card: "Visa ending 4242", until: "2027-03-15" }), /still works until Monday 15 March.*Nothing is deleted/s, "/operators/billing"],
   ];
   for (const [input, expected, path] of cases) {
     const { subject, text, html } = renderOperatorEmail(input, APP);

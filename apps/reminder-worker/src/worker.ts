@@ -5,6 +5,7 @@ import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
 import { type FileStore, fileId, homeFile } from "./homeFiles.ts";
 import { formatMoney } from "./money.ts";
+import { billingConfig, operatorBilling, runOperatorBilling, stripeWebhook } from "./operatorBilling.ts";
 import { sendOperatorEmails } from "./operatorEmails.ts";
 import { sendPlanNotices } from "./planNotices.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
@@ -443,6 +444,17 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     return Response.json({ accepted: true }, { headers });
   }
 
+  /** Adding a card and paying what is owed. An email it causes goes out with it. */
+  async function billing(request: Request, config: MailConfig): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl);
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
+    const person = await verifiedSender(request);
+    if (!person) return Response.json({ error: "Sign in again to do this." }, { status: 401, headers });
+    return operatorBilling(pool, billingConfig(env), person, request, headers);
+  }
+
   async function serveFile(request: Request, config: MailConfig, id: string): Promise<Response> {
     const headers = dispatchCors(request, config.appUrl, "GET, PUT, OPTIONS");
     if (!headers) return new Response("Forbidden origin", { status: 403 });
@@ -466,6 +478,12 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     if (pathname === "/webhooks/revenuecat") {
       return revenueCatWebhook(pool, request, env.REVENUECAT_WEBHOOK_AUTH);
     }
+    if (pathname === "/webhooks/stripe") {
+      const response = await stripeWebhook(pool, billingConfig(env), request);
+      // A failed payment queues an email: the timer's next check sends it.
+      if (response.ok) retryDue = true;
+      return response;
+    }
     const config = mailConfig();
     if (!config) {
       console.error(NOT_CONFIGURED);
@@ -477,6 +495,7 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     }
     if (pathname === "/invite") return dispatchInvitation(request, config);
     if (pathname === "/dispatch-operator") return dispatchOperator(request, config);
+    if (pathname === "/operator-billing") return billing(request, config);
     const file = fileId(pathname);
     if (file) return serveFile(request, config, file);
     if (pathname === "/unsubscribe") return unsubscribe(request, config);
@@ -504,6 +523,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     const processed = await drainScheduled(config);
     // The two-day notices about a host's own plan (0055). None until its switch is on.
     const plans = await sendPlanNotices(pool, config);
+    // Operators' bills (0059). Nothing without Stripe's keys and a price. Before the emails, as it queues some.
+    const bills = await runOperatorBilling(pool, billingConfig(env));
     // Between operators and the homes they pay for (0057). None until there are any.
     const operators = await sendOperatorEmails(pool, config);
     // Addresses and message bodies are kept only while a send may need them.
@@ -520,8 +541,9 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
       WHERE status IN ('pending', 'failed', 'sending') AND attempts < 5
         AND created_at > now() - interval '23 hours'
     `).then((result) => result.rows[0]?.waiting ?? 0, () => null);
-    return { processed: processed + plans.processed + operators.processed, pruned,
-      waiting: waiting === null || plans.waiting === null || operators.waiting === null ? null : waiting + plans.waiting + operators.waiting };
+    const left = [waiting, plans.waiting, bills.waiting, operators.waiting];
+    return { processed: processed + plans.processed + bills.processed + operators.processed, pruned,
+      waiting: left.some((count) => count === null) ? null : left.reduce<number>((sum, count) => sum + (count ?? 0), 0) };
   }
 
   return {

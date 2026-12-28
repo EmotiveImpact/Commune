@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { formatDay } from "@commune/core";
-import type { OperatorHome } from "../live/operators";
+import { formatDay, formatMoney } from "@commune/core";
+import { pressBilling, type OperatorHome } from "../live/operators";
 import {
-  agoWords, buildings, can, CERTIFICATE_NAMES, comingUp, count, daysFrom, dueTag, groupOf, homeLine, homeTag, inGroup, longDay, needs, repairTag, ROLE_NAMES, ROLE_WORDS, said, slot, visitTag, type Group, type Open,
+  agoWords, buildings, can, CERTIFICATE_NAMES, comingUp, count, daysFrom, dueTag, groupOf, homeLine, homeTag, inGroup, longDay, monthOf, needs, owed, repairTag, ROLE_NAMES, ROLE_WORDS, said, slot, visitTag, type Group, type Open,
 } from "./logic";
-import { Btn, Heading, Icon, Initials, Link2, Status } from "./parts";
+import { Btn, Heading, Icon, Initials, Link2, Problem, Status, useCommand } from "./parts";
 import { InvitePreview, NoticePreview, type Desk, type Shown } from "./windows";
 
 // The operator's pages, one function each, after the approved computer mock.
@@ -32,12 +32,14 @@ const NextStep = ({ title, detail, children }: { title: string; detail: string; 
 );
 
 export function HomePage({ desk, go }: { desk: Desk; go: (path: string) => void }) {
-  const { account, work, show } = desk;
+  const { account, work, billing, show } = desk;
   const { today, operator, homes, me } = account;
   const [step, setStep] = useState(0);
   const list = needs(account, work);
   const at = Math.min(step, Math.max(0, list.length - 1));
   const first = list[at];
+  // Money owed comes before everything else, so nothing on the list is in its place.
+  const others = billing?.failed ? list : list.filter((_, index) => index !== at);
   const yes = inGroup(homes, "on");
   const waiting = inGroup(homes, "new");
   const checking = operator.status !== "approved";
@@ -52,12 +54,12 @@ export function HomePage({ desk, go }: { desk: Desk; go: (path: string) => void 
       </>
     );
   }
-  const coming = comingUp(account, work);
+  const coming = comingUp(account, work, billing);
   return (
     <>
       <section className="lead"><div><p className="over">{longDay(today)}</p><h2>{yes} of {count(homes.length)} {yes === 1 ? "has" : "have"} said yes.</h2>
-        <p className="sub">{checking ? "We’re still checking your business, so invitations haven’t opened yet." : yes ? "You pay only for homes that have said yes." : "You pay nothing until a resident says yes."}</p></div>
-        {first ? (
+        <p className="sub">{checking ? "We’re still checking your business, so invitations haven’t opened yet." : yes ? billing?.next?.homes ? `Your next bill is ${formatMoney(billing.next.totalMinor, "GBP")} on ${formatDay(billing.next.on, today)}.` : "You pay only for homes that have said yes." : "You pay nothing until a resident says yes."}</p></div>
+        {billing?.failed ? <Owed desk={desk} /> : first ? (
           <div className="nx"><div className="hd"><span>Your next step</span>{list.length > 1 ? <>
             <button type="button" aria-label="Previous" disabled={at === 0} onClick={() => setStep(at - 1)}><Icon name="back" /></button>{at + 1} of {list.length}<button type="button" aria-label="Next" disabled={at === list.length - 1} onClick={() => setStep(at + 1)}><Icon name="next" /></button></> : null}</div>
             <div className="mid"><div><h3>{first.title}</h3>{first.tone === "re" ? <Status tag={["re", first.detail]} /> : <p className="s">{first.detail}</p>}</div></div>
@@ -66,7 +68,7 @@ export function HomePage({ desk, go }: { desk: Desk; go: (path: string) => void 
           : waiting && can(me.role, "homes") ? <NextStep title="Invite your residents" detail={`${count(waiting)} to invite`}><Btn main onClick={() => go("/operators/homes?show=new")}>Choose homes</Btn></NextStep>
             : <NextStep title="Nothing needs you" detail="We’ll tell you when something does" />}</section>
       <div className="cols">
-        <section><Heading title="Also needs you" note={list.length > 1 ? list.length - 1 : ""} />{list.length > 1 ? <div className="card list">{list.filter((_, index) => index !== at).slice(0, 5).map((need) => (
+        <section><Heading title="Also needs you" note={others.length || ""} />{others.length ? <div className="card list">{others.slice(0, 5).map((need) => (
           <div className="r" key={need.key}><div className="g"><p className="t">{need.title}</p>{need.tone === "re" ? <Status tag={["re", need.detail]} /> : <p className="s">{need.detail}</p>}</div><Btn onClick={() => show(opened(need.open))}>{need.button}</Btn></div>
         ))}</div> : <Empty>Nothing else.</Empty>}</section>
         <section><Heading title="Your buildings"><Link className="lk" href="/operators/homes">All homes</Link></Heading><div className="card list">{buildings(homes).map((building) => {
@@ -182,13 +184,59 @@ export function packsPage(desk: Desk): Page {
     })}</div><p className="s foot">Only residents who have said yes can open it.</p></> };
 }
 
-/** Nothing is charged yet: there is no agreed price and no payment provider. */
-export function billingPage({ account: { homes } }: Desk): Page {
-  const yes = homes.filter(said).length;
-  return { sub: "One bill for every home that said yes.", body: <>
-    <section className="lead one"><div><h2>Payments haven’t opened yet.</h2><p className="sub">We’ll tell you the price and the day it starts before anything is taken. You’ll pay only for homes that have said yes.</p></div></section>
-    <div className="cols"><section><Heading title="What you’d pay for today" /><div className="card list"><div className="r"><span className="g t">Homes that have said yes</span><span className="t">{yes}</span></div></div></section>
-      <section><Heading title="How you pay" /><Empty>We’ll ask for a card when payments open.</Empty></section><section><Heading title="Invoices" /><Empty>None yet.</Empty></section></div></> };
+/** Opens the payment service's page for a card, or tries what is owed on the one they have. */
+function usePaying({ billing, load, say }: Desk) {
+  const command = useCommand();
+  return {
+    ...command,
+    card: () => command.run(async () => {
+      const { url } = await pressBilling("card");
+      if (!url?.startsWith("https://")) throw new Error("The payment page didn’t open. Try again.");
+      window.location.assign(url);
+    }),
+    pay: () => command.run(async () => {
+      const { paid } = await pressBilling("pay");
+      // A payment opens the homes at once.
+      await load();
+      if (!paid) throw new Error(`${billing?.card ? `${billing.card.brand} ending ${billing.card.last4}` : "The card"} was turned down. Try another card, or ask your bank.`);
+      say("Paid. Thank you.");
+    }),
+  };
+}
+function Owed({ desk }: { desk: Desk }) {
+  const paying = usePaying(desk);
+  const due = owed(desk.billing, desk.account.today);
+  if (!due) return null;
+  return <div className="nx"><div className="hd"><span>Your next step</span></div><div className="mid"><div><h3>{due.title}</h3><Status tag={["re", due.detail]} /></div></div>
+    <Btn main disabled={paying.busy} onClick={desk.billing?.card ? paying.pay : paying.card}>{paying.busy ? "One moment…" : due.button}</Btn><p className="s alt">{due.until}</p><Problem words={paying.problem} /></div>;
+}
+
+export function billingPage(desk: Desk): Page {
+  return { sub: "One bill for every home that said yes.", body: <BillingBody desk={desk} /> };
+}
+function BillingBody({ desk }: { desk: Desk }) {
+  const { account: { homes, today }, billing } = desk;
+  const paying = usePaying(desk);
+  const next = billing?.next;
+  if (!billing || !next) {
+    const yes = homes.filter(said).length;
+    return <>
+      <section className="lead one"><div><h2>Payments haven’t opened yet.</h2><p className="sub">We’ll tell you the price and the day it starts before anything is taken. You’ll pay only for homes that have said yes.</p></div></section>
+      <div className="cols"><section><Heading title="What you’d pay for today" /><div className="card list"><div className="r"><span className="g t">Homes that have said yes</span><span className="t">{yes}</span></div></div></section>
+        <section><Heading title="How you pay" /><Empty>We’ll ask for a card when payments open.</Empty></section><section><Heading title="Invoices" /><Empty>None yet.</Empty></section></div></>;
+  }
+  const total = formatMoney(next.totalMinor, "GBP");
+  return <>
+    <section className={billing.failed ? "lead" : "lead one"}><div><p className="over">Next bill, {formatDay(next.on, today)}</p><h2>{next.homes ? `${total} for ${count(next.homes)}.` : "Nothing to pay yet."}</h2><p className="sub">You pay only for homes that have said yes. The rest of the month they say yes in is free.</p></div>
+      {billing.failed ? <Owed desk={desk} /> : null}</section>
+    <div className="cols">
+      <section><Heading title="How it adds up" /><div className="card list">{next.lines.map((line, index) => <div className="r" key={index}><span className="g">{index ? "Next " : next.lines.length > 1 ? "First " : ""}{count(line.homes)}</span><span>{formatMoney(line.eachMinor, "GBP")} each</span></div>)}
+        <div className="r"><span className="g t">A month</span><span className="t">{total}</span></div></div></section>
+      <section><Heading title="How you pay" /><div className="card list"><div className="r"><div className="g"><p className="t">{billing.card ? `${billing.card.brand} ending ${billing.card.last4}` : "No card yet"}</p><p className="s">{billing.card ? "Taken on the 1st of each month" : `Add one before ${formatDay(next.on, today)}`}</p></div>
+        <Btn main={!billing.card && !billing.failed} disabled={paying.busy} onClick={paying.card}>{billing.card ? "Change" : "Add a card"}</Btn></div></div><Problem words={paying.problem} /></section>
+      <section><Heading title="Invoices" />{billing.bills.length ? <div className="card list">{billing.bills.map((bill) => <div className="r" key={bill.id}><div className="g"><p className="t">{monthOf(bill.month)}</p><p className="s">{count(bill.homes)}, {formatMoney(bill.totalMinor, "GBP")}</p></div>
+        {bill.state === "failed" ? <Status tag={["re", "Not paid"]} /> : bill.state === "taking" ? <Status tag={["", "Being taken"]} /> : null}{bill.url ? <a className="btn" href={bill.url} target="_blank" rel="noopener noreferrer" aria-label={`Open the invoice for ${monthOf(bill.month)}`}>Open</a> : null}</div>)}</div> : <Empty>None yet.</Empty>}</section>
+    </div></>;
 }
 
 export function teamPage(desk: Desk): Page {

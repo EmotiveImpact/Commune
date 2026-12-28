@@ -196,8 +196,32 @@ themselves are kept by the email worker (`src/homeFiles.ts`) in a private
 bucket that does not exist yet; until it does, everything but photos and
 certificates works. Depends on 0057. Test: `tests/home_work.sql`.
 
+What an operator pays, **0059**: a price per home in bands, and one bill on the
+1st of each month for the homes that said yes before that day. It is **off
+twice over**: no bill is made until a price is added, and nothing is charged
+until the email worker holds `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+A price is added, never edited, with at least two weeks' notice, and queues an
+email to every operator:
+
+```sql
+SELECT commune_private.set_operator_prices('[{"upTo": 10, "eachMinor": <pence>}, {"upTo": null, "eachMinor": <pence>}]', '<a 1st of the month>');
+```
+
+A home stopped before its first bill is on the next one once. A payment that
+fails leaves every home working for two weeks, with an email that day and a
+week before the end, and then pauses those communes until it is paid. Amounts
+are worked out in the database; the worker refuses to charge a Stripe invoice
+whose total differs. VAT is not handled: settle it with the company that sells
+Commune before setting a price. The Stripe webhook is `/webhooks/stripe` on the
+worker, for `checkout.session.completed`, `invoice.paid`,
+`invoice.payment_failed` and `invoice.payment_action_required`. It holds no
+card details beyond the brand and last four digits. Depends on 0058. Tests:
+`tests/operator_billing.sql` and, for the worker, `tests/operator-billing.mjs`
+in `apps/reminder-worker`, which talks to a pretend Stripe. It has not been run
+against the real one.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0058, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0059, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

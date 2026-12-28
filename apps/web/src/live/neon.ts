@@ -131,7 +131,7 @@ async function askWorker(path: string, init: RequestInit): Promise<Response | nu
   return fetch(endpoint, { ...init, headers: { Authorization: `Bearer ${token}` } });
 }
 
-/** One of the operator functions of 0057 and 0058, by name (live/operators.ts). */
+/** One of the operator functions of 0057 to 0059, by name (live/operators.ts). */
 export async function callOperatorFunction(name: string, args: Record<string, unknown>): Promise<unknown> {
   await requireUser();
   return unwrap(await db().rpc(name, args));
@@ -141,6 +141,13 @@ export async function callOperatorFunction(name: string, args: Record<string, un
 export async function sendOperatorEmails(): Promise<void> {
   const response = await askWorker("/dispatch-operator", { method: "POST", signal: AbortSignal.timeout(20_000) });
   if (response && !response.ok) console.warn(`Operator email dispatch returned HTTP ${response.status}`);
+}
+
+export async function operatorBillingRequest(action: "card" | "pay"): Promise<Response> {
+  await requireUser();
+  const response = await askWorker("/operator-billing", { method: "POST", body: JSON.stringify({ action }), signal: AbortSignal.timeout(60_000) });
+  if (!response) throw new ApiError("Payments haven’t opened yet.", 503);
+  return response;
 }
 
 export async function homeFileRequest(id: string, bytes?: Blob): Promise<Response> {

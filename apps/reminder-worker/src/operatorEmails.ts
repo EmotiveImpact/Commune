@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { actionRow, button, emailPage, heading, html, paragraph, safe } from "./layout.ts";
+import { formatMoney } from "./money.ts";
 
 // The emails between a landlord or letting agent and the people in their
 // homes (0057 and 0058). The database queues each one, says who it goes to and
@@ -16,6 +17,8 @@ export type OperatorEmail = { email: string; operator: string } & (
   | { kind: "repair_urgent"; title: string; reference: string }
   | { kind: "visit_asked"; why: string; when: string }
   | { kind: "certificates_due"; certificates: { reference: string; kind: "gas" | "electrics"; dueOn: string }[] }
+  | { kind: "billing_opens"; opensOn: string; bands: { upTo: number | null; eachMinor: number }[] }
+  | { kind: "payment_failed" | "payment_last_week"; totalMinor: number; card: string | null; until: string }
 );
 
 const day = (at: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" }).format(new Date(at)).replace(",", "");
@@ -72,6 +75,30 @@ function words(mail: OperatorEmail): Words {
         lines: [`${operator} would like to come round on ${safe(mail.when)}. The reason: ${safe(mail.why)}.`, "Say yes, or offer another time."],
         action: "Answer", path: "/your-home", footer: `You get this email because ${operator} pays for your commune.`,
       };
+    case "billing_opens": {
+      const priced = mail.bands.map((band, index) => {
+        const from = index ? mail.bands[index - 1]!.upTo! + 1 : 1;
+        const which = mail.bands.length === 1 ? "Every home" : band.upTo === null ? `Home ${from} and up` : from === band.upTo ? `Home ${from}` : `Homes ${from} to ${band.upTo}`;
+        return `${which}: ${formatMoney(band.eachMinor, "GBP")} each a month`;
+      });
+      return {
+        subject: `What ${operator} pays for Commune from ${day(mail.opensOn)}`,
+        lines: [`Your first bill at this price is on ${day(mail.opensOn)}. After that there is one on the 1st of each month, for every home that has said yes by then.`, "This is the price:"],
+        list: priced, action: "Add a card", path: "/operators/billing",
+        footer: `You can stop paying for any home before then, and its residents keep their commune. ${team}`,
+      };
+    }
+    case "payment_failed":
+    case "payment_last_week": {
+      const amount = formatMoney(mail.totalMinor, "GBP");
+      const what = mail.card ? `${amount} couldn’t be taken from ${safe(mail.card)}.` : `${amount} is due, and there is no card to take it from.`;
+      const last = mail.kind === "payment_last_week";
+      return {
+        subject: last ? `Your homes pause on ${day(mail.until)}` : mail.card ? "Your payment didn’t go through" : "Add a card to pay for your homes",
+        lines: [what, `${last ? "Every home still works" : "Every home keeps working"} until ${day(mail.until)}. After that residents can see everything and settle up, and can’t add anything new until it is paid. Nothing is deleted.`],
+        action: mail.card ? "Pay now" : "Add a card", path: "/operators/billing", footer: team,
+      };
+    }
     case "certificates_due": {
       const one = mail.certificates.length === 1;
       return {

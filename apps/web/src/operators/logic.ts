@@ -1,6 +1,6 @@
-import { formatDay } from "@commune/core";
+import { formatDay, formatMoney } from "@commune/core";
 import { dayOf, daysFrom, slot } from "../data/ukTime";
-import type { CertificateKind, LogEntry, OperatorAccount, OperatorHome, OperatorWork, StaffRole } from "../live/operators";
+import type { CertificateKind, LogEntry, OperatorAccount, OperatorBilling, OperatorHome, OperatorWork, StaffRole } from "../live/operators";
 
 // What the operator's screens work out from the account: no React here, so it
 // is tested on its own (tests/operators-logic.test.ts). Days are YYYY-MM-DD
@@ -94,13 +94,28 @@ export const lower = (words: string) => words.charAt(0).toLowerCase() + words.sl
 
 export type Coming = { key: string; on: string; title: string; detail: string };
 /** The next few days that something is agreed for. */
-export function comingUp({ today, homes }: OperatorAccount, work: OperatorWork | null): Coming[] {
+export function comingUp({ today, homes }: OperatorAccount, work: OperatorWork | null, billing: OperatorBilling | null = null): Coming[] {
   const named = new Map(homes.map((home) => [home.id, home.reference]));
   return [
     ...(work?.visits ?? []).filter((visit) => visit.status === "yes").map((visit) => ({ key: visit.id, on: visit.on, title: visit.why, detail: `${named.get(visit.homeId)}, ${slot(visit.from)}` })),
     ...(work?.repairs ?? []).filter((repair) => repair.status === "booked" && repair.bookedOn! >= today).map((repair) => ({ key: repair.id, on: repair.bookedOn!, title: repair.title, detail: `${named.get(repair.homeId)}, ${slot(repair.bookedFrom!)}` })),
     ...homes.filter((home) => home.state === "moving").map((home) => ({ key: home.id, on: home.movingOn!, title: "New residents", detail: home.reference })),
+    ...(billing?.next?.homes ? [{ key: "bill", on: billing.next.on, title: "Next bill", detail: formatMoney(billing.next.totalMinor, "GBP") }] : []),
   ].sort((a, b) => a.on.localeCompare(b.on)).slice(0, 5);
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "January 2027", for the month a bill is for. */
+export const monthOf = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
+/** What to do about money that is owed, and by when. */
+export function owed(billing: OperatorBilling | null, today: string): { title: string; detail: string; button: string; until: string } | null {
+  if (!billing?.failed) return null;
+  const { card, failed: { owedMinor, paused, until } } = billing;
+  const amount = formatMoney(owedMinor, "GBP");
+  return {
+    title: card ? "Payment didn’t go through" : "Add a card to pay", detail: card ? `${amount} from ${card.brand} ending ${card.last4}` : `${amount} is due`, button: card ? `Pay ${amount}` : "Add a card",
+    until: paused ? "Your homes are paused until it’s paid" : `Every home keeps working until ${formatDay(until, today)}`,
+  };
 }
 
 /** The one line under a home that has said yes. */
@@ -186,6 +201,9 @@ export function logLine({ kind, home, detail, by }: LogEntry): string {
     case "visit_asked": return `${person} asked to visit ${home}`;
     case "notice_sent": return `${person} sent a notice: ${detail}`;
     case "certificate_added": return `${person} added a certificate for ${home}`;
+    case "payment_card": return `${person} added a card: ${detail}`;
+    case "payment_failed": return "A payment didn’t go through";
+    case "payment_paid": return `${detail} is paid`;
     case "staff_invited": return `${person} invited ${detail} to the team`;
     case "staff_joined": return `${person} joined the team`;
     case "staff_changed": return `${person} changed what ${detail} can do`;

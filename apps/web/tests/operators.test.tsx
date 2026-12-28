@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MyInvites, OperatorAccount, OperatorWork } from "../src/live/operators";
+import type { MyInvites, OperatorAccount, OperatorBilling, OperatorWork } from "../src/live/operators";
 
-const calls = vi.hoisted(() => ({ account: null as unknown, work: null as unknown, invites: null as unknown, made: [] as [string, Record<string, unknown>][], refuse: "" }));
+const calls = vi.hoisted(() => ({ account: null as unknown, work: null as unknown, invites: null as unknown, made: [] as [string, Record<string, unknown>][], refuse: "", billing: null as unknown, pressed: [] as string[], paid: true }));
 vi.mock("../src/live/operators", async (original) => {
   const real = await original<typeof import("../src/live/operators")>();
   return {
     ...real,
-    loadOperatorAccount: async () => calls.account, loadOperatorWork: async () => calls.work, loadMyInvites: async () => calls.invites,
+    loadOperatorAccount: async () => calls.account, loadOperatorWork: async () => calls.work, loadMyInvites: async () => calls.invites, loadOperatorBilling: async () => calls.billing,
+    pressBilling: async (action: string) => { calls.pressed.push(action); if (calls.refuse) throw new Error(calls.refuse); return { paid: calls.paid }; },
     storeHomeFile: async () => "file-1",
     callOperator: async (name: string, args: Record<string, unknown> = {}) => { if (calls.refuse) throw new Error(calls.refuse); calls.made.push([name, args]); return {}; },
   };
@@ -32,7 +33,7 @@ const open = async (path = "/operators") => { window.history.replaceState(null, 
 const press = (name: string | RegExp, within_: HTMLElement = document.body) => act(async () => { fireEvent.click(within(within_).getAllByRole("button", { name })[0]); });
 const main = () => screen.getByRole("main");
 
-beforeEach(() => { calls.account = account(); calls.work = work(); calls.invites = invites(); calls.made = []; calls.refuse = ""; });
+beforeEach(() => { calls.account = account(); calls.work = work(); calls.invites = invites(); calls.made = []; calls.refuse = ""; calls.billing = null; calls.pressed = []; calls.paid = true; });
 afterEach(cleanup);
 
 describe("the operator's account", () => {
@@ -92,6 +93,56 @@ describe("the operator's account", () => {
     await open("/operators/billing");
     expect(main().textContent).toContain("Payments haven’t opened yet.");
     expect(main().textContent).not.toMatch(/£/);
+  });
+});
+
+describe("paying for the homes", () => {
+  const billing = (over: Partial<OperatorBilling> = {}): OperatorBilling => ({
+    next: { on: "2027-01-01", homes: 12, totalMinor: 5788, lines: [{ homes: 10, eachMinor: 499 }, { homes: 2, eachMinor: 399 }] },
+    started: true, card: { brand: "Visa", last4: "4242" }, failed: null, bills: [{ id: "b1", month: "2026-12-01", homes: 1, totalMinor: 499, state: "paid", url: "https://invoice.example.test/1" }], ...over,
+  });
+
+  it("shows the next bill, how it adds up, the card and what came before", async () => {
+    calls.billing = billing();
+    await open("/operators/billing");
+    const words = main().textContent;
+    for (const part of ["£57.88 for 12 homes.", "First 10 homes£4.99 each", "Next 2 homes£3.99 each", "Visa ending 4242", "December 20261 home, £4.99"]) expect(words).toContain(part);
+    expect(screen.getByRole("link", { name: "Open the invoice for December 2026" }).getAttribute("href")).toBe("https://invoice.example.test/1");
+    expect(screen.queryByText("Not paid")).toBeNull();
+  });
+
+  it("puts a payment that failed before everything else, and says when it can’t be taken again", async () => {
+    calls.billing = billing({ failed: { until: "2027-01-08", paused: false, owedMinor: 499 }, bills: [{ id: "b1", month: "2026-12-01", homes: 1, totalMinor: 499, state: "failed", url: null }] });
+    await open();
+    expect(main().textContent).toContain("Payment didn’t go through£4.99 from Visa ending 4242");
+    expect(main().textContent).toContain("Every home keeps working until 8 Jan 2027");
+    expect(main().textContent).toContain("Boiler has no hot water");
+    calls.paid = false;
+    await press("Pay £4.99");
+    expect(screen.getByRole("alert").textContent).toBe("Visa ending 4242 was turned down. Try another card, or ask your bank.");
+    calls.paid = true;
+    calls.billing = billing();
+    await press("Pay £4.99");
+    expect(calls.pressed).toEqual(["pay", "pay"]);
+    expect(main().textContent).not.toContain("Payment didn’t go through");
+    expect(main().textContent).toContain("Your next bill is £57.88 on 1 Jan 2027.");
+  });
+
+  it("asks for a card when there is none, and never opens a page that isn’t one", async () => {
+    calls.billing = billing({ card: null, failed: { until: "2027-01-08", paused: true, owedMinor: 499 }, bills: [] });
+    await open("/operators/billing");
+    expect(main().textContent).toContain("Your homes are paused until it’s paid");
+    await press("Add a card");
+    expect(calls.pressed).toEqual(["card"]);
+    expect(screen.getAllByRole("alert").map((element) => element.textContent)).toContain("The payment page didn’t open. Try again.");
+  });
+
+  it("says a home’s first month is paid for before it is stopped", async () => {
+    calls.billing = billing();
+    await open("/operators/homes");
+    await press(/P-1201/, main());
+    await press("Stop paying");
+    expect(screen.getByRole("dialog").textContent).toContain("This month goes on your next bill, as it’s their first.");
   });
 });
 
