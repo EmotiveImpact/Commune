@@ -415,7 +415,7 @@ BEGIN
     VALUES (p_home_id, p_kind, p_checked_on, v_due, commune_private.use_home_file(p_file_id, 'certificate'), commune_private.data_api_user_id());
   v_tenancy := commune_private.home_tenancy_now(p_home_id);
   IF v_tenancy.id IS NOT NULL THEN
-    PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_certificate', format('%s was checked on %s. Your copy is in Your home.', CASE p_kind WHEN 'gas' THEN 'Gas' ELSE 'Electrics' END, to_char(p_checked_on, 'FMDD FMMonth')));
+    PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_certificate', format('%s checked on %s. Your copy is in Your home.', CASE p_kind WHEN 'gas' THEN 'Gas was' ELSE 'The electrics were' END, to_char(p_checked_on, 'FMDD FMMonth')));
   END IF;
   PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'certificate_added', p_home_id, p_kind);
   RETURN commune_private.operator_answer(p_request_id, 'certificate', jsonb_build_object('dueOn', v_due));

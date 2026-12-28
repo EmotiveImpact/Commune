@@ -48,9 +48,11 @@ export type IconName =
   | "close"
   | "edit"
   | "external"
-  | "refresh";
+  | "refresh"
+  | "keys";
 
 const PATHS: Record<IconName, ReactNode> = {
+  keys: <path d="M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10.8 12.2 19 4M15.5 7.5l3 3" />,
   home: (
     <>
       <rect x="3" y="3" width="7" height="9" rx="1" />

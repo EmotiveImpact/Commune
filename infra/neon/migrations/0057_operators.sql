@@ -1137,6 +1137,23 @@ BEGIN
 END;
 $$;
 
+-- As in 0045, with the name of the landlord who pays for each commune, so the
+-- app can show "Your home" there and leave every other commune as it is.
+CREATE OR REPLACE FUNCTION public.my_communes() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'kind', c.kind, 'currency', c.currency,
+      'address', c.address, 'destination', c.destination, 'stayName', c.stay_name, 'stayAddress', c.stay_address,
+      'chatLink', c.chat_link,
+      'role', m.role, 'memberCount', (SELECT count(*) FROM public.commune_members cm WHERE cm.commune_id = c.id AND cm.active),
+      'changeMark', commune_private.change_mark(c.id),
+      'unreadNotices', commune_private.unread_notice_count(c.id, m.user_id),
+      'landlord', (commune_private.commune_operator(c.id)).name) ORDER BY c.created_at DESC, c.id), '[]'::jsonb)
+    FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+    WHERE m.user_id = commune_private.data_api_user_id() AND m.active;
+$$;
+
 -- For the page where somebody joins: the landlord who will see their name, if
 -- there is one. Takes an invitation link's token or a join code's, as the
 -- previews of each do.

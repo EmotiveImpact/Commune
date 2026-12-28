@@ -1,0 +1,34 @@
+/* Your home: what passes between a commune and the landlord who pays for it. */
+@layer screens {
+.c-your-home { display: grid; gap: 24px; max-width: 720px; }
+.c-your-home > * { min-width: 0; }
+.c-your-home .wide-lead { margin-bottom: 0; }
+.c-home-payer { display: grid; gap: 4px; padding: 16px; }
+.c-home-payer h2 { margin: 0; font: 600 17px/24px var(--font); letter-spacing: -0.01em; }
+.c-home-payer p, .c-home-none p { margin: 0; font: 400 14px/20px var(--font); color: var(--r-ink-2); }
+.c-home-none { padding: 14px 16px; }
+.c-home-report { justify-self: end; }
+.c-home-stop { justify-self: center; }
+.c-home-dialog form, .c-home-words { min-width: 0; }
+.c-home-words { margin: 0 0 14px; font: 400 15px/22px var(--font); overflow-wrap: anywhere; white-space: pre-line; }
+.c-home-state { margin: 0 0 14px; font-size: 14px; line-height: 20px; }
+.c-home-reply { display: grid; gap: 4px; margin: 0 0 14px; padding: 12px 14px; border-radius: var(--radius-control); background: var(--r-recessed); }
+.c-home-reply p { margin: 0; font: 400 15px/22px var(--font); overflow-wrap: anywhere; }
+.c-home-reply cite { font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+.c-home-photo { display: block; max-width: 100%; max-height: 420px; margin: 0 0 14px; border-radius: var(--radius-control); }
+.c-home-picture { display: grid; place-items: center; height: min(300px, 38dvh); margin: 0 0 14px; }
+.c-home-picture img { max-width: 100%; height: min(300px, 38dvh); object-fit: contain; border-radius: var(--radius-control); }
+.c-home-file { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; color: var(--r-ink-2); overflow-wrap: anywhere; }
+.c-home-urgent { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.c-home-urgent > span { display: grid; gap: 2px; }
+.c-home-urgent strong { font: 600 15px/21px var(--font); }
+.c-home-urgent small { font-size: 13px; line-height: 18px; color: var(--r-ink-2); }
+.c-home-dialog > .c-home-foot { margin-top: 18px; }
+@media (max-width: 560px) {
+  .c-your-home .r-row:has(> .r-row-right > .r-btn + .r-btn) { grid-template-columns: auto minmax(0, 1fr); row-gap: 10px; }
+  .c-your-home .r-row > .r-row-right:has(> .r-btn + .r-btn) { grid-column: 1 / -1; justify-content: flex-end; }
+}
+}
+@layer overrides {
+.c-product-dialog.c-home-dialog { width: min(500px, calc(100vw - 32px)); }
+}

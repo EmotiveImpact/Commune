@@ -141,6 +141,18 @@ describe("notices across communes", () => {
     await waitFor(() => expect(location.history.at(-1)).toContain("settings"));
   });
 
+  it("shows what a landlord sent as theirs, and opens Your home", async () => {
+    snapshots[home.id] = snapshotOf({ ...home, unreadNotices: 1 }, { notifications: [{ ...homeNotice, id: "notice-visit", kind: "home-visit",
+      sourceId: "notice-visit", amountMinor: null, senderUserId: user.id, expenseId: null, title: "A visit", detail: "Maple Housing asks to visit" }] });
+    unread = [];
+    const location = mount("/hub");
+    fireEvent.click(await screen.findByRole("button", { name: /^Notifications, / }));
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    expect(within(notices).getAllByText("Maple Housing asks to visit")).toHaveLength(1);
+    fireEvent.click(within(notices).getByRole("button", { name: "Open A visit" }));
+    await waitFor(() => expect(location.history.at(-1)).toContain("your-home"));
+  });
+
   it("reads a notice from another commune there, then switches to that commune and opens it", async () => {
     vi.mocked(post).mockImplementation(async () => {
       snapshots[trip.id] = snapshotOf({ ...trip, unreadNotices: 1 }, { expenses: [ferryExpense] });

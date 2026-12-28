@@ -23,6 +23,7 @@ import { screenOn } from "../features";
 // the sign-in pages). Home, Hub, Expenses and Settle (the phone's four tabs)
 // come with it; the other screens load when first opened, or earlier once the
 // browser is idle.
+const YourHomeScreen = lazyComponent(() => import("../screens/YourHome").then((m) => m.YourHomeScreen));
 const FundsScreen = lazyComponent(() => import("../screens/Funds").then((m) => m.FundsScreen));
 const RecurringScreen = lazyComponent(() => import("../screens/Recurring").then((m) => m.RecurringScreen));
 const TemplatesScreen = lazyComponent(() => import("../screens/Templates").then((m) => m.TemplatesScreen));
@@ -194,6 +195,8 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
       return !hasHubs ? <HomeEmptyScreen /> : emptyHub ? <HubEmptyScreen /> : <HubScreen />;
     case "hub-empty":
       return emptyHub || !hasHubs ? <HubEmptyScreen /> : <HubScreen />;
+    case "your-home":
+      return <YourHomeScreen />;
     case "commune-settings":
       return <CommuneSettingsScreen key={hub.id} />;
     case "expenses":

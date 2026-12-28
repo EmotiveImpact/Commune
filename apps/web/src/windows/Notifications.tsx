@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BellOff, CreditCard } from "lucide-react";
+import { BellOff, CreditCard, KeyRound } from "lucide-react";
 import { formatMoney } from "@commune/core";
 import { useApp } from "../state";
 import type { Notification, UnreadNotice } from "../live/model";
@@ -15,8 +15,12 @@ import { useStanding } from "../ui/useStanding";
 type PlanKind = "trial-ending" | "commune-pausing";
 const aboutPlan = (kind: Notification["kind"]): kind is PlanKind => kind === "trial-ending" || kind === "commune-pausing";
 
+/** From the landlord who pays for the commune (0057, 0058): its title and detail say it all too. */
+type HomeKind = Extract<Notification["kind"], `home-${string}`>;
+const aboutHome = (kind: Notification["kind"]): kind is HomeKind => kind.startsWith("home-");
+
 /** What happened, in a few words under its title, so the button fits on the right. */
-const WORDS: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amount: string) => string> = {
+const WORDS: Record<Exclude<Notification["kind"], PlanKind | HomeKind>, (name: string, amount: string) => string> = {
   "nudge": (name) => `${name} nudged you`,
   "chase": (name) => `${name} reminded you`,
   "payment-reported": (name, amount) => `Sent by ${name}${amount ? ` · ${amount}` : ""}`,
@@ -82,6 +86,7 @@ export function Notifications() {
       return;
     }
     if (aboutPlan(notice.kind)) { go("settings", there); showYourPlan(); return; }
+    if (aboutHome(notice.kind)) { go("your-home", there); return; }
     const expenseId = notice.expenseId ?? billOf(notice)?.expenseId;
     if (expenseId) go("expense", { ...there, expense: expenseId });
     else go("settle", there);
@@ -97,12 +102,13 @@ export function Notifications() {
         const amount = notice.amountMinor != null ? formatMoney(notice.amountMinor, item.currency) : "";
         const name = item.sender === "A former member" ? item.sender : `${firstName(item.sender)}${item.sender.endsWith("(left)") ? " (left)" : ""}`;
         const title = notice.title ?? need?.title ?? (notice.kind === "chase" ? "Your pledge" : "A bill you share");
+        const plain = aboutPlan(notice.kind) || aboutHome(notice.kind);
         return <Row key={notice.id} className={notice.readAt ? undefined : "is-new"}
-          left={<span className="c-note-face">{aboutPlan(notice.kind) ? <span className="r-icon" aria-hidden="true"><CreditCard size={18} /></span> : <Face userId={notice.senderUserId} name={item.sender} communeId={item.communeId} />}{notice.readAt ? null : <i aria-hidden="true" />}</span>}
+          left={<span className="c-note-face">{plain ? <span className="r-icon" aria-hidden="true">{aboutHome(notice.kind) ? <KeyRound size={18} /> : <CreditCard size={18} />}</span> : <Face userId={notice.senderUserId} name={item.sender} communeId={item.communeId} />}{notice.readAt ? null : <i aria-hidden="true" />}</span>}
           title={<>{notice.readAt ? null : <><span className="c-visually-hidden">New:</span>{" "}</>}{title}</>}
           onOpen={() => read(item, () => open(item))}
-          meta={<><span className="c-note-words">{aboutPlan(notice.kind) ? notice.detail : WORDS[notice.kind]?.(name, amount) ?? "Something changed"}</span>
-            {notice.detail && !aboutPlan(notice.kind) ? <span>{notice.detail}</span> : null}
+          meta={<><span className="c-note-words">{aboutPlan(notice.kind) || aboutHome(notice.kind) ? notice.detail : WORDS[notice.kind]?.(name, amount) ?? "Something changed"}</span>
+            {notice.detail && !plain ? <span>{notice.detail}</span> : null}
             <span>{item.place} · {feedTime(notice.createdAt, now.today)}</span></>}
           right={need
             ? <RowButton aria-label={`Pay ${name} ${formatMoney(need.amountMinor, need.currency)} for ${need.title}`} disabled={act.busy} onClick={() => read(item, () => void act.pay([need]))}>Pay {formatMoney(need.amountMinor, need.currency)}</RowButton>

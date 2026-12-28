@@ -34,7 +34,7 @@ export function isNativeNow(): boolean {
 /** Screens that show one commune. */
 export const COMMUNE_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>([
   "hub", "expenses", "settle", "recurring", "funds", "templates", "members", "operations", "notes",
-  "activity", "commune-settings",
+  "activity", "commune-settings", "your-home",
 ]);
 
 // Below the screen's address. ":id" is the record the window shows.

@@ -20,7 +20,7 @@ export function PausedCard({ communeId, open = PLANS_OPEN }: { communeId: string
         <h2 id="paused-title">{notice.title}</h2>
         <p>{notice.line}</p>
       </div>
-      {loaded?.commune?.youAreHost ? <RowButton onClick={() => { go("settings"); showYourPlan(); }}>See plans</RowButton> : null}
+      {loaded?.commune?.youAreHost && loaded.commune.paused !== "sponsor" ? <RowButton onClick={() => { go("settings"); showYourPlan(); }}>See plans</RowButton> : null}
     </section>
   );
 }

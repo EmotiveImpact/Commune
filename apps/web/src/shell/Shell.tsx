@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, KeyRound, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
 import type { IconName } from "../ui/Icon";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/widgets";
@@ -21,7 +21,7 @@ const NAV_ICONS: Partial<Record<IconName, LucideIcon>> = {
   home: LayoutGrid, hub: House, expenses: ReceiptText, settle: ArrowRightLeft,
   recurring: Repeat2, funds: ShoppingBag, notes: FileText, operations: SquareCheck,
   templates: Files,
-  activity: Clock3, members: UsersRound,
+  activity: Clock3, members: UsersRound, keys: KeyRound,
 };
 
 const BASIC: NavItem[] = [
@@ -187,7 +187,7 @@ function NavButton({
 }
 
 export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean }) {
-  const { go, hub, you, setMoreOpen } = useApp();
+  const { go, hub, landlords, you, setMoreOpen } = useApp();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (drawer) closeRef.current?.focus();
@@ -222,6 +222,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
       <nav className="a-nav" aria-label="Primary">
         <NavButton item={{ id: "home", label: "Home", icon: "home" }} active={active("home")} onClick={() => go("home")} />
         <NavButton item={{ id: "hub", label: "This Hub", icon: "hub" }} active={active("hub")} onClick={() => go("hub")} />
+        {landlords[hub.id] ? <NavButton item={{ id: "your-home", label: "Your home", icon: "keys" }} active={active("your-home")} onClick={() => go("your-home")} /> : null}
 
         <div className="a-nav-basic">
           {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).filter((item) => screenOn(item.id)).map((item) => (
@@ -398,7 +399,7 @@ export function PhoneTabs({ screen }: { screen: ScreenId }) {
   ];
   const current = (id: ScreenId) =>
     (id === "home" && (screen === "home" || screen === "home-empty" || screen === "home-inbox")) ||
-    (id === "hub" && (screen === "hub" || screen === "hub-empty" || screen === "commune-settings")) ||
+    (id === "hub" && (screen === "hub" || screen === "hub-empty" || screen === "commune-settings" || screen === "your-home")) ||
     (id === "expenses" && (screen === "expenses" || screen === "expenses-empty")) ||
     (id === "settle" && (screen === "settle" || screen === "settle-even")) ||
     (id === "you" && (screen === "you" || screen === "settings" || screen === "help"));

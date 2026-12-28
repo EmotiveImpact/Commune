@@ -202,6 +202,7 @@ function communal(row: Row): Commune {
     currency: row.currency as CurrencyCode, role: row.role as Commune["role"], memberCount: minor(row.memberCount),
     address: str(row.address), destination: str(row.destination),
     stayName: str(row.stayName), stayAddress: str(row.stayAddress), chatLink: str(row.chatLink), changeMark: str(row.changeMark),
+    ...(typeof row.landlord === "string" && row.landlord ? { landlord: row.landlord } : {}),
     ...(row.unreadNotices == null ? {} : { unreadNotices: minor(row.unreadNotices) }),
   };
 }

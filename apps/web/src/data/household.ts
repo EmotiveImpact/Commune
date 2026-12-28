@@ -26,6 +26,7 @@ export type ScreenId =
   | "home-activity"
   | "search"
   | "commune-settings"
+  | "your-home"
   | "you"
   | "help"
   | "settings";
@@ -171,6 +172,7 @@ export const PAGE_TITLES: Record<string, string> = {
   "home-activity": "All activity",
   search: "Search",
   "commune-settings": "Commune settings",
+  "your-home": "Your home",
   notices: "Notices",
   "add-expense": "Add a bill",
   "member-invite": "Invite",
@@ -213,6 +215,7 @@ export const PAGE_LEDES: Record<string, string> = {
   "home-activity": "Recent records across all your communes.",
   search: "Find an expense, note, task or commune.",
   "commune-settings": "Details and people for this commune.",
+  "your-home": "Between you and your landlord.",
   notices: "Updates sent to you in Commune.",
   "add-expense": "Choose the members and check the split.",
   "member-invite": "Send one person a link on WhatsApp or by text, or email an invitation.",
@@ -284,6 +287,7 @@ export const SCREEN_PATH: Record<ScreenId, string> = {
   "home-activity": "/activity/all",
   search: "/search",
   "commune-settings": "/commune-settings",
+  "your-home": "/your-home",
   you: "/profile",
   help: "/help",
   settings: "/settings",

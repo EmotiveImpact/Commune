@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation, useSearch } from "wouter";
+import { Redirect, useLocation, useSearch } from "wouter";
 import { AuthLayout } from "./AuthLayout";
 import { useApp, type InvitePreview, type JoinCodePreview, type JoinCodeResult } from "../state";
 import type { Hub } from "../data/household";
@@ -7,10 +7,23 @@ import { rememberFirstDay } from "../data/firstDay";
 import { LIMITS } from "../data/limits";
 import { joinAnd } from "../data/words";
 import { CommuneLocationFields, EMPTY_COMMUNE_LOCATION } from "../ui/CommuneLocationFields";
-import { rememberReturn } from "../nav";
+import { keepSearch, rememberReturn } from "../nav";
 import { formatDay } from "@commune/core";
 import { timestampDay } from "../data/operations";
 import { Avatar } from "../ui/widgets";
+import { useHomeInvites } from "../ui/HomeInvite";
+import { callOperator } from "../live/operators";
+
+/** The landlord who pays for the commune a link leads to, so anyone joining knows who will see their name (0057). */
+function LandlordLine({ token }: { token: string }) {
+  const [landlord, setLandlord] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    callOperator<string | null>("landlord_of_link", { p_token: token }).then((name) => { if (live) setLandlord(name); }).catch(() => {});
+    return () => { live = false; };
+  }, [token]);
+  return landlord ? <p className="c-invite-lede">{landlord} pays for this commune and sees the names of the people who live there. Your bills, chores and notes stay private from them.</p> : null;
+}
 
 export function InvitePage() {
   const { go, session, authStatus, previewInvite, inviteAddressHint, acceptInvite, signOut } = useApp();
@@ -96,6 +109,7 @@ export function InvitePage() {
             <h2>Join {invite.communeName}</h2>
             <p className="c-invite-lede">Join and you’ll see your share of the bills straight away.</p>
             {invite.members?.length ? <InvitePeople names={invite.members} /> : null}
+            <LandlordLine token={token} />
           </>
         ) : signedOut ? (
           <>
@@ -253,6 +267,7 @@ export function JoinCodePage() {
       <div className="commune-auth-panel">
         <h2>{title}</h2>
         {lede ? <p className="commune-auth-lede">{lede}</p> : null}
+        {preview && !waiting ? <LandlordLine token={code} /> : null}
         {error ? <div className="commune-auth-alert" role="alert">{error}</div> : null}
         {valid && !session && authStatus !== "loading" ? (
           <div className="a-field-row">
@@ -294,6 +309,9 @@ export function readJoinEntry(entry: string): { token: string } | { code: string
 export function OnboardPage() {
   const { session } = useApp();
   const [step, setStep] = useState<"choose" | "start" | "join">("choose");
+  // A landlord has asked to pay for their home: that starts the commune.
+  const invited = Boolean(useHomeInvites(session?.userId)?.length);
+  if (invited) return <Redirect to={keepSearch("/your-home")} replace />;
   if (step === "start") return <StartCommune back={() => setStep("choose")} />;
   if (step === "join") return <JoinWithCode back={() => setStep("choose")} />;
   const first = session?.name?.trim().split(/\s+/)[0];

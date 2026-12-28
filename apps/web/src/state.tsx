@@ -363,6 +363,8 @@ export type AppState = {
    * comes with the commune list, so the bell counts every commune.
    */
   noticeCounts: Record<string, number>;
+  /** Who pays for each commune that a landlord or letting agent pays for. Every other commune is left out. */
+  landlords: Record<string, string>;
   /** Unread notices from every commune the reader belongs to, for Notices. */
   loadUnreadNotices: () => Promise<UnreadNotice[]>;
   /** Clears this tab, then signs out. Never throws: see signOutUnconfirmed. */
@@ -1362,6 +1364,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // counts (0039); every refresh of a commune brings its count up to date.
   const noticeCounts = useSettled<Record<string, number>>(Object.fromEntries((data?.communes ?? []).map((commune) => [commune.id,
     commune.unreadNotices ?? (commune.id === activeId ? notifications.filter((notice) => !notice.readAt).length : 0)])), sameFields);
+  const landlords = useSettled<Record<string, string>>(Object.fromEntries((data?.communes ?? []).flatMap((commune) =>
+    commune.landlord ? [[commune.id, commune.landlord]] : [])), sameFields);
   const you = useSettled({
     id: data?.user.id ?? "",
     name: data?.user.name ?? "",
@@ -2121,7 +2125,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     lastExpense, expenses, selectedExpense, createdExpenses: expenses, voidedExpenses,
     expenseRead, retryExpenseRead, expenseHistory, loadEarlierExpenses, loadFullHistory,
     funds, recurringBills, splitTemplates, expenseTemplateId, reminderTargets, reminderUsage, sentReminders, notifications,
-    noticeCounts, loadUnreadNotices, personName: nameOf,
+    noticeCounts, landlords, loadUnreadNotices, personName: nameOf,
     signOut, signOutUnconfirmed, retrySignOut: confirmSignOut, sessionNotice, go,
     changePassword, signOutOtherDevices,
     closeWindow, closeSavedWindow, leaveScreen, watchTypedText, leaveAsked, answerLeave, setMoreOpen,

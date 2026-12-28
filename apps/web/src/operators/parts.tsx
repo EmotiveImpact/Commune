@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { cx } from "../ui/cx";
-import { openHomeFile } from "../live/operators";
+import { useHomeFile } from "../ui/useHomeFile";
 import type { Tag as TagValue } from "./logic";
 
 // The pieces the operator's screens are made of, after the approved mock
@@ -60,37 +60,10 @@ export function Choice({ label, options, ...rest }: { label: string; options: re
   return <label className="f">{label}<select {...rest}>{options.map(([value, words]) => <option key={value} value={value}>{words}</option>)}</select></label>;
 }
 
-export const words = (error: unknown) => error instanceof Error && error.message ? error.message : "That didn’t work. Try again.";
 /** The value of one field of a form, trimmed. */
 export const typed = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
-/**
- * One command at a time, with what went wrong beside it. `run` answers whether
- * it worked, so a window can stay open when it didn't.
- */
-export function useCommand() {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const working = useRef(false);
-  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
-    if (working.current) return false;
-    working.current = true;
-    setBusy(true);
-    setProblem("");
-    try {
-      await work();
-      return true;
-    } catch (error) {
-      setProblem(words(error));
-      return false;
-    } finally {
-      working.current = false;
-      setBusy(false);
-    }
-  };
-  return { busy, problem, run, setProblem };
-}
-export type Command = ReturnType<typeof useCommand>;
+export { useCommand, words, type Command } from "../ui/useCommand";
 export const Problem = ({ words: text }: { words: string }) => <p className="err" role="alert">{text}</p>;
 
 /** A form whose submit reads its fields. `submit` returns words to show instead of sending, or nothing. */
@@ -110,28 +83,7 @@ export function FileButton({ label, accept, file, choose }: { label: string; acc
 
 /** Opens a kept file: a photo in place, anything else as a download. */
 export function KeptFile({ id, name, photo }: { id: string; name: string; photo?: boolean }) {
-  const [picture, setPicture] = useState<string | null>(null);
-  const { busy, problem, run } = useCommand();
-  const open = () => run(async () => {
-    const file = await openHomeFile(id);
-    if (file.type.startsWith("image/")) {
-      // The page's rules allow pictures as data only.
-      setPicture(await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("That picture couldn’t be opened. Try again."));
-        reader.readAsDataURL(file);
-      }));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${name}.pdf`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  });
-  useEffect(() => { if (photo) void open(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { picture, busy, problem, open } = useHomeFile(id, name, photo);
   if (picture) return <img className="kept" src={picture} alt={name} />;
-  return <div className="file">{photo && !problem ? <p className="s">Opening the photo…</p> : <Btn disabled={busy} onClick={open}>{photo ? "Open the photo" : busy ? "Opening…" : "Open the copy"}</Btn>}<Problem words={problem} /></div>;
+  return <div className="file">{photo && !problem ? <p className="s">Opening the photo…</p> : <Btn disabled={busy} onClick={() => void open()}>{photo ? "Open the photo" : busy ? "Opening…" : "Open the copy"}</Btn>}<Problem words={problem} /></div>;
 }

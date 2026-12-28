@@ -8,8 +8,12 @@ import { formatDay } from "@commune/core";
 export type PlanId = "standard" | "pro" | "collective";
 export type PlanStatus = "none" | "trial" | "active" | "ending" | "billing_issue" | "lapsed";
 
-/** Why a commune is paused (0054): its host never had a plan, had one that ended, or has more communes than it covers. */
-export type Paused = "not_started" | "ended" | "over";
+/**
+ * Why a commune is paused (0054): its host never had a plan, had one that
+ * ended, or has more communes than it covers; or the landlord who pays for it
+ * hasn't paid for two weeks (0057).
+ */
+export type Paused = "not_started" | "ended" | "over" | "sponsor";
 
 export type PlanInfo = { id: PlanId; name: string; gbp: string; communes: number; people: number; line: string };
 
@@ -33,6 +37,8 @@ export type CommunePlan = {
   covered: boolean;
   /** Null when it isn't, while pausing is switched off, and before 0054. */
   paused: Paused | null;
+  /** The landlord or letting agent who pays for it instead of a host (0057), and until when. */
+  paidBy: { name: string; endsOn: string | null } | null;
   /** Members of this commune. */
   people: number;
   /** Places taken across every commune the plan covers. Only the host is told; null to anyone else, and before 0052. */
@@ -43,7 +49,7 @@ export type CommunePlan = {
 
 const STATUSES: PlanStatus[] = ["none", "trial", "active", "ending", "billing_issue", "lapsed"];
 const asStatus = (v: unknown): PlanStatus => (STATUSES.includes(v as PlanStatus) ? (v as PlanStatus) : "none");
-const asPaused = (v: unknown): Paused | null => (v === "not_started" || v === "ended" || v === "over" ? v : null);
+const asPaused = (v: unknown): Paused | null => (v === "not_started" || v === "ended" || v === "over" || v === "sponsor" ? v : null);
 const asDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const record = (raw: unknown) => (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
 
@@ -57,10 +63,13 @@ export function parseHostRecord(raw: unknown): HostRecord {
 
 export function parseCommunePlan(raw: unknown): CommunePlan {
   const v = record(raw);
+  const payer = record(v.paidBy);
   return {
     hostName: typeof v.hostName === "string" && v.hostName.trim() ? v.hostName.trim() : "The host",
     youAreHost: v.youAreHost === true, plan: isPlanId(v.plan) ? v.plan : null, status: asStatus(v.status), endsOn: asDay(v.endsAt),
-    covered: v.covered === true, paused: asPaused(v.paused), people: typeof v.people === "number" ? v.people : 0,
+    covered: v.covered === true, paused: asPaused(v.paused),
+    paidBy: typeof payer.name === "string" && payer.name ? { name: payer.name, endsOn: asDay(payer.endsOn) } : null,
+    people: typeof v.people === "number" ? v.people : 0,
     peopleUsed: typeof v.peopleUsed === "number" ? v.peopleUsed : null,
     peopleLimit: typeof v.peopleLimit === "number" ? v.peopleLimit : null,
   };
@@ -69,6 +78,10 @@ export function parseCommunePlan(raw: unknown): CommunePlan {
 /** What a paused commune says (0054), to its host and to everyone else, or null when it isn't paused. */
 export function pausedNotice(commune: CommunePlan | null): { title: string; line: string } | null {
   if (!commune?.paused) return null;
+  // Theirs to fix, so nobody here is asked for a plan.
+  if (commune.paused === "sponsor") {
+    return { title: "This commune is paused", line: `It starts again as soon as ${commune.paidBy?.name ?? "your landlord"} pays for it. Everything here is kept, and you can still pay each other back.` };
+  }
   if (!commune.youAreHost) {
     return commune.paused === "not_started"
       ? { title: "This commune hasn’t started yet", line: `${commune.hostName} needs to pick a plan before anyone can add to it.` }
@@ -106,6 +119,13 @@ export type PlanCard = { kicker: string; title: string; lede: string; note: stri
 
 /** What the Settings plan card says, for one host record and the open commune. */
 export function planCard(host: HostRecord, commune: CommunePlan | null, today: string): PlanCard {
+  if (commune?.paidBy) {
+    const until = commune.paidBy.endsOn ? ` until ${formatDay(commune.paidBy.endsOn, today)}` : "";
+    return {
+      kicker: "Covered", title: `${commune.paidBy.name} pays`,
+      lede: `${commune.paidBy.name} pays for this commune${until}. Nothing to pay from you.`, note: null, canBuy: false, freeWeek: false,
+    };
+  }
   if (commune && !commune.youAreHost && commune.covered && commune.plan) {
     return {
       kicker: "Covered", title: `${commune.hostName}'s ${planById(commune.plan).name} plan`,

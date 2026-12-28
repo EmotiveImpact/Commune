@@ -64,6 +64,14 @@ describe("web plans", () => {
     expect(pausedNotice(plan({ paused: "not_started", youAreHost: false }))?.line).toContain("Maya needs to pick a plan");
   });
 
+  it("asks nobody for a plan while a landlord pays, or while their payment is late", () => {
+    const paid = parseCommunePlan({ hostName: "Maya", youAreHost: true, covered: true, people: 3, paidBy: { name: "Maple Housing", endsOn: "2027-01-31" } });
+    expect(planCard(host({ status: "lapsed", plan: "pro" }), paid, today)).toMatchObject({ kicker: "Covered", title: "Maple Housing pays", canBuy: false });
+    expect(planCard(host(), paid, today).lede).toContain("until 31 Jan");
+    expect(pausedNotice(paid)).toBeNull();
+    expect(pausedNotice({ ...paid, paused: "sponsor" })?.line).toContain("as soon as Maple Housing pays");
+  });
+
   it("builds RevenueCat's payment link only from a pay.rev.cat link", () => {
     const links = { withFreeWeek: "https://pay.rev.cat/abc123", returning: "https://pay.rev.cat/def456/" };
     expect(webPurchaseUrl(links, "user/1", "a@b.co", "pro", true))

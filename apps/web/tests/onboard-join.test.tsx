@@ -5,6 +5,7 @@ import { memoryLocation } from "wouter/memory-location";
 import { App } from "../src/App";
 import { readJoinEntry } from "../src/auth/InviteOnboard";
 import { preloadAll } from "../src/shell/lazyComponent";
+import { forgetHomeInvites } from "../src/ui/HomeInvite";
 import { AppProvider } from "../src/state";
 import { api, post, loadCommunes, loadSnapshot } from "../src/live/api";
 
@@ -22,10 +23,14 @@ function mount(path = "/onboard") {
   return location;
 }
 
+/** What was sent to find or join a commune. Asking whether a landlord is involved isn't. */
+const lookups = () => vi.mocked(post).mock.calls.map(([path]) => path).filter((path) => !path.startsWith("/operators/call/"));
+
 beforeAll(preloadAll);
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  forgetHomeInvites();
   vi.mocked(api).mockImplementation(async (path) => {
     if (path === "/auth/me") return { user };
     if (path === "/reminders/usage") return { totalUsed: 0, totalLimit: 60, recipientLimit: 6, recipientUsage: {}, nextSlotAt: null };
@@ -84,7 +89,7 @@ describe("after sign-up: start a commune or join one", () => {
     fireEvent.click(screen.getByRole("button", { name: "Find commune" }));
     await screen.findByRole("heading", { name: "Join 14 Park Street" });
     expect(location.history?.at(-1)).toBe(`/join?code=${TOKEN}`);
-    expect(post).not.toHaveBeenCalled();
+    expect(lookups()).toEqual([]);
   });
 
   it("says plainly when no commune has the code, or when it is not a code", async () => {
@@ -95,10 +100,26 @@ describe("after sign-up: start a commune or join one", () => {
     fireEvent.change(field, { target: { value: "hello" } });
     fireEvent.click(screen.getByRole("button", { name: "Find commune" }));
     expect((await screen.findByRole("alert")).textContent).toContain("doesn’t look like a join code");
-    expect(post).not.toHaveBeenCalled();
+    expect(lookups()).toEqual([]);
     fireEvent.change(field, { target: { value: "PARK-22222" } });
     fireEvent.click(screen.getByRole("button", { name: "Find commune" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("No commune has that code right now"));
     expect(loadSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("goes straight to a landlord's invitation when one is waiting", async () => {
+    vi.mocked(post).mockImplementation(async (path) => path === "/operators/call/my_home_invites"
+      ? { value: { homes: [{ id: "i1", operator: "Maple Housing", kind: "agent", reference: "P-1201", building: "North block", startsOn: null, expiresAt: new Date(Date.now() + 86_400_000).toISOString() }], teams: [], operator: false, approver: false } }
+      : { value: null });
+    const location = mount();
+    await screen.findByRole("heading", { name: "Maple Housing would like to pay for your commune" });
+    expect(location.history?.at(-1)).toBe("/your-home");
+  });
+
+  it("tells someone joining which landlord will see their name", async () => {
+    vi.mocked(post).mockImplementation(async (path) => ({ value: path === "/operators/call/landlord_of_link" ? "Maple Housing" : null }));
+    mount(`/join?code=${TOKEN}`);
+    await screen.findByText(/^Maple Housing pays for this commune and sees the names of the people who live there\./);
+    expect(post).toHaveBeenCalledWith("/operators/call/landlord_of_link", { p_token: TOKEN });
   });
 });

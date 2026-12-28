@@ -146,6 +146,7 @@ BEGIN
   PERFORM pg_temp.is(public.commune_plan(v_old) ->> 'paused' = 'not_started' AND public.commune_plan(v_old) -> 'paidBy' = 'null', 'and for nothing else');
   PERFORM public.create_note(v_commune, 'Private note', 'House', NULL, NULL, 'About the landlord', '[]', gen_random_uuid());
   PERFORM pg_temp.is(public.my_home(v_commune) @> '{"operator": "Maple Housing", "reference": "P-1201", "canChange": true, "elsewhere": []}', 'their home page');
+  PERFORM pg_temp.is((SELECT c ->> 'landlord' FROM jsonb_array_elements(public.my_communes()) c WHERE c ->> 'id' = v_commune::text) = 'Maple Housing', 'their list of communes says who pays');
 
   -- Someone joining is told first whose list they will be on.
   v_token := public.create_commune_invite(v_commune, 'theo@example.test', 'member');
@@ -270,6 +271,7 @@ BEGIN
   -- The residents can end it themselves.
   PERFORM public.leave_landlord(v_commune);
   PERFORM pg_temp.is(public.my_home(v_commune) IS NULL, 'the residents ended it');
+  PERFORM pg_temp.is(NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.my_communes()) c WHERE c ->> 'landlord' IS NOT NULL), 'and nothing else of theirs is left with a landlord');
   PERFORM pg_temp.act('priya');
   PERFORM pg_temp.is(pg_temp.home('P-1201') ->> 'state' = 'new' AND pg_temp.home('P-1201') -> 'people' = 'null', 'and the landlord no longer sees who lives there');
 
