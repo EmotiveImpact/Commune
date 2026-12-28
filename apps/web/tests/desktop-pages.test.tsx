@@ -200,6 +200,14 @@ describe("the line under a page's name", () => {
   });
 });
 
+describe("a small computer window", () => {
+  it("has the same page as a large one", async () => {
+    await open("/expenses", 1001);
+    expect(await within(bar()).findByRole("button", { name: "Add a bill" })).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".wide-side")).toBeTruthy());
+  });
+});
+
 describe("where a page opens", () => {
   it("is its top for a new page, and where you were when you go back", async () => {
     const scrollTo = vi.fn();

@@ -152,15 +152,7 @@
 .c-hub-three > .c-hub-notices { grid-column: 1 / -1; }
 .c-hub-three .c-hub-essentials { grid-template-columns: minmax(0, 1fr); }
 
-/* A small laptop: the week beside the people, and the details in a row below. */
-@media (max-width: 1239px) {
-  .c-hub .is-postcard .c-hub-identity-copy h2 { font-size: 46px; line-height: 50px; }
-  .c-hub-three { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
-  .c-hub-three > .r-section:last-child { grid-column: 1 / -1; }
-  .c-hub-three .c-hub-essentials { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-  .c-hub-three .c-facts > div { grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; }
-}
-@media (max-width: 960px) {
+@media (max-width: 1000px) {
   .c-hub-two { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
