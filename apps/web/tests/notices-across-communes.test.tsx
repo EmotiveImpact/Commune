@@ -122,6 +122,25 @@ describe("notices across communes", () => {
     expect(vi.mocked(api).mock.calls.filter(([path]) => path === "/notices/unread")).toHaveLength(1);
   });
 
+  it("says when your own plan's free week ends or a commune pauses, and opens your plan", async () => {
+    snapshots[home.id] = snapshotOf({ ...home, unreadNotices: 1 }, { notifications: [{ ...homeNotice, id: "notice-plan", kind: "trial-ending",
+      sourceId: "notice-plan", amountMinor: null, senderUserId: user.id, expenseId: null, title: "Your free week", detail: "Ends on Mon 8 Feb" }] });
+    unread = [{ ...tripNotice, id: "notice-pause", kind: "commune-pausing", sourceId: "notice-pause", amountMinor: null, senderUserId: user.id,
+      expenseId: null, title: "Pick a plan", detail: "Pauses on Mon 8 Feb", senderName: user.name }];
+    const location = mount("/hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 3 unread" }));
+    const notices = await screen.findByRole("dialog", { name: "Notifications" });
+    await within(notices).findByText("Pick a plan");
+    const rows = within(within(notices).getByRole("list", { name: "Earlier" })).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/Pick a plan.*Pauses on Mon 8 Feb.*Lisbon trip/);
+    expect(rows[1].textContent).toMatch(/Your free week.*Ends on Mon 8 Feb.*Our home/);
+    // Said once, and by nobody.
+    expect(within(notices).getAllByText("Ends on Mon 8 Feb")).toHaveLength(1);
+    expect(within(notices).queryByText(/Test|Something changed/)).toBeNull();
+    fireEvent.click(within(notices).getByRole("button", { name: "Open Your free week" }));
+    await waitFor(() => expect(location.history.at(-1)).toContain("settings"));
+  });
+
   it("reads a notice from another commune there, then switches to that commune and opens it", async () => {
     vi.mocked(post).mockImplementation(async () => {
       snapshots[trip.id] = snapshotOf({ ...trip, unreadNotices: 1 }, { expenses: [ferryExpense] });

@@ -20,6 +20,13 @@ CREATE FUNCTION pg_temp.expect(p_what text, p_ok boolean) RETURNS void LANGUAGE 
 BEGIN IF p_ok IS NOT TRUE THEN RAISE EXCEPTION 'Not so: %', p_what; END IF; END;
 $$;
 
+-- The notices about plans under someone's bell, newest first.
+CREATE FUNCTION pg_temp.bell(p_user text) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT coalesce(jsonb_agg(x ORDER BY x->>'detail'), '[]') FROM public.commune_members m
+    CROSS JOIN LATERAL jsonb_array_elements(commune_private.snapshot_notifications(m.commune_id, m.user_id)) x
+    WHERE m.user_id = p_user AND m.active;
+$$;
+
 INSERT INTO neon_auth."user" (id, name, email, "emailVerified")
   SELECT 'notice-' || n, initcap(n), n || '@notice.test', n <> 'unsure' FROM unnest(ARRAY['due', 'early', 'later', 'paying', 'leaving', 'sandbox', 'unsure', 'bounces', 'newhost', 'nobody', 'member1']) n;
 
@@ -33,6 +40,11 @@ BEGIN
       AND NOT has_function_privilege(v_role, 'commune_private.plan_notice_details(uuid)', 'EXECUTE'));
   END LOOP;
 
+  PERFORM set_config('request.jwt.claims', '{"sub":"notice-due","role":"authenticated"}', true);
+  v_home := public.create_commune('Due house', 'household', 'GBP');
+  PERFORM public.create_commune('Due trip', 'trip', 'GBP');
+  UPDATE public.communes SET created_at = now() - interval '1 day' WHERE id = v_home;
+  INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (v_home, 'notice-member1', 'member');
   PERFORM pg_temp.plan('notice-due', 'trial', '49 hours');
   PERFORM pg_temp.plan('notice-early', 'trial', '55 hours');
   PERFORM pg_temp.plan('notice-later', 'trial', '7 days');
@@ -43,12 +55,21 @@ BEGIN
   PERFORM pg_temp.plan('notice-bounces', 'trial', '50 hours');
   INSERT INTO public.email_suppressions (email, reason, provider_event_id) VALUES ('bounces@notice.test', 'bounce', 'evt-notice');
 
-  PERFORM pg_temp.expect('off queues nobody', commune_private.queue_plan_notices() = 0 AND NOT EXISTS (SELECT 1 FROM commune_private.plan_notices));
+  PERFORM pg_temp.expect('off queues nobody', commune_private.queue_plan_notices() = 0 AND pg_temp.bell('notice-due') = '[]' AND NOT EXISTS (SELECT 1 FROM commune_private.plan_notices));
   UPDATE commune_private.plan_settings SET remind_hosts = true;
   PERFORM pg_temp.expect('three free weeks are nearly over', commune_private.queue_plan_notices() = 3);
   PERFORM pg_temp.expect('and only those', (SELECT array_agg(user_id ORDER BY user_id) FROM commune_private.plan_notices)
     = ARRAY['notice-bounces', 'notice-due', 'notice-unsure']);
   PERFORM pg_temp.expect('once each', commune_private.queue_plan_notices() = 0);
+
+  v := pg_temp.bell('notice-due');
+  PERFORM pg_temp.expect('one under the bell, in the first commune: ' || v::text, jsonb_array_length(v) = 1
+    AND v->0->>'kind' = 'trial-ending' AND (v->0->>'communeId')::uuid = v_home AND v->0->>'title' = 'Your free week' AND v->0->>'readAt' IS NULL
+    AND v->0->>'senderUserId' = 'notice-due' AND v->0->>'sourceId' IS NOT NULL
+    AND v->0->>'detail' = 'Ends on ' || to_char((now() + interval '49 hours') AT TIME ZONE 'Europe/London', 'Dy FMDD Mon'));
+  PERFORM pg_temp.expect('counted as unread', commune_private.unread_notice_count(v_home, 'notice-due') = 1);
+  PERFORM pg_temp.expect('nobody else sees it', pg_temp.bell('notice-member1') = '[]');
+  UPDATE public.commune_members SET active = false, left_at = now() WHERE user_id = 'notice-due' AND commune_id <> v_home;
 
   v := pg_temp.details('notice-due');
   PERFORM pg_temp.expect('says what is charged: ' || v::text, v->>'email' = 'due@notice.test' AND v->>'plan' = 'standard' AND v->>'store' = 'APP_STORE'
@@ -89,9 +110,17 @@ BEGIN
   PERFORM pg_temp.expect('one host to warn', commune_private.queue_plan_notices() = 1 AND commune_private.queue_plan_notices() = 0);
   v := pg_temp.details('notice-newhost');
   PERFORM pg_temp.expect('names both: ' || v::text, v->>'kind' = 'pausing' AND v->'communes' = '["Park Street", "Lisbon"]');
+  v := pg_temp.bell('notice-newhost');
+  PERFORM pg_temp.expect('one under the bell in each: ' || v::text, jsonb_array_length(v) = 2 AND v->0->>'kind' = 'commune-pausing'
+    AND v->0->>'title' = 'Pick a plan' AND v->0->>'detail' ~ '^Pauses on [A-Z][a-z]{2} [0-9]{1,2} [A-Z][a-z]{2}$' AND pg_temp.bell('notice-member1') = '[]');
   -- Standard covers the first, so only the second still pauses.
   PERFORM pg_temp.plan('notice-newhost', 'active', '20 days');
   PERFORM pg_temp.expect('names the one left', pg_temp.details('notice-newhost')->'communes' = '["Lisbon"]');
+  PERFORM pg_temp.expect('and only that one stays under the bell', commune_private.queue_plan_notices() = 0
+    AND jsonb_array_length(pg_temp.bell('notice-newhost')) = 1 AND (pg_temp.bell('notice-newhost')->0->>'communeId')::uuid = v_second);
+  UPDATE commune_private.plan_settings SET pause_from = NULL;
+  PERFORM pg_temp.expect('a pause called off', commune_private.queue_plan_notices() = 0 AND pg_temp.bell('notice-newhost') = '[]');
+  UPDATE commune_private.plan_settings SET pause_from = now() + interval '50 hours';
   UPDATE public.commune_members SET active = false, left_at = now() WHERE commune_id = v_second;
   PERFORM pg_temp.expect('nothing left to pause', pg_temp.details('notice-newhost') IS NULL);
 

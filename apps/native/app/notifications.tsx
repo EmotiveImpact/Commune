@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { BellOff, Settings } from "lucide-react-native";
+import { BellOff, CreditCard, Settings } from "lucide-react-native";
 import { memberName } from "../src/lib/derive";
 import { feedTime, firstName, money } from "../src/lib/format";
 import type { Notification, Snapshot } from "../src/lib/types";
@@ -13,7 +13,9 @@ import { PressScale } from "../src/ui/motion";
 import { useTheme } from "../src/ui/theme";
 import { FEATURES } from "../src/lib/features";
 
-const WORDS: Record<Notification["kind"], (name: string, amount: string, title: string) => string> = {
+type PlanKind = "trial-ending" | "commune-pausing";
+
+const WORDS: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amount: string, title: string) => string> = {
   "nudge": (name, amount, title) => `${name} nudged you about ${title}${amount ? `, ${amount}` : ""}.`,
   "chase": (name, amount, title) => `${name} reminded you about your pledge to ${title}${amount ? `, ${amount}` : ""}.`,
   "payment-reported": (name, amount, title) => `${name} says they’ve paid you ${amount} for ${title}.`,
@@ -25,7 +27,7 @@ const WORDS: Record<Notification["kind"], (name: string, amount: string, title: 
 };
 
 /** What happened, in a few words under the bill's name, so the button fits on the right. */
-const SHORT: Record<Notification["kind"], (name: string, amount: string) => string> = {
+const SHORT: Record<Exclude<Notification["kind"], PlanKind>, (name: string, amount: string) => string> = {
   "nudge": (name) => `${name} nudged you`,
   "chase": (name) => `${name} reminded you`,
   "payment-reported": (name, amount) => `Sent by ${name}${amount ? ` · ${amount}` : ""}`,
@@ -35,6 +37,9 @@ const SHORT: Record<Notification["kind"], (name: string, amount: string) => stri
   "expense-corrected": (name) => `${name} corrected it`,
   "expense-voided": (name) => `${name} voided it`,
 };
+
+/** A notice about your own plan rather than something another person did. */
+const aboutPlan = (kind: Notification["kind"]): kind is PlanKind => kind === "trial-ending" || kind === "commune-pausing";
 
 type Item = { snapshot: Snapshot; item: Notification };
 
@@ -69,6 +74,7 @@ export default function Notifications() {
 
   function open({ item }: Item): (() => void) | undefined {
     if (item.kind === "chase") return () => router.push("/funds");
+    if (aboutPlan(item.kind)) return () => router.push("/plan");
     return item.expenseId ? () => router.push(`/expense/${item.expenseId}`) : undefined;
   }
   function action({ snapshot, item }: Item) {
@@ -81,6 +87,7 @@ export default function Notifications() {
       }
     }
     if (item.kind === "chase") return <Button size="sm" variant="secondary" label="Open Funds" onPress={() => router.push("/funds")} />;
+    if (aboutPlan(item.kind)) return <Button size="sm" variant="secondary" label="Open" accessibilityLabel="Open your plan" onPress={() => router.push("/plan")} />;
     if (item.expenseId) return <Button size="sm" variant="secondary" label="Open" onPress={() => router.push(`/expense/${item.expenseId}`)} />;
     return null;
   }
@@ -92,14 +99,15 @@ export default function Notifications() {
       const title = item.title ?? snapshot.expenses.find((expense) => expense.id === item.expenseId || expense.shares.some((share) => share.id === item.sourceId))?.title ?? "an expense";
       const next = action(entry);
       return <Row key={item.id} first={index === 0} onPress={open(entry)}
-        accessibilityLabel={WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
+        accessibilityLabel={aboutPlan(item.kind) ? `${title}. ${item.detail}.` : WORDS[item.kind]?.(name, amount, title) ?? item.detail ?? "Something changed."}
         left={<View>
-          <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />
+          {aboutPlan(item.kind) ? <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><CreditCard size={18} color={c.onSettled} /></View>
+            : <Avatar name={memberName(snapshot, item.senderUserId)} size={40} />}
           {!fresh.has(item.id) ? null : <View accessibilityLabel="New" style={{ position: "absolute", top: -1, right: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: c.dot, borderWidth: 2, borderColor: c.surface }} />}
         </View>}
         title={<T kind="body" lines={1} style={{ fontSize: 15, lineHeight: 20, fontWeight: fresh.has(item.id) ? "600" : "500" }}>{title}</T>}
         meta={<View style={{ maxWidth: "100%", flexShrink: 1 }}>
-          <T kind="label" lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{SHORT[item.kind]?.(name, amount) ?? item.detail ?? "Something changed"}</T>
+          <T kind="label" lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{(aboutPlan(item.kind) ? null : SHORT[item.kind]?.(name, amount)) ?? item.detail ?? "Something changed"}</T>
           <T kind="label" muted lines={1} style={{ fontSize: 12.5, lineHeight: 17 }}>{snapshot.commune.name} · {feedTime(item.createdAt, today)}</T>
         </View>}
         right={next ? <View style={{ alignSelf: "center" }}>{next}</View> : undefined} />;

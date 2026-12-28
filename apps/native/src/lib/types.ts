@@ -103,7 +103,9 @@ export type ReminderTarget = {
 export type Notification = {
   id: string;
   kind: "nudge" | "chase" | "receipt-reversed" | "expense-corrected" | "expense-voided"
-    | "payment-reported" | "payment-confirmed" | "payment-declined";
+    | "payment-reported" | "payment-confirmed" | "payment-declined"
+    /** About the reader's own plan (0055): `title` and `detail` say it all. */
+    | "trial-ending" | "commune-pausing";
   sourceId: string;
   amountMinor: number | null;
   communeId: string;

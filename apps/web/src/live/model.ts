@@ -243,7 +243,9 @@ export type Notification = {
    * changes someone else made to the reader's own pledge (sourceId is the pledge).
    */
   kind: "nudge" | "chase" | "receipt-reversed" | "expense-corrected" | "expense-voided"
-    | "payment-reported" | "payment-confirmed" | "payment-declined" | "pledge-changed" | "pledge-cancelled";
+    | "payment-reported" | "payment-confirmed" | "payment-declined" | "pledge-changed" | "pledge-cancelled"
+    /** About the reader's own plan (0055): `title` and `detail` say it all. */
+    | "trial-ending" | "commune-pausing";
   sourceId: string;
   amountMinor: number | null;
   communeId: string;

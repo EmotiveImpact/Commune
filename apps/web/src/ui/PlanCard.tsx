@@ -41,6 +41,11 @@ const LINKS = {
  */
 export const PLANS_OPEN = Boolean(LINKS.withFreeWeek?.trim());
 
+/** Lands on the plan card once Settings is up: it sits partway down. */
+export function showYourPlan() {
+  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("your-plan")?.scrollIntoView({ block: "center" })));
+}
+
 /**
  * Settings' plan card. Commune never takes the payment: "Start" opens
  * RevenueCat's payment page, and the plan shows here once the store's event

@@ -1,4 +1,4 @@
--- Tells a host by email, two days before, that
+-- Tells a host by email and under the bell in both apps, two days before, that
 --   'trial_ending'  their free week is about to become a paid month; or
 --   'pausing'       a commune of theirs that no plan covers is about to pause
 --                   (0054's pause_from is coming, on the week payments open).
@@ -10,6 +10,11 @@
 -- The email worker asks for due notices whenever it sweeps, which is at least
 -- every six hours, and sends them (apps/reminder-worker/src/planNotices.ts).
 -- Looking 54 hours ahead therefore gives every host 48 hours or more.
+--
+-- The notice under the bell is an ordinary row in public.notifications, in the
+-- commune it is about: the host's first for a free week, each one that would
+-- pause for a pause. A phone with the app also shows its own notification
+-- (apps/native/src/lib/planReminder.ts), which needs nothing from here.
 --
 -- One notice per host for each date: a free week that is extended gets one for
 -- its new date. Both are about the host's own plan and money, so turning
@@ -38,7 +43,36 @@ CREATE TABLE commune_private.plan_notices (
 );
 REVOKE ALL ON commune_private.plan_notices FROM PUBLIC;
 
--- Adds the notices that have come due. Returns how many. Safe to run at any
+-- Two more kinds of notice. They are about the reader's own plan, so the actor
+-- is the reader; `detail` is the date in words.
+ALTER TABLE public.notifications DROP CONSTRAINT notifications_source_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_source_check CHECK (
+  (reminder_id IS NOT NULL AND notice_kind IS NULL)
+  OR (reminder_id IS NULL AND expense_id IS NOT NULL AND actor_user_id IS NOT NULL AND notice_kind IN
+    ('receipt_reversed', 'expense_corrected', 'expense_voided', 'payment_reported', 'payment_confirmed', 'payment_declined'))
+  OR (reminder_id IS NULL AND expense_id IS NULL AND commitment_id IS NOT NULL AND actor_user_id IS NOT NULL
+    AND notice_kind IN ('pledge_changed', 'pledge_cancelled'))
+  OR (reminder_id IS NULL AND expense_id IS NULL AND commitment_id IS NULL AND actor_user_id = recipient_user_id AND detail IS NOT NULL
+    AND notice_kind IN ('trial_ending', 'commune_pausing')));
+
+-- As before, with a title for those two and never an empty source.
+CREATE OR REPLACE FUNCTION commune_private.snapshot_notifications(p_commune_id uuid, p_actor text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',n.id,'communeId',n.commune_id,
+      'kind',coalesce(r.kind,replace(n.notice_kind,'_','-')),'sourceId',coalesce(r.source_id,n.expense_id,n.commitment_id,n.id),
+      'amountMinor',coalesce(r.amount_minor,n.amount_minor),'senderUserId',coalesce(r.sender_user_id,n.actor_user_id),
+      'expenseId',n.expense_id,'title',coalesce(e.title,pf.name,CASE n.notice_kind WHEN 'trial_ending' THEN 'Your free week' WHEN 'commune_pausing' THEN 'Pick a plan' END),
+      'detail',n.detail,'createdAt',n.created_at,'readAt',n.read_at) ORDER BY n.created_at DESC),'[]'::jsonb)
+    FROM (SELECT * FROM public.notifications x WHERE x.commune_id=p_commune_id AND x.recipient_user_id=p_actor
+      ORDER BY x.read_at IS NULL DESC, x.created_at DESC LIMIT 100) n LEFT JOIN public.reminders r ON r.id=n.reminder_id
+    LEFT JOIN public.expenses e ON e.id=n.expense_id
+    LEFT JOIN public.fund_commitments pc ON pc.id=n.commitment_id LEFT JOIN public.funds pf ON pf.id=pc.fund_id
+    WHERE n.commune_id=p_commune_id AND n.recipient_user_id=p_actor;
+$$;
+
+-- Adds the notices that have come due, each by email and under the bell. Returns how many. Safe to run at any
 -- time and by two sweeps at once.
 CREATE FUNCTION commune_private.queue_plan_notices()
 RETURNS integer LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
@@ -50,17 +84,36 @@ DECLARE
 BEGIN
   SELECT * INTO v_settings FROM commune_private.plan_settings;
   IF NOT v_settings.remind_hosts THEN RETURN 0; END IF;
-  INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
-    SELECT h.user_id, 'trial_ending', h.period_ends_at FROM commune_private.host_plans h
-    WHERE h.status = 'trial' AND NOT h.sandbox AND h.period_ends_at > now() AND h.period_ends_at <= now() + v_ahead
-    ON CONFLICT (user_id, kind, due_at) DO NOTHING;
-  GET DIAGNOSTICS v_trials = ROW_COUNT;
-  IF v_settings.pause_from > now() AND v_settings.pause_from <= now() + v_ahead THEN
+  WITH due AS (
     INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
-      SELECT DISTINCT commune_private.commune_host(c.id), 'pausing', v_settings.pause_from FROM public.communes c
+      SELECT h.user_id, 'trial_ending', h.period_ends_at FROM commune_private.host_plans h
+      WHERE h.status = 'trial' AND NOT h.sandbox AND h.period_ends_at > now() AND h.period_ends_at <= now() + v_ahead
+      ON CONFLICT (user_id, kind, due_at) DO NOTHING
+      RETURNING user_id, due_at
+  ), told AS (
+    INSERT INTO public.notifications (commune_id, recipient_user_id, actor_user_id, notice_kind, detail)
+      SELECT h.commune_id, d.user_id, d.user_id, 'trial_ending', 'Ends on ' || to_char(d.due_at AT TIME ZONE 'Europe/London', 'Dy FMDD Mon')
+      FROM due d CROSS JOIN LATERAL commune_private.host_communes(d.user_id) h WHERE h.place = 1
+  )
+  SELECT count(*) INTO v_trials FROM due;
+  -- A commune that is covered after all, or a pause called off or begun, needs no warning.
+  DELETE FROM public.notifications n WHERE n.notice_kind = 'commune_pausing'
+    AND (v_settings.pause_from IS NULL OR v_settings.pause_from <= now() OR commune_private.uncovered_reason(n.commune_id) IS NULL);
+  IF v_settings.pause_from > now() AND v_settings.pause_from <= now() + v_ahead THEN
+    WITH uncovered AS MATERIALIZED (
+      SELECT c.id, commune_private.commune_host(c.id) AS host FROM public.communes c
       WHERE commune_private.commune_host(c.id) IS NOT NULL AND commune_private.uncovered_reason(c.id) IS NOT NULL
-      ON CONFLICT (user_id, kind, due_at) DO NOTHING;
-    GET DIAGNOSTICS v_pauses = ROW_COUNT;
+    ), due AS (
+      INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
+        SELECT DISTINCT host, 'pausing', v_settings.pause_from FROM uncovered
+        ON CONFLICT (user_id, kind, due_at) DO NOTHING
+        RETURNING user_id, due_at
+    ), told AS (
+      INSERT INTO public.notifications (commune_id, recipient_user_id, actor_user_id, notice_kind, detail)
+        SELECT u.id, d.user_id, d.user_id, 'commune_pausing', 'Pauses on ' || to_char(d.due_at AT TIME ZONE 'Europe/London', 'Dy FMDD Mon')
+        FROM due d JOIN uncovered u ON u.host = d.user_id
+    )
+    SELECT count(*) INTO v_pauses FROM due;
   END IF;
   RETURN v_trials + v_pauses;
 END;
@@ -129,6 +182,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION commune_private.snapshot_notifications(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.queue_plan_notices() FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.plan_notice_details(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION commune_private.prune_delivery_records() FROM PUBLIC;

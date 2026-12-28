@@ -438,7 +438,7 @@ export function Trial() {
         <View style={{ position: "absolute", left: 15, top: 14, bottom: 14, width: 3, borderRadius: 2, backgroundColor: O.outline }} />
         <Animated.View style={[{ position: "absolute", left: 15, top: 14, width: 3, borderRadius: 2, backgroundColor: O.action }, fillStyle]} />
         <St i={1}><Step lit={lit >= 1} Icon={Lock} when={`Today · ${shortDate(today)}`} title="Everything unlocked" body={`Set up ${flow.communeOrDefault}, bring people in, split the first bill.`} /></St>
-        <St i={2}><Step lit={lit >= 2} Icon={Bell} when={shortDate(addDays(today, 5))} title="We remind you" body="An email two days before anything is charged." /></St>
+        <St i={2}><Step lit={lit >= 2} Icon={Bell} when={shortDate(addDays(today, 5))} title="We remind you" body="An email and a notification two days before anything is charged." /></St>
         <St i={3}><Step lit={lit >= 3} Icon={CardIcon} when={shortDate(addDays(today, 7))} title={`${plan.n} starts, ${price} a month`} body={`Cancel in ${STORE} before then and you pay nothing.`} /></St>
       </View>
     </View>

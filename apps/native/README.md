@@ -26,6 +26,8 @@ experiments.
   Commune never moves money.
 - **Confirm or "Not received"**, **Nudge**, **Mark done**, **Add an expense**
   (split equally), **How people pay you** (add, change, remove), notifications.
+- **The free week**: two days before it ends the phone shows its own
+  notification, set on the phone when the week starts (`src/lib/planReminder.ts`).
 
 Adding and editing bills (split equally or by amount), invitations, new
 communes, chores and notes all work on the phone too. A receipt can be scanned

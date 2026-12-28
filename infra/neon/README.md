@@ -144,10 +144,11 @@ plan covers it. `commune_plan` gains `paused`, and refusals are 42501 with
 words both apps already show. Switch on 0055's
 notices first. Depends on 0053. Test: `tests/pause_without_plan.sql`.
 
-The two-day notices, **0055**: an email to a host two days or more before
-their free week becomes a paid month, and before a commune of theirs that no
-plan covers pauses. **Switched off** too. With the email worker released from
-the same code, as the owner and before payments open:
+The two-day notices, **0055**: an email to a host, and a notice under the bell
+in both apps, two days or more before their free week becomes a paid month, and
+before a commune of theirs that no plan covers pauses. **Switched off** too.
+With the email worker and web app released from the same code, as the owner and
+before payments open:
 
 ```sql
 UPDATE commune_private.plan_settings SET remind_hosts = true;
@@ -157,7 +158,10 @@ The worker asks for due notices each time it sweeps (every six hours at
 least), so they go 48 to 54 hours ahead. They are about the host's own money,
 so turning reminder emails off does not stop them. Store sandbox purchases get
 none, so a TestFlight free week sends nothing. An older worker or database
-carries on without them. Depends on 0054. Tests: `tests/plan_notices.sql`, and
+carries on without them. The phone app also sets a notification of its own when
+a free week starts (`apps/native/src/lib/planReminder.ts`); that needs no server
+and this switch does not control it. It starts with the first build that has a
+store key. Depends on 0054. Tests: `tests/plan_notices.sql`, and
 `tests/plan-notices.mjs` and `tests/plan-emails.mjs` in `apps/reminder-worker`.
 
 **What is live.** The hosted database (Neon project `commune`) has every

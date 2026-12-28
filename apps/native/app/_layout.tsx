@@ -12,6 +12,7 @@ import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
 import { BillingProvider } from "../src/billing";
 import { ConfirmProvider } from "../src/ui/confirm";
+import { PlanReminder } from "../src/ui/planReminder";
 import { HeroFlight } from "../src/ui/hero";
 import { ToastProvider } from "../src/ui/toast";
 import { LockGate } from "../src/ui/lock";
@@ -90,6 +91,7 @@ function Screens() {
   return <>
     <StatusBar style="light" />
     <PayReturn />
+    <PlanReminder />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
