@@ -119,6 +119,37 @@ async function dispatchInvitationEmail(token: unknown): Promise<{ status: "sent"
   return { status: "sent" };
 }
 
+// The email worker, as the signed-in person. Null when this build has none.
+async function askWorker(path: string, init: RequestInit): Promise<Response | null> {
+  if (!reminderFunctionUrl) return null;
+  const endpoint = new URL(reminderFunctionUrl);
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return null;
+  endpoint.pathname = path;
+  const session = await db().auth.getSession();
+  const token = session.data?.session?.token;
+  if (session.error || !token) throw new ApiError("Sign in again to do this.", 401);
+  return fetch(endpoint, { ...init, headers: { Authorization: `Bearer ${token}` } });
+}
+
+/** One of the operator functions of 0057 and 0058, by name (live/operators.ts). */
+export async function callOperatorFunction(name: string, args: Record<string, unknown>): Promise<unknown> {
+  await requireUser();
+  return unwrap(await db().rpc(name, args));
+}
+
+/** Sends the emails that call queued. Best effort: the worker's timer sends any that this misses. */
+export async function sendOperatorEmails(): Promise<void> {
+  const response = await askWorker("/dispatch-operator", { method: "POST", signal: AbortSignal.timeout(20_000) });
+  if (response && !response.ok) console.warn(`Operator email dispatch returned HTTP ${response.status}`);
+}
+
+export async function homeFileRequest(id: string, bytes?: Blob): Promise<Response> {
+  await requireUser();
+  const response = await askWorker(`/files/${id}`, { method: bytes ? "PUT" : "GET", body: bytes, signal: AbortSignal.timeout(60_000) });
+  if (!response) throw new ApiError("Photos and files are not switched on yet.", 503);
+  return response;
+}
+
 type Row = Record<string, unknown>;
 function rows(value: unknown): Row[] { return Array.isArray(value) ? value as Row[] : []; }
 function str(value: unknown): string { return typeof value === "string" ? value : ""; }

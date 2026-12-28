@@ -1,9 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { changePassword, codeSignIn, createAccount, getUser, login, logout, logoutOthers, rename, setSessionCookie, type User } from "./auth.js";
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
+import { type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
 import { invitationEmailSetting } from "./invitation-email.js";
 
 const host = "127.0.0.1";
@@ -1167,6 +1171,57 @@ route("POST", /^\/api\/client-reports$/, async (req, res) => {
       words(input.stack), figure(input.lcpMs, "lcpMs"), figure(input.inpMs, "inpMs"), figure(input.cls, "cls")]));
   send(res, { stored: result.rows[0].stored });
 });
+
+// Operators, and what passes between them and the homes they pay for (0057 and
+// 0058). The hosted app calls these functions through Neon's Data API by name;
+// this stands in for it, for these functions only. The database checks every
+// value, and the caller is only ever the signed-in session.
+const OPERATOR_FUNCTIONS = new Set([
+  "start_operator", "operator_checks", "decide_operator", "invite_operator_staff", "withdraw_operator_staff_invite",
+  "answer_operator_staff_invite", "change_operator_staff", "mark_operator_seen", "add_operator_homes", "remove_operator_home",
+  "invite_to_homes", "change_operator_home", "move_operator_home", "operator_account", "my_home_invites",
+  "answer_home_invite", "my_home", "set_lives_here", "leave_landlord", "landlord_of_link",
+  "new_home_file", "send_home_repair", "change_home_repair", "answer_home_repair", "ask_home_visit",
+  "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
+  "operator_work", "my_home_work",
+]);
+route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
+  const name = match[1];
+  if (!OPERATOR_FUNCTIONS.has(name)) throw new ApiError(404, "Not found");
+  const input = Object.entries(await body(req));
+  if (!input.every(([key]) => /^p_[a-z_]{1,40}$/.test(key))) throw new ApiError(400, "Invalid arguments");
+  const result = await userAction(req, (client) => client.query(
+    `SELECT public.${name}(${input.map(([key], index) => `${key} => $${index + 1}`).join(", ")}) AS value`,
+    input.map(([, value]) => value !== null && typeof value === "object" && !(Array.isArray(value) && value.every((item) => typeof item === "string"))
+      ? JSON.stringify(value) : value)));
+  // void comes back as an empty string.
+  send(res, { value: result.rows[0].value === "" ? null : result.rows[0].value });
+});
+
+// Their photos and documents: the email worker's own code, with a folder on
+// this machine standing in for the private bucket. Emptied by the system.
+const filesFolder = join(tmpdir(), `commune-home-files-${port}`);
+const folderStore: FileStore = {
+  get: async (key) => readFile(join(filesFolder, key)).then((bytes) => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer }), () => null),
+  put: async (key, value) => { await mkdir(filesFolder, { recursive: true, mode: 0o700 }); await writeFile(join(filesFolder, key), value, { mode: 0o600 }); },
+};
+for (const method of ["GET", "PUT"]) {
+  route(method, /^\/api(\/files\/[0-9a-f-]{36})$/, async (req, res, match) => {
+    const user = await actor(req);
+    const id = fileId(match[1]);
+    if (!id) throw new ApiError(404, "File not found");
+    const parts: Buffer[] = [];
+    let size = 0;
+    if (method === "PUT") for await (const chunk of req as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > 10 * 1024 * 1024) throw new ApiError(413, "That file is too big");
+      parts.push(chunk);
+    }
+    const answer = await homeFile(pool, folderStore, new Request(`http://${host}${match[1]}`, { method, ...(method === "PUT" ? { body: new Uint8Array(Buffer.concat(parts)) } : {}) }), id, user.id, {});
+    res.writeHead(answer.status, Object.fromEntries(answer.headers));
+    res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+}
 
 function normalizedError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

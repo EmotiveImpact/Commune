@@ -33,7 +33,7 @@ function words(mail: OperatorEmail): Words {
         subject: `${operator} would like to pay for Commune in your home`,
         lines: [
           `${operator} looks after ${safe(mail.reference)}. They would like to pay for Commune, the app where the people in a home share bills, chores and plans.${mail.startsOn ? ` It starts on ${day(mail.startsOn)}, the day you move in.` : ""}`,
-          `They would see who lives in the home, and any repair you send them. They never see your bills, payments, chores, notes or messages. You can say no, and nobody is told.`,
+          `They would see who lives in the home, and any repair you send them. They never see your bills, payments, chores, notes or messages. You can say no, and they are never told why.`,
         ],
         action: "See the invitation", path: "/your-home",
         footer: `Sign in with this email address to answer. The invitation runs out on ${day(mail.expiresAt)}. If you weren’t expecting it, you can ignore this email.`,

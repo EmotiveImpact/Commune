@@ -16,6 +16,8 @@ import { usePageTitle } from "./shell/pageTitle";
 
 // The signed-in app, so that the sign-in pages do not download every screen.
 const ProductShell = lazyComponent(() => import("./shell/ProductShell").then((m) => m.ProductShell));
+// The account of a landlord or letting agent, which few people ever open.
+const OperatorApp = lazyComponent(() => import("./operators/OperatorApp").then((m) => m.OperatorApp));
 
 export function App() {
   return (
@@ -71,6 +73,9 @@ export function App() {
       <Route path="/terms">
         <PageTitle title="Terms of use" />
         <TermsPage />
+      </Route>
+      <Route path="/operators/*?">
+        <AuthenticatedOnly><Suspense fallback={null}><OperatorApp /></Suspense></AuthenticatedOnly>
       </Route>
       <Route path="/onboard">
         <PageTitle title="Name your commune" />

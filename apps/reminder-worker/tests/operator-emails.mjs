@@ -12,7 +12,7 @@ test("an invitation says who pays, what they see, and that a no is private", () 
   assert.equal(subject, "Maple Housing would like to pay for Commune in your home");
   assert.match(text, /They would see who lives in the home/);
   assert.match(text, /never see your bills, payments, chores, notes or messages/);
-  assert.match(text, /You can say no, and nobody is told/);
+  assert.match(text, /You can say no, and they are never told why/);
   assert.match(text, /runs out on Monday 8 February/);
   assert.match(html, /href="https:\/\/app\.example\.test\/your-home"/);
   assert.match(renderOperatorEmail(mail("home_invite", { reference: "x", expiresAt: "2027-02-08T12:00:00Z", startsOn: "2027-02-05" }), APP).text, /starts on Friday 5 February/);
