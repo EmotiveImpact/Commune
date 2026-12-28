@@ -2039,7 +2039,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (commune !== hubId) setHubId(commune);
     const here = shownRef.current;
     const win = isWindowId(target) ? target : null;
-    const dest: ScreenId = win ? WINDOW_PAGE[win] ?? here.screen ?? "home"
+    // Add a bill opens over the page you are on, so Cancel leaves you there.
+    const under = win === "add-expense" ? here.screen : null;
+    const dest: ScreenId = win ? under ?? WINDOW_PAGE[win] ?? here.screen ?? "home"
       : target === "home-empty" ? "home" : target === "hub-empty" ? "hub"
         : target === "expenses-empty" ? "expenses" : target === "settle-even" ? "settle" : target as ScreenId;
     const record = win === "expense" || win === "expense-paid" || win === "pay" ? opts?.expense

@@ -153,14 +153,26 @@ describe("page structure and focus after moving", () => {
   it("lets a window opened on another page keep focus, and only takes focus back if it would be lost", async () => {
     mount("/hub");
     await screen.findByRole("heading", { name: "This Hub", level: 1 });
-    act(() => app.go("add-expense"));
-    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
-    expect(screen.getByRole("heading", { name: "Expenses", level: 1 })).toBeTruthy();
+    act(() => app.go("note-new"));
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+    expect(screen.getByRole("heading", { name: "Notes", level: 1 })).toBeTruthy();
     expect(dialog.contains(document.activeElement)).toBe(true);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a note" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Notes", level: 1 })));
+  });
+
+  it("gives focus back to the button Add a bill was opened from", async () => {
+    mount("/");
+    const add = await within(await screen.findByRole("banner")).findByRole("button", { name: "Add a bill" });
+    add.focus();
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "Add a bill" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a bill" })).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Expenses", level: 1 })));
+    expect(document.activeElement).toBe(add);
   });
 
   it("marks the current phone tab as the current page", async () => {
