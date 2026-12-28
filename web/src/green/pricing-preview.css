@@ -1,0 +1,58 @@
+/* Only the opt-in page imports this file. Use the site's own plan cards,
+   type, buttons, photo treatment, spacing and mobile navigation. */
+.pp .t-pricing { padding-block: clamp(32px, 4vw, 64px); }
+.pp .l-section-heading { margin-bottom: 28px; }
+.pp .l-section-heading .l-eyebrow { margin-bottom: 12px; }
+.pp .l-section-heading > p { color: #485b58; max-width: 350px; }
+.pp .pp-plans { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 0; padding: 0; overflow: visible; }
+.pp .t-plan { min-width: 0; padding: clamp(20px, 2.2vw, 32px); }
+.pp .t-plan__top p { min-height: 0; line-height: 1.4; }
+.pp .t-plan__price { margin-top: 26px; flex-wrap: wrap; }
+.pp .t-plan__price span { font-size: clamp(42px, 4.4vw, 64px); }
+.pp .t-plan ul { margin: 22px 0 12px; padding-top: 20px; gap: 10px; line-height: 1.4; }
+.pp .pp-example { font-size: 15px; line-height: 1.5; margin: 0 0 24px; }
+.pp .t-plan:not(.t-plan--navy) :is(.pp-example, .t-plan__top p, .t-plan__price small) { color: #50606a; }
+.pp .t-plan--navy .pp-example { color: #d8e0ea; }
+.pp-operators { display: grid; grid-template-columns: 22% 1fr auto; gap: clamp(18px, 2.4vw, 40px); align-items: center; padding: 10px 30px 10px 10px; background: var(--green); border-radius: 27px; margin-top: 18px; }
+.pp-operators img { border-radius: 20px; min-height: 210px; height: 100%; }
+.pp-operators > div { padding-block: 18px; }
+.pp-operators .l-eyebrow { margin-bottom: 9px; }
+.pp-operators h3 { font-size: clamp(25px, 2.1vw, 34px); line-height: 1.1; }
+.pp-operators p, .pp-operators summary { margin-top: 10px; font-size: 14px; line-height: 1.52; }
+.pp-operators summary { cursor: pointer; font-weight: 550; }
+.pp .pp-columns { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8%; }
+.pp .pp-columns p, .pp .l-faq__layout > div:first-child p { max-width: 430px; margin-top: 18px; font-size: 16px; line-height: 1.6; color: #485b58; }
+.pp .pp-demo { border-radius: 26px; background: #f2efea; padding: clamp(20px, 3vw, 44px); }
+.pp-demo .l-billing { width: fit-content; }
+.pp-demo button { min-height: 44px; font-size: 14px; padding-inline: 16px; }
+.pp-meter, .pp-labels { display: flex; gap: 3px; margin: 28px 0 12px; }
+.pp-meter span { background: var(--navy); height: 22px; border-radius: 5px; }
+.pp-labels { margin: 0 0 24px; justify-content: space-between; font-size: 15px; }
+.pp-labels span::before { display: inline-block; content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--navy); margin-right: 6px; }
+.pp-meter span:nth-child(2), .pp-labels span:nth-child(2)::before { background: #43775c; }
+.pp-meter span:nth-child(3), .pp-labels span:nth-child(3)::before { background: #be634a; }
+.pp-demo label { font-size: 14px; }
+.pp-demo input { display: block; width: 100%; accent-color: var(--navy); margin: 6px 0 0; min-height: 42px; }
+@media (max-width: 960px) {
+  .pp-operators { grid-template-columns: 1fr auto; padding: 24px; }
+  .pp-operators img { display: none; }
+  .pp-operators > div { padding: 0; }
+  .pp .t-plan__price small { font-size: 13px; }
+}
+@media (max-width: 800px) {
+  .pp :is(#plans, #operators, #places, #collective) { scroll-margin-top: calc(var(--bar, 68px) + 8px); }
+  .pp .pp-plans, .pp .pp-columns, .pp .pp-operators { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .pp .l-section-heading { display: block; }
+  .pp .l-section-heading > p { margin-top: 12px; }
+  .pp .pp-columns { gap: 24px; }
+  .pp .t-plan { padding: 24px; }
+  .pp .t-plan__price { margin-top: 18px; }
+  .pp .t-plan__price span { font-size: 48px; }
+  .pp .pp-operators { padding: 9px 9px 22px; }
+  .pp .pp-operators img { display: block; height: 170px; min-height: 0; }
+  .pp-operators > div { padding: 6px 14px; }
+  .pp-operators .l-button { margin-inline: 14px; }
+  .pp .l-hero__actions { flex-wrap: wrap; gap: 16px; }
+  .pp-demo button { padding-inline: 12px; font-size: 12px; }
+  .pp-labels { font-size: 13px; flex-wrap: wrap; }
+}

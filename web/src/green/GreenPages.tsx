@@ -16,7 +16,7 @@ const nav: Array<[string, string, GreenPage | 'journal']> = [
 ];
 
 /** The inset photo card every page opens with, the homepage hero's shape and type. */
-function Hero({ page, eyebrow, title, copy, photo, pos = 'center', alt, children }: { page: GreenPage; eyebrow: string; title: ReactNode; copy: string; photo: string; pos?: string; alt: string; children?: ReactNode }) {
+export function Hero({ page, eyebrow, title, copy, photo, pos = 'center', alt, children }: { page: GreenPage; eyebrow: string; title: ReactNode; copy: string; photo: string; pos?: string; alt: string; children?: ReactNode }) {
   const [menu, setMenu] = useState(false);
   return <section className="l-hero g-hero" aria-labelledby="page-title">
     <div className="l-hero__scenes"><img className="l-hero__image is-active" src={photo} alt={alt} style={{ objectPosition: pos }} fetchPriority="high" /></div>
