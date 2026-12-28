@@ -106,7 +106,6 @@ function Screens() {
   return <>
     <StatusBar style="light" />
     <PayReturn />
-    <RefusedNote />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
@@ -156,7 +155,7 @@ function Screens() {
       <Stack.Screen name="receipt-photo/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
     </Stack>
     <HeroFlight />
-    <LockGate />
+    <LockGate><RefusedNote /></LockGate>
   </>;
 }
 

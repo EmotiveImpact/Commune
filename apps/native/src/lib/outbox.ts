@@ -11,8 +11,12 @@ export type ExpenseCommand = {
 };
 export type ReportCommand = { amountMinor: number; sentOn: string; reference: string | null; requestId: string };
 
-/** The account that made the record. Only that account may send it: anyone else would be refused, and the record lost. */
-type Made = { account?: string };
+type Made = {
+  /** The account that made the record. Only that account may send it: anyone else would be refused, and the record lost. */
+  account?: string;
+  /** Why the server said no. The record is never sent again, and stays only until the person who made it has been told. */
+  refused?: string;
+};
 
 export type Queued = Made & (
   | { id: string; kind: "report"; communeId: string; shareId: string; input: ReportCommand; label: string }
@@ -47,6 +51,18 @@ export function isNetworkError(cause: unknown): boolean {
 /** The records this account made on this phone. */
 export function ownQueue(list: Queued[], accountId: string | null | undefined): Queued[] {
   return accountId ? list.filter((item) => !item.account || item.account === accountId) : [];
+}
+
+/** The records still to be sent. */
+export const toSend = (list: Queued[]): Queued[] => list.filter((item) => item.refused == null);
+
+/** The records the server said no to, which nobody has been told about yet. */
+export const turnedDown = (list: Queued[]): Array<{ label: string; reason: string }> =>
+  list.flatMap((item) => (item.refused == null ? [] : [{ label: item.label, reason: item.refused }]));
+
+/** How long to wait before trying again, longer after each try that didn't get through. */
+export function retryAfter(tries: number): number {
+  return [5_000, 15_000, 60_000][tries] ?? 300_000;
 }
 
 /**

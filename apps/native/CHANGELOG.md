@@ -7,6 +7,17 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
+## Next build, not sent yet
+
+- **A record that couldn't be sent tries again by itself**, after 5 seconds, then 15, a minute and every five minutes,
+  and when the app comes back into view. In build 56 it could sit on "Sending…" after Commune's server had trouble.
+- **A record Commune turned down is kept until its owner has seen why.** With the app lock on, the note could come and go
+  behind the lock.
+- **Two people sharing a phone** no longer see each other's receipt photos on a bill they share. Each gets their own back
+  when they sign in again, and so does a request to join a commune.
+- **Going to a sample build and back** keeps a bill that was still waiting to send. It is put aside, and used to be cleared.
+- Tests 283.
+
 ## Build 56, 28 December
 
 The first build on real accounts, sent on the owner's yes of 28 December. Before it went, the app's own client ran a

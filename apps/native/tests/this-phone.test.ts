@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
-import { SAMPLE_WORLD, TIED_STORES, settleWorld, someoneElse, worldOf } from "../src/lib/thisPhone";
+import { SAMPLE_WORLD, TIED_STORES, changeHands, settleWorld, someoneElse, worldOf } from "../src/lib/thisPhone";
 import { readPrefs } from "../src/lib/prefsStore";
 
 function phone(start: Record<string, string> = {}) {
@@ -11,7 +11,7 @@ function phone(start: Record<string, string> = {}) {
     kept,
     getItem: async (key: string) => kept.get(key) ?? null,
     setItem: async (key: string, value: string) => { kept.set(key, value); },
-    multiRemove: async (keys: readonly string[]) => { for (const key of keys) kept.delete(key); },
+    removeItem: async (key: string) => { kept.delete(key); },
   };
 }
 const live = worldOf({ authUrl: "https://auth.example/neondb/auth/" });
@@ -52,6 +52,32 @@ describe("what a phone remembers", () => {
     const same = used();
     expect(await settleWorld(SAMPLE_WORLD, same)).toBe(false);
     expect(same.kept.has("commune.opening.v1")).toBe(true);
+  });
+
+  it("keeps a bill waiting to send through a visit to the sample build", async () => {
+    const store = phone({ "commune.world.v1": live, "commune.outbox.v1": "a £32 bill" });
+    await settleWorld(SAMPLE_WORLD, store);
+    expect(store.kept.has("commune.outbox.v1")).toBe(false);
+    store.kept.set("commune.outbox.v1", "a sample bill");
+    await settleWorld(live, store);
+    expect(store.kept.get("commune.outbox.v1")).toBe("a £32 bill");
+  });
+
+  it("puts one person's receipts aside for the next, and brings them back", async () => {
+    const store = phone({ receipts: "Host's" });
+    await changeHands(["receipts"], "host", "mate", store);
+    expect(store.kept.has("receipts")).toBe(false);
+    store.kept.set("receipts", "Mate's");
+    await changeHands(["receipts"], "mate", "host", store);
+    expect(store.kept.get("receipts")).toBe("Host's");
+    // The last account was deleted, so the phone belongs to nobody.
+    store.kept.delete("receipts");
+    await changeHands(["receipts"], null, "mate", store);
+    expect(store.kept.get("receipts")).toBe("Mate's");
+    // Kept before accounts were noted: the first to sign in takes them.
+    const old = phone({ receipts: "Mine" });
+    await changeHands(["receipts"], null, "host", old);
+    expect(old.kept.get("receipts")).toBe("Mine");
   });
 
   it("knows a second person on the same phone", () => {
