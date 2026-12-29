@@ -229,6 +229,7 @@ export function logLine({ kind, home, detail, by }: LogEntry): string {
     case "staff_joined": return `${person} joined the team`;
     case "staff_changed": return `${person} changed what ${detail} can do`;
     case "staff_left": return `${detail} left the team`;
+    case "staff_owner": return `${detail} is now an owner`;
     default: return home ? `${home} changed` : "Something changed";
   }
 }

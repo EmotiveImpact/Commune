@@ -58,7 +58,7 @@ export default {
     const outcome = await tick(env.EMAIL_FLAGS, controller.scheduledTime, async () => {
       const pool = connect(env);
       try {
-        return await createWorker(pool, settings(env)).sweep();
+        return await createWorker(pool, settings(env), env.HOME_FILES ?? null).sweep();
       } finally {
         await pool.end();
       }

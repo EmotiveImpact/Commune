@@ -12,7 +12,9 @@
 -- five communes are in it; the rest are counted together.
 --
 -- Everything the team changes is written to commune_private.admin_log, which
--- can't be edited or emptied. So is opening a person's record.
+-- can't be edited or emptied. So is opening a person's record. The log holds an
+-- id where it is about somebody, and the name is looked up when it is read, so
+-- a deleted account leaves no name in it.
 --
 -- The first owner is added by hand:
 --
@@ -21,8 +23,10 @@
 -- commune_private.approvers (0057) becomes a view of the owners and checkers, so
 -- the landlord functions that read it need no change.
 --
--- Depends on 0059. Numbers 0060 and 0061 are the landlord work, independent of
--- this. Local only until it is released.
+-- It also restates delete_my_account (0061) for what the tables here keep about a
+-- person: see the end.
+--
+-- Depends on 0061. Local only until it is released.
 BEGIN;
 
 CREATE TABLE commune_private.admin_team (
@@ -54,6 +58,8 @@ CREATE TABLE commune_private.admin_log (
   at timestamptz NOT NULL DEFAULT now(),
   user_id text NOT NULL,
   action text NOT NULL CHECK (length(action) BETWEEN 1 AND 60),
+  -- A role, a switch or a district, or who it is about: person:<id>,
+  -- landlord:<id> or invite:<id>. commune_private.admin_named reads it.
   subject text CHECK (length(subject) <= 160),
   detail text CHECK (length(detail) <= 300)
 );
@@ -146,6 +152,15 @@ CREATE FUNCTION commune_private.admin_note(p_actor text, p_action text, p_subjec
 LANGUAGE sql SET search_path TO 'public', 'pg_temp' AS $$
   INSERT INTO commune_private.admin_log (user_id, action, subject, detail)
     VALUES (p_actor, p_action, left(p_subject, 160), left(nullif(btrim(coalesce(p_detail, '')), ''), 300)) $$;
+
+-- What a line in the log is about, by name for as long as there is one.
+CREATE FUNCTION commune_private.admin_named(p_subject text) RETURNS text
+LANGUAGE sql STABLE SET search_path TO 'public', 'pg_temp' AS $$
+  SELECT CASE split_part(p_subject, ':', 1)
+    WHEN 'person' THEN coalesce((SELECT left(a.name, 80) FROM commune_private.accounts(ARRAY[substr(p_subject, 8)]) a), 'Former member')
+    WHEN 'landlord' THEN coalesce((SELECT o.name FROM commune_private.operators o WHERE o.id::text = substr(p_subject, 10)), 'Former landlord')
+    WHEN 'invite' THEN coalesce((SELECT i.email FROM commune_private.admin_invites i WHERE i.id::text = substr(p_subject, 8)), 'Former member')
+    ELSE p_subject END $$;
 
 -- The caller's own place on the team, or an open invitation to it. Null for
 -- everybody else, who learn nothing about the admin from asking.
@@ -391,7 +406,7 @@ DECLARE v_actor text := commune_private.admin_actor(ARRAY['support', 'money']); 
 BEGIN
   SELECT a.* INTO v_person FROM commune_private.accounts(ARRAY[p_user_id]) a;
   IF v_person.id IS NULL THEN RAISE EXCEPTION 'That account no longer exists' USING ERRCODE = 'P0002'; END IF;
-  PERFORM commune_private.admin_note(v_actor, 'opened_person', v_person.name, NULL);
+  PERFORM commune_private.admin_note(v_actor, 'opened_person', 'person:' || p_user_id, NULL);
   RETURN jsonb_build_object('id', v_person.id, 'name', v_person.name, 'email', v_person.email, 'confirmed', v_person."emailVerified",
     'phone', EXISTS (SELECT 1 FROM commune_private.confirmed_phones f WHERE f.user_id = p_user_id),
     'plan', (SELECT jsonb_build_object('plan', p.plan, 'status', p.status, 'store', p.store, 'endsAt', p.period_ends_at) FROM commune_private.host_plans p WHERE p.user_id = p_user_id AND NOT p.sandbox),
@@ -416,7 +431,7 @@ BEGIN
   SELECT a.* INTO v_person FROM commune_private.accounts(ARRAY[p_user_id]) a;
   DELETE FROM public.email_suppressions x WHERE x.email = lower(v_person.email) AND x.reason = 'bounce';
   IF NOT FOUND THEN RAISE EXCEPTION 'There is nothing to put right for this address' USING ERRCODE = 'P0001'; END IF;
-  PERFORM commune_private.admin_note(v_actor, 'allowed_mail', v_person.name, p_reason);
+  PERFORM commune_private.admin_note(v_actor, 'allowed_mail', 'person:' || p_user_id, p_reason);
 END;
 $$;
 
@@ -449,7 +464,7 @@ BEGIN
   RETURN jsonb_build_object(
     'work', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'kind', w.kind, 'subject', w.subject, 'title', w.title, 'detail', w.detail, 'town', w.town, 'state', w.state,
         'holder', w.holder, 'dueAt', w.due_at, 'createdAt', w.created_at, 'doneAt', w.done_at, 'version', w.version,
-        'notes', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', commune_private.member_name(n.user_id), 'body', n.body, 'at', n.at) ORDER BY n.at), '[]'::jsonb) FROM commune_private.admin_work_notes n WHERE n.work_id = w.id))
+        'notes', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', commune_private.admin_named('person:' || n.user_id), 'body', n.body, 'at', n.at) ORDER BY n.at), '[]'::jsonb) FROM commune_private.admin_work_notes n WHERE n.work_id = w.id))
         ORDER BY w.due_at NULLS LAST, w.created_at), '[]'::jsonb)
       FROM commune_private.admin_work w WHERE (w.state <> 'done' OR w.done_at > now() - interval '1 day') AND (w.holder = v_actor OR commune_private.admin_sees_work(v_role, w.kind))),
     'people', (SELECT jsonb_agg(jsonb_build_object('id', t.user_id, 'name', commune_private.member_name(t.user_id), 'role', t.role, 'here', t.seen_at > now() - interval '10 minutes') ORDER BY t.added_at)
@@ -637,7 +652,7 @@ BEGIN
     END LOOP;
   END IF;
   PERFORM commune_private.operator_note(p_operator_id, NULL, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END);
-  PERFORM commune_private.admin_note(v_actor, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END, v_operator.name, v_note);
+  PERFORM commune_private.admin_note(v_actor, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END, 'landlord:' || p_operator_id, v_note);
   INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by)
     SELECT 'decided', p_operator_id, s.user_id, v_actor FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active AND s.role = 'owner';
 END;
@@ -653,14 +668,14 @@ BEGIN
       FROM commune_private.admin_team t LEFT JOIN LATERAL commune_private.accounts(ARRAY[t.user_id]) a ON true WHERE t.active),
     'invites', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'email', i.email, 'role', i.role, 'expiresAt', i.expires_at) ORDER BY i.created_at), '[]'::jsonb)
       FROM commune_private.admin_invites i WHERE i.status = 'open' AND i.expires_at > now()),
-    'log', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'by', commune_private.member_name(l.user_id), 'action', l.action, 'subject', l.subject, 'detail', l.detail) ORDER BY l.id DESC), '[]'::jsonb)
+    'log', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'by', commune_private.admin_named('person:' || l.user_id), 'action', l.action, 'subject', commune_private.admin_named(l.subject), 'detail', l.detail) ORDER BY l.id DESC), '[]'::jsonb)
       FROM (SELECT * FROM commune_private.admin_log ORDER BY id DESC LIMIT 200) l));
 END;
 $$;
 
 CREATE FUNCTION public.invite_admin(p_email text, p_role text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_email text := lower(btrim(coalesce(p_email, '')));
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_id uuid; v_email text := lower(btrim(coalesce(p_email, '')));
 BEGIN
   IF NOT commune_private.is_email(v_email) OR p_role IS NULL OR p_role NOT IN ('owner', 'support', 'checks', 'money', 'viewer') THEN
     RAISE EXCEPTION 'Enter an email address and a role' USING ERRCODE = '22023';
@@ -669,18 +684,18 @@ BEGIN
     RAISE EXCEPTION 'They''re already on the team' USING ERRCODE = 'P0001';
   END IF;
   UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE email = v_email AND status = 'open';
-  INSERT INTO commune_private.admin_invites (email, role, invited_by) VALUES (v_email, p_role, v_actor);
-  PERFORM commune_private.admin_note(v_actor, 'invited', v_email, p_role);
+  INSERT INTO commune_private.admin_invites (email, role, invited_by) VALUES (v_email, p_role, v_actor) RETURNING id INTO v_id;
+  PERFORM commune_private.admin_note(v_actor, 'invited', 'invite:' || v_id, p_role);
 END;
 $$;
 
 CREATE FUNCTION public.withdraw_admin_invite(p_invite_id uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_email text;
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]);
 BEGIN
-  UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE id = p_invite_id AND status = 'open' RETURNING email INTO v_email;
-  IF v_email IS NULL THEN RAISE EXCEPTION 'That invitation is no longer open' USING ERRCODE = 'P0001'; END IF;
-  PERFORM commune_private.admin_note(v_actor, 'withdrew', v_email, NULL);
+  UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE id = p_invite_id AND status = 'open';
+  IF NOT FOUND THEN RAISE EXCEPTION 'That invitation is no longer open' USING ERRCODE = 'P0001'; END IF;
+  PERFORM commune_private.admin_note(v_actor, 'withdrew', 'invite:' || p_invite_id, NULL);
 END;
 $$;
 
@@ -700,7 +715,104 @@ BEGIN
   UPDATE commune_private.admin_team SET role = coalesce(p_role, role), active = p_role IS NOT NULL WHERE user_id = p_user_id;
   UPDATE commune_private.admin_work w SET holder = NULL, state = 'new', version = version + 1
     WHERE w.holder = p_user_id AND w.state <> 'done' AND (p_role IS NULL OR NOT commune_private.admin_sees_work(p_role, w.kind));
-  PERFORM commune_private.admin_note(v_actor, CASE WHEN p_role IS NULL THEN 'removed' ELSE 'changed_role' END, commune_private.member_name(p_user_id), p_role);
+  PERFORM commune_private.admin_note(v_actor, CASE WHEN p_role IS NULL THEN 'removed' ELSE 'changed_role' END, 'person:' || p_user_id, p_role);
+END;
+$$;
+
+-- Deleting an account ------------------------------------------------------------------------
+
+-- What the tables above keep about somebody who deletes their account, on the
+-- team or not.
+--   Goes: their place on the team, invitations to their address, and work and
+--     notes about them. Work they held goes back to nobody.
+--   Stays, with an id that leads to nobody: what they did, in the log and on
+--     work, and who they invited.
+-- An only owner can go too. Nobody is made an owner in their place, because it
+-- can do everything: the next one is added by hand, as the first was.
+CREATE FUNCTION commune_private.erase_from_admin(p_user_id text, p_email text) RETURNS void
+LANGUAGE plpgsql SET search_path TO 'public', 'pg_temp' AS $$
+BEGIN
+  -- Invitations first, as joining the team takes them.
+  DELETE FROM commune_private.admin_invites WHERE email = p_email;
+  UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE invited_by = p_user_id AND status = 'open';
+  DELETE FROM commune_private.admin_team WHERE user_id = p_user_id;
+  UPDATE commune_private.admin_work SET holder = NULL, state = 'new', version = version + 1 WHERE holder = p_user_id AND state <> 'done';
+  DELETE FROM commune_private.admin_work_notes n USING commune_private.admin_work w WHERE w.id = n.work_id AND w.kind = 'person' AND w.subject = p_user_id;
+  DELETE FROM commune_private.admin_work WHERE kind = 'person' AND subject = p_user_id;
+  -- A landlord closed with its last person may have lost its name just now.
+  UPDATE commune_private.admin_work w SET title = CASE w.kind WHEN 'landlord' THEN 'Check ' || o.name ELSE o.name || '''s payment failed' END
+    FROM commune_private.operators o WHERE w.kind IN ('landlord', 'payment') AND o.id::text = w.subject AND o.status = 'closed' AND strpos(w.title, o.name) = 0;
+END;
+$$;
+
+-- As in 0061, with the team's side after the landlord's.
+CREATE OR REPLACE FUNCTION public.delete_my_account() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_email text; v_known boolean; v_commune uuid; v_home record;
+  v_erased integer := 0; v_left integer := 0;
+BEGIN
+  -- The same lock as creating a commune, so neither runs in the middle of the other.
+  PERFORM pg_advisory_xact_lock(hashtextextended('commune-create:' || v_actor, 0));
+  SELECT lower(a.email) INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) a;
+  v_known := FOUND;
+
+  -- Homes before communes, as every command about a home locks them.
+  PERFORM commune_private.erase_from_operators(v_actor, v_email);
+  PERFORM commune_private.erase_from_admin(v_actor, v_email);
+
+  -- Communes first, in id order, as every other command locks them.
+  FOR v_commune IN SELECT co.id FROM public.communes co
+      WHERE EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = co.id AND m.user_id = v_actor)
+      ORDER BY co.id FOR UPDATE LOOP
+    IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id = v_actor AND active) THEN
+      IF NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id <> v_actor AND active) THEN
+        FOR v_home IN UPDATE commune_private.home_tenancies t SET status = 'ended', ended_at = now(), ends_on = coalesce(t.ends_on, commune_private.uk_today())
+          FROM commune_private.operator_homes h WHERE h.id = t.home_id AND t.commune_id = v_commune AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+          RETURNING h.id, h.operator_id LOOP
+          PERFORM commune_private.operator_note(v_home.operator_id, NULL, 'home_left', v_home.id);
+        END LOOP;
+        PERFORM commune_private.erase_commune(v_commune);
+        v_erased := v_erased + 1;
+        CONTINUE;
+      END IF;
+      PERFORM commune_private.withdraw_member(v_commune, v_actor);
+      v_left := v_left + 1;
+    END IF;
+    PERFORM commune_private.erase_member_name(v_commune, v_actor);
+  END LOOP;
+
+  -- Emails that carry their name and are not sent yet do not go out.
+  UPDATE public.reminder_email_outbox q SET payload = NULL,
+      status = CASE WHEN q.status IN ('pending', 'sending') THEN 'suppressed' ELSE q.status END, updated_at = now()
+    FROM public.reminders r WHERE r.id = q.reminder_id AND r.sender_user_id = v_actor;
+  DELETE FROM public.invitation_email_deliveries WHERE sender_id = v_actor;
+
+  -- Invitations with their address on, and what others sent only to them.
+  DELETE FROM public.commune_invites WHERE accepted_by = v_actor OR lower(email) = v_email;
+  DELETE FROM commune_private.invite_addressees WHERE user_id = v_actor;
+  DELETE FROM public.reminders WHERE recipient_user_id = v_actor;
+  DELETE FROM public.notifications WHERE recipient_user_id = v_actor;
+
+  DELETE FROM public.commune_join_requests WHERE user_id = v_actor;
+  DELETE FROM public.commune_join_code_tries WHERE user_id = v_actor;
+  DELETE FROM public.announcement_acknowledgements WHERE user_id = v_actor;
+  DELETE FROM public.fund_pledge_requests WHERE user_id = v_actor;
+  DELETE FROM public.member_pay_links WHERE user_id = v_actor;
+  DELETE FROM public.notification_preferences WHERE user_id = v_actor;
+  DELETE FROM commune_private.confirmed_phones WHERE user_id = v_actor;
+  DELETE FROM commune_private.client_reports WHERE user_id = v_actor;
+  DELETE FROM commune_private.host_plans WHERE user_id = v_actor;
+  DELETE FROM commune_private.plan_notices WHERE user_id = v_actor;
+  DELETE FROM commune_private.store_events WHERE app_user_id = v_actor;
+
+  IF v_known THEN
+    PERFORM commune_private.erase_sign_in(v_actor, v_email);
+  END IF;
+  RETURN jsonb_build_object('alreadyDeleted', NOT v_known, 'communesDeleted', v_erased, 'communesLeft', v_left);
 END;
 $$;
 
@@ -710,10 +822,10 @@ DO $$
 DECLARE v_name text;
 BEGIN
   FOR v_name IN SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE (n.nspname = 'commune_private' AND p.proname IN ('keep_admin_log', 'admin_actor', 'admin_note', 'place_of', 'read_places', 'find_accounts', 'admin_sees_work'))
+    WHERE (n.nspname = 'commune_private' AND p.proname IN ('keep_admin_log', 'admin_actor', 'admin_note', 'admin_named', 'erase_from_admin', 'place_of', 'read_places', 'find_accounts', 'admin_sees_work'))
       OR (n.nspname = 'public' AND p.proname IN ('admin_me', 'join_admin_team', 'admin_overview', 'admin_watch', 'admin_money', 'admin_find_people', 'admin_person', 'admin_allow_mail',
         'admin_board', 'add_admin_work', 'move_admin_work', 'note_admin_work', 'admin_health', 'admin_switches', 'set_admin_switch', 'admin_local', 'set_local_area',
-        'admin_people', 'invite_admin', 'withdraw_admin_invite', 'change_admin')) LOOP
+        'admin_people', 'invite_admin', 'withdraw_admin_invite', 'change_admin', 'delete_my_account')) LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', v_name);
     IF v_name NOT LIKE 'commune_private.%' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', v_name); END IF;
   END LOOP;

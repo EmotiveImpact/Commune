@@ -5,10 +5,12 @@ import type { Pool } from "pg";
 // in private object storage under the file's id and are only ever handed out
 // here, one request at a time, after asking the database.
 
-/** The two calls made on Cloudflare R2. The local API keeps files in a folder instead. */
+/** The calls made on Cloudflare R2. The local API keeps files in a folder instead. */
 export type FileStore = {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
   put(key: string, value: Uint8Array): Promise<unknown>;
+  /** Fine when there is nothing under the key. */
+  delete(key: string): Promise<unknown>;
 };
 type Access = { contentType: string; size: number; kind: string };
 
@@ -80,4 +82,21 @@ export async function homeFile(pool: Pool, store: FileStore, request: Request, i
       "Content-Security-Policy": "default-src 'none'; sandbox",
     },
   });
+}
+
+/**
+ * Erases the bytes of files the database has already let go of (0061): papers
+ * and unused uploads of people who deleted their account. One that fails stays
+ * listed for the next sweep.
+ */
+export async function eraseHomeFiles(pool: Pool, store: FileStore): Promise<void> {
+  const { rows } = await pool.query<{ id: string }>("SELECT id FROM commune_private.home_files_to_erase ORDER BY since, id LIMIT 200");
+  for (const { id } of rows) {
+    try {
+      await store.delete(id);
+      await pool.query("SELECT commune_private.home_file_erased($1)", [id]);
+    } catch (error) {
+      console.error("Erasing a file failed", error);
+    }
+  }
 }

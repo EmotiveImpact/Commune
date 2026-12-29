@@ -19,7 +19,7 @@ experiments.
   and how people pay you, with a favourite.
 - **Menu** (the burger, top right): your communes, the rest of the commune in
   view (chores and tasks, notes, members, recurring bills, funds, templates),
-  notifications, settings, help and sign out.
+  notifications, settings (with Delete account at the end), help and sign out.
 - **"I’ve paid"**: opens a sheet with the bill payer's pay links first (Monzo
   and PayPal with the amount filled in, Revolut, or bank details to copy), then
   records the payment. It stays a claim until the bill payer confirms it.

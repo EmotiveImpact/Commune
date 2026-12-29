@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
@@ -8,7 +8,7 @@ import { changePassword, codeSignIn, createAccount, getUser, login, logout, logo
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
 import { billingConfig, operatorBilling } from "../../reminder-worker/src/operatorBilling.js";
-import { type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
+import { eraseHomeFiles, type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
 import { jobPath, repairJob } from "../../reminder-worker/src/repairJobs.js";
 import { invitationEmailSetting } from "./invitation-email.js";
 
@@ -342,6 +342,15 @@ route("POST", /^\/api\/auth\/name$/, async (req, res) => {
 
 route("POST", /^\/api\/auth\/logout$/, async (req, res) => {
   await logout(req);
+  setSessionCookie(res, null);
+  send(res, { ok: true });
+});
+
+// Deletes the account for good (0056): the communes only this person is in, their
+// place in the others, everything that is only about them, and the sign-in.
+route("DELETE", /^\/api\/auth\/account$/, async (req, res) => {
+  await userAction(req, async (client) => client.query("SELECT public.delete_my_account()"));
+  await eraseHomeFiles(pool, folderStore);
   setSessionCookie(res, null);
   send(res, { ok: true });
 });
@@ -1225,6 +1234,7 @@ route("POST", /^\/api\/operators\/billing$/, async (req, res) => {
 const filesFolder = join(tmpdir(), `commune-home-files-${port}`);
 const folderStore: FileStore = {
   get: async (key) => readFile(join(filesFolder, key)).then((bytes) => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer }), () => null),
+  delete: (key) => rm(join(filesFolder, key), { force: true }),
   put: async (key, value) => { await mkdir(filesFolder, { recursive: true, mode: 0o700 }); await writeFile(join(filesFolder, key), value, { mode: 0o600 }); },
 };
 for (const method of ["GET", "PUT"]) {

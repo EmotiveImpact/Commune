@@ -164,6 +164,21 @@ and this switch does not control it. It starts with the first build that has a
 store key. Depends on 0054. Tests: `tests/plan_notices.sql`, and
 `tests/plan-notices.mjs` and `tests/plan-emails.mjs` in `apps/reminder-worker`.
 
+Deleting your account, **0056**: `delete_my_account` deletes the
+person who calls it, sign-in included, in one transaction. The communes only
+they are in go with everything in them; the others carry on, with a new admin
+if they were the only one, and bills, repayments and what they added for
+everyone stay as "Former member". It never refuses because money is owed.
+What somebody then pays towards a bill of theirs is recorded on their word
+(`report_share_payment`), as nobody is left to confirm it.
+The file's opening note says what goes, what stays and why, and
+`tests/delete_my_account.sql` fails when a new table holds a person without
+saying what happens to it. It needs no secret and no worker: the functions'
+owner may delete from `neon_auth."user"`, whose sessions and sign-ins cascade
+(checked on the hosted catalogue on 28 December 2026). It depends on nothing after 0051, and went
+live before 0052 to 0055. Apply it before any phone build that shows Delete account; it is live since
+29 December 2026.
+
 Operators, **0057**: a landlord or letting agent who pays for Commune in the
 homes they look after. Their tables are in `commune_private` with no client
 grants, and only `home_tenancies` joins one to a commune. **What an operator
@@ -243,6 +258,15 @@ so the team can send it again. What it opens never names anyone who lives
 there. Depends on 0060. Tests: `tests/repair_jobs.sql` and
 `tests/repair-jobs.mjs`.
 
+0061 also restates `delete_my_account` for what 0052 to 0061 keep about a
+person. Somebody who runs a landlord's account alone closes it by leaving, with
+its homes covered to the end of that month; otherwise the longest-standing
+person on the team becomes its owner. Papers sent to show who they are, and
+uploads never used, are listed in `commune_private.home_files_to_erase`, and
+the worker erases the bytes on its next sweep. Bills are kept. Stripe keeps its
+own record of the customer, which is deleted there by hand. A later migration
+that keeps something about a person restates the function from the latest one that did (now 0062).
+
 Commune's own team, **0062**: who is on it (`commune_private.admin_team`), what
 each role may read and do (`admin_actor`, called first by every `admin_*`
 function), the shared list of work, the areas chosen for Local, and a log that
@@ -259,14 +283,22 @@ INSERT INTO commune_private.admin_team (user_id, role) SELECT id::text, 'owner' 
 ```
 
 Release it after 0061. Nothing else depends on it, and the web and phone apps
-don't change. Test: `tests/admin.sql`; over HTTP, `apps/local-api/tests/admin.mjs`.
+don't change. It restates `delete_my_account` from 0061: somebody on the team
+who deletes their account leaves it, and the log keeps what they did without a
+name, because it holds ids and looks names up when it is read. If they were the
+only owner there is none until one is added by hand. Test: `tests/admin.sql`; over HTTP, `apps/local-api/tests/admin.mjs`.
 
-**What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0062, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+**What is live.** The hosted database (Neon project `commune`) has
+**0001 to 0051 and 0056**, and none of 0052 to 0055 or 0057 to 0062: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
 snapshot `before-0044-0051-2026-12-22` is from just before.
+0056 followed in one transaction on 29 December 2026 at 00:55 UTC, after the
+same statements and a trial deletion, rolled back, ran on a branch. All 244
+functions then matched a database built from these files. The snapshot limit was
+already reached, so the backup from just before is the Neon branch
+`backup-before-0056-2026-12-29`.
 
 The release rules below were written for the earlier database, which stopped
 at 0011; they still explain what each change needs. Its order was: apply 0013

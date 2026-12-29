@@ -15,7 +15,7 @@ const env = {
   NEON_AUTH_BASE_URL: "https://auth.example.test/neondb/auth", NEON_AUTH_JWKS_URL: "https://auth.example.test/jwks",
 };
 const stored = new Map();
-const worker = createWorker(db, env, { get: async (key) => stored.has(key) ? { arrayBuffer: async () => stored.get(key).slice().buffer } : null, put: async (key, value) => void stored.set(key, value) });
+const worker = createWorker(db, env, { get: async (key) => stored.has(key) ? { arrayBuffer: async () => stored.get(key).slice().buffer } : null, put: async (key, value) => void stored.set(key, value), delete: async (key) => void stored.delete(key) });
 let alerts = [];
 globalThis.fetch = async (url, init) => {
   if (String(url) === env.NEON_AUTH_JWKS_URL) return Response.json({ keys: [jwk] });

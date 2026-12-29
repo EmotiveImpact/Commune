@@ -20,6 +20,8 @@ type Receipts = {
   /** Throws kept photos away, with their tie to a bill if they have one. */
   drop(kept: string[]): void;
   remove(expenseId: string): void;
+  /** Throws away every photo and who-had-what kept on this phone. */
+  forgetAll(): void;
   /** Who had what, for a bill split by item on this phone, or null. */
   itemsOf(expenseId: string): BillItems | null;
   /** Keeps who had what with a bill. */
@@ -29,7 +31,7 @@ type Receipts = {
 };
 
 const none = () => undefined;
-const Context = createContext<Receipts>({ photosOf: () => [], keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none, changeHands: async () => undefined });
+const Context = createContext<Receipts>({ photosOf: () => [], keep: () => null, attach: none, drop: none, remove: none, forgetAll: none, itemsOf: () => null, attachItems: none, changeHands: async () => undefined });
 
 /**
  * Receipt photos, kept with their bills on this phone (every part of a long one). Like your own photo
@@ -115,6 +117,11 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
       if (!kept) return;
       change(removeReceipt(latest.current, expenseId));
       if (!web) kept.forEach(dropPhotoFile);
+    },
+    forgetAll() {
+      if (!web) Object.values(latest.current).flat().forEach(dropPhotoFile);
+      change({});
+      changeItems({});
     },
     itemsOf: (expenseId) => items[expenseId] ?? null,
     attachItems: (expenseId, record) => changeItems({ ...latestItems.current, [expenseId]: record }),

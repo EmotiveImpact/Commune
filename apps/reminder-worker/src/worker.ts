@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { neonAuthWebhook } from "./authWebhook.ts";
 import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
-import { type FileStore, fileId, homeFile } from "./homeFiles.ts";
+import { eraseHomeFiles, type FileStore, fileId, homeFile } from "./homeFiles.ts";
 import { formatMoney } from "./money.ts";
 import { billingConfig, operatorBilling, runOperatorBilling, stripeWebhook } from "./operatorBilling.ts";
 import { sendOperatorEmails } from "./operatorEmails.ts";
@@ -544,6 +544,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     const operators = await sendOperatorEmails(pool, config);
     // The same news on a phone (0060). None until a phone app with alerts is out.
     const alerts = await sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN);
+    // Never holds up the emails: a database without 0061 has no such list.
+    if (files) await eraseHomeFiles(pool, files).catch((error: unknown) => console.error("Erasing files failed", error));
     // Addresses and message bodies are kept only while a send may need them.
     // Tidying up never holds up the emails themselves.
     const pruned = await pool.query<{ pruned: unknown }>("SELECT commune_private.prune_delivery_records() AS pruned")

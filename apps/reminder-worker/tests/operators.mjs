@@ -12,9 +12,11 @@ const db = new Pool({ connectionString: process.env.DATABASE_URL });
 const { publicKey, privateKey } = await generateKeyPair("EdDSA");
 const jwk = { ...await exportJWK(publicKey), kid: "local-test" };
 const stored = new Map();
+let storeDown = false;
 const store = {
   get: async (key) => stored.has(key) ? { arrayBuffer: async () => stored.get(key).slice().buffer } : null,
   put: async (key, value) => void stored.set(key, value),
+  delete: async (key) => { if (storeDown) throw new Error("simulated outage"); stored.delete(key); },
 };
 const env = {
   RESEND_API_KEY: "test-only", RESEND_FROM: "Commune <notify@example.test>", RESEND_INVITES_FROM: "Commune <invites@example.test>", APP_URL: "https://app.example.test",
@@ -134,6 +136,19 @@ try {
   await Promise.all([worker.sweep(), worker.sweep(), worker.sweep()]);
   assert.deepEqual(calls.map((call) => call.to[0]).sort(), ["maya@example.test", "theo@example.test"]);
   assert.match(calls[0].subject, /^Maple Housing would like to visit on .*10am to 12pm$/);
+
+  // Alex deletes their account: the letter that shows who they are is erased, once storage answers.
+  await as("alex", "public.delete_my_account()");
+  assert.equal((await ask("GET", path, "approver")).status, 404, "nobody opens it from that moment");
+  storeDown = true;
+  await worker.sweep();
+  assert.ok(stored.has(file), "a failed try is kept for the next sweep");
+  storeDown = false;
+  await none.sweep();
+  assert.ok(stored.has(file), "nothing is crossed off without a store");
+  await worker.sweep();
+  assert.deepEqual([...stored.keys()], [picture], "the repair's photo stays");
+  assert.equal((await db.query("SELECT 1 FROM commune_private.home_files_to_erase")).rowCount, 0);
   console.log("PASS operator emails and files");
 } catch (error) {
   console.error(error);

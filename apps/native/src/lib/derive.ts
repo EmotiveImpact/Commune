@@ -90,9 +90,11 @@ export function paidOutcome(snapshot: Snapshot, viewerId: string, shareId: strin
   const currency = snapshot.commune.currency;
   const withThem = leftTo(snapshot, viewerId, creditorId, shareId) + leftOnShare;
   const overall = leftToPay(snapshot, viewerId, shareId) + leftOnShare;
-  if (overall <= 0) return { title: "All square.", body: `${name} gets a note to confirm it. Nothing is left for you to pay in ${snapshot.commune.name}. Commune records it, it never moves your money.` };
-  if (withThem <= 0) return { title: `All square with ${name}.`, body: `${name} gets a note to confirm it. You still have ${money(overall, currency)} to settle with others in ${snapshot.commune.name}.` };
-  return { title: "Recorded.", body: `${name} gets a note to confirm your ${money(sentMinor, currency)}. You still owe ${name} ${money(withThem, currency)} in ${snapshot.commune.name}.` };
+  const gone = hasLeft(snapshot, creditorId);
+  const next = gone ? "They’ve left, so there’s nothing to confirm." : `${name} gets a note to confirm it.`;
+  if (overall <= 0) return { title: "All square.", body: `${next} Nothing is left for you to pay in ${snapshot.commune.name}. Commune records it, it never moves your money.` };
+  if (withThem <= 0) return { title: `All square with ${name}.`, body: `${next} You still have ${money(overall, currency)} to settle with others in ${snapshot.commune.name}.` };
+  return { title: "Recorded.", body: `${gone ? next : `${name} gets a note to confirm your ${money(sentMinor, currency)}.`} You still owe ${name} ${money(withThem, currency)} in ${snapshot.commune.name}.` };
 }
 
 /** What one person still owes the viewer in a commune, leaving out one share. */
@@ -350,6 +352,11 @@ export function comingUp(snapshots: Snapshot[], viewerId: string, today: string,
 
 export function payLinksOf(snapshot: Snapshot | undefined, userId: string): PayLink[] {
   return parsePayLinks(snapshot?.payLinks?.[userId]);
+}
+
+/** Whether someone has left a commune, or deleted their account. Nobody is there to confirm a payment to them, so it is recorded at once. */
+export function hasLeft(snapshot: Snapshot | undefined, userId: string): boolean {
+  return snapshot?.members.some((member) => member.userId === userId && member.active === false) ?? false;
 }
 
 export function activeMembers(snapshot: Snapshot) {
@@ -776,12 +783,13 @@ export function payAllShares(snapshots: Snapshot[], shareIds: string[]): FoundSh
  * The words that close paying someone several bills at once, as paidOutcome
  * does for one: square with everyone, square with them, or what is left.
  */
-export function paidAllOutcome(settled: Settle, shareIds: string[], creditorId: string, name: string, currency: CurrencyCode, sentMinor: number) {
+export function paidAllOutcome(settled: Settle, shareIds: string[], creditorId: string, name: string, currency: CurrencyCode, sentMinor: number, gone = false) {
+  const next = gone ? "They’ve left, so there’s nothing to confirm." : `${name} gets a note to confirm each bill.`;
   const rest = (items: ShareNeed[]) => items.filter((item) => !shareIds.includes(item.shareId)).reduce((sum, item) => sum + item.amountMinor, 0);
   const rows = settled.youOwe.filter((row) => row.currency === currency);
   const withThem = rows.filter((row) => row.userId === creditorId).reduce((sum, row) => sum + rest(row.items), 0);
   const overall = rows.reduce((sum, row) => sum + rest(row.items), 0);
-  if (overall <= 0) return { title: "All square.", body: `${name} gets a note to confirm each bill. Nothing is left for you to pay. Commune records it, it never moves your money.` };
-  if (withThem <= 0) return { title: `All square with ${name}.`, body: `${name} gets a note to confirm each bill. You still have ${money(overall, currency)} to settle with others.` };
-  return { title: "Recorded.", body: `${name} gets a note to confirm your ${money(sentMinor, currency)}. You still owe ${name} ${money(withThem, currency)}.` };
+  if (overall <= 0) return { title: "All square.", body: `${next} Nothing is left for you to pay. Commune records it, it never moves your money.` };
+  if (withThem <= 0) return { title: `All square with ${name}.`, body: `${next} You still have ${money(overall, currency)} to settle with others.` };
+  return { title: "Recorded.", body: `${gone ? next : `${name} gets a note to confirm your ${money(sentMinor, currency)}.`} You still owe ${name} ${money(withThem, currency)}.` };
 }

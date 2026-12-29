@@ -117,7 +117,7 @@ BEGIN
   PERFORM pg_temp.refused(format('SELECT public.note_admin_work(%L, ''x'')', v_id), '42501', 'a note on work it can''t see');
   PERFORM public.decide_operator(v_operator, 'approve', NULL, 1);
   PERFORM pg_temp.is(public.admin_board() #>> '{work,0,state}' = 'done', 'and finishes itself');
-  PERFORM pg_temp.is(EXISTS (SELECT 1 FROM commune_private.admin_log WHERE user_id = 'checks' AND action = 'approved' AND subject = 'Maple Housing'), 'the decision is in the log');
+  PERFORM pg_temp.is(EXISTS (SELECT 1 FROM commune_private.admin_log WHERE user_id = 'checks' AND action = 'approved' AND commune_private.admin_named(subject) = 'Maple Housing'), 'the decision is in the log');
 
   -- Thirty invitations in a day are for somebody to look at, once.
   INSERT INTO public.commune_invites (commune_id, email, role, token_hash, invited_by)
@@ -159,6 +159,9 @@ BEGIN
   PERFORM pg_temp.act('owner');
   v_a := public.admin_people() -> 'log';
   PERFORM pg_temp.is((SELECT count(*) FROM jsonb_array_elements(v_a) l WHERE l ->> 'action' IN ('opened_person', 'allowed_mail', 'turned_on', 'local_next', 'invited', 'joined', 'removed')) >= 9, 'what was done is written down');
+  PERFORM pg_temp.is((SELECT jsonb_object_agg(l ->> 'action', l ->> 'subject') @> '{"opened_person": "Priya Host", "invited": "nia@commune.test", "removed": "Nia New", "turned_on": "remind", "local_next": "LS6", "joined": "support"}'
+    FROM (SELECT l FROM jsonb_array_elements(v_a) WITH ORDINALITY x(l, n) ORDER BY n) y), 'the log is read with names: ' || v_a::text);
+  PERFORM pg_temp.is(NOT EXISTS (SELECT 1 FROM commune_private.admin_log WHERE subject ~* 'priya|nia|maple|@'), 'and holds none');
   PERFORM pg_temp.refused('UPDATE commune_private.admin_log SET detail = ''x''', '42501', 'changing the log');
   PERFORM pg_temp.refused('DELETE FROM commune_private.admin_log', '42501', 'deleting from the log');
   PERFORM pg_temp.refused('TRUNCATE commune_private.admin_log', '42501', 'emptying the log');

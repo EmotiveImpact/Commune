@@ -123,6 +123,7 @@ function Screens() {
       <Stack.Screen name="expense/[id]" options={{ ...pushed, title: "Bill" }} />
       <Stack.Screen name="notifications" options={{ ...pushed, title: "Notifications" }} />
       <Stack.Screen name="account" options={{ ...pushed, title: "Settings" }} />
+      <Stack.Screen name="delete-account" options={{ ...pushed, title: "Delete account" }} />
       <Stack.Screen name="notification-settings" options={{ ...pushed, title: "Notification settings" }} />
       <Stack.Screen name="help" options={{ ...pushed, title: "Help and feedback" }} />
       <Stack.Screen name="pay-links" options={{ ...pushed, title: "How people pay you" }} />

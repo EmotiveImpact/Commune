@@ -279,6 +279,17 @@ export function neonCall(config: NeonConfig): Call {
       await forget();
       return { ok: true };
     }
+    if (path === "/auth/account" && method === "DELETE") {
+      // One transaction deletes the records and the sign-in together. Asking again after an answer that
+      // got lost is fine: the token still says who is asking, and there is nothing left to delete.
+      try { await rpc("delete_my_account"); } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 404) throw new ApiError("Commune can’t delete accounts from the app just yet. Write to support@ourcommune.io and we’ll do it for you.", 503);
+        throw cause;
+      }
+      await auth("POST", "/sign-out", {}).catch(() => undefined);
+      await forget();
+      return { ok: true };
+    }
 
     // ---- Communes ----
     if (path === "/communes" && method === "GET") {

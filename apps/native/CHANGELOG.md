@@ -9,6 +9,16 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 
 ## Next build, not sent yet
 
+Deleting an account needs migration 0056, on the live database since 29 December 2026 (see
+[infra/neon/README.md](../../infra/neon/README.md)).
+
+- **Delete account**, at the end of Settings, which the App Store requires. It says what happens to each commune, what is
+  deleted, what stays for the people you shared with and what Commune keeps, then asks once. Communes only you are in go
+  too; the others carry on, with a new admin if you were the only one. Money still owed, and a plan the store is still
+  charging for, are pointed out and never stop it. Everything this phone kept is cleared, and the app opens as new.
+- **Paying someone who has left** is recorded straight away. Nobody is there to confirm it, so before it would have
+  waited for good.
+- The Delete, Void and other red buttons on questions are readable in dark mode.
 - **Your home**, only for a commune whose landlord pays for it: the invitation and what the landlord can and can't see,
   repairs with a photo, visits, notices, certificates, the home pack, who lives there, and stopping it. Every other
   commune's app stays as it was. It needs migrations 0057 and 0058, and the email sender's file store for photos.
@@ -26,7 +36,8 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 - **Two people sharing a phone** no longer see each other's receipt photos on a bill they share. Each gets their own back
   when they sign in again, and so does a request to join a commune.
 - **Going to a sample build and back** keeps a bill that was still waiting to send. It is put aside, and used to be cleared.
-- Tests 318.
+- Deleting an account also says what happens to a landlord's account, and clears that side out.
+- Tests 329.
 
 ## Build 56, 28 December
 

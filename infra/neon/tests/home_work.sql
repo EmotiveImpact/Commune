@@ -45,7 +45,7 @@ INSERT INTO neon_auth."user" (id, name, email, "emailVerified") VALUES
   ('rival', 'Rival Agent', 'rival@other.test', true),
   ('maya', 'Maya Reyes', 'maya@example.test', true), ('theo', 'Theo Park', 'theo@example.test', true),
   ('mei', 'Mei Newcomer', 'mei@example.test', true), ('nina', 'Nina Next', 'nina@example.test', true);
-INSERT INTO commune_private.approvers (user_id) VALUES ('approver');
+INSERT INTO commune_private.admin_team (user_id, role) VALUES ('approver', 'checks');
 
 DO $$
 DECLARE
