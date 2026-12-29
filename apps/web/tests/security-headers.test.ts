@@ -57,6 +57,13 @@ describe("hosted security headers", () => {
   });
 });
 
+it("keeps the link to a passed-on repair out of other sites and search results", () => {
+  const job = blocks.get("/job/*");
+  expect(job?.has("! Referrer-Policy")).toBe(true);
+  expect(job?.get("Referrer-Policy")).toBe("no-referrer");
+  expect(job?.get("X-Robots-Tag")).toBe("noindex");
+});
+
 describe("the receipt reader's own policy", () => {
   // Its picture library builds functions as it starts, which the page itself never may (above). A worker follows
   // the policy its own file is served with, so the reader has one: no pages, no pictures, and nothing off this site.
@@ -75,9 +82,9 @@ describe("hosted files", () => {
     expect([...blocks.get("/assets/*") ?? []]).toEqual([["Cache-Control", "public, max-age=31536000, immutable"]]);
   });
 
-  it("keeps the workers.dev address out of search results, and only that address", () => {
+  it("keeps the workers.dev address and passed-on repairs out of search results, and nothing else", () => {
     const hidden = [...blocks].filter(([, values]) => values.has("X-Robots-Tag")).map(([path]) => path);
-    expect(hidden).toEqual(["https://:worker.:account.workers.dev/*"]);
+    expect(hidden).toEqual(["/job/*", "https://:worker.:account.workers.dev/*"]);
   });
 
   it("serves the built files, with the app page for any other path a browser opens", () => {

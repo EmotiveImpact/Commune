@@ -24,7 +24,7 @@ export const PAYS_HERE = Platform.OS !== "ios";
 
 /** What a drawer is about. */
 export type Opens = {
-  what: "home" | "invite" | "bulk" | "move" | "stop" | "add" | "repair" | "visit" | "visit-new" | "notice" | "notice-seen" | "certificate" | "certificate-new"
+  what: "home" | "invite" | "bulk" | "move" | "stop" | "add" | "repair" | "pass" | "visit" | "visit-new" | "notice" | "notice-seen" | "certificate" | "certificate-new"
     | "pack" | "pack-seen" | "invite-seen" | "visit-seen" | "person" | "member";
   id?: string; kind?: CertificateKind; building?: string; why?: string; visitId?: string; on?: string; from?: string;
 };

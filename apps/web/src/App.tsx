@@ -16,6 +16,8 @@ import { usePageTitle } from "./shell/pageTitle";
 
 // The signed-in app, so that the sign-in pages do not download every screen.
 const ProductShell = lazyComponent(() => import("./shell/ProductShell").then((m) => m.ProductShell));
+// One repair, for a plumber with a landlord’s link.
+const JobPage = lazyComponent(() => import("./operators/JobPage").then((m) => m.JobPage));
 // The account of a landlord or letting agent, which few people ever open.
 const OperatorApp = lazyComponent(() => import("./operators/OperatorApp").then((m) => m.OperatorApp));
 
@@ -65,6 +67,9 @@ export function App() {
       <Route path="/join">
         <PageTitle title="Join a commune" />
         <JoinCodePage />
+      </Route>
+      <Route path="/job/:token">
+        {(params) => <><PageTitle title="A repair" /><Suspense fallback={null}><JobPage key={params.token} token={params.token} /></Suspense></>}
       </Route>
       <Route path="/privacy">
         <PageTitle title="Privacy" />

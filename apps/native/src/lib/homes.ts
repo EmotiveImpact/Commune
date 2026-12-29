@@ -23,6 +23,8 @@ export type MyHome = {
 export type HomeRepair = {
   id: string; title: string; detail: string; urgent: boolean; fileId: string | null; sentAt: string; sentBy: string;
   status: "new" | "booked" | "fixed"; bookedOn: string | null; bookedFrom: number | null; reply: string | null; fixedOn: string | null; version: number;
+  /** Who the landlord has sent it to, while their link works. */
+  passedTo: string | null;
 };
 export type HomeVisit = {
   id: string; why: string; on: string; from: number; status: "asked" | "yes" | "other"; otherOn: string | null; otherFrom: number | null; version: number;

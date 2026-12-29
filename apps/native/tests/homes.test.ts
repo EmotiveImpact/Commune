@@ -7,7 +7,7 @@ import { parseCommunePlan, pausedNotice } from "../src/lib/plans";
 
 const today = "2026-12-28";
 const repair = (over: Partial<HomeRepair> = {}): HomeRepair => ({
-  id: "r1", title: "Tap drips", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3, ...over,
+  id: "r1", title: "Tap drips", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3, passedTo: null, ...over,
 });
 const visit = (over: Partial<HomeVisit> = {}): HomeVisit => ({ id: "v1", why: "Gas check", on: "2026-12-30", from: 9, status: "asked", otherOn: null, otherFrom: null, version: 2, ...over });
 const ways = { code: true, password: true, apple: false, google: false, number: false, whatsapp: false };

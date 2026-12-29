@@ -215,6 +215,10 @@ export function logLine({ kind, home, detail, by }: LogEntry): string {
     case "home_cancel_move": return `${person} cancelled the change at ${home}`;
     case "repair_fixed": return `${person} fixed ${detail} at ${home}`;
     case "repair_booked": return `${person} booked ${detail} at ${home}`;
+    case "job_passed": return `${person} passed on ${home}’s repair to ${detail}`;
+    case "job_booked": return `Booked at ${home} by ${detail}`;
+    case "job_fixed": return `Fixed at ${home} by ${detail}`;
+    case "job_ended": return `${person} ended the link for ${detail}`;
     case "visit_asked": return `${person} asked to visit ${home}`;
     case "notice_sent": return `${person} sent a notice: ${detail}`;
     case "certificate_added": return `${person} added a certificate for ${home}`;

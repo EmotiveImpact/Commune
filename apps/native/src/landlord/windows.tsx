@@ -1,17 +1,20 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { Platform, ScrollView, Share, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { addDays, dayDate, daysBetween, longDate, requestId } from "../lib/format";
 import { CERTIFICATE_NAMES, onDay, slot, SLOTS, type PackSection } from "../lib/homes";
 import {
   agoWords, buildings, can, count, dueTag, EMAIL, groupOf, homeTag, monthEnd, nextReference, readHomes, repairTag, ROLE_NAMES, ROLE_WORDS, said, visitTag,
 } from "../lib/operatorLogic";
+import { APP_ORIGIN } from "../lib/share";
 import type { CertificateKind, OperatorHome, OperatorRepair, OperatorVisit, StaffRole } from "../lib/operators";
 import { useIsLandlord } from "../homes";
 import { useApp } from "../state";
 import { useConfirm } from "../ui/confirm";
 import { Chips, DateChips, Field, SheetGone, SheetHead } from "../ui/form";
 import { Button, ErrorText, FITTED, Panel, Row, T, TextLink } from "../ui/kit";
+import { useTheme } from "../ui/theme";
 import { pickList, type PickedFile } from "../ui/pickFile";
 import { Segmented } from "../ui/segmented";
 import { KeptPaper, nextDrawer, PaperField, Points, Status, useCommand, useDesk, type OpenDesk, type Opens } from "./parts";
@@ -48,6 +51,10 @@ export function LandlordDrawer({ close }: { close(): void }) {
     case "repair": {
       const repair = desk.work?.repairs.find((item) => item.id === id);
       return repair ? <Repair {...does} repair={repair} /> : gone;
+    }
+    case "pass": {
+      const repair = desk.work?.repairs.find((item) => item.id === id);
+      return repair ? <PassOn {...does} repair={repair} /> : gone;
     }
     case "visit": {
       const visit = desk.work?.visits.find((item) => item.id === id);
@@ -282,6 +289,8 @@ function AddHomes({ desk: { account }, close }: Does) {
 // Repairs and visits --------------------------------------------------------------------------
 
 function Repair({ desk: { account: { today, me, homes } }, close, repair }: Does & { repair: OperatorRepair }) {
+  const router = useRouter();
+  const { c } = useTheme();
   const { send, busy, error, setError } = useCommand();
   const reference = homes.find((home) => home.id === repair.homeId)?.reference ?? "";
   const mine = can(me.role, "repairs") && repair.status !== "fixed";
@@ -299,10 +308,14 @@ function Repair({ desk: { account: { today, me, homes } }, close, repair }: Does
     <View style={{ gap: 6 }}>
       <Status tag={repairTag(repair, today)} />
       {repair.detail ? <T kind="body">{repair.detail}</T> : null}
-      {repair.status === "booked" ? <T kind="body">You said {longDate(repair.bookedOn!)}, {slot(repair.bookedFrom!)}.</T> : null}
+      {repair.status === "booked" ? <T kind="body">Booked for {longDate(repair.bookedOn!)}, {slot(repair.bookedFrom!)}.</T> : null}
     </View>
     {repair.fileId ? <KeptPaper id={repair.fileId} name={repair.title} now /> : null}
     {repair.reply ? <View style={{ gap: 2 }}><T kind="label" muted>Your message</T><T kind="body">{repair.reply}</T></View> : null}
+    {mine ? <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 14, backgroundColor: c.recessed }}>
+      <T kind="body" style={{ flex: 1 }}>{repair.job ? `With ${repair.job.to}` : "Sending someone who isn’t on Commune?"}</T>
+      <Button size="sm" variant="secondary" label={repair.job ? "Their link" : "Pass it on"} onPress={() => nextDrawer(router, { what: "pass", id: repair.id })} />
+    </View> : null}
     {mine ? <>
       <DateChips label="When will someone look at it?" min={today} chosen={day} onPick={(value) => { setDay(value); setError(""); }} options={dayChips(today, [0, 1, 2])} />
       <Hours from={from} onPick={setFrom} />
@@ -313,6 +326,48 @@ function Repair({ desk: { account: { today, me, homes } }, close, repair }: Does
         <Button size="lg" block variant="secondary" label="Mark as fixed" busy={busy === "fixed"} disabled={!!busy} onPress={() => void answer("fixed", { p_fixed: true }, `Marked as fixed. ${reference} has been told.`)} />
       </View>
     </> : null}
+  </Drawer>;
+}
+
+/** Passing a repair to a plumber: a link that opens this one job, sent however they like. */
+function PassOn({ desk: { account: { today, homes } }, close, repair }: Does & { repair: OperatorRepair }) {
+  const router = useRouter();
+  const { c } = useTheme();
+  const { send, run, busy, error, setError, toast } = useCommand();
+  const [ask] = useState(requestId);
+  const [to, setTo] = useState("");
+  const [note, setNote] = useState("");
+  const reference = homes.find((home) => home.id === repair.homeId)?.reference ?? "";
+  const { job } = repair;
+  if (!job) {
+    const make = () => {
+      if (to.trim().length < 2) { setError("Say who it’s for."); return; }
+      void send("make", "pass_home_repair", { p_repair_id: repair.id, p_to: to.trim(), p_note: note.trim() || null, p_request_id: ask }, "Their link is ready to send.");
+    };
+    return <Drawer title="Pass it on" sub={`${repair.title}, ${reference}`} close={close}>
+      <T kind="body" muted>They get a link to this repair and can say when they’re coming and when it’s fixed. No account needed.</T>
+      <Field label="Who’s it for?" value={to} onChange={(value) => { setTo(value); setError(""); }} max={60} placeholder="Dave’s Plumbing" />
+      <Field label="What do they need to know? (optional)" value={note} onChange={setNote} max={300} multiline placeholder="The address, where the keys are, who to ring" />
+      <T kind="note" muted>They see {reference}, what’s wrong and the photo. They never see who lives there or your other homes.</T>
+      <ErrorText>{error}</ErrorText>
+      <Button size="lg" block label="Make the link" busy={!!busy} onPress={make} />
+    </Drawer>;
+  }
+  const link = `${APP_ORIGIN}/job/${job.token}`;
+  const words = `${repair.title}, ${reference}. See the job and say when you’re coming: ${link}`;
+  const hand = () => run("send", async () => {
+    if (Platform.OS === "web") { await Clipboard.setStringAsync(words); toast("Copied. Paste it in a message to them."); return; }
+    await Share.share({ message: words });
+  });
+  return <Drawer title={`Send this to ${job.to}`} sub={`${repair.title}, ${reference}`} close={close}>
+    <T kind="body" muted>It opens this repair and nothing else. It works until {onDay(job.endsOn, today)}.</T>
+    {job.note ? <View style={{ padding: 14, gap: 4, borderRadius: 14, backgroundColor: c.recessed }}><T kind="label" muted>Your note to them</T><T kind="body">{job.note}</T></View> : null}
+    <ErrorText>{error}</ErrorText>
+    <View style={{ gap: 12 }}>
+      <Button size="lg" block label="Send the link" busy={busy === "send"} disabled={!!busy} onPress={() => void hand()} />
+      <Button size="lg" block variant="secondary" label="End the link" busy={busy === "end"} disabled={!!busy}
+        onPress={() => void send("end", "end_repair_job", { p_job_id: job.id }, `${job.to}’s link has ended.`).then((ended) => { if (ended) nextDrawer(router, { what: "repair", id: repair.id }); })} />
+    </View>
   </Drawer>;
 }
 

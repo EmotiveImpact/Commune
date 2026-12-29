@@ -55,12 +55,12 @@ export function demoOperators({ on, today, me }: { on: boolean; today(): string;
     };
   }
   function sampleWork(): OperatorWork {
-    const repair = { fileId: null, bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1, detail: "", urgent: false };
+    const repair = { fileId: null, bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1, detail: "", urgent: false, job: null };
     return {
       repairs: [
         { ...repair, id: "or-1", homeId: "oh-flat2", title: "Kitchen tap leaking", detail: "It’s dripping into the cupboard underneath. We’ve put a bowl there and turned the stopcock down.", urgent: true, sentAt: at(0, "08:12:00"), status: "new" },
         { ...repair, id: "or-2", homeId: "oh-p1001", title: "Bathroom fan is noisy", detail: "It rattles when the light is on.", sentAt: at(-1), status: "new" },
-        { ...repair, id: "or-3", homeId: "oh-flat1", title: "Back gate won’t latch", sentAt: at(-6), status: "booked", bookedOn: addDays(today(), 2), bookedFrom: 10, reply: "Our joiner can come on that day.", version: 2 },
+        { ...repair, id: "or-3", homeId: "oh-flat1", title: "Back gate won’t latch", sentAt: at(-6), status: "booked", bookedOn: addDays(today(), 2), bookedFrom: 10, reply: "Our joiner can come on that day.", version: 2, job: { id: "oj-1", to: "Hill Joinery", note: "Keys are with us until 5.", token: "sample", endsOn: addDays(today(), 24) } },
         { ...repair, id: "or-4", homeId: "oh-p1002", title: "Hall light flickers", sentAt: at(-20), status: "fixed", fixedOn: addDays(today(), -12), reply: "New fitting put in.", version: 3 },
       ],
       visits: [
@@ -129,7 +129,20 @@ export function demoOperators({ on, today, me }: { on: boolean; today(): string;
       if (!found) throw gone();
       fresh(found, args.p_expected_version);
       Object.assign(found, args.p_fixed ? { status: "fixed", fixedOn: today() } : { status: "booked", bookedOn: args.p_on, bookedFrom: args.p_from }, { reply: args.p_message ?? found.reply, version: found.version + 1 });
+      if (args.p_fixed) found.job = null;
       log(args.p_fixed ? "repair_fixed" : "repair_booked", { home: homeOf(found.homeId).reference, detail: found.title });
+    },
+    pass_home_repair(args) {
+      const found = work.repairs.find((item) => item.id === args.p_repair_id);
+      if (!found) throw gone();
+      found.job = { id: `oj-${newId()}`, to: args.p_to, note: args.p_note, token: "sample", endsOn: addDays(today(), 30) };
+      log("job_passed", { home: homeOf(found.homeId).reference, detail: `${args.p_to}: ${found.title}` });
+    },
+    end_repair_job(args) {
+      const found = work.repairs.find((item) => item.job?.id === args.p_job_id);
+      if (!found?.job) throw gone();
+      log("job_ended", { home: homeOf(found.homeId).reference, detail: `${found.job.to}: ${found.title}` });
+      found.job = null;
     },
     ask_home_visit(args) {
       const next = { why: args.p_why, on: args.p_on, from: args.p_from, status: "asked" as const, otherOn: null, otherFrom: null };

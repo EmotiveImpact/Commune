@@ -247,7 +247,7 @@ function ReportDialog({ communeId, home, act, close }: { communeId: string; home
         <span><strong>It can’t wait</strong><small>No heating or water, a leak, or a door that won’t lock. If you smell gas, ring 0800 111 999 first.</small></span>
         <Switch label="It can’t wait" checked={urgent} disabled={command.busy} onChange={setUrgent} />
       </div>
-      <p className="r-note">{home.operator} sees your words, the photo and which home it is. They aren’t told who sent it.</p>
+      <p className="r-note">{home.operator} sees your words, the photo and which home it is, and can pass them to whoever fixes it. They aren’t told who sent it.</p>
       {command.problem ? <p className="r-error" role="alert">{command.problem}</p> : null}
       <Foot><RowButton size="md" disabled={command.busy} onClick={close}>Cancel</RowButton>
         <RowButton size="md" variant="primary" type="submit" busy={command.busy}>{command.busy ? "Sending…" : "Send it"}</RowButton></Foot>
@@ -257,7 +257,7 @@ function ReportDialog({ communeId, home, act, close }: { communeId: string; home
 
 const Foot = ({ children }: { children: ReactNode }) => <div className="c-home-foot">{children}</div>;
 
-function RepairDialog({ repair, by, mine, home, today, act, close }: { repair: Repair; by: string; mine: boolean; home: MyHome; today: string; act: Act; close: () => void }) {
+function RepairDialog({ repair, by, mine, home, today, act, close }: { repair: MyHomeWork["repairs"][number]; by: string; mine: boolean; home: MyHome; today: string; act: Act; close: () => void }) {
   const command = useCommand();
   const change = (action: "withdraw" | "still_broken", said: string) => void act(command, () =>
     callOperator("change_home_repair", { p_repair_id: repair.id, p_action: action, p_expected_version: repair.version }), said);
@@ -266,6 +266,7 @@ function RepairDialog({ repair, by, mine, home, today, act, close }: { repair: R
     {repair.reply ? <blockquote className="c-home-reply"><p>{repair.reply}</p><cite>{home.operator}</cite></blockquote> : null}
     {repair.detail ? <p className="c-home-words">{repair.detail}</p> : null}
     {repair.fileId ? <Photo id={repair.fileId} /> : null}
+    {repair.passedTo && repair.status !== "fixed" ? <p className="r-note">{home.operator} has passed this to {repair.passedTo}.</p> : null}
     <p className="r-note">Sent by {mine ? "you" : by} {agoWords(repair.sentAt, today)}. Only your commune sees who.</p>
     {command.problem ? <p className="r-error" role="alert">{command.problem}</p> : null}
     {repair.status === "new" ? <Foot><RowButton size="md" busy={command.busy} onClick={() => change("withdraw", "Taken back.")}>Take it back</RowButton></Foot>

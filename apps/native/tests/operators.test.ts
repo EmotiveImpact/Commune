@@ -13,7 +13,7 @@ const account = (homes: OperatorHome[], role: OperatorAccount["me"]["role"] = "o
   today, operator: { id: "o", name: "Maple", kind: "agent", status: "approved", note: null }, me: { id: "m", name: "Anna", role }, team: [], teamInvites: [], homes, log: [],
 });
 const repair = (over = {}): OperatorWork["repairs"][number] => ({
-  id: "r", homeId: "a", title: "Boiler", detail: "", urgent: false, fileId: null, sentAt: "2026-12-28T09:00:00Z", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1, ...over,
+  id: "r", homeId: "a", title: "Boiler", detail: "", urgent: false, fileId: null, sentAt: "2026-12-28T09:00:00Z", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1, job: null, ...over,
 });
 const work = (over: Partial<OperatorWork> = {}): OperatorWork => ({ repairs: [], visits: [], notices: [], certificates: [], packs: {}, ...over });
 
@@ -130,5 +130,15 @@ describe("the sample landlord", () => {
     await operators.run("answer_home_repair", answer);
     expect((await operators.work()).repairs.find((item) => item.id === "or-1")).toMatchObject({ status: "booked", bookedOn: "2026-12-30" });
     await expect(operators.run("answer_home_repair", answer)).rejects.toThrow("This changed while you were looking at it");
+  });
+  it("passes a repair on with a link, and ends it", async () => {
+    const { operators } = demoBackend(() => today, false, true);
+    const job = async () => (await operators.work()).repairs.find((item) => item.id === "or-1")!.job;
+    await operators.run("pass_home_repair", { p_repair_id: "or-1", p_to: "Dave’s Plumbing", p_note: null, p_request_id: "x" });
+    expect(await job()).toMatchObject({ to: "Dave’s Plumbing" });
+    const [entry] = (await operators.account())!.log;
+    expect(logLine(entry)).toContain("passed on Flat 2’s repair to Dave’s Plumbing: Kitchen tap leaking");
+    await operators.run("end_repair_job", { p_job_id: (await job())!.id });
+    expect(await job()).toBeNull();
   });
 });

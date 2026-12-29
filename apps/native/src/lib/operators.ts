@@ -41,7 +41,9 @@ export type OperatorAccount = {
 };
 
 /** A home's repair as its landlord sees it: which home, never who sent it. */
-export type OperatorRepair = Omit<HomeRepair, "sentBy"> & { homeId: string };
+export type OperatorRepair = Omit<HomeRepair, "sentBy" | "passedTo"> & { homeId: string; job: PassedOn | null };
+/** A repair passed on to somebody outside Commune, and the part of the link that opens it for them (0061). */
+export type PassedOn = { id: string; to: string; note: string | null; token: string; endsOn: string };
 export type OperatorVisit = HomeVisit & { homeId: string };
 export type OperatorWork = {
   repairs: OperatorRepair[];

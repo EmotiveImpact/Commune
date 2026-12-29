@@ -54,6 +54,7 @@ function Body({ close }: { close(): void }) {
     </View> : null}
     {repair.detail ? <T kind="body">{repair.detail}</T> : null}
     {repair.fileId ? <Photo id={repair.fileId} /> : null}
+    {repair.passedTo && repair.status !== "fixed" ? <T kind="note" muted>{home.operator} has passed this to {repair.passedTo}.</T> : null}
     <T kind="note" muted>Sent by {by} {sentWhen(repair.sentAt, work.today)}. Only your commune sees who.</T>
     <ErrorText>{error}</ErrorText>
     {repair.status === "booked" ? null : <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>

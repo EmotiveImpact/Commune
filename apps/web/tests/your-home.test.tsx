@@ -37,7 +37,7 @@ const home = (over: Partial<MyHome> = {}): MyHome => ({
 });
 const work = (over: Partial<MyHomeWork> = {}): MyHomeWork => ({
   today: "2026-12-28", notices: [], certificates: [], pack: null, visits: [],
-  repairs: [{ id: "r1", title: "Bathroom fan is noisy", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", status: "fixed", bookedOn: null, bookedFrom: null, reply: "All done.", fixedOn: "2026-12-27", version: 4 }], ...over,
+  repairs: [{ id: "r1", title: "Bathroom fan is noisy", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", passedTo: null, status: "fixed", bookedOn: null, bookedFrom: null, reply: "All done.", fixedOn: "2026-12-27", version: 4 }], ...over,
 });
 const invite = (over: Partial<HomeInvite> = {}): HomeInvite => ({
   id: "i1", operator: "Maple Housing", kind: "agent", reference: "P-1201", building: "North block", startsOn: null, expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), ...over,
