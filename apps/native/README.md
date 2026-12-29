@@ -68,7 +68,11 @@ validated database functions with a request id.
 
 The sample data has no landlord in it. Build with
 `EXPO_PUBLIC_SAMPLE_LANDLORD=true` to start it with an invitation from one, and
-see "Your home" (`app/your-home.tsx`).
+see "Your home" (`app/your-home.tsx`), or with `EXPO_PUBLIC_SAMPLE_LANDLORD=owner`
+to be the landlord: `app/landlord*`, `src/landlord` and, for the sample itself,
+`src/lib/demoOperators.ts`. The landlord's side has the same homes, repairs,
+visits, notices, certificates, home packs, billing and team as `/operators` in
+the web app. On an iPhone its billing page shows bills and has no button to pay.
 
 Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
 and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
@@ -216,6 +220,19 @@ A TestFlight build starts from a push whose commit message contains
 runners are sometimes all busy: the run is then cancelled before it starts
 ("The job was not acquired by Runner"), and nothing is wrong with the code.
 Push again, or press "Re-run all jobs" on GitHub.
+
+### Alerts on the phone
+
+An urgent repair, a visit answer, a new notice or a repair's answer can reach
+the phone while the app is closed (migration 0060, `src/phoneAlerts.ts`). Builds
+leave this out until Apple allows it for `io.ourcommune.app`:
+
+1. Turn on Push Notifications for the app's identifier in the Apple developer
+   account, and give Expo a push key (`eas credentials`).
+2. Add `EXPO_PUBLIC_PUSH=1` to `build.testflight.env` in `eas.json`, and build.
+
+Without the second step `plugins/no-push.js` takes the permission out, so the
+build still signs, and the app never offers alerts.
 
 ## Inviting from contacts
 
