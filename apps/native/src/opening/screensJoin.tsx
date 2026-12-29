@@ -39,10 +39,11 @@ export function Start() {
   const { save } = useOpening();
   const invite = useHomeInvites().invites?.[0];
   // Their landlord's invitation is the whole of setting up, so it opens over Home.
-  const look = () => {
+  // A landlord has no commune to set up either, and starts on their homes.
+  const leaveFor = (href: "/your-home" | "/landlord") => {
     save({ done: true, signedOut: false });
     router.replace("/");
-    setTimeout(() => router.push("/your-home"), 30);
+    setTimeout(() => router.push(href), 30);
   };
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
@@ -54,7 +55,7 @@ export function Start() {
           <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: "600", color: O.ink }}>{`${invite.operator} would like to pay for your commune`}</Text>
           <Text style={{ fontSize: 13, lineHeight: 18, color: O.ink2 }}>{`For ${invite.reference}`}</Text>
         </View>
-        <SmallOutline label="Look" accessibilityLabel={`Look at the invitation from ${invite.operator}`} onPress={look} />
+        <SmallOutline label="Look" accessibilityLabel={`Look at the invitation from ${invite.operator}`} onPress={() => leaveFor("/your-home")} />
       </View> : null}
       <View style={{ flex: 1, gap: 12, marginTop: 22 }}>
         {WAYS.map((way, i) => <St key={way.to} i={2 + i} style={{ flex: 1, maxHeight: 230 }}>
@@ -73,6 +74,9 @@ export function Start() {
           </PressScale>
         </St>)}
       </View>
+      <PressScale accessibilityRole="button" accessibilityLabel="Landlord or letting agent? Look after your homes" hitSlop={6} onPress={() => { haptic.select(); leaveFor("/landlord"); }} style={{ alignSelf: "center", paddingTop: 16 }}>
+        <Text style={{ fontSize: 14, lineHeight: 20, color: O.ink2 }}>Landlord or letting agent? <Text style={{ color: O.action, fontWeight: "600" }}>Look after your homes</Text></Text>
+      </PressScale>
     </View>
   </View>;
 }

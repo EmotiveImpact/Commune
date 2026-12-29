@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Switch, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { CalendarClock, ChevronRight, FileText, House, Megaphone, ShieldCheck, Wrench } from "lucide-react-native";
@@ -11,7 +11,7 @@ import { Body, Pad } from "../src/ui/chrome";
 import { useConfirm } from "../src/ui/confirm";
 import { useHomeFile } from "../src/ui/homeFile";
 import { HomeInviteCard } from "../src/ui/homeInvite";
-import { Avatar, Button, Empty, ErrorText, Panel, Row, SectionHead, State, T, TextLink, tap } from "../src/ui/kit";
+import { Avatar, Button, Empty, ErrorText, Mark, Panel, Row, Section, State, T, TextLink, tap } from "../src/ui/kit";
 import { useTheme } from "../src/ui/theme";
 import { useToast } from "../src/ui/toast";
 
@@ -152,15 +152,6 @@ function TheHome({ communeId }: { communeId: string }) {
 
     {home.canChange ? <Button block variant="danger" label={`Stop ${home.operator} paying`} busy={busy === "stop"} disabled={!!busy} onPress={() => void stop()} /> : null}
   </>;
-}
-
-function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
-  return <View style={{ gap: 12 }}><SectionHead title={title} right={right} />{children}</View>;
-}
-
-function Mark({ icon: Icon }: { icon: ComponentType<{ size?: number; color?: string }> }) {
-  const { c } = useTheme();
-  return <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Icon size={18} color={c.onSettled} /></View>;
 }
 
 function Certificate({ item, today, first }: { item: HomeCertificate; today: string; first: boolean }) {

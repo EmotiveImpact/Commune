@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Clock, House, QrCode, X } from "lucide-react-native";
+import { Building2, Clock, House, QrCode, X } from "lucide-react-native";
 import { accountKey } from "../lib/account";
 import { askedWords } from "../lib/joinCodes";
 import { askedNow, useOpening } from "../opening/store";
@@ -78,6 +78,8 @@ export function NoCommune() {
         right={<Button size="sm" variant={waiting ? "secondary" : "primary"} label="Start" accessibilityLabel="Start a commune" onPress={() => router.push("/new-commune")} />} />
       {waiting ? null : <Row left={<Tile><QrCode size={19} color={c.ink} /></Tile>} title="Join one" meta={<T kind="label" muted>With their code or link</T>}
         right={<Button size="sm" variant="secondary" label="Join" accessibilityLabel="Join a commune" onPress={() => router.push("/join-code")} />} />}
+      {waiting ? null : <Row left={<Tile><Building2 size={19} color={c.ink} /></Tile>} title="Look after homes" meta={<T kind="label" muted>For landlords and letting agents</T>}
+        right={<Button size="sm" variant="secondary" label="Open" accessibilityLabel="Look after homes, for landlords and letting agents" onPress={() => router.push("/landlord")} />} />}
     </Panel>
   </Still>;
 }

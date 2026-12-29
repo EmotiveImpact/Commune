@@ -44,6 +44,9 @@ importers:
       expo-contacts:
         specifier: 15.0.11
         version: 15.0.11(expo@54.0.13)(react-native@0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0))(react@19.1.0)
+      expo-document-picker:
+        specifier: ~14.0.8
+        version: 14.0.8(expo@54.0.13)
       expo-file-system:
         specifier: 19.0.24
         version: 19.0.24(expo@54.0.13)(react-native@0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0))
@@ -2062,6 +2065,11 @@ packages:
       expo: '*'
       react: '*'
       react-native: '*'
+
+  expo-document-picker@14.0.8:
+    resolution: {integrity: sha512-3tyQKpPqWWFlI8p9RiMX1+T1Zge5mEKeBuXWp1h8PEItFMUDSiOJbQ112sfdC6Hxt8wSxreV9bCRl/NgBdt+fA==}
+    peerDependencies:
+      expo: '*'
 
   expo-file-system@19.0.24:
     resolution: {integrity: sha512-hZs0Ng+coNjx7YJ8MPwfJpoU1SRul6OZ9LZycFzozUeoR+denbyr944YrMP9NVn+Zf1tdC7p0K0zgah3ZySOYg==}
@@ -6253,6 +6261,10 @@ snapshots:
       expo: 54.0.13(@babel/core@7.29.7)(@expo/metro-runtime@6.1.2)(expo-router@6.0.11)(react-native@0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
       react: 19.1.0
       react-native: 0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0)
+
+  expo-document-picker@14.0.8(expo@54.0.13):
+    dependencies:
+      expo: 54.0.13(@babel/core@7.29.7)(@expo/metro-runtime@6.1.2)(expo-router@6.0.11)(react-native@0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
 
   expo-file-system@19.0.24(expo@54.0.13)(react-native@0.81.4(@babel/core@7.29.7)(@types/react@19.1.10)(react@19.1.0)):
     dependencies:

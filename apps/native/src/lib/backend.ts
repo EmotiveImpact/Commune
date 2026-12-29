@@ -6,6 +6,7 @@ import { requestId } from "./format";
 import type { JoinCode, JoinCodeKind, JoinCodePreview, JoinMode, JoinResult, JoinState } from "./joinCodes";
 import type { InviteChannel } from "./contactInvite";
 import { homesThrough, type Homes } from "./homes";
+import { operatorsThrough, type Operators } from "./operators";
 import { ApiError, type Call } from "./apiError";
 
 export { ApiError, type Call };
@@ -173,6 +174,8 @@ export interface Backend {
   decideJoinRequest(requestId: string, decision: "approve" | "decline"): Promise<JoinState>;
   /** What passes between a commune and the landlord who pays for it. */
   readonly homes: Homes;
+  /** The landlord's own side of the app. */
+  readonly operators: Operators;
 }
 
 /**
@@ -272,6 +275,7 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
     mode: "server",
     ways,
     homes: homesThrough(call),
+    operators: operatorsThrough(call),
     async me() { return (await call<{ user: User | null }>("/auth/me")).user; },
     async signIn(email, password) { return (await post<{ user: User }>("/auth/login", { email, password })).user; },
     async sendCode(email) { return { devCode: (await post<{ devCode?: string }>("/auth/email-code", { email })).devCode }; },

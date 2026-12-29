@@ -462,9 +462,23 @@ export function neonCall(config: NeonConfig): Call {
     // ---- The landlord who pays for a commune (migrations 0057 and 0058) ----
     if (method === "POST" && (m = at(/^\/operators\/call\/([a-z_]+)$/))) {
       const value = await rpc(m[1], body);
-      // The landlord's email about a repair. The sender's own timer sends any that this misses.
-      if (m[1] === "send_home_repair") void email("/dispatch-operator", {}, false);
+      // Its email, sent as soon as it is saved. The sender's own timer sends any that this misses.
+      if (OPERATOR_EMAILS.has(m[1])) void email("/dispatch-operator", {}, false);
       return { value };
+    }
+    if (path === "/operators/billing" && method === "POST") {
+      const found = await current();
+      if (!found?.user.emailVerified) throw new ApiError("Sign in required", 401);
+      if (!config.emailUrl) throw new ApiError("Payments haven’t opened yet.", 503);
+      let response: Response;
+      try {
+        response = await doFetch(`${config.emailUrl.replace(/\/+$/, "")}/operator-billing`, {
+          method: "POST", credentials: "omit", headers: { Authorization: `Bearer ${found.jwt}`, "Content-Type": "application/json" }, body: JSON.stringify({ action: body.action }),
+        });
+      } catch { throw new ApiError(UNREACHABLE, 0); }
+      const answer = asObject(await response.json().catch(() => null));
+      if (!response.ok) throw new ApiError(str(answer.error) || "That didn’t work. Try again.", response.status);
+      return answer;
     }
 
     // ---- Joining by code (migrations 0044 and 0048) ----
@@ -508,6 +522,9 @@ export function neonCall(config: NeonConfig): Call {
     return await route((init.method ?? "GET").toUpperCase(), path, body) as T;
   };
 }
+
+/** The landlord commands that leave an email to send. */
+const OPERATOR_EMAILS = new Set(["start_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit"]);
 
 /** The Data API address that sits beside a Neon Auth address, as Neon lays them out. */
 export function dataUrlFromAuth(authUrl: string): string | null {

@@ -34,6 +34,7 @@ export default function Help() {
       </Panel>
       <Panel>
         <Row first onPress={() => router.push("/opening")} title="Watch the opening stories again" right={<ChevronRight size={17} color={c.ink2} />} />
+        <Row onPress={() => router.push("/landlord")} title="Landlords and letting agents" meta={<T kind="label" muted>Look after your homes on Commune</T>} right={<ChevronRight size={17} color={c.ink2} />} />
       </Panel>
       {/* The sample account only: ways to see what a newcomer sees. A real account never shows these. */}
       {backend.mode === "demo" ? <View style={{ gap: 8 }}>

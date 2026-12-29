@@ -40,7 +40,7 @@ export function demoHomes({ on, today, me, start }: { on: boolean; today(): stri
 
   return {
     landlord: (communeId) => (mine(communeId) ? NAME : null),
-    async invites() { return invite ? [copy(invite)] : []; },
+    async invites() { return { homes: invite ? [copy(invite)] : [], teams: [], operator: false }; },
     async answer(input) {
       if (!invite || invite.id !== input.inviteId) throw gone();
       const { reference, building } = invite;
