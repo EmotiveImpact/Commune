@@ -3,7 +3,13 @@ import type { Pool } from "pg";
 import { neonAuthWebhook } from "./authWebhook.ts";
 import { renderReminderEmail } from "./email.ts";
 import { InvitationEmailError, sendInvitationEmail } from "./invitations.ts";
+import { eraseHomeFiles, type FileStore, fileId, homeFile } from "./homeFiles.ts";
 import { formatMoney } from "./money.ts";
+import { billingConfig, operatorBilling, runOperatorBilling, stripeWebhook } from "./operatorBilling.ts";
+import { sendOperatorEmails } from "./operatorEmails.ts";
+import { sendPhoneAlerts } from "./phoneAlerts.ts";
+import { sendPlanNotices } from "./planNotices.ts";
+import { jobPath, repairJob } from "./repairJobs.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
 import { revenueCatWebhook } from "./storeWebhook.ts";
 import { resendWebhook } from "./webhooks.ts";
@@ -66,7 +72,8 @@ export type SweepResult = {
 
 export const NOT_CONFIGURED = "Reminder worker is missing RESEND_API_KEY, RESEND_FROM, or APP_URL";
 
-export function createWorker(pool: Pool, env: WorkerEnv) {
+/** `files` is where repair photos and certificates are kept. Without it they are refused. */
+export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null = null) {
   // Set when a send failed and was left for a later sweep to try again.
   let retryDue = false;
 
@@ -309,7 +316,7 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     }
   }
 
-  function dispatchCors(request: Request, appUrl: string): HeadersInit | null {
+  function dispatchCors(request: Request, appUrl: string, methods = "POST, OPTIONS"): Record<string, string> | null {
     const origin = request.headers.get("origin");
     if (!origin) return {};
     const allowed = [appUrl, ...(env.APP_ORIGINS ?? "").split(",")
@@ -318,7 +325,7 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     return {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Headers": "authorization, content-type",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": methods,
       "Vary": "Origin",
     };
   }
@@ -424,6 +431,53 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
       return Response.json({ error: known ? error.message : "Could not send the invitation email." }, { status: known ? error.status : 500, headers });
     }
   }
+
+  // Sends the operator emails and phone alerts this person's own action has just queued. It
+  // says nothing about who they went to, or whether any did.
+  async function dispatchOperator(request: Request, config: MailConfig): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl);
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
+    const sender = await verifiedSender(request);
+    if (!sender) return new Response("Unauthorized", { status: 401, headers });
+    const [emails, alerts] = await Promise.all([sendOperatorEmails(pool, config, sender), sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN, sender)]);
+    if (emails.waiting !== 0 || alerts.waiting !== 0) retryDue = true;
+    return Response.json({ accepted: true }, { headers });
+  }
+
+  /** Adding a card and paying what is owed. An email it causes goes out with it. */
+  async function billing(request: Request, config: MailConfig): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl);
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
+    const person = await verifiedSender(request);
+    if (!person) return Response.json({ error: "Sign in again to do this." }, { status: 401, headers });
+    return operatorBilling(pool, billingConfig(env), person, request, headers);
+  }
+
+  async function serveFile(request: Request, config: MailConfig, id: string): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl, "GET, PUT, OPTIONS");
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (!files) return Response.json({ error: "Photos and files are not switched on yet." }, { status: 503, headers });
+    const person = await verifiedSender(request);
+    if (!person) return Response.json({ error: "Sign in again to open this." }, { status: 401, headers });
+    return homeFile(pool, files, request, id, person, headers);
+  }
+
+  /** One repair, for whoever its landlord gave the link to. Nobody signs in. */
+  async function serveJob(request: Request, config: MailConfig, job: { token: string; photo: boolean }): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl, "GET, POST, OPTIONS");
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    const { response, answered } = await repairJob(pool, files, request, job, headers);
+    // Nobody signed in has an app open to ask for these, so they go now.
+    if (answered && (await sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN)).waiting !== 0) retryDue = true;
+    return response;
+  }
+
   /**
    * Answers a request for one of the worker's routes, or null when the path
    * is not one of them (the caller decides what else, if anything, it serves).
@@ -437,6 +491,12 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     if (pathname === "/webhooks/revenuecat") {
       return revenueCatWebhook(pool, request, env.REVENUECAT_WEBHOOK_AUTH);
     }
+    if (pathname === "/webhooks/stripe") {
+      const response = await stripeWebhook(pool, billingConfig(env), request);
+      // A failed payment queues an email: the timer's next check sends it.
+      if (response.ok) retryDue = true;
+      return response;
+    }
     const config = mailConfig();
     if (!config) {
       console.error(NOT_CONFIGURED);
@@ -447,6 +507,12 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
       return neonAuthWebhook(request, { mail: config, jwksUrl: env.NEON_AUTH_JWKS_URL });
     }
     if (pathname === "/invite") return dispatchInvitation(request, config);
+    if (pathname === "/dispatch-operator") return dispatchOperator(request, config);
+    if (pathname === "/operator-billing") return billing(request, config);
+    const file = fileId(pathname);
+    if (file) return serveFile(request, config, file);
+    const job = jobPath(pathname);
+    if (job) return serveJob(request, config, job);
     if (pathname === "/unsubscribe") return unsubscribe(request, config);
     if (pathname !== "/dispatch") return null;
     try {
@@ -470,6 +536,16 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
     }
     await expireUnsendable();
     const processed = await drainScheduled(config);
+    // The two-day notices about a host's own plan (0055). None until its switch is on.
+    const plans = await sendPlanNotices(pool, config);
+    // Operators' bills (0059). Nothing without Stripe's keys and a price. Before the emails, as it queues some.
+    const bills = await runOperatorBilling(pool, billingConfig(env));
+    // Between operators and the homes they pay for (0057). None until there are any.
+    const operators = await sendOperatorEmails(pool, config);
+    // The same news on a phone (0060). None until a phone app with alerts is out.
+    const alerts = await sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN);
+    // Never holds up the emails: a database without 0061 has no such list.
+    if (files) await eraseHomeFiles(pool, files).catch((error: unknown) => console.error("Erasing files failed", error));
     // Addresses and message bodies are kept only while a send may need them.
     // Tidying up never holds up the emails themselves.
     const pruned = await pool.query<{ pruned: unknown }>("SELECT commune_private.prune_delivery_records() AS pruned")
@@ -484,7 +560,9 @@ export function createWorker(pool: Pool, env: WorkerEnv) {
       WHERE status IN ('pending', 'failed', 'sending') AND attempts < 5
         AND created_at > now() - interval '23 hours'
     `).then((result) => result.rows[0]?.waiting ?? 0, () => null);
-    return { processed, pruned, waiting };
+    const left = [waiting, plans.waiting, bills.waiting, operators.waiting, alerts.waiting];
+    return { processed: processed + plans.processed + bills.processed + operators.processed + alerts.processed, pruned,
+      waiting: left.some((count) => count === null) ? null : left.reduce<number>((sum, count) => sum + (count ?? 0), 0) };
   }
 
   return {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Check, Clock3, FileText, Files, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X, type LucideIcon } from "lucide-react";
+import { Building2, Check, Clock3, FileText, Files, Plus, Repeat2, Settings, KeyRound, ShoppingBag, SquareCheck, UsersRound, X, type LucideIcon } from "lucide-react";
+import { useLocation } from "wouter";
 import { useApp } from "../state";
 import type { GoTarget } from "../state";
 import { CoverImage, coverToneClass } from "../ui/CoverImage";
@@ -7,6 +8,8 @@ import { crossFadeContent } from "../ui/motion";
 import { showToast } from "../ui/Toast";
 import { cx } from "../ui/cx";
 import { screenOn } from "../features";
+import { useLandlordAccount } from "../ui/HomeInvite";
+import { keepSearch } from "../nav";
 
 const count = (n: number, one: string, many: string, none: string) => (n ? `${n} ${n === 1 ? one : many}` : none);
 
@@ -16,7 +19,9 @@ const count = (n: number, one: string, many: string, none: string) => (n ? `${n}
  * with their photos first, then this commune's own pages, then you.
  */
 export function PhoneMenu() {
-  const { go, places, hub, session, setMoreOpen, operations, notes, recurringBills, funds, splitTemplates } = useApp();
+  const { go, places, hub, landlords, session, setMoreOpen, operations, notes, recurringBills, funds, splitTemplates } = useApp();
+  const landlord = useLandlordAccount(session?.userId);
+  const [, setLocation] = useLocation();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   const hasCommunes = Boolean(session?.hasHubs && places.length);
@@ -65,6 +70,7 @@ export function PhoneMenu() {
         {hasCommunes ? <>
           <hr className="c-pmenu-rule" />
           <p className="c-pmenu-label">In {hub.name}</p>
+          {landlords[hub.id] ? row("your-home", KeyRound, "Your home", `With ${landlords[hub.id]}`) : null}
           {row("operations", SquareCheck, "Chores and tasks", count(openTasks, "on the list", "on the list", "Nothing on the list"))}
           {row("notes", FileText, "Notes", count(noteCount, "written down", "written down", "Nothing written down yet"))}
           {row("members", UsersRound, "Members", count(hub.members.length, "person", "people", "Just you"))}
@@ -76,6 +82,10 @@ export function PhoneMenu() {
         </> : null}
 
         <hr className="c-pmenu-rule" />
+        {landlord ? <button className="c-pmenu-row" type="button" onClick={() => { setMoreOpen(false); setLocation(keepSearch("/operators")); }}>
+          <span className="c-pmenu-icon" aria-hidden="true"><Building2 size={19} strokeWidth={1.7} /></span>
+          <span className="c-pmenu-copy"><strong>Landlord account</strong><small>The homes you pay for</small></span>
+        </button> : null}
         {hasCommunes && hub.role === "admin" ? row("member-invite", UsersRound, "Invite people", `To ${hub.name}`) : null}
         {row("settings", Settings, "Settings", "Layout, pay links and sign out")}
       </div>

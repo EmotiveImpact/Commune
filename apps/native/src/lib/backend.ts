@@ -5,6 +5,11 @@ import type { Commune, CurrencyCode, Operation, Snapshot, User } from "./types";
 import { requestId } from "./format";
 import type { JoinCode, JoinCodeKind, JoinCodePreview, JoinMode, JoinResult, JoinState } from "./joinCodes";
 import type { InviteChannel } from "./contactInvite";
+import { homesThrough, type Homes } from "./homes";
+import { operatorsThrough, type Operators } from "./operators";
+import { ApiError, type Call } from "./apiError";
+
+export { ApiError, type Call };
 
 /** An invitation that reached you because the sender had your number. */
 export type MyInvite = { id: string; communeId: string; communeName: string; invitedByName: string | null; createdAt: string; expiresAt: string };
@@ -169,6 +174,10 @@ export interface Backend {
   requestToJoin(token: string, requestId: string): Promise<JoinResult>;
   /** Admins only: approve adds them as an ordinary member. */
   decideJoinRequest(requestId: string, decision: "approve" | "decline"): Promise<JoinState>;
+  /** What passes between a commune and the landlord who pays for it. */
+  readonly homes: Homes;
+  /** The landlord's own side of the app. */
+  readonly operators: Operators;
 }
 
 /**
@@ -231,16 +240,6 @@ export type InvitePreview = {
 export type NoteInput = { title: string; pill: string | null; lede: string | null; body: string | null; facts: Array<[string, string]> };
 export type TaskInput = { title: string; date: string; assigneeId: string | null; rotationIds: string[] | null; repeat: "none" | "weekly" | "monthly"; notes: string | null };
 
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
-
-/** Sends one of the local API's routes somewhere that answers it: that API itself, or hosted Neon (neon.ts). */
-export type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
-
 /**
  * The local development API (apps/local-api), or any server that speaks its
  * routes. It signs in with a session cookie, which the phone's own HTTP stack
@@ -257,6 +256,7 @@ export function serverBackend(base: string): Backend {
     } catch {
       throw new ApiError("Commune can’t be reached. Check your connection and try again.", 0);
     }
+    if (response.ok && path.startsWith("/files/")) return await response.blob() as T;
     const type = response.headers.get("content-type") ?? "";
     const body: unknown = type.includes("application/json") ? await response.json() : null;
     if (!response.ok) {
@@ -276,6 +276,8 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
   return {
     mode: "server",
     ways,
+    homes: homesThrough(call),
+    operators: operatorsThrough(call),
     async me() { return (await call<{ user: User | null }>("/auth/me")).user; },
     async signIn(email, password) { return (await post<{ user: User }>("/auth/login", { email, password })).user; },
     async sendCode(email) { return { devCode: (await post<{ devCode?: string }>("/auth/email-code", { email })).devCode }; },

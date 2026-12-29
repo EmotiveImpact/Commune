@@ -15,6 +15,7 @@ import { Rise } from "../../src/ui/motion";
 import { Text } from "../../src/ui/text";
 import { KIND_NAME, radius, useTheme } from "../../src/ui/theme";
 import { KIND_COVER } from "../../src/ui/faces";
+import { useLandlordLine } from "../../src/ui/homeInvite";
 import { Head } from "../join/[token]";
 
 type Step = "preview" | "waiting";
@@ -39,6 +40,7 @@ export default function JoinCode() {
   const [error, setError] = useState("");
   // One id for this screen's ask, so a retry after a dropped connection cannot ask twice.
   const [ask] = useState(requestId);
+  const landlordLine = useLandlordLine(token);
 
   const look = useCallback(async () => {
     try {
@@ -137,6 +139,7 @@ export default function JoinCode() {
           : preview?.alreadyMember ? "Its bills, chores and notes are waiting."
           : instant ? "You join as soon as you tap. You’ll see only what’s shared from the day you join."
           : "An admin approves you. You see nothing of the group until they do."}</T></Rise>
+        {preview && !preview.alreadyMember && landlordLine ? <T kind="body" muted>{landlordLine}</T> : null}
         <ErrorText>{error}</ErrorText>
         <Rise index={2} style={{ gap: 8, alignItems: "center" }}>
           {dead ? <Button size="lg" block label="Done" onPress={leave} />

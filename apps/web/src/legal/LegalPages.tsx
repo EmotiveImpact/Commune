@@ -54,6 +54,10 @@ export function PrivacyPage() {
         <p>Your name, email address and sign-in details, and what you and the other members of your communes add: the commune itself, who is in it, invitations, expenses and repayments, funds and pledges, recurring bills, notes, tasks, and the notices and reminders members send each other.</p>
         <p>Everyone in a commune can see what is shared in it. Admins can also see invitations and manage who is a member.</p>
       </Section>
+      <Section title="If a landlord pays for your commune">
+        <p>A landlord or letting agent can pay for the commune of a home they let, if someone who lives there says yes. They then see which home it is, the names of the people marked as living there, the repairs and photos the home sends them, and the home’s answers about visits. They are not told who sent a repair or gave an answer, and they never see the commune’s bills, balances, chores, notes or members’ email addresses. You can switch your own name off in Your home. A landlord can pass one repair to someone who will fix it, with a link that shows the home, what is wrong and the photo, and no names.</p>
+        <p>Commune also keeps the email address a landlord invites, what they gave us to show who they are, and the notices, certificates and home packs they send. Photos and documents are stored privately at Cloudflare.</p>
+      </Section>
       <Section title="What stays in your browser">
         <p>Photos you add, the payment details you keep for Pay me, and the commune you last opened are kept in this browser for your account until you sign out here. Display settings (theme, sidebar and notices) are kept in this browser for whoever uses it. None of this is sent to Commune’s database or shown to other members.</p>
       </Section>

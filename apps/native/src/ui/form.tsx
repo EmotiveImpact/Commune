@@ -78,8 +78,8 @@ export function Chips<V extends string>({ label, options, chosen, onPick, many, 
  * calendar under the chips. A date picked there shows as its own chosen chip.
  * Pass "" as a value for "No due date" style options.
  */
-export function DateChips({ label, options, chosen, onPick, min }: {
-  label: string; options: Array<[string, string]>; chosen: string; onPick(value: string): void; min?: string;
+export function DateChips({ label, options, chosen, onPick, min, max }: {
+  label: string; options: Array<[string, string]>; chosen: string; onPick(value: string): void; min?: string; max?: string;
 }) {
   const { c } = useTheme();
   const calm = useCalm();
@@ -119,7 +119,7 @@ export function DateChips({ label, options, chosen, onPick, min }: {
           if (!iso) return <View key={d} style={{ flex: 1, height: 42 }} />;
           const on = iso === chosen;
           const isToday = iso === new Date().toISOString().slice(0, 10);
-          const off = !!min && iso < min;
+          const off = (!!min && iso < min) || (!!max && iso > max);
           return <Pressable key={d} disabled={off} accessibilityRole="button" accessibilityState={{ selected: on, disabled: off }} accessibilityLabel={longDate(iso)}
             onPress={() => { haptic.select(); onPick(iso); setOpen(false); }}
             style={{ flex: 1, height: 42, alignItems: "center", justifyContent: "center" }}>

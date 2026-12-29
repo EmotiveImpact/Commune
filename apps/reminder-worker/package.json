@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:email": "node --test tests/email.mjs tests/auth-emails.mjs tests/unsubscribe.mjs tests/cloudflare.mjs",
+    "test:email": "node --test tests/email.mjs tests/auth-emails.mjs tests/unsubscribe.mjs tests/cloudflare.mjs tests/plan-emails.mjs tests/operator-emails.mjs",
     "test:invitations": "node tests/invitations.mjs",
     "test:webhooks": "node tests/webhooks.mjs"
   },

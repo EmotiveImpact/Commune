@@ -1,4 +1,6 @@
-import { firstName } from "./format";
+import { firstName, longDate } from "./format";
+import { monthEnd, said } from "./operatorLogic";
+import type { OperatorAccount } from "./operators";
 import type { Commune, Snapshot } from "./types";
 
 /**
@@ -27,6 +29,15 @@ export function partings(snapshots: Snapshot[], viewerId: string): Parting[] {
 export function partingLine({ goes, heir }: Parting): string {
   if (goes) return "Only you are in it, so it’s deleted too";
   return heir ? `${heir} becomes the admin` : "Carries on without you";
+}
+
+/** The same for a landlord's account, whose team also arrives in the order they joined (0061). */
+export function landlordLine({ me, team, homes, today }: OperatorAccount): string {
+  const others = team.filter((person) => person.id !== me.id);
+  if (others.some((person) => person.role === "owner")) return "Carries on without you";
+  if (others.length) return `${firstName(others[0].name)} becomes the owner`;
+  const covered = homes.some(said);
+  return `Only you are on its team, so it closes too.${covered ? ` Its homes stay covered until ${longDate(monthEnd(today))}.` : ""}`;
 }
 
 /** What is still open between them and other people, or null when nothing is. Amounts as already written. */

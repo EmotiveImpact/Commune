@@ -21,5 +21,7 @@ for(const [,url] of chunks.matchAll(/["'](\/(?:t\/)?[^"'<>]+\.(?:jpg|jpeg|webp|p
 check(chunks.includes('https://app.ourcommune.io/signup'),'Original signup destination');
 check(!chunks.includes('There is no free plan, and no catch.'),'No contradictory pricing claim');
 check(!chunks.includes('Start your 7-day free trial'),'No promised live trial CTA');
+check(chunks.includes('/api/operator-enquiry'),'The operator form sends');
+check(!chunks.includes('Work out the cost'),'No operator price before it is agreed');
 check(!existsSync(`${dist}/business-mock.html`),'Study pages excluded');
 console.log(`${checks} website artifact checks passed`);

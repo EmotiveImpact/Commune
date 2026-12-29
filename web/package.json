@@ -9,7 +9,7 @@
     "preview": "vite preview --port 3003 --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "build:website": "tsc -b && vite build --config vite.website.config.ts",
-    "check:website": "node scripts/check-website.mjs && node --test tests/green-source.test.mjs"
+    "check:website": "node scripts/check-website.mjs && node --test tests/green-source.test.mjs tests/operator-enquiry.test.mjs"
   },
   "dependencies": {
     "react": "19.1.0",

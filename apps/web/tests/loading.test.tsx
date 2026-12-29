@@ -51,6 +51,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** What was sent to be saved. Asking whether this person has a landlord account saves nothing. */
+const saves = () => vi.mocked(post).mock.calls.filter(([path]) => path !== "/operators/call/my_home_invites");
+
 describe("commune loading", () => {
   it("recovers from one brief startup connection failure without showing the error page", async () => {
     vi.mocked(api).mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -58,7 +61,7 @@ describe("commune loading", () => {
     await screen.findByRole("heading", { name: commune.name });
     expect(vi.mocked(api).mock.calls.filter(([path]) => path === "/auth/me")).toHaveLength(2);
     expect(screen.queryByRole("heading", { name: "We couldn’t connect" })).toBeNull();
-    expect(post).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
   });
 
   it("bounds startup retries and hides raw errors and private content in the recovery page", async () => {
@@ -75,7 +78,7 @@ describe("commune loading", () => {
     expect((screen.getByRole("button", { name: "Reconnecting…" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => pending.resolve({ user }));
     await screen.findByRole("heading", { name: "Chores and tasks", exact: true });
-    expect(post).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
   });
 
   it("does not retry access failures automatically", async () => {
@@ -123,7 +126,7 @@ describe("commune loading", () => {
     fireEvent.change(screen.getByLabelText("Test Person by percentage"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add £10.00" }));
     expect(screen.getByRole("alert").textContent).toContain("100%");
-    expect(post).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
   });
 
   const hubTask: OperationItem = { id: "task-1", hubId: commune.id, kind: "task", category: "chore", title: "Take recycling out", date: todayIso(), allDay: true, assignee: user.name, repeat: "none", status: "open", notes: "" };
@@ -296,7 +299,7 @@ describe("commune loading", () => {
     // No name, no link.
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy link for them" }));
     expect((await within(dialog).findByRole("alert")).textContent).toBe("Type their name first.");
-    expect(post).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     fireEvent.change(within(dialog).getByLabelText("Their name"), { target: { value: "Maya Okafor" } });
     expect((within(dialog).getByLabelText("Message") as HTMLTextAreaElement).value)
       .toBe(`Hey Maya, join ${commune.name} on Commune so we can keep bills and chores fair.`);
@@ -455,7 +458,7 @@ describe("commune loading", () => {
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Useful detail" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add note" }));
     expect(within(dialog).getByRole("alert").textContent).toBe("Fill in a detail or write a note.");
-    expect(post).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     fireEvent.change(within(dialog).getByLabelText(/^A note/), { target: { value: "Keep this draft" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add note" }));
     // The outcome is unknown, so the retry must be recognisable as the same add.

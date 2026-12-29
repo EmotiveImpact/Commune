@@ -3,10 +3,13 @@ import type { Backend, WaitingInvite } from "./backend";
 import { shortCodeFor, tidyShortCode, type JoinCode, type JoinMode, type JoinRequest, type JoinState } from "./joinCodes";
 import { ApiError } from "./backend";
 import { demoPlan } from "./demoPlan";
+import { covers, planById } from "./plans";
 import { FEATURES } from "./features";
 import { CODE_MINUTES, whatsAppLink, whatsAppMessage } from "./whatsapp";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
 import { tidyGroupLink } from "./share";
+import { demoHomes, SAMPLE_LANDLORD } from "./demoHomes";
+import { demoOperators, SAMPLE_OWNER } from "./demoOperators";
 import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share, Snapshot, User } from "./types";
 
 /** The demo's own number, and a stand-in for Commune's WhatsApp business number (none exists yet). */
@@ -164,7 +167,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** 22 Elm Road's sticker in the demo: scanning it asks Theo to let Maya in. */
 export const DEMO_ELM_STICKER = "e1a2000000000000000000000000e1a2";
 
-export function demoBackend(now: () => string = todayIso): Backend {
+export function demoBackend(now: () => string = todayIso, landlord = SAMPLE_LANDLORD, owner = SAMPLE_OWNER): Backend {
   let signedIn = true;
   let data = demoData(now());
   // Personal invitations made in this session, by commune; nothing leaves the phone.
@@ -227,8 +230,12 @@ export function demoBackend(now: () => string = todayIso): Backend {
   };
   const viewer = (): User => (!name ? MAYA : pending ? { ...MAYA, name, email: "", emailVerified: false, pendingEmail: pending }
     : { ...MAYA, name, email: confirmed ?? `${name.split(" ")[0].toLowerCase()}@example.com` });
-  return {
+  const homes = demoHomes({ on: landlord, today: now, me: MAYA.id, start: (called) => self.createCommune({ name: called, kind: "household", currency: "GBP", address: null, destination: null }) });
+  const operators = demoOperators({ on: owner, today: now, me: { id: MAYA.id, name: MAYA.name } });
+  const self: Backend = {
     mode: "demo",
+    homes: { ...homes, invites: async () => ({ ...await homes.invites(), operator: operators.active() }) },
+    operators,
     // The sample build shows every way in; none of them sends anything.
     ways: { code: true, password: false, apple: true, google: true, number: true, whatsapp: FEATURES.whatsappSignIn },
     async me() { return signedIn ? viewer() : null; },
@@ -262,7 +269,7 @@ export function demoBackend(now: () => string = todayIso): Backend {
     // Nothing to delete anywhere: signing in again opens the sample account as it began.
     async deleteAccount() { signedIn = false; },
     startFresh(as, typed) { fresh = true; name = as?.trim() || null; pending = typed ?? null; confirmed = null; },
-    async communes() { return data.map((snapshot) => clone(snapshot.commune)); },
+    async communes() { return data.map((snapshot) => ({ ...clone(snapshot.commune), landlord: homes.landlord(snapshot.commune.id) })); },
     async snapshot(commune) {
       const found = data.find((snapshot) => snapshot.commune.id === commune.id);
       if (!found) throw new ApiError("Not a commune member", 403);
@@ -469,11 +476,16 @@ export function demoBackend(now: () => string = todayIso): Backend {
     async communePlan(communeId) {
       const snapshot = data.find((item) => item.commune.id === communeId);
       const people = snapshot?.members.length ?? 1;
+      const payer = homes.landlord(communeId);
+      if (payer) return { hostName: "Maya", youAreHost: true, plan: null, status: "none", endsOn: null, covered: true, paused: null, people, peopleUsed: null, peopleLimit: null, paidBy: { name: payer, endsOn: null } };
+      const sample = communeId.startsWith("demo-");
+      // The plan's total: everyone in this host's communes, not only this one.
+      const peopleUsed = data.filter((item) => item.commune.id.startsWith("demo-") === sample).reduce((sum, item) => sum + item.members.length, 0);
       // The sample communes are Maya's, on Pro. A commune made in this build is yours, on the plan you picked here.
-      if (communeId.startsWith("demo-")) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, people, peopleLimit: 15 };
+      if (sample) return { hostName: "Maya", youAreHost: true, plan: "pro", status: "active", endsOn: addDays(todayIso(), 23), covered: true, paused: null, people, peopleUsed, peopleLimit: planById("pro").people, paidBy: null };
       const p = demoPlan.get();
-      const covered = p.status === "trial" || p.status === "active" || p.status === "ending" || p.status === "billing_issue";
-      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, people, peopleLimit: p.plan === "standard" ? 8 : p.plan === "pro" ? 15 : p.plan ? 20 : null };
+      const covered = covers(p);
+      return { hostName: "You", youAreHost: true, plan: p.plan, status: p.status, endsOn: p.endsOn, covered, paused: null, people, peopleUsed: covered ? peopleUsed : null, peopleLimit: p.plan ? planById(p.plan).people : null, paidBy: null };
     },
     async savePayLink(provider: PayProvider, input: PayLinkInput) {
       const handle = (input.handle ?? "").trim().replace(/^(https?:\/\/)?(www\.)?(monzo\.me|paypal\.me|revolut\.me)\//i, "").replace(/^@/, "").replace(/\/.*$/, "");
@@ -682,4 +694,5 @@ export function demoBackend(now: () => string = todayIso): Backend {
       throw new ApiError("That announcement is no longer here", 404);
     },
   };
+  return self;
 }

@@ -1,0 +1,7 @@
+/* Home's card for a paused commune, on the same white card as every list. */
+@layer screens {
+  .c-paused { display: flex; align-items: center; gap: 16px; padding: 14px 16px; }
+  .c-paused > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .c-paused h2 { margin: 0; font: 600 15px/20px var(--font); color: var(--r-ink); }
+  .c-paused p { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+}

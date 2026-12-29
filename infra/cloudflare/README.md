@@ -15,7 +15,7 @@ through Commune's own Resend account (see "The email sender").
 
 | Piece | Until 21 December 2026 | On Cloudflare | Config |
 | --- | --- | --- | --- |
-| Website (`web/`) | Vercel `commune-website` | Worker `commune-website`, static assets only | `web/wrangler.jsonc`, `web/public/_headers`, `web/public/_redirects` |
+| Website (`web/`) | Vercel `commune-website` | Worker `commune-website`, static assets and the operator form | `web/wrangler.jsonc`, `web/public/_headers`, `web/public/_redirects` |
 | App (`apps/web`) | Vercel `commune-web` | Worker `commune-app`, static assets with a small fallback script | `apps/web/wrangler.jsonc`, `apps/web/public/_headers`, `apps/web/cloudflare/fallback.js` |
 | Email sender (`apps/reminder-worker`) | Neon Function, swept every five minutes | Worker `commune-email` with a timer that leaves the database asleep | `apps/reminder-worker/wrangler.jsonc`, `src/cloudflare.ts`, `src/timer.ts` |
 | Database, sign-in, Data API | Neon (Postgres, Neon Auth, Data API) | Stays on Neon, reached from the email Worker through Hyperdrive | none in this repository |
@@ -132,6 +132,26 @@ request going to either version at random: a plain deploy missed files on 23 of
 24 page loads and 5 never opened; both steps of this one missed none in 24
 each. `commune-website` still deploys the plain way.
 
+## The operator form on the website
+
+The Operators card under the plans (homepage and pricing page, short address
+`ourcommune.io/operators`) opens a form that posts to
+`/api/operator-enquiry`. `web/cloudflare/enquiry.ts` checks the answers and
+emails them to `ENQUIRY_TO` (`support@ourcommune.io`) from
+`notify@ourcommune.io`, with the sender's own address as the reply address.
+Nothing is stored: if the email cannot be sent, the form says so and keeps the
+answers. The person who enquired is not emailed, so the form cannot be used to
+send mail to strangers.
+
+- Secret `RESEND_API_KEY`: a send-only key for `ourcommune.io`, made for this
+  Worker. Set it with `wrangler secret put`, or `wrangler deploy
+  --secrets-file` as the first release did.
+- At most 25 enquiries a day (counted in KV `commune-website-enquiries`),
+  because Resend's 100 a day also carry the sign-in codes, and 3 a minute from
+  one connection.
+- `support@ourcommune.io` is forwarded by Spaceship. Resend's "delivered" only
+  means Spaceship took the email; check the inbox it forwards to.
+
 ## The email timer, and why it is built this way
 
 On 19 November 2026 the live app went down because the database's monthly
@@ -188,6 +208,8 @@ sender before that:
 
 - `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
   Worker and passed straight into `wrangler secret`.
+- `EXPO_ACCESS_TOKEN` is optional: phone alerts (migration 0060) go through
+  Expo without one, unless the Expo project is set to require it.
 - `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders, nudges,
   sign-in codes and new password links.
 - `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.

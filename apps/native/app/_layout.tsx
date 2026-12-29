@@ -12,6 +12,8 @@ import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
 import { BillingProvider } from "../src/billing";
 import { ConfirmProvider } from "../src/ui/confirm";
+import { PhoneAlerts } from "../src/ui/phoneAlerts";
+import { PlanReminder } from "../src/ui/planReminder";
 import { HeroFlight } from "../src/ui/hero";
 import { ToastProvider } from "../src/ui/toast";
 import { LockGate } from "../src/ui/lock";
@@ -106,6 +108,8 @@ function Screens() {
   return <>
     <StatusBar style="light" />
     <PayReturn />
+    <PlanReminder />
+    <PhoneAlerts />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
@@ -132,6 +136,14 @@ function Screens() {
       <Stack.Screen name="funds" options={{ ...pushed, title: "Funds" }} />
       <Stack.Screen name="templates" options={{ ...pushed, title: "Templates" }} />
       <Stack.Screen name="commune-settings" options={{ ...pushed, title: "Commune settings" }} />
+      <Stack.Screen name="your-home" options={{ ...pushed, title: "Your home" }} />
+      <Stack.Screen name="landlord" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
+      <Stack.Screen name="landlord-page/[what]" options={pushed} />
+      <Stack.Screen name="landlord-do/[what]" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-report" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-repair/[id]" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-visit/[id]" options={SHEET_SCREEN} />
+      <Stack.Screen name="home-words/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="record/[shareId]" options={SHEET_SCREEN} />
       <Stack.Screen name="pay/[shareId]" options={SHEET_SCREEN} />
       <Stack.Screen name="paid/[shareId]" options={SHEET_SCREEN} />

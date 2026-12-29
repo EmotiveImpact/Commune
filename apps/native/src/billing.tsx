@@ -47,6 +47,8 @@ type Billing = {
   /** "store": real App Store, Google Play or Test Store purchases. "demo": the pretend store. "closed": real accounts, with no store yet. */
   mode: "store" | "demo" | "closed";
   ready: boolean;
+  /** Whether the store has answered with this person's plan and its own prices. Never so in the pretend store. */
+  loaded: boolean;
   state: PlanState;
   offers: Offer[];
   /** Whether this host's one free week is used, on any account or phone. */
@@ -77,7 +79,7 @@ const Context = createContext<Billing | null>(null);
 
 /** Real accounts before the store is set up: no plan, and none to buy. */
 const CLOSED: Billing = {
-  mode: "closed", ready: true, state: NO_PLAN, offers: [], trialUsed: false,
+  mode: "closed", ready: true, loaded: false, state: NO_PLAN, offers: [], trialUsed: false,
   buy: async () => "failed", restore: async () => NO_PLAN, manage: async () => undefined, refresh: async () => undefined,
 };
 
@@ -119,6 +121,7 @@ function DemoBilling({ children }: { children: ReactNode }) {
   const value = useMemo<Billing>(() => ({
     mode: "demo",
     ready,
+    loaded: false,
     state,
     offers: listOffers(used),
     trialUsed: used,
@@ -152,6 +155,7 @@ function StoreBilling({ apiKey, children }: { apiKey: string; children: ReactNod
   const rc = useRef<RC | null>(null);
   const packages = useRef(new Map<PlanId, Pkg>());
   const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<PlanState>(NO_PLAN);
   const [offers, setOffers] = useState<Offer[]>(listOffers(false));
   const [trialUsed, setTrialUsed] = useState(false);
@@ -200,7 +204,7 @@ function StoreBilling({ apiKey, children }: { apiKey: string; children: ReactNod
       const storeSaysNo = eligible[pkg.product.identifier]?.status === INELIGIBLE;
       return [{ plan: p.id, price: pkg.product.priceString, trialDays: used || storeSaysNo ? null : freeDays }];
     });
-    if (next.length) setOffers(next);
+    if (next.length) { setOffers(next); setLoaded(true); }
   }, [backend, user]);
 
   // The store customer is the signed-in account, so the plan follows the person.
@@ -217,6 +221,7 @@ function StoreBilling({ apiKey, children }: { apiKey: string; children: ReactNod
   const value = useMemo<Billing>(() => ({
     mode: "store",
     ready,
+    loaded,
     state,
     offers,
     trialUsed,
@@ -252,7 +257,7 @@ function StoreBilling({ apiKey, children }: { apiKey: string; children: ReactNod
       if (manageUrl) await Linking.openURL(manageUrl);
     },
     refresh: load,
-  }), [ready, state, offers, trialUsed, manageUrl, load]);
+  }), [ready, loaded, state, offers, trialUsed, manageUrl, load]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

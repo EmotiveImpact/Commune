@@ -93,6 +93,77 @@ functions call them, so nobody can ask whether a number has an account. What
 proves a number (the WhatsApp webhook, the texted code) is not built yet.
 Test: `tests/confirmed_phones.sql`.
 
+Shared plan limits, **0052**, replace the limit on people in
+each commune with one total per plan: Standard 1 commune and 8 people, Pro 3
+communes and 30 people, Collective 5 communes and 100 people. `commune_plan`
+adds `peopleUsed`, the places taken across the host's covered communes, which
+only the host is given. It reports and enforces nothing; 0053 does that. Earlier clients
+ignore the new field, and the new ones work without it, so the order does not
+matter; release them together all the same, so nobody reads two sets of limits.
+Before applying it, check that nobody already pays for a plan
+(`commune_private.host_plans`): Collective covers fewer communes than it did.
+Depends on 0049. Test: `tests/store_plans.sql`.
+
+The plan limit check, **0053**, holds a host to those
+limits when a commune is started or someone joins one, whichever way they come
+in: a trigger on `commune_members` checks every new or returning member. It
+arrives **switched off**, so applying it changes nothing for anyone. Just
+before payments open, look at who would already be over,
+
+```sql
+SELECT h.host, count(DISTINCT h.commune_id) AS communes, count(*) AS people
+FROM (SELECT id AS commune_id, commune_private.commune_host(id) AS host FROM public.communes) h
+JOIN public.commune_members m ON m.commune_id = h.commune_id AND m.active
+GROUP BY h.host HAVING count(DISTINCT h.commune_id) > 1 OR count(*) > 8;
+```
+
+then, as the owner, `UPDATE commune_private.plan_settings SET enforce_limits =
+true;` (and `false` to stop). Only growth is refused: nobody over a limit loses
+a commune, a person or a record. A host with no current plan is held to
+Standard's size. The host is whoever started the commune while they are in it;
+once they leave it is the admin who has been in it longest, so somebody can
+always pay for it. Depends on 0052. Tests: `tests/plan_limit_check.sql` and,
+for two people taking the last place at once, `tests/plan_limit_order.mjs`.
+
+The pause, **0054**: there is no free plan, so a commune
+nobody pays for is paused. It also arrives **switched off**. On the day
+payments open, with 0053 switched on and the web build's payment link set, as
+the owner:
+
+```sql
+UPDATE commune_private.plan_settings SET pause_from = now() + interval '7 days';
+```
+
+Everyone already here then has a week to pick a plan (`NULL` turns it off
+again at once). Paused, nothing new goes in: bills, repeating bills coming
+round, notes, chores, funds, pledges, announcements and saved splits. Reading,
+paying each other back, putting a bill right, removing things and leaving
+always work. Until a host's first plan starts people can still be invited and
+join; once a plan has ended they can't. It carries on as soon as the host's
+plan covers it. `commune_plan` gains `paused`, and refusals are 42501 with
+words both apps already show. Switch on 0055's
+notices first. Depends on 0053. Test: `tests/pause_without_plan.sql`.
+
+The two-day notices, **0055**: an email to a host, and a notice under the bell
+in both apps, two days or more before their free week becomes a paid month, and
+before a commune of theirs that no plan covers pauses. **Switched off** too.
+With the email worker and web app released from the same code, as the owner and
+before payments open:
+
+```sql
+UPDATE commune_private.plan_settings SET remind_hosts = true;
+```
+
+The worker asks for due notices each time it sweeps (every six hours at
+least), so they go 48 to 54 hours ahead. They are about the host's own money,
+so turning reminder emails off does not stop them. Store sandbox purchases get
+none, so a TestFlight free week sends nothing. An older worker or database
+carries on without them. The phone app also sets a notification of its own when
+a free week starts (`apps/native/src/lib/planReminder.ts`); that needs no server
+and this switch does not control it. It starts with the first build that has a
+store key. Depends on 0054. Tests: `tests/plan_notices.sql`, and
+`tests/plan-notices.mjs` and `tests/plan-emails.mjs` in `apps/reminder-worker`.
+
 Deleting your account, **0056**: `delete_my_account` deletes the
 person who calls it, sign-in included, in one transaction. The communes only
 they are in go with everything in them; the others carry on, with a new admin
@@ -104,13 +175,97 @@ The file's opening note says what goes, what stays and why, and
 `tests/delete_my_account.sql` fails when a new table holds a person without
 saying what happens to it. It needs no secret and no worker: the functions'
 owner may delete from `neon_auth."user"`, whose sessions and sign-ins cascade
-(checked on the hosted catalogue on 28 December 2026). Numbers 0052 to 0055
-are taken by work that is not merged yet; 0056 depends on nothing after 0051.
-Apply it before any phone build that shows Delete account; it is live since
+(checked on the hosted catalogue on 28 December 2026). It depends on nothing after 0051, and went
+live before 0052 to 0055. Apply it before any phone build that shows Delete account; it is live since
 29 December 2026.
 
-**What is live.** The hosted database (Neon project `commune`) has every
-migration, **0001 to 0051 and 0056**: 0001 to 0043 since it was made in December 2026,
+Operators, **0057**: a landlord or letting agent who pays for Commune in the
+homes they look after. Their tables are in `commune_private` with no client
+grants, and only `home_tenancies` joins one to a commune. **What an operator
+can learn about a home is what `operator_account()` and `operator_work()`
+return**: the home's own reference, whether it said yes, how many people live
+there and the names of those marked as living there. Never the commune's id or
+name, its bills, balances, chores, notes or activity, or who sent or answered
+something. A "no" and an invitation that ran out look the same. Invitations are
+answered by the account with that verified email; the email carries no secret.
+Nobody on an operator's team can be in a commune it pays for. A home it pays
+for takes no place in the host's own plan, holds 8 people, and pauses
+(`uncovered_reason` says `sponsor`) two weeks after a payment fails; what pays
+is not built. An operator cannot invite anybody until someone in
+`commune_private.approvers` has checked them, and that table starts empty, so
+**nothing works for anybody until the owner adds the first approver**:
+
+```sql
+INSERT INTO commune_private.approvers (user_id) SELECT id::text FROM neon_auth."user" WHERE email = '<address>';
+```
+
+Release it after 0054 and with the web app and email worker from the same code.
+Depends on 0053. Tests: `tests/operators.sql` and, for the emails and files,
+`tests/operators.mjs` in `apps/reminder-worker`.
+
+What passes between them, **0058**: repairs, visits (at least 24 hours ahead),
+notices, certificates with their reminders, home packs, and the records of
+stored files. New residents of a home start an empty commune and see its
+certificates and home pack, never the last residents' messages. The files
+themselves are kept by the email worker (`src/homeFiles.ts`) in a private
+bucket that does not exist yet; until it does, everything but photos and
+certificates works. Depends on 0057. Test: `tests/home_work.sql`.
+
+What an operator pays, **0059**: a price per home in bands, and one bill on the
+1st of each month for the homes that said yes before that day. It is **off
+twice over**: no bill is made until a price is added, and nothing is charged
+until the email worker holds `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+A price is added, never edited, with at least two weeks' notice, and queues an
+email to every operator:
+
+```sql
+SELECT commune_private.set_operator_prices('[{"upTo": 10, "eachMinor": <pence>}, {"upTo": null, "eachMinor": <pence>}]', '<a 1st of the month>');
+```
+
+A home stopped before its first bill is on the next one once. A payment that
+fails leaves every home working for two weeks, with an email that day and a
+week before the end, and then pauses those communes until it is paid. The
+pause itself is 0054's, so `pause_from` has to be set as well, or an unpaid
+landlord's homes simply carry on. Amounts
+are worked out in the database; the worker refuses to charge a Stripe invoice
+whose total differs. VAT is not handled: settle it with the company that sells
+Commune before setting a price. The Stripe webhook is `/webhooks/stripe` on the
+worker, for `checkout.session.completed`, `invoice.paid`,
+`invoice.payment_failed` and `invoice.payment_action_required`. It holds no
+card details beyond the brand and last four digits. Depends on 0058. Tests:
+`tests/operator_billing.sql` and, for the worker, `tests/operator-billing.mjs`
+in `apps/reminder-worker`, which talks to a pretend Stripe. It has not been run
+against the real one.
+
+Alerts on phones, **0060**: a phone gives its Expo push token with
+`keep_phone`, and an urgent repair, a visit answer, a notice or a repair's
+answer queues an alert for the right people. The email worker sends them
+(`src/phoneAlerts.ts`) whenever it is already awake for a sweep or an
+operator's message, so alerts never wake the database by themselves. Nothing is
+sent until a phone app built with `EXPO_PUBLIC_PUSH=1` is out. Depends on 0058.
+Tests: `tests/phone_alerts.sql` and, for the worker, `tests/phone-alerts.mjs`.
+
+A repair passed to somebody outside Commune, **0061**: `pass_home_repair` makes
+a link (`/job/<token>` in the web app) that opens that one repair, takes a day
+or "it's fixed", and stops by itself when the repair is fixed, or 30 days on
+(a week after the booked day, if that is later).
+The worker's `/jobs/<token>` is the only way in for the person who holds the
+link, through two functions only its role can run. The link is stored as it is,
+so the team can send it again. What it opens never names anyone who lives
+there. Depends on 0060. Tests: `tests/repair_jobs.sql` and
+`tests/repair-jobs.mjs`.
+
+0061 also restates `delete_my_account` for what 0052 to 0061 keep about a
+person. Somebody who runs a landlord's account alone closes it by leaving, with
+its homes covered to the end of that month; otherwise the longest-standing
+person on the team becomes its owner. Papers sent to show who they are, and
+uploads never used, are listed in `commune_private.home_files_to_erase`, and
+the worker erases the bytes on its next sweep. Bills are kept. Stripe keeps its
+own record of the customer, which is deleted there by hand. A later migration
+that keeps something about a person restates the function from here.
+
+**What is live.** The hosted database (Neon project `commune`) has
+**0001 to 0051 and 0056**, and none of 0052 to 0055 or 0057 to 0061: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

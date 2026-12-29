@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
+import { Building2 } from "lucide-react-native";
 import { ownEmail } from "../src/lib/account";
 import { moneyList, yourCommunes } from "../src/lib/format";
-import { partingLine, partings, unsettledLine } from "../src/lib/leaving";
+import { landlordLine, partingLine, partings, unsettledLine } from "../src/lib/leaving";
 import { planById } from "../src/lib/plans";
 import { useDeleteAccount } from "../src/opening/useDeleteAccount";
 import { useBilling } from "../src/billing";
+import { useIsLandlord } from "../src/homes";
+import { useOperator } from "../src/operator";
 import { failure, useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
 import { useConfirm } from "../src/ui/confirm";
 import { useCovers } from "../src/ui/faces";
-import { Avatar, Button, ErrorText, Kicker, Panel, Row, T, tap } from "../src/ui/kit";
+import { Avatar, Button, ErrorText, Kicker, Mark, Panel, Row, T, tap } from "../src/ui/kit";
 import { useToast } from "../src/ui/toast";
 
 const STORE_NAME = { app_store: "the App Store", play_store: "Google Play", web: "ourcommune.io", demo: "the App Store", other: "the store" } as const;
@@ -33,6 +36,10 @@ export default function DeleteAccount() {
   const [error, setError] = useState("");
   // Someone may have joined or left since the app last looked.
   useEffect(() => { void refresh(); }, [refresh]);
+  const { landlord } = useIsLandlord();
+  const { desk, load } = useOperator();
+  useEffect(() => { if (landlord) void load(); }, [landlord, load]);
+  const account = landlord && desk?.account?.operator.status !== "closed" ? desk?.account : null;
   if (!user) return null;
 
   const unsettled = unsettledLine(moneyList(owe), moneyList(owed));
@@ -67,6 +74,11 @@ export default function DeleteAccount() {
         <Panel>{partings(snapshots, user.id).map((parting, index) => <Row key={parting.commune.id} first={index === 0}
           left={<Image source={coverOf(parting.commune)} style={{ width: 40, height: 40, borderRadius: 9 }} />}
           title={parting.commune.name} meta={<T kind="label" muted>{partingLine(parting)}</T>} />)}</Panel>
+      </View> : null}
+
+      {account ? <View style={{ gap: 8 }}>
+        <Kicker>Your landlord account</Kicker>
+        <Panel><Row first left={<Mark icon={Building2} />} title={account.operator.name} meta={<T kind="label" muted>{landlordLine(account)}</T>} /></Panel>
       </View> : null}
 
       {unsettled ? <Panel pad>

@@ -26,6 +26,8 @@ experiments.
   Commune never moves money.
 - **Confirm or "Not received"**, **Nudge**, **Mark done**, **Add an expense**
   (split equally), **How people pay you** (add, change, remove), notifications.
+- **The free week**: two days before it ends the phone shows its own
+  notification, set on the phone when the week starts (`src/lib/planReminder.ts`).
 
 Adding and editing bills (split equally or by amount), invitations, new
 communes, chores and notes all work on the phone too. A receipt can be scanned
@@ -63,6 +65,14 @@ validated database functions with a request id.
 | not set | Maya's demo communes, kept on the phone. Nothing leaves the device. |
 | `http://127.0.0.1:3005` | A local API (`apps/local-api`). Use a disposable database and port, never 3002 for tests. |
 | `same-origin` | A web build served next to the local API (used for browser checks). |
+
+The sample data has no landlord in it. Build with
+`EXPO_PUBLIC_SAMPLE_LANDLORD=true` to start it with an invitation from one, and
+see "Your home" (`app/your-home.tsx`), or with `EXPO_PUBLIC_SAMPLE_LANDLORD=owner`
+to be the landlord: `app/landlord*`, `src/landlord` and, for the sample itself,
+`src/lib/demoOperators.ts`. The landlord's side has the same homes, repairs,
+visits, notices, certificates, home packs, billing and team as `/operators` in
+the web app. On an iPhone its billing page shows bills and has no button to pay.
 
 Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
 and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
@@ -222,6 +232,19 @@ runners are sometimes all busy: the run is then cancelled before it starts
 ("The job was not acquired by Runner"), and nothing is wrong with the code.
 Push again, or press "Re-run all jobs" on GitHub.
 
+### Alerts on the phone
+
+An urgent repair, a visit answer, a new notice or a repair's answer can reach
+the phone while the app is closed (migration 0060, `src/phoneAlerts.ts`). Builds
+leave this out until Apple allows it for `io.ourcommune.app`:
+
+1. Turn on Push Notifications for the app's identifier in the Apple developer
+   account, and give Expo a push key (`eas credentials`).
+2. Add `EXPO_PUBLIC_PUSH=1` to `build.testflight.env` in `eas.json`, and build.
+
+Without the second step `plugins/no-push.js` takes the permission out, so the
+build still signs, and the app never offers alerts.
+
 ## Inviting from contacts
 
 Invite > From your contacts opens the phone's own contact picker
@@ -287,5 +310,6 @@ Names the store set-up must match: entitlements `standard`, `pro`,
 whose week is used). Signed in to a real account, the store customer id is the
 Neon Auth user id. RevenueCat's webhook goes to the email worker at
 `/webhooks/revenuecat` with `REVENUECAT_WEBHOOK_AUTH` as its Authorization
-header, and migration 0049 records the plan. Adding the package needs a new
+header, and migration 0049 records the plan. What each plan holds is in
+`src/lib/plans.ts` and migration 0052, which must agree. Adding the package needs a new
 native build.

@@ -212,7 +212,7 @@ export function neonCall(config: NeonConfig): Call {
   }
 
   /** The email sender's own two doors, opened with the same short-lived token. */
-  async function email(path: "/dispatch" | "/invite", body: Row, must: boolean): Promise<void> {
+  async function email(path: "/dispatch" | "/dispatch-operator" | "/invite", body: Row, must: boolean): Promise<void> {
     const found = await current();
     if (!config.emailUrl || !found) {
       if (must) throw new ApiError("Emails from Commune aren’t switched on yet. Share the link instead.", 503);
@@ -228,6 +228,21 @@ export function neonCall(config: NeonConfig): Call {
       if (cause instanceof ApiError) throw cause;
       if (must) throw new ApiError(UNREACHABLE, 0);
     }
+  }
+
+  /** A photo or file kept for a home: the email sender's service stores it, once the database says this account may. */
+  async function file(path: string, init: RequestInit): Promise<Blob> {
+    const found = await current();
+    if (!found?.user.emailVerified) throw new ApiError("Sign in required", 401);
+    if (!config.emailUrl) throw new ApiError("Photos and files are not switched on yet.", 503);
+    let response: Response;
+    try {
+      response = await doFetch(`${config.emailUrl.replace(/\/+$/, "")}${path}`, {
+        method: init.method ?? "GET", credentials: "omit", headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${found.jwt}` }, body: init.body,
+      });
+    } catch { throw new ApiError(UNREACHABLE, 0); }
+    if (!response.ok) throw new ApiError(str(asObject(await response.json().catch(() => null)).error) || "That file couldn’t be opened. Try again.", response.status);
+    return response.blob();
   }
 
   async function route(method: string, path: string, body: Row): Promise<unknown> {
@@ -455,6 +470,28 @@ export function neonCall(config: NeonConfig): Call {
       return { ok: true };
     }
 
+    // ---- The landlord who pays for a commune (migrations 0057 and 0058) ----
+    if (method === "POST" && (m = at(/^\/operators\/call\/([a-z_]+)$/))) {
+      const value = await rpc(m[1], body);
+      // Its email and phone alerts, sent as soon as it is saved. The sender's own timer sends any that this misses.
+      if (OPERATOR_EMAILS.has(m[1])) void email("/dispatch-operator", {}, false);
+      return { value };
+    }
+    if (path === "/operators/billing" && method === "POST") {
+      const found = await current();
+      if (!found?.user.emailVerified) throw new ApiError("Sign in required", 401);
+      if (!config.emailUrl) throw new ApiError("Payments haven’t opened yet.", 503);
+      let response: Response;
+      try {
+        response = await doFetch(`${config.emailUrl.replace(/\/+$/, "")}/operator-billing`, {
+          method: "POST", credentials: "omit", headers: { Authorization: `Bearer ${found.jwt}`, "Content-Type": "application/json" }, body: JSON.stringify({ action: body.action }),
+        });
+      } catch { throw new ApiError(UNREACHABLE, 0); }
+      const answer = asObject(await response.json().catch(() => null));
+      if (!response.ok) throw new ApiError(str(answer.error) || "That didn’t work. Try again.", response.status);
+      return answer;
+    }
+
     // ---- Joining by code (migrations 0044 and 0048) ----
     if (method === "GET" && (m = at(/^\/communes\/([^/]+)\/join$/))) return asObject(await rpc("commune_join_state", { p_commune_id: m[1] }));
     if (method === "POST" && (m = at(/^\/communes\/([^/]+)\/join-mode$/))) {
@@ -488,6 +525,7 @@ export function neonCall(config: NeonConfig): Call {
   }
 
   return async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (path.startsWith("/files/")) return await file(path, init) as T;
     let body: Row = {};
     if (typeof init.body === "string") {
       try { body = asObject(JSON.parse(init.body)); } catch { throw new ApiError("Commune couldn’t read that request.", 400); }
@@ -495,6 +533,10 @@ export function neonCall(config: NeonConfig): Call {
     return await route((init.method ?? "GET").toUpperCase(), path, body) as T;
   };
 }
+
+/** The landlord commands that leave an email or a phone alert to send. */
+const OPERATOR_EMAILS = new Set(["start_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit",
+  "answer_home_repair", "change_home_visit", "answer_home_visit", "send_home_notice"]);
 
 /** The Data API address that sits beside a Neon Auth address, as Neon lays them out. */
 export function dataUrlFromAuth(authUrl: string): string | null {

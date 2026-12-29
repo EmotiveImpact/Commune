@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../live/api";
 import { todayIso } from "../data/operations";
 import {
-  PLAN_LIST, parseCommunePlan, parseHostRecord, planCard, webPurchaseUrl,
-  type CommunePlan, type HostRecord, type PlanId,
+  PLAN_LIST, parseCommunePlan, parseHostRecord, peopleLine, planCard, webPurchaseUrl,
+  pausedNotice, type CommunePlan, type HostRecord, type PlanId,
 } from "../data/plans";
 import { cx } from "./cx";
 
@@ -41,6 +41,11 @@ const LINKS = {
  */
 export const PLANS_OPEN = Boolean(LINKS.withFreeWeek?.trim());
 
+/** Lands on the plan card once Settings is up: it sits partway down. */
+export function showYourPlan() {
+  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("your-plan")?.scrollIntoView({ block: "center" })));
+}
+
 /**
  * Settings' plan card. Commune never takes the payment: "Start" opens
  * RevenueCat's payment page, and the plan shows here once the store's event
@@ -53,7 +58,7 @@ export function PlanCard({ userId, email, communeId, people, places }: {
   const [pick, setPick] = useState<PlanId>("standard");
   if (failed) {
     return (
-      <div className="r-panel a-plan">
+      <div id="your-plan" className="r-panel a-plan">
         <p className="r-kicker">Plan</p>
         <p className="a-plan-lede">Your plan couldn’t be loaded. Reload to try again.</p>
       </div>
@@ -61,18 +66,18 @@ export function PlanCard({ userId, email, communeId, people, places }: {
   }
   if (!loaded) {
     return (
-      <div className="r-panel a-plan" aria-busy="true">
+      <div id="your-plan" className="r-panel a-plan" aria-busy="true">
         <p className="r-kicker">Plan</p>
         <p className="a-plan-lede">Loading your plan…</p>
       </div>
     );
   }
   const card = planCard(loaded.host, loaded.commune, todayIso());
+  const paused = pausedNotice(loaded.commune);
   const chosen = PLAN_LIST.find((p) => p.id === pick)!;
   const url = card.canBuy && userId ? webPurchaseUrl(LINKS, userId, email, pick, card.freeWeek) : null;
-  const limit = loaded.commune?.covered ? loaded.commune.peopleLimit : null;
   return (
-    <div className="r-panel a-plan">
+    <div id="your-plan" className="r-panel a-plan">
       <p className="r-kicker">{card.kicker}</p>
       <h2 className="a-plan-name">{card.title}</h2>
       <p className="a-plan-lede">{card.lede}</p>
@@ -106,9 +111,10 @@ export function PlanCard({ userId, email, communeId, people, places }: {
         </>
       ) : null}
       <div className="a-plan-meta">
-        <span>{limit ? `${people} of ${limit} people` : `${people} ${people === 1 ? "member" : "members"}`}</span>
+        <span>{peopleLine(loaded.commune, people)}</span>
         <span>{places} {places === 1 ? "commune" : "communes"}</span>
       </div>
+      {loaded.commune?.paused === "over" && loaded.commune.youAreHost && paused ? <p className="r-note">{paused.title}. {paused.line}</p> : null}
       {card.note ? <p className="r-note">{card.note}</p> : null}
     </div>
   );

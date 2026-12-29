@@ -18,6 +18,8 @@ import { useRemind } from "../../src/ui/remind";
 import { Swap } from "../../src/ui/rolling";
 import { FirstDayCard } from "../../src/ui/firstday";
 import { JoinWaitingCard, MyInviteCards } from "../../src/ui/joins";
+import { TeamInviteNote } from "../../src/landlord/signup";
+import { HomeInviteNote } from "../../src/ui/homeInvite";
 import { AskedCard, NoCommune, useAsked } from "../../src/ui/nocommune";
 import { KIND_COVER, useCovers } from "../../src/ui/faces";
 import { ConfirmEmailCard } from "../../src/ui/confirmEmail";
@@ -79,6 +81,7 @@ export default function Home() {
         <View style={{ padding: 16, paddingTop: 28, gap: 28 }}>
           <OpeningCards />
           <FirstDayCard />
+          <HomeInviteNote /><TeamInviteNote />
           <MyInviteCards />
           <JoinWaitingCard />
           {none ? <View style={{ gap: 12 }}><NoCommune /><ConfirmEmailCard /></View> : <>
@@ -127,6 +130,7 @@ export default function Home() {
       <View style={{ padding: 16, paddingTop: 28, gap: 28 }}>
         <OpeningCards />
         <FirstDayCard />
+        <HomeInviteNote /><TeamInviteNote />
         <MyInviteCards />
         <JoinWaitingCard />
         <AskedCard />

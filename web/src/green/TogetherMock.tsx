@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrandWordmark } from '../BrandWordmark';
 import { SiteMenu, useSiteMenu } from './SiteMenu';
+import { Operators } from './Operators';
 import './story-notes.css';
 
 const heroScenes = [
@@ -17,9 +18,9 @@ const lives = [
   { label: 'On a trip', title: 'More of the adventure.', body: 'The booking details, the shared budget, who’s sorting what. Give your trip one home before you even leave.', photo: '/lifestyle-trip-muted.jpg', alt: 'Four friends enjoying a walk above a bright blue sea', caption: 'Go somewhere. Together.', costs: ['Travel costs', 'Shared checklists', 'Stay details'] },
 ];
 export const plans = [
-  { name: 'Standard', monthly: '4.99', annual: '49.99', detail: 'For your shared everyday.', groups: '1 group', people: 'Up to 8 members', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
-  { name: 'Pro', monthly: '9.99', annual: '99.99', detail: 'For all the parts of your life.', groups: '3 groups', people: 'Up to 15 members per group', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
-  { name: 'Collective', monthly: '29.99', annual: '299.99', detail: 'For everyone and everything you look after.', groups: 'Up to 10 groups', people: 'Up to 20 members per group', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
+  { name: 'Standard', monthly: '4.99', detail: 'For your shared everyday.', groups: '1 commune', people: 'Up to 8 people', photo: '/unique-standard.jpg', alt: 'Two housemates putting together a side table at home' },
+  { name: 'Pro', monthly: '9.99', detail: 'For all the parts of your life.', groups: 'Up to 3 communes', people: '30 people, shared across them', photo: '/unique-pro.jpg', alt: 'Three friends setting off on a train trip together' },
+  { name: 'Collective', monthly: '29.99', detail: 'For everyone and everything you look after.', groups: 'Up to 5 communes', people: '100 people, shared across them', photo: '/company-plan-landlord.jpg', alt: 'Neighbours talking together outside their shared homes' },
 ];
 const steps = [
   { title: 'See your group at a glance.', body: 'Your people, pinned updates and recent activity. A shared starting point for the day.' },
@@ -35,7 +36,7 @@ export const questions = [
   ['Is Commune just for shared expenses?', 'Money is one part of it. Your group also has a place for chores and responsibilities, shared information and pinned updates, so everyone knows what needs doing and where to find the details.'],
   ['Does Commune move our money?', 'You pay each other using the method you already prefer. Commune keeps track: members mark their shares as paid, and a group admin can confirm them.'],
   ['Can we split costs differently?', 'Yes. Split an expense equally, by percentage, or with custom amounts. Include the people involved in that expense.'],
-  ['Are paid plans and trials live?', 'Not yet. These are proposed plans for review. Subscription billing is not connected, and trial duration, payment requirements and cancellation terms still need to be confirmed.'],
+  ['Do we pay today?', 'No. Payments have not opened yet, so you can start now and nothing is charged. When they open, you get 7 days free first, and we email you two days before the first payment.'],
 ];
 const journal = [
   { category: 'Home', title: 'A shared home. A little less guesswork.', description: 'Simple agreements that make everyday costs easier to share.', image: '/unique-journal-home.jpg', alt: 'Housemates sharing the Saturday morning kitchen routine', paragraphs: ['Start with a quick conversation about what belongs to the household. Rent and utilities might be shared by everyone; groceries and subscriptions might not be. Agree on the people involved before adding a cost.', 'Choose the split together. Equal shares can suit some expenses, while percentages or custom amounts may fit others. Make the amount and due date visible so nobody has to piece things together from messages.', 'Check in when things change. A new housemate, a different bill or a few weeks away can be a good reason to revisit your arrangement.'] },
@@ -229,7 +230,6 @@ export default function TogetherMock() {
   const [life, setLife] = useState(0);
   const [step, setStep] = useState(0);
   const [completedJobs, setCompletedJobs] = useState<string[]>([]);
-  const [yearly, setYearly] = useState(false);
   const [menu, setMenu] = useState(false);
   const phoneMenu = useSiteMenu();
   const [heroScene, setHeroScene] = useState(0);
@@ -353,21 +353,22 @@ export default function TogetherMock() {
             <div className="t-note"><span className="l-card-number">04 / DETAILS</span><h3>Find it without asking.</h3><p>Wi-Fi, bin day and the spare keys, without asking the group chat.</p></div>
           </div>
         </div>
-        <div className="t-meet__cta"><LinkButton>Get started</LinkButton><span>Illustrated interface, not a current app screenshot. Explore the proposed plans.</span></div>
+        <div className="t-meet__cta"><LinkButton>Get started</LinkButton><span>Illustrated interface, not a current app screenshot.</span></div>
       </div></section>
       </div>
 
       <section className="l-section t-pricing" id="plans" aria-labelledby="plans-title"><div className="l-container">
-        <div className="l-section-heading"><div><span className="l-eyebrow">Proposed plans</span><h2 id="plans-title">A little clarity. For every group.</h2></div><div className="l-billing" aria-label="Billing period"><button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button><button aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button></div></div>
+        <div className="l-section-heading"><div><span className="l-eyebrow">Pricing</span><h2 id="plans-title">A little clarity. For every group.</h2></div></div>
         <div className="t-plan-pick" role="tablist" aria-label="Choose a plan">{plans.map((plan, i) => <button key={plan.name} role="tab" aria-selected={planAt === i} onClick={() => planGo(i)}>{plan.name}</button>)}<span className="t-plan-pick__pill" style={{ transform: `translateX(${planAt * 100}%)` }} aria-hidden="true" /></div>
         <div className="t-plans" ref={plansRef} onScroll={planScroll}>{plans.map((plan, i) => <article className={`t-plan ${i === 1 ? 't-plan--navy' : ''} ${planAt === i ? 'is-at' : ''}`} key={plan.name}>
           <div className="t-plan__top"><h3>{plan.name}</h3><p>{plan.detail}</p></div>
-          <div className="t-plan__price"><span>£{yearly ? plan.annual : plan.monthly}</span><small>/ {yearly ? 'year' : 'month'}</small></div>
-          <span className="t-plan__note">Proposed group price · {yearly ? 'yearly' : 'monthly'}</span>
+          <div className="t-plan__price"><span>£{plan.monthly}</span><small>/ month</small></div>
+          <span className="t-plan__note">Billed monthly · one person pays</span>
           <ul><li><b>{plan.groups}</b></li><li><b>{plan.people}</b></li><li>Shared costs and who's paid</li><li>Jobs, turns and checklists</li><li>House details and pinned notes</li></ul>
           <LinkButton variant={i === 1 ? 'white' : ''}>Get started</LinkButton>
         </article>)}</div>
-        <p className="t-plans__line">Proposed pricing for review. Paid plans and trial terms are not live yet. Commune records repayments; it never moves your money.</p>
+        <p className="t-plans__line">One person pays, and everyone they invite is included. Commune keeps the record of who's paid; it never moves your money.</p>
+        <Operators />
       </div></section>
 
       <section className="l-journal l-section" id="journal" aria-labelledby="journal-title"><div className="l-container"><div className="l-section-heading"><div><span className="l-eyebrow">The shared life journal</span><h2 id="journal-title">Notes on doing life together.</h2></div><p>Ideas for the homes, workspaces{' '}<br />and adventures we share.</p><a className="t-journal-btn" href="/journal.html">Explore the journal</a></div><div className="l-journal__grid">{journal.map(article => <article className="l-journal__card" key={article.category}><img src={article.image} alt={article.alt} loading="lazy" /><span className="l-eyebrow">{article.category}</span><h3>{article.title}</h3><p>{article.description}</p><a className="l-journal__guide" href={`/journal.html?guide=${article.category.toLowerCase()}`}>Read the guide</a></article>)}</div></div></section>

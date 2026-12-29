@@ -143,6 +143,89 @@ CREATE FUNCTION commune_private.announcement_result(p_id uuid, p_duplicate boole
 $$;
 
 
+SET default_table_access_method = heap;
+
+--
+-- Name: home_repairs; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_repairs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    home_id uuid NOT NULL,
+    tenancy_id uuid NOT NULL,
+    title text NOT NULL,
+    detail text DEFAULT ''::text NOT NULL,
+    urgent boolean DEFAULT false NOT NULL,
+    file_id uuid,
+    sent_by text NOT NULL,
+    sent_at timestamp with time zone DEFAULT now() NOT NULL,
+    status text DEFAULT 'new'::text NOT NULL,
+    booked_on date,
+    booked_from smallint,
+    reply text,
+    fixed_on date,
+    version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT home_repairs_booked_from_check CHECK (((booked_from >= 8) AND (booked_from <= 18))),
+    CONSTRAINT home_repairs_check CHECK ((((status <> 'booked'::text) OR ((booked_on IS NOT NULL) AND (booked_from IS NOT NULL))) AND ((status = 'fixed'::text) = (fixed_on IS NOT NULL)))),
+    CONSTRAINT home_repairs_detail_check CHECK ((length(detail) <= 600)),
+    CONSTRAINT home_repairs_reply_check CHECK ((length(reply) <= 140)),
+    CONSTRAINT home_repairs_status_check CHECK ((status = ANY (ARRAY['new'::text, 'booked'::text, 'fixed'::text, 'withdrawn'::text]))),
+    CONSTRAINT home_repairs_title_check CHECK (((length(title) >= 3) AND (length(title) <= 80)))
+);
+
+
+--
+-- Name: answer_repair(commune_private.home_repairs, integer, boolean, date, smallint, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.answer_repair(p_repair commune_private.home_repairs, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_tenancy commune_private.home_tenancies; v_message text := nullif(btrim(coalesce(p_message, '')), '');
+BEGIN
+  IF p_repair.version IS DISTINCT FROM p_expected_version OR p_repair.status NOT IN ('new', 'booked') THEN
+    RAISE EXCEPTION 'That repair has changed. Look again.' USING ERRCODE = 'P0001';
+  END IF;
+  IF length(v_message) > 140 THEN RAISE EXCEPTION 'Keep the message to 140 characters' USING ERRCODE = '22023'; END IF;
+  IF p_fixed THEN
+    UPDATE commune_private.home_repairs SET status = 'fixed', fixed_on = commune_private.uk_today(), reply = coalesce(v_message, reply), version = version + 1 WHERE id = p_repair.id;
+  ELSE
+    IF p_on IS NULL OR p_on < commune_private.uk_today() OR p_on > commune_private.uk_today() + 366 OR p_from IS NULL OR p_from NOT BETWEEN 8 AND 18 THEN
+      RAISE EXCEPTION 'Choose today or later' USING ERRCODE = '22023';
+    END IF;
+    UPDATE commune_private.home_repairs SET status = 'booked', booked_on = p_on, booked_from = p_from, reply = v_message, version = version + 1 WHERE id = p_repair.id;
+  END IF;
+  SELECT * INTO v_tenancy FROM commune_private.home_tenancies WHERE id = p_repair.tenancy_id;
+  IF commune_private.tenancy_live(v_tenancy.status, v_tenancy.ends_on, v_tenancy.commune_id) THEN
+    PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_repair', CASE WHEN p_fixed THEN p_repair.title || ': marked as fixed.'
+      ELSE p_repair.title || ': ' || commune_private.visit_words(p_on, p_from) || '.' END);
+  END IF;
+END;
+$$;
+
+
+--
+-- Name: answer_repair_job(text, integer, boolean, date, smallint); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.answer_repair_job(p_token text, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_job commune_private.repair_jobs; v_repair commune_private.home_repairs;
+BEGIN
+  SELECT r.* INTO v_repair FROM commune_private.repair_jobs j JOIN commune_private.home_repairs r ON r.id = j.repair_id WHERE j.token = p_token FOR UPDATE OF r;
+  -- Asked again now that the repair is held: the landlord may have just ended it.
+  IF v_repair.id IS NULL OR commune_private.repair_job(p_token) IS NULL THEN RAISE EXCEPTION 'This link has ended' USING ERRCODE = 'P0002'; END IF;
+  SELECT * INTO v_job FROM commune_private.repair_jobs WHERE token = p_token;
+  PERFORM commune_private.answer_repair(v_repair, p_expected_version, coalesce(p_fixed, false), p_on, p_from, NULL);
+  PERFORM commune_private.operator_note((commune_private.home_operator(v_repair.home_id)).id, NULL, CASE WHEN p_fixed THEN 'job_fixed' ELSE 'job_booked' END, v_repair.home_id, v_job.passed_to || ': ' || v_repair.title);
+  RETURN commune_private.repair_job(p_token);
+END;
+$$;
+
+
 --
 -- Name: bump_recurring_bill_version(); Type: FUNCTION; Schema: commune_private; Owner: -
 --
@@ -170,6 +253,69 @@ CREATE FUNCTION commune_private.change_mark(p_commune_id uuid) RETURNS text
     FROM commune_private.commune_changes c
     WHERE c.commune_id = p_commune_id
       AND c.changed_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') - interval '1 day') AT TIME ZONE 'UTC';
+$$;
+
+
+--
+-- Name: check_plan_limits(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.check_plan_limits() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_host text;
+  v_plan text;
+  v_limits record;
+  v_place bigint;
+  -- The next plan up, and nothing on the biggest.
+  v_bigger text;
+  v_next record;
+  v_covers text;
+  v_reason text;
+BEGIN
+  IF NOT coalesce((SELECT enforce_limits FROM commune_private.plan_settings), false) THEN
+    RETURN NULL;
+  END IF;
+  IF commune_private.commune_tenancy(NEW.commune_id) IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('home-people:' || NEW.commune_id, 0));
+    IF (SELECT count(*) FROM public.commune_members m WHERE m.commune_id = NEW.commune_id AND m.active) > commune_private.home_people_limit() THEN
+      RAISE EXCEPTION 'This home has room for % people, and every place is taken.', commune_private.home_people_limit() USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NULL;
+  END IF;
+  v_host := commune_private.commune_host(NEW.commune_id);
+  PERFORM pg_advisory_xact_lock(hashtextextended('plan-limits:' || v_host, 0));
+
+  SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = NEW.commune_id;
+  SELECT p.plan INTO v_plan FROM commune_private.host_plans p
+    WHERE p.user_id = v_host AND commune_private.plan_covers(p.status, p.period_ends_at);
+  SELECT * INTO v_limits FROM commune_private.plan_limits(coalesce(v_plan, 'standard'));
+  v_bigger := CASE coalesce(v_plan, 'standard') WHEN 'standard' THEN 'Pro' WHEN 'pro' THEN 'Collective' END;
+  SELECT * INTO v_next FROM commune_private.plan_limits(lower(v_bigger));
+  v_covers := format('%s %s commune%s', CASE WHEN v_plan IS NULL THEN 'Without a plan you can have' ELSE 'Your plan covers' END,
+    v_limits.communes, CASE WHEN v_limits.communes = 1 THEN '' ELSE 's' END);
+
+  -- One commune too many: the host starting or rejoining one, or anyone joining
+  -- one the plan does not reach.
+  IF v_place > v_limits.communes
+    OR (NEW.user_id = v_host AND (SELECT count(*) FROM commune_private.host_communes(v_host)) > v_limits.communes) THEN
+    v_reason := CASE
+      WHEN NEW.user_id <> v_host THEN format('This commune isn''t covered. %s.', v_covers)
+      ELSE format('%s.%s', v_covers, ' ' || v_bigger || ' covers up to ' || v_next.communes || '.') END;
+  ELSIF commune_private.host_places(v_host, v_limits.communes) > v_limits.people THEN
+    v_reason := format('%s for %s people, and every place is taken.%s',
+      CASE WHEN v_plan IS NULL THEN 'Without a plan there is room' ELSE 'Your plan has room' END, v_limits.people,
+      ' ' || v_bigger || ' has room for ' || v_next.people || '.');
+  ELSE
+    RETURN NULL;
+  END IF;
+  IF commune_private.data_api_user_id() IS DISTINCT FROM v_host THEN
+    v_reason := 'This commune is full for now. Whoever pays for it can make room.';
+  END IF;
+  RAISE EXCEPTION '%', v_reason USING ERRCODE = 'P0001';
+END;
 $$;
 
 
@@ -205,6 +351,28 @@ $$;
 
 
 --
+-- Name: claim_operator_bill(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.claim_operator_bill(p_operator_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_bill commune_private.operator_bills;
+BEGIN
+  UPDATE commune_private.operator_bills b SET attempts = b.attempts + 1, next_attempt_at = now() + make_interval(mins => least(15 * power(2, least(b.attempts, 8))::integer, 720))
+    FROM (SELECT x.id FROM commune_private.operator_bills x JOIN commune_private.operator_payers p ON p.operator_id = x.operator_id AND p.card_last4 IS NOT NULL
+      WHERE x.status = 'open' AND x.sent_at IS NULL AND x.next_attempt_at <= now() AND (p_operator_id IS NULL OR x.operator_id = p_operator_id)
+      ORDER BY x.month, x.id FOR UPDATE OF x SKIP LOCKED LIMIT 1) due
+    WHERE b.id = due.id RETURNING b.* INTO v_bill;
+  IF v_bill.id IS NULL THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('id', v_bill.id, 'month', v_bill.month, 'lines', v_bill.lines, 'totalMinor', v_bill.total_minor, 'invoiceId', v_bill.invoice_id, 'attempts', v_bill.attempts,
+    'customerId', (SELECT customer_id FROM commune_private.operator_payers WHERE operator_id = v_bill.operator_id));
+END;
+$$;
+
+
+--
 -- Name: close_payment_reports(); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -227,6 +395,89 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+
+
+--
+-- Name: commune_host(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_host(p_commune_id uuid) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT m.user_id FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.commune_id = p_commune_id AND m.active
+  ORDER BY m.user_id = c.created_by DESC, m.role = 'admin' DESC, m.joined_at, m.user_id
+  LIMIT 1;
+$$;
+
+
+--
+-- Name: operators; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operators (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    kind text NOT NULL,
+    status text DEFAULT 'checking'::text NOT NULL,
+    company_number text,
+    redress_scheme text,
+    redress_number text,
+    document_id uuid,
+    created_by text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    decided_by text,
+    decided_at timestamp with time zone,
+    decision_note text,
+    payment_failed_at timestamp with time zone,
+    version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT operators_company_number_check CHECK ((company_number ~ '^[A-Z0-9]{8}$'::text)),
+    CONSTRAINT operators_decision_note_check CHECK ((length(decision_note) <= 300)),
+    CONSTRAINT operators_kind_check CHECK ((kind = ANY (ARRAY['agent'::text, 'landlord'::text, 'company'::text]))),
+    CONSTRAINT operators_name_check CHECK (((length(name) >= 2) AND (length(name) <= 60))),
+    CONSTRAINT operators_redress_number_check CHECK (((length(redress_number) >= 3) AND (length(redress_number) <= 20))),
+    CONSTRAINT operators_redress_scheme_check CHECK ((redress_scheme = ANY (ARRAY['tpo'::text, 'prs'::text]))),
+    CONSTRAINT operators_status_check CHECK ((status = ANY (ARRAY['checking'::text, 'approved'::text, 'refused'::text, 'closed'::text])))
+);
+
+
+--
+-- Name: commune_operator(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_operator(p_commune_id uuid) RETURNS commune_private.operators
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT o.* FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id
+    JOIN commune_private.operators o ON o.id = h.operator_id
+  WHERE t.id = commune_private.commune_tenancy(p_commune_id) $$;
+
+
+--
+-- Name: commune_pause(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_pause(p_commune_id uuid) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT commune_private.uncovered_reason(p_commune_id) FROM commune_private.plan_settings WHERE pause_from <= now();
+$$;
+
+
+--
+-- Name: commune_tenancy(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.commune_tenancy(p_commune_id uuid) RETURNS uuid
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT t.id FROM commune_private.home_tenancies t
+  WHERE t.commune_id = p_commune_id AND t.status = 'yes' AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+  ORDER BY t.ends_on DESC NULLS FIRST LIMIT 1 $$;
 
 
 --
@@ -353,6 +604,18 @@ $$;
 
 
 --
+-- Name: enough_notice(date, smallint); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.enough_notice(p_on date, p_from smallint) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(p_from BETWEEN 8 AND 18 AND (p_on + make_interval(hours => p_from)) AT TIME ZONE 'Europe/London' >= now() + interval '24 hours'
+    AND p_on <= commune_private.uk_today() + 366, false) $$;
+
+
+--
 -- Name: erase_commune(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -375,6 +638,81 @@ BEGIN
   DELETE FROM public.commune_invites WHERE commune_id = p_commune_id;
   -- Members, activity, announcements, join codes and notices go with it.
   DELETE FROM public.communes WHERE id = p_commune_id;
+END;
+$$;
+
+
+--
+-- Name: erase_from_operators(text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.erase_from_operators(p_user_id text, p_email text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_id uuid; v_operator commune_private.operators; v_next text; v_row record; v_billed boolean; v_files uuid[];
+  v_name text := (SELECT left(a.name, 80) FROM commune_private.accounts(ARRAY[p_user_id]) a);
+BEGIN
+  -- The lock joining a team takes, so nobody joins one while they go.
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || p_user_id, 0));
+  SELECT s.operator_id INTO v_id FROM commune_private.operator_staff s WHERE s.user_id = p_user_id AND s.active;
+  PERFORM 1 FROM commune_private.operator_homes h WHERE h.operator_id = v_id OR h.id IN (
+      SELECT t.home_id FROM commune_private.home_tenancies t WHERE (t.status = 'invited' AND t.email = p_email) OR (t.status = 'yes' AND EXISTS (
+        SELECT 1 FROM public.commune_members m WHERE m.commune_id = t.commune_id AND m.user_id = p_user_id AND m.active)))
+    ORDER BY h.id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_id FOR UPDATE;
+  DELETE FROM commune_private.operator_staff WHERE user_id = p_user_id;
+
+  IF v_operator.id IS NOT NULL THEN
+    PERFORM commune_private.operator_note(v_id, NULL, 'staff_left', NULL, 'Former member');
+    IF NOT EXISTS (SELECT 1 FROM commune_private.operator_staff WHERE operator_id = v_id AND active AND role = 'owner') THEN
+      UPDATE commune_private.operator_staff SET role = 'owner' WHERE operator_id = v_id AND user_id = (
+        SELECT s.user_id FROM commune_private.operator_staff s WHERE s.operator_id = v_id AND s.active ORDER BY s.joined_at, s.user_id LIMIT 1)
+        RETURNING user_id INTO v_next;
+      IF v_next IS NOT NULL THEN
+        PERFORM commune_private.operator_note(v_id, NULL, 'staff_owner', NULL, commune_private.member_name(v_next));
+      ELSE
+        UPDATE commune_private.home_tenancies t SET status = 'withdrawn' FROM commune_private.operator_homes h
+          WHERE h.id = t.home_id AND h.operator_id = v_id AND t.status = 'invited';
+        FOR v_row IN UPDATE commune_private.home_tenancies t SET ends_on = commune_private.month_end(commune_private.uk_today()) FROM commune_private.operator_homes h
+          WHERE h.id = t.home_id AND h.operator_id = v_id AND t.status = 'yes' AND t.ends_on IS NULL RETURNING t.commune_id, t.ends_on LOOP
+          PERFORM commune_private.notify_home(v_row.commune_id, 'home_ending', format('%s pays until %s. Everything here stays yours.', v_operator.name, to_char(v_row.ends_on, 'FMDD FMMonth')));
+        END LOOP;
+        v_billed := EXISTS (SELECT 1 FROM commune_private.operator_bills WHERE operator_id = v_id);
+        UPDATE commune_private.operators SET status = 'closed', decision_note = NULL, version = version + 1,
+          name = CASE WHEN v_billed THEN name ELSE 'Former landlord' END, company_number = CASE WHEN v_billed THEN company_number END,
+          redress_scheme = NULL, redress_number = NULL WHERE id = v_id;
+        -- Nobody is left to read the activity or to join.
+        DELETE FROM commune_private.operator_log WHERE operator_id = v_id;
+        DELETE FROM commune_private.operator_staff_invites WHERE operator_id = v_id;
+        -- An unpaid bill still has to be matched to its payment.
+        DELETE FROM commune_private.operator_payers WHERE operator_id = v_id
+          AND NOT EXISTS (SELECT 1 FROM commune_private.operator_bills b WHERE b.operator_id = v_id AND b.status = 'open');
+      END IF;
+    END IF;
+  END IF;
+
+  SELECT array_agg(f.id) INTO v_files FROM commune_private.home_files f
+    WHERE (f.uploaded_by = p_user_id AND (f.kind = 'document' OR f.used_at IS NULL))
+      OR f.id = (SELECT o.document_id FROM commune_private.operators o WHERE o.id = v_id AND o.status = 'closed');
+  UPDATE commune_private.operators SET document_id = NULL WHERE document_id = ANY (v_files);
+  INSERT INTO commune_private.home_files_to_erase (id) SELECT unnest(v_files);
+  DELETE FROM commune_private.home_files WHERE id = ANY (v_files);
+
+  -- An unanswered invitation to a home comes back to its landlord as one that ran out.
+  UPDATE commune_private.home_tenancies SET email = '', status = CASE WHEN status = 'invited' THEN 'expired' ELSE status END
+    WHERE email = p_email OR answered_by = p_user_id;
+  DELETE FROM commune_private.operator_staff_invites WHERE email = p_email;
+  UPDATE commune_private.operator_staff_invites SET status = 'withdrawn' WHERE invited_by = p_user_id AND status = 'open';
+  UPDATE commune_private.operator_log SET detail = 'Former member' WHERE kind LIKE 'staff%' AND detail IN (v_name, p_email);
+  DELETE FROM commune_private.home_not_residents WHERE user_id = p_user_id;
+  DELETE FROM commune_private.operator_emails WHERE user_id = p_user_id OR email = p_email;
+  UPDATE commune_private.operator_emails SET queued_by = NULL WHERE queued_by = p_user_id;
+  DELETE FROM commune_private.operator_commands WHERE actor = p_user_id;
+  DELETE FROM commune_private.phones WHERE user_id = p_user_id;
+  UPDATE commune_private.phone_alerts SET queued_by = NULL WHERE queued_by = p_user_id;
+  DELETE FROM commune_private.approvers WHERE user_id = p_user_id;
 END;
 $$;
 
@@ -566,7 +904,221 @@ CREATE FUNCTION commune_private.format_money(p_minor bigint, p_currency text) RE
 $_$;
 
 
-SET default_table_access_method = heap;
+--
+-- Name: home_file_access(uuid, text, boolean); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_file_access(p_file_id uuid, p_user_id text, p_store boolean) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_file commune_private.home_files; v_home uuid; v_commune uuid; v_ok boolean := false;
+BEGIN
+  SELECT * INTO v_file FROM commune_private.home_files WHERE id = p_file_id;
+  IF v_file.id IS NULL OR p_user_id IS NULL THEN RETURN NULL; END IF;
+  IF p_store THEN
+    v_ok := v_file.uploaded_by = p_user_id AND v_file.stored_at IS NULL AND v_file.created_at > now() - interval '1 hour';
+  ELSIF v_file.stored_at IS NULL THEN
+    v_ok := false;
+  ELSIF v_file.used_at IS NULL THEN
+    v_ok := v_file.uploaded_by = p_user_id;
+  ELSIF v_file.kind = 'document' THEN
+    v_ok := EXISTS (SELECT 1 FROM commune_private.approvers WHERE user_id = p_user_id)
+      OR EXISTS (SELECT 1 FROM commune_private.operators o JOIN commune_private.operator_staff s ON s.operator_id = o.id
+        WHERE o.document_id = p_file_id AND s.user_id = p_user_id AND s.active AND s.role = 'owner');
+  ELSE
+    IF v_file.kind = 'repair' THEN
+      SELECT r.home_id, t.commune_id INTO v_home, v_commune FROM commune_private.home_repairs r JOIN commune_private.home_tenancies t ON t.id = r.tenancy_id
+        WHERE r.file_id = p_file_id AND r.status <> 'withdrawn';
+    ELSE
+      SELECT c.home_id, (commune_private.home_tenancy_now(c.home_id)).commune_id INTO v_home, v_commune FROM commune_private.home_certificates c WHERE c.file_id = p_file_id;
+    END IF;
+    v_ok := EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = v_commune AND m.user_id = p_user_id AND m.active)
+      OR EXISTS (SELECT 1 FROM commune_private.operator_homes h JOIN commune_private.operator_staff s ON s.operator_id = h.operator_id
+        JOIN commune_private.operators o ON o.id = h.operator_id
+        WHERE h.id = v_home AND s.user_id = p_user_id AND s.active AND s.role <> 'billing' AND o.status <> 'closed');
+  END IF;
+  RETURN CASE WHEN v_ok THEN jsonb_build_object('contentType', v_file.content_type, 'size', v_file.size_bytes, 'kind', v_file.kind) END;
+END;
+$$;
+
+
+--
+-- Name: home_file_erased(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_file_erased(p_file_id uuid) RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$ DELETE FROM commune_private.home_files_to_erase WHERE id = p_file_id $$;
+
+
+--
+-- Name: home_file_stored(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_file_stored(p_file_id uuid) RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$ UPDATE commune_private.home_files SET stored_at = now() WHERE id = p_file_id AND stored_at IS NULL $$;
+
+
+--
+-- Name: home_operator(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_operator(p_home_id uuid) RETURNS commune_private.operators
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT o.* FROM commune_private.operator_homes h JOIN commune_private.operators o ON o.id = h.operator_id WHERE h.id = p_home_id $$;
+
+
+--
+-- Name: home_people(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_people(p_tenancy_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(jsonb_agg(commune_private.member_name(m.user_id) ORDER BY lower(commune_private.member_name(m.user_id)), m.user_id), '[]'::jsonb)
+  FROM commune_private.home_tenancies t JOIN public.commune_members m ON m.commune_id = t.commune_id AND m.active
+  WHERE t.id = p_tenancy_id
+    AND NOT EXISTS (SELECT 1 FROM commune_private.home_not_residents n WHERE n.tenancy_id = t.id AND n.user_id = m.user_id) $$;
+
+
+--
+-- Name: home_people_limit(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_people_limit() RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$ SELECT 8 $$;
+
+
+--
+-- Name: home_tenancies; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_tenancies (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    home_id uuid NOT NULL,
+    status text DEFAULT 'invited'::text NOT NULL,
+    email text NOT NULL,
+    invited_by text NOT NULL,
+    invited_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '7 days'::interval) NOT NULL,
+    sends integer DEFAULT 1 NOT NULL,
+    starts_on date,
+    answered_at timestamp with time zone,
+    answered_by text,
+    commune_id uuid,
+    ends_on date,
+    ended_at timestamp with time zone,
+    CONSTRAINT home_tenancies_answered CHECK (((status <> ALL (ARRAY['yes'::text, 'no'::text, 'ended'::text])) OR (answered_at IS NOT NULL))),
+    CONSTRAINT home_tenancies_status_check CHECK ((status = ANY (ARRAY['invited'::text, 'yes'::text, 'no'::text, 'withdrawn'::text, 'expired'::text, 'ended'::text])))
+);
+
+
+--
+-- Name: home_tenancy_now(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.home_tenancy_now(p_home_id uuid) RETURNS commune_private.home_tenancies
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT t.* FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id
+  WHERE t.home_id = p_home_id AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+    AND NOT (coalesce(h.moving_on >= commune_private.uk_today(), false) AND t.ends_on IS NULL)
+  ORDER BY t.ends_on DESC NULLS FIRST LIMIT 1 $$;
+
+
+--
+-- Name: host_communes(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.host_communes(p_host text) RETURNS TABLE(commune_id uuid, place bigint)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT c.id, row_number() OVER (ORDER BY c.created_by = p_host DESC, c.created_at, c.id)
+  FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
+  WHERE m.user_id = p_host AND m.active AND commune_private.commune_host(c.id) = p_host
+    AND commune_private.commune_tenancy(c.id) IS NULL;
+$$;
+
+
+--
+-- Name: host_places(text, integer); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.host_places(p_host text, p_communes integer) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT count(*) FROM commune_private.host_communes(p_host) h
+  JOIN public.commune_members m ON m.commune_id = h.commune_id AND m.active
+  WHERE h.place <= p_communes;
+$$;
+
+
+--
+-- Name: is_email(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.is_email(p_text text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $_$
+  SELECT coalesce(length(p_text) <= 254 AND p_text ~ '^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;.]{2,}$', false) $_$;
+
+
+--
+-- Name: keep_operator_bills(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.keep_operator_bills() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR TG_TABLE_NAME = 'operator_bill_homes' THEN RAISE EXCEPTION 'A bill can''t be changed once it is made' USING ERRCODE = 'P0001'; END IF;
+  IF (NEW.id, NEW.operator_id, NEW.month, NEW.homes, NEW.lines, NEW.total_minor, NEW.created_at) IS DISTINCT FROM
+     (OLD.id, OLD.operator_id, OLD.month, OLD.homes, OLD.lines, OLD.total_minor, OLD.created_at)
+    OR OLD.status = 'paid' AND (NEW.status, NEW.paid_at) IS DISTINCT FROM (OLD.status, OLD.paid_at)
+    OR OLD.invoice_id IS NOT NULL AND NEW.invoice_id IS DISTINCT FROM OLD.invoice_id THEN
+    RAISE EXCEPTION 'A bill can''t be changed once it is made' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: keep_operators_out(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.keep_operators_out() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators;
+BEGIN
+  IF NOT NEW.active THEN RETURN NEW; END IF;
+  v_operator := commune_private.commune_operator(NEW.commune_id);
+  IF v_operator.id IS NULL THEN RETURN NEW; END IF;
+  -- Joining a team takes the same lock, so the two can't cross.
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || NEW.user_id, 0));
+  IF EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = v_operator.id AND s.user_id = NEW.user_id AND s.active) THEN
+    RAISE EXCEPTION 'You work for %, who pays for this commune, so this account can''t join it.', v_operator.name USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 
 --
 -- Name: commune_join_codes; Type: TABLE; Schema: public; Owner: -
@@ -622,6 +1174,18 @@ $$;
 
 
 --
+-- Name: looks_like_address(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.looks_like_address(p_text text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT coalesce(p_text ~* '\m[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\M'
+    OR p_text ~* '\d+\s*[a-z]?\s+\S+.*\m(road|street|lane|avenue|close|drive|way|rd|st|ave)\M', false) $$;
+
+
+--
 -- Name: looks_like_contact(text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -636,6 +1200,48 @@ CREATE FUNCTION commune_private.looks_like_contact(p_text text) RETURNS boolean
   FROM (SELECT regexp_replace(normalize(p_text, NFKC),
     '[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]', '', 'g') AS v) n;
 $_$;
+
+
+--
+-- Name: mail_operator_payers(uuid, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.mail_operator_payers(p_operator_id uuid, p_kind text, p_queued_by text DEFAULT NULL::text) RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by)
+    SELECT p_kind, p_operator_id, s.user_id, p_queued_by FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active AND s.role IN ('owner', 'billing') $$;
+
+
+--
+-- Name: make_operator_bills(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.make_operator_bills() RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_month date := date_trunc('month', commune_private.uk_today()::timestamp)::date; v_operator commune_private.operators; v_homes integer; v_quote jsonb; v_bill uuid; v_made integer := 0;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.operator_prices WHERE from_on <= v_month) THEN RETURN 0; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-bills', 0));
+  FOR v_operator IN SELECT o.* FROM commune_private.operators o WHERE o.status = 'approved' AND commune_private.operator_in_grace(o.payment_failed_at)
+    AND NOT EXISTS (SELECT 1 FROM commune_private.operator_bills b WHERE b.operator_id = o.id AND b.month = v_month) ORDER BY o.id LOOP
+    SELECT count(*) INTO v_homes FROM commune_private.operator_billable_homes(v_operator.id, v_month);
+    CONTINUE WHEN v_homes = 0;
+    v_quote := commune_private.operator_quote(v_homes, v_month);
+    INSERT INTO commune_private.operator_bills (operator_id, month, homes, lines, total_minor)
+      VALUES (v_operator.id, v_month, v_homes, v_quote -> 'lines', (v_quote ->> 'totalMinor')::integer) RETURNING id INTO v_bill;
+    INSERT INTO commune_private.operator_bill_homes (bill_id, home_id, reference) SELECT v_bill, h.id, h.reference FROM commune_private.operator_billable_homes(v_operator.id, v_month) h;
+    v_made := v_made + 1;
+    IF NOT EXISTS (SELECT 1 FROM commune_private.operator_payers p WHERE p.operator_id = v_operator.id AND p.card_last4 IS NOT NULL) THEN
+      PERFORM commune_private.operator_payment_failed(v_bill);
+    END IF;
+  END LOOP;
+  RETURN v_made;
+END;
+$$;
 
 
 --
@@ -716,6 +1322,16 @@ CREATE FUNCTION commune_private.money_correction_reserve(p_kind text, p_descript
     WHEN p_kind = 'expenses' AND p_details ->> 'reversed' = 'true' THEN 'reversal'
   END;
 $$;
+
+
+--
+-- Name: month_end(date); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.month_end(p_day date) RETURNS date
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$ SELECT (date_trunc('month', p_day::timestamp) + interval '1 month - 1 day')::date $$;
 
 
 --
@@ -917,6 +1533,27 @@ $$;
 
 
 --
+-- Name: notify_home(uuid, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.notify_home(p_commune_id uuid, p_kind text, p_detail text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  INSERT INTO public.notifications (commune_id, recipient_user_id, actor_user_id, notice_kind, detail)
+    SELECT m.commune_id, m.user_id, m.user_id, p_kind, left(p_detail, 240) FROM public.commune_members m WHERE m.commune_id = p_commune_id AND m.active;
+  IF p_kind IN ('home_notice', 'home_visit', 'home_repair') THEN
+    PERFORM commune_private.queue_phone_alerts(ARRAY(SELECT m.user_id FROM public.commune_members m WHERE m.commune_id = p_commune_id AND m.active
+        AND NOT EXISTS (SELECT 1 FROM commune_private.home_not_residents n WHERE n.tenancy_id = commune_private.commune_tenancy(p_commune_id) AND n.user_id = m.user_id)), 'home',
+      CASE p_kind WHEN 'home_notice' THEN coalesce('Notice from ' || (commune_private.commune_operator(p_commune_id)).name, 'Notice from your landlord')
+        WHEN 'home_visit' THEN 'About a visit' ELSE 'About your repair' END, p_detail, '/your-home', p_commune_id, false);
+  END IF;
+END;
+$$;
+
+
+--
 -- Name: notify_ledger(uuid, text, text, uuid, text, bigint, text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1034,6 +1671,282 @@ $$;
 
 
 --
+-- Name: operator_answer(uuid, text, jsonb); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_answer(p_request_id uuid, p_command text, p_result jsonb) RETURNS jsonb
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  INSERT INTO commune_private.operator_commands (actor, request_id, command, result)
+    VALUES (commune_private.data_api_user_id(), p_request_id, p_command, p_result) RETURNING result $$;
+
+
+--
+-- Name: operator_bill_progress(uuid, text, text, boolean, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_bill_progress(p_bill_id uuid, p_invoice_id text, p_invoice_url text, p_sent boolean, p_error text) RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  UPDATE commune_private.operator_bills SET invoice_id = coalesce(invoice_id, p_invoice_id), invoice_url = coalesce(p_invoice_url, invoice_url),
+    sent_at = CASE WHEN p_sent THEN coalesce(sent_at, now()) ELSE sent_at END, last_error = left(p_error, 500) WHERE id = p_bill_id $$;
+
+
+--
+-- Name: operator_homes; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_homes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    reference text NOT NULL,
+    building text NOT NULL,
+    moving_on date,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    removed_at timestamp with time zone,
+    CONSTRAINT operator_homes_building_check CHECK (((length(building) >= 1) AND (length(building) <= 30))),
+    CONSTRAINT operator_homes_reference_check CHECK (((length(reference) >= 1) AND (length(reference) <= 24)))
+);
+
+
+--
+-- Name: operator_billable_homes(uuid, date); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_billable_homes(p_operator_id uuid, p_month date) RETURNS SETOF commune_private.operator_homes
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  WITH midnight AS (SELECT p_month::timestamp AT TIME ZONE 'Europe/London' AS at)
+  SELECT h.* FROM commune_private.operator_homes h, midnight
+  WHERE h.operator_id = p_operator_id AND (
+    EXISTS (SELECT 1 FROM commune_private.home_tenancies t WHERE t.home_id = h.id AND t.status IN ('yes', 'ended') AND t.commune_id IS NOT NULL
+      AND t.answered_at < midnight.at AND (t.starts_on IS NULL OR t.starts_on <= p_month)
+      AND (t.ends_on IS NULL OR t.ends_on >= p_month) AND (t.ended_at IS NULL OR t.ended_at >= midnight.at))
+    -- Stopped by the operator in the month before, and never on a bill.
+    OR (EXISTS (SELECT 1 FROM commune_private.operator_prices WHERE from_on < p_month)
+      AND EXISTS (SELECT 1 FROM commune_private.home_tenancies t WHERE t.home_id = h.id AND t.status = 'yes'
+        AND t.ends_on >= (p_month - interval '1 month')::date AND t.ends_on < p_month AND (t.starts_on IS NULL OR t.starts_on <= t.ends_on)
+        AND t.answered_at >= (p_month - interval '1 month') AT TIME ZONE 'Europe/London')
+      AND NOT EXISTS (SELECT 1 FROM commune_private.operator_bill_homes x JOIN commune_private.operator_bills b ON b.id = x.bill_id
+        WHERE x.home_id = h.id AND b.month = (p_month - interval '1 month')::date))) $$;
+
+
+--
+-- Name: operator_command(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_command(p_request_id uuid, p_command text) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_row commune_private.operator_commands;
+BEGIN
+  IF p_request_id IS NULL THEN RAISE EXCEPTION 'Request id required' USING ERRCODE = '22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-command:' || v_actor || ':' || p_request_id, 0));
+  SELECT * INTO v_row FROM commune_private.operator_commands WHERE actor = v_actor AND request_id = p_request_id;
+  IF v_row.command <> p_command THEN RAISE EXCEPTION 'That request was already used for something else' USING ERRCODE = '22023'; END IF;
+  RETURN v_row.result;
+END;
+$$;
+
+
+--
+-- Name: operator_email_details(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_email_details(p_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_mail commune_private.operator_emails; v_operator commune_private.operators; v_account record; v_to text; v_more jsonb := '{}'::jsonb;
+BEGIN
+  SELECT * INTO v_mail FROM commune_private.operator_emails WHERE id = p_id;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_mail.operator_id;
+  IF v_mail.user_id IS NOT NULL THEN
+    SELECT * INTO v_account FROM commune_private.accounts(ARRAY[v_mail.user_id]);
+    IF v_account."emailVerified" IS NOT TRUE THEN RETURN NULL; END IF;
+    v_to := v_account.email;
+  ELSE
+    v_to := v_mail.email;
+  END IF;
+  IF v_to IS NULL OR EXISTS (SELECT 1 FROM public.email_suppressions x WHERE x.email = lower(v_to)) THEN RETURN NULL; END IF;
+  IF v_mail.kind = 'home_invite' THEN
+    SELECT jsonb_build_object('reference', h.reference, 'expiresAt', t.expires_at, 'startsOn', t.starts_on, 'inviteId', t.id) INTO v_more
+      FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id
+      WHERE t.id = v_mail.subject_id AND t.status = 'invited' AND t.expires_at > now() AND v_operator.status = 'approved';
+  ELSIF v_mail.kind = 'staff_invite' THEN
+    SELECT jsonb_build_object('role', i.role, 'expiresAt', i.expires_at, 'by', commune_private.member_name(i.invited_by)) INTO v_more
+      FROM commune_private.operator_staff_invites i WHERE i.id = v_mail.subject_id AND i.status = 'open' AND i.expires_at > now() AND v_operator.status <> 'closed';
+  ELSIF v_mail.kind = 'check_waiting' THEN
+    IF v_operator.status <> 'checking' THEN RETURN NULL; END IF;
+  ELSIF v_mail.kind = 'decided' THEN
+    IF v_operator.status = 'checking' THEN RETURN NULL; END IF;
+    v_more := jsonb_build_object('status', v_operator.status, 'note', v_operator.decision_note);
+  ELSIF v_mail.kind = 'repair_urgent' THEN
+    SELECT jsonb_build_object('title', r.title, 'reference', h.reference) INTO v_more FROM commune_private.home_repairs r JOIN commune_private.operator_homes h ON h.id = r.home_id
+      WHERE r.id = v_mail.subject_id AND r.status = 'new' AND EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = v_operator.id AND s.user_id = v_mail.user_id AND s.active);
+  ELSIF v_mail.kind = 'visit_asked' THEN
+    -- About their own front door, so it goes even with reminder emails off; it
+    -- stops when the visit is answered, moved or called off, or they leave.
+    SELECT jsonb_build_object('why', v.why, 'when', commune_private.visit_words(v.visit_on, v.visit_from)) INTO v_more
+      FROM commune_private.home_visits v JOIN commune_private.home_tenancies t ON t.id = v.tenancy_id JOIN public.commune_members m ON m.commune_id = t.commune_id AND m.user_id = v_mail.user_id AND m.active
+      WHERE v.id = v_mail.subject_id AND v.status = 'asked' AND v.visit_on >= commune_private.uk_today() AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id);
+  ELSIF v_mail.kind = 'certificates_due' THEN
+    SELECT jsonb_build_object('certificates', jsonb_agg(jsonb_build_object('reference', h.reference, 'kind', c.kind, 'dueOn', c.due_on) ORDER BY c.due_on, h.reference)) INTO v_more
+      FROM commune_private.home_certificate_reminders d JOIN commune_private.home_certificates c ON c.id = d.certificate_id JOIN commune_private.operator_homes h ON h.id = c.home_id
+      WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND c.replaced_at IS NULL AND d.queued_on = (v_mail.created_at AT TIME ZONE 'Europe/London')::date
+        AND EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = v_operator.id AND s.user_id = v_mail.user_id AND s.active)
+      HAVING count(*) > 0;
+  ELSIF v_mail.kind = 'billing_opens' THEN
+    SELECT jsonb_build_object('opensOn', p.from_on, 'bands', p.bands) INTO v_more FROM commune_private.operator_prices p
+      WHERE p.from_on > commune_private.uk_today() AND v_operator.status = 'approved' AND commune_private.pays_for_operator(v_operator.id, v_mail.user_id)
+      ORDER BY p.from_on LIMIT 1;
+  ELSIF v_mail.kind IN ('payment_failed', 'payment_last_week') THEN
+    SELECT jsonb_build_object('totalMinor', sum(b.total_minor), 'card', max(c.card_brand || ' ending ' || c.card_last4), 'until', (v_operator.payment_failed_at + interval '14 days')) INTO v_more
+      FROM commune_private.operator_bills b LEFT JOIN commune_private.operator_payers c ON c.operator_id = b.operator_id
+      WHERE b.operator_id = v_operator.id AND b.status = 'open' AND v_operator.payment_failed_at IS NOT NULL AND commune_private.pays_for_operator(v_operator.id, v_mail.user_id)
+      HAVING count(*) > 0;
+  ELSE
+    RETURN NULL;
+  END IF;
+  IF v_more IS NULL THEN RETURN NULL; END IF;
+  RETURN v_more || jsonb_build_object('kind', v_mail.kind, 'email', v_to, 'operator', v_operator.name);
+END;
+$$;
+
+
+--
+-- Name: operator_for(text[], boolean); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_for(p_roles text[], p_approved boolean DEFAULT false) RETURNS commune_private.operators
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators; v_role text;
+BEGIN
+  SELECT s.role INTO v_role FROM commune_private.operator_staff s WHERE s.user_id = commune_private.data_api_user_id() AND s.active;
+  SELECT o.* INTO v_operator FROM commune_private.operator_staff s JOIN commune_private.operators o ON o.id = s.operator_id
+    WHERE s.user_id = commune_private.data_api_user_id() AND s.active;
+  IF v_operator.id IS NULL OR v_operator.status = 'closed' OR NOT (v_role = 'owner' OR v_role = ANY (p_roles)) THEN
+    RAISE EXCEPTION 'Your role doesn''t cover this. Ask an owner on your team.' USING ERRCODE = '42501';
+  END IF;
+  IF p_approved AND v_operator.status <> 'approved' THEN
+    RAISE EXCEPTION 'This opens once we''ve checked your business.' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN v_operator;
+END;
+$$;
+
+
+--
+-- Name: operator_home(uuid, uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_home(p_operator_id uuid, p_home_id uuid) RETURNS commune_private.operator_homes
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_home commune_private.operator_homes;
+BEGIN
+  SELECT * INTO v_home FROM commune_private.operator_homes WHERE id = p_home_id AND operator_id = p_operator_id AND removed_at IS NULL FOR UPDATE;
+  IF v_home.id IS NULL THEN RAISE EXCEPTION 'That home isn''t in your list' USING ERRCODE = '42501'; END IF;
+  RETURN v_home;
+END;
+$$;
+
+
+--
+-- Name: operator_in_grace(timestamp with time zone); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_in_grace(p_failed_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$ SELECT p_failed_at IS NULL OR p_failed_at > now() - interval '14 days' $$;
+
+
+--
+-- Name: operator_note(uuid, text, text, uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_note(p_operator_id uuid, p_actor text, p_kind text, p_home_id uuid DEFAULT NULL::uuid, p_detail text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_home text;
+BEGIN
+  INSERT INTO commune_private.operator_log (operator_id, actor, kind, home_id, detail) VALUES (p_operator_id, p_actor, p_kind, p_home_id, left(p_detail, 240));
+  IF p_kind IN ('repair_urgent', 'visit_yes', 'visit_other', 'job_booked', 'job_fixed') THEN
+    SELECT reference INTO v_home FROM commune_private.operator_homes WHERE id = p_home_id;
+    PERFORM commune_private.queue_phone_alerts(
+      ARRAY(SELECT s.user_id FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active
+        AND s.role = ANY (CASE WHEN p_kind IN ('visit_yes', 'visit_other') THEN ARRAY['owner', 'repairs', 'homes'] ELSE ARRAY['owner', 'repairs'] END)), 'landlord',
+      CASE p_kind WHEN 'repair_urgent' THEN 'Urgent repair: ' || v_home WHEN 'visit_yes' THEN v_home || ' said yes to your visit'
+        WHEN 'job_booked' THEN 'Booked: ' || v_home WHEN 'job_fixed' THEN 'Fixed: ' || v_home ELSE v_home || ' suggested another time' END,
+      p_detail, CASE WHEN p_kind IN ('visit_yes', 'visit_other') THEN '/landlord/visits' ELSE '/landlord/repairs' END, NULL, p_kind = 'repair_urgent');
+  END IF;
+END;
+$$;
+
+
+--
+-- Name: operator_payer(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_payer(p_user_id text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT jsonb_build_object('operatorId', o.id, 'name', o.name, 'email', commune_private.verified_email(p_user_id), 'customerId', p.customer_id)
+  FROM commune_private.operators o LEFT JOIN commune_private.operator_payers p ON p.operator_id = o.id
+  WHERE commune_private.pays_for_operator(o.id, p_user_id) AND EXISTS (SELECT 1 FROM commune_private.operator_prices)
+    -- An account that closed still owes what it owes.
+    AND (o.status = 'approved' OR EXISTS (SELECT 1 FROM commune_private.operator_bills b WHERE b.operator_id = o.id AND b.status = 'open')) $$;
+
+
+--
+-- Name: operator_payment_failed(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_payment_failed(p_bill_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator uuid;
+BEGIN
+  UPDATE commune_private.operator_bills SET failed_at = now() WHERE id = p_bill_id AND status = 'open' AND failed_at IS NULL RETURNING operator_id INTO v_operator;
+  -- Stripe tries a card more than once. The operator hears about the first.
+  IF v_operator IS NULL THEN RETURN; END IF;
+  UPDATE commune_private.operators SET payment_failed_at = coalesce(payment_failed_at, now()) WHERE id = v_operator;
+  PERFORM commune_private.operator_note(v_operator, NULL, 'payment_failed');
+  PERFORM commune_private.mail_operator_payers(v_operator, 'payment_failed');
+END;
+$$;
+
+
+--
+-- Name: operator_quote(integer, date); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.operator_quote(p_homes integer, p_month date) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  WITH price AS (SELECT bands FROM commune_private.operator_prices WHERE from_on <= p_month ORDER BY from_on DESC LIMIT 1),
+  band AS (
+    SELECT b.ordinality AS place, (b.value ->> 'eachMinor')::integer AS each_minor, coalesce((b.value ->> 'upTo')::integer, p_homes) AS up_to,
+      coalesce(lag((b.value ->> 'upTo')::integer) OVER (ORDER BY b.ordinality), 0) AS after
+    FROM price, jsonb_array_elements(price.bands) WITH ORDINALITY b),
+  part AS (SELECT place, each_minor, least(p_homes, up_to) - after AS homes FROM band WHERE least(p_homes, up_to) > after)
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM price) THEN jsonb_build_object('homes', p_homes, 'totalMinor', coalesce(sum(homes * each_minor), 0),
+    'lines', coalesce(jsonb_agg(jsonb_build_object('homes', homes, 'eachMinor', each_minor) ORDER BY place), '[]'::jsonb)) END FROM part $$;
+
+
+--
 -- Name: pay_links_for(text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1064,6 +1977,17 @@ $$;
 
 
 --
+-- Name: pays_for_operator(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.pays_for_operator(p_operator_id uuid, p_user_id text) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.user_id = p_user_id AND s.active AND s.role IN ('owner', 'billing')) $$;
+
+
+--
 -- Name: plan_covers(text, timestamp with time zone); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1084,8 +2008,48 @@ CREATE FUNCTION commune_private.plan_limits(p_plan text) RETURNS TABLE(communes 
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $$
-  SELECT CASE p_plan WHEN 'standard' THEN 1 WHEN 'pro' THEN 3 WHEN 'collective' THEN 10 END,
-         CASE p_plan WHEN 'standard' THEN 8 WHEN 'pro' THEN 15 WHEN 'collective' THEN 20 END;
+  SELECT CASE p_plan WHEN 'standard' THEN 1 WHEN 'pro' THEN 3 WHEN 'collective' THEN 5 END,
+         CASE p_plan WHEN 'standard' THEN 8 WHEN 'pro' THEN 30 WHEN 'collective' THEN 100 END;
+$$;
+
+
+--
+-- Name: plan_notice_details(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.plan_notice_details(p_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_notice commune_private.plan_notices;
+  v_settings commune_private.plan_settings;
+  v_account record;
+  v_plan commune_private.host_plans;
+  v_event jsonb;
+  v_communes jsonb;
+BEGIN
+  SELECT * INTO v_notice FROM commune_private.plan_notices WHERE id = p_id;
+  SELECT * INTO v_settings FROM commune_private.plan_settings;
+  IF v_notice.id IS NULL OR NOT v_settings.remind_hosts OR v_notice.due_at <= now() THEN RETURN NULL; END IF;
+  SELECT * INTO v_account FROM commune_private.accounts(ARRAY[v_notice.user_id]);
+  IF v_account.email IS NULL OR EXISTS (SELECT 1 FROM public.email_suppressions x WHERE x.email = lower(v_account.email)) THEN RETURN NULL; END IF;
+
+  IF v_notice.kind = 'trial_ending' THEN
+    SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_notice.user_id;
+    IF v_plan.status IS DISTINCT FROM 'trial' OR v_plan.sandbox OR v_plan.period_ends_at IS DISTINCT FROM v_notice.due_at THEN RETURN NULL; END IF;
+    SELECT e.event INTO v_event FROM commune_private.store_events e WHERE e.event_id = v_plan.last_event_id;
+    RETURN jsonb_build_object('kind', v_notice.kind, 'email', v_account.email, 'name', v_account.name, 'dueAt', v_notice.due_at,
+      'plan', v_plan.plan, 'store', v_plan.store, 'currency', v_event ->> 'currency', 'country', v_event ->> 'country_code');
+  END IF;
+
+  IF v_settings.pause_from IS DISTINCT FROM v_notice.due_at OR v_account."emailVerified" IS NOT TRUE THEN RETURN NULL; END IF;
+  SELECT jsonb_agg(c.name ORDER BY c.created_at, c.id) INTO v_communes FROM public.communes c
+    WHERE commune_private.commune_host(c.id) = v_notice.user_id AND commune_private.uncovered_reason(c.id) IS NOT NULL;
+  IF v_communes IS NULL THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('kind', v_notice.kind, 'email', v_account.email, 'name', v_account.name, 'dueAt', v_notice.due_at,
+    'communes', v_communes);
+END;
 $$;
 
 
@@ -1118,7 +2082,7 @@ CREATE FUNCTION commune_private.prune_delivery_records() RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE v_payloads integer; v_invitations integer; v_changes integer; v_reports integer;
+DECLARE v_payloads integer; v_invitations integer; v_changes integer; v_reports integer; v_notices integer;
 BEGIN
   UPDATE public.reminder_email_outbox SET payload = NULL, payload_amount_minor = NULL
     WHERE payload IS NOT NULL AND created_at < now() - interval '30 days';
@@ -1131,8 +2095,128 @@ BEGIN
   GET DIAGNOSTICS v_changes = ROW_COUNT;
   DELETE FROM commune_private.client_reports WHERE created_at < now() - interval '30 days';
   GET DIAGNOSTICS v_reports = ROW_COUNT;
+  -- A sent notice is kept while its date could still come round again.
+  DELETE FROM commune_private.plan_notices WHERE due_at < now() - interval '30 days';
+  GET DIAGNOSTICS v_notices = ROW_COUNT;
   RETURN jsonb_build_object('reminderPayloads', v_payloads, 'invitationEmails', v_invitations, 'changeMarks', v_changes,
-    'clientReports', v_reports);
+    'clientReports', v_reports, 'planNotices', v_notices);
+END;
+$$;
+
+
+--
+-- Name: queue_certificate_reminders(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.queue_certificate_reminders() RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_today date := commune_private.uk_today(); v_count integer;
+BEGIN
+  WITH due AS (
+    INSERT INTO commune_private.home_certificate_reminders (certificate_id, days, queued_on)
+      SELECT c.id, (SELECT min(d) FROM unnest(ARRAY[60, 30, 7]) d WHERE c.due_on - v_today <= d), v_today
+      FROM commune_private.home_certificates c JOIN commune_private.operator_homes h ON h.id = c.home_id AND h.removed_at IS NULL
+        JOIN commune_private.operators o ON o.id = h.operator_id AND o.status = 'approved'
+      WHERE c.replaced_at IS NULL AND c.due_on - v_today BETWEEN 0 AND 60
+      ON CONFLICT DO NOTHING RETURNING certificate_id
+  )
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id)
+    SELECT DISTINCT 'certificates_due', h.operator_id, s.user_id FROM due JOIN commune_private.home_certificates c ON c.id = due.certificate_id
+      JOIN commune_private.operator_homes h ON h.id = c.home_id JOIN commune_private.operator_staff s ON s.operator_id = h.operator_id AND s.active AND s.role IN ('owner', 'repairs')
+    WHERE NOT EXISTS (SELECT 1 FROM commune_private.operator_emails e WHERE e.kind = 'certificates_due' AND e.user_id = s.user_id AND (e.created_at AT TIME ZONE 'Europe/London')::date = v_today);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+
+--
+-- Name: queue_payment_reminders(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.queue_payment_reminders() RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator uuid; v_count integer := 0;
+BEGIN
+  FOR v_operator IN SELECT o.id FROM commune_private.operators o WHERE o.payment_failed_at <= now() - interval '7 days' AND commune_private.operator_in_grace(o.payment_failed_at)
+    AND NOT EXISTS (SELECT 1 FROM commune_private.operator_emails e WHERE e.operator_id = o.id AND e.kind = 'payment_last_week' AND e.created_at > o.payment_failed_at) FOR UPDATE SKIP LOCKED LOOP
+    PERFORM commune_private.mail_operator_payers(v_operator, 'payment_last_week');
+    v_count := v_count + 1;
+  END LOOP;
+  RETURN v_count;
+END;
+$$;
+
+
+--
+-- Name: queue_phone_alerts(text[], text, text, text, text, uuid, boolean); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.queue_phone_alerts(p_people text[], p_kind text, p_title text, p_body text, p_opens text, p_commune_id uuid, p_urgent boolean) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub';
+BEGIN
+  INSERT INTO commune_private.phone_alerts (token, title, body, opens, commune_id, urgent, queued_by)
+    SELECT token, left(p_title, 80), left(p_body, 180), p_opens, p_commune_id, p_urgent, v_actor FROM commune_private.phones
+    WHERE user_id = ANY (p_people) AND user_id IS DISTINCT FROM v_actor AND p_kind = ANY (kinds);
+END;
+$$;
+
+
+--
+-- Name: queue_plan_notices(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.queue_plan_notices() RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_settings commune_private.plan_settings;
+  v_ahead constant interval := interval '54 hours';
+  v_trials integer;
+  v_pauses integer := 0;
+BEGIN
+  SELECT * INTO v_settings FROM commune_private.plan_settings;
+  IF NOT v_settings.remind_hosts THEN RETURN 0; END IF;
+  WITH due AS (
+    INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
+      SELECT h.user_id, 'trial_ending', h.period_ends_at FROM commune_private.host_plans h
+      WHERE h.status = 'trial' AND NOT h.sandbox AND h.period_ends_at > now() AND h.period_ends_at <= now() + v_ahead
+      ON CONFLICT (user_id, kind, due_at) DO NOTHING
+      RETURNING user_id, due_at
+  ), told AS (
+    INSERT INTO public.notifications (commune_id, recipient_user_id, actor_user_id, notice_kind, detail)
+      SELECT h.commune_id, d.user_id, d.user_id, 'trial_ending', 'Ends on ' || to_char(d.due_at AT TIME ZONE 'Europe/London', 'Dy FMDD Mon')
+      FROM due d CROSS JOIN LATERAL commune_private.host_communes(d.user_id) h WHERE h.place = 1
+  )
+  SELECT count(*) INTO v_trials FROM due;
+  -- A commune that is covered after all, or a pause called off or begun, needs no warning.
+  DELETE FROM public.notifications n WHERE n.notice_kind = 'commune_pausing'
+    AND (v_settings.pause_from IS NULL OR v_settings.pause_from <= now() OR commune_private.uncovered_reason(n.commune_id) IS NULL);
+  IF v_settings.pause_from > now() AND v_settings.pause_from <= now() + v_ahead THEN
+    WITH uncovered AS MATERIALIZED (
+      SELECT c.id, commune_private.commune_host(c.id) AS host FROM public.communes c
+      WHERE commune_private.commune_host(c.id) IS NOT NULL AND commune_private.uncovered_reason(c.id) IS NOT NULL
+    ), due AS (
+      INSERT INTO commune_private.plan_notices (user_id, kind, due_at)
+        SELECT DISTINCT host, 'pausing', v_settings.pause_from FROM uncovered
+        ON CONFLICT (user_id, kind, due_at) DO NOTHING
+        RETURNING user_id, due_at
+    ), told AS (
+      INSERT INTO public.notifications (commune_id, recipient_user_id, actor_user_id, notice_kind, detail)
+        SELECT u.id, d.user_id, d.user_id, 'commune_pausing', 'Pauses on ' || to_char(d.due_at AT TIME ZONE 'Europe/London', 'Dy FMDD Mon')
+        FROM due d JOIN uncovered u ON u.host = d.user_id
+    )
+    SELECT count(*) INTO v_pauses FROM due;
+  END IF;
+  RETURN v_trials + v_pauses;
 END;
 $$;
 
@@ -1258,6 +2342,55 @@ BEGIN
   NEW.updated_by := coalesce(v_actor, NEW.updated_by);
   NEW.updated_at := now();
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: record_operator_card(text, text, text, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.record_operator_card(p_event_id text, p_customer_id text, p_brand text, p_last4 text, p_user_id text) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator uuid;
+BEGIN
+  SELECT operator_id INTO v_operator FROM commune_private.operator_payers WHERE customer_id = p_customer_id FOR UPDATE;
+  IF v_operator IS NULL THEN RETURN false; END IF;
+  INSERT INTO commune_private.operator_payment_events (id, kind) VALUES (p_event_id, 'card') ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN RETURN false; END IF;
+  UPDATE commune_private.operator_payers SET card_brand = p_brand, card_last4 = p_last4, card_at = now() WHERE operator_id = v_operator;
+  PERFORM commune_private.operator_note(v_operator, CASE WHEN commune_private.pays_for_operator(v_operator, p_user_id) THEN p_user_id END, 'payment_card', NULL, p_brand || ' ending ' || p_last4);
+  RETURN true;
+END;
+$$;
+
+
+--
+-- Name: record_operator_payment(text, text, boolean, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.record_operator_payment(p_event_id text, p_invoice_id text, p_paid boolean, p_invoice_url text) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_bill commune_private.operator_bills;
+BEGIN
+  SELECT * INTO v_bill FROM commune_private.operator_bills WHERE invoice_id = p_invoice_id FOR UPDATE;
+  IF v_bill.id IS NULL THEN RETURN false; END IF;
+  INSERT INTO commune_private.operator_payment_events (id, kind) VALUES (p_event_id, CASE WHEN p_paid THEN 'paid' ELSE 'failed' END) ON CONFLICT DO NOTHING;
+  IF NOT FOUND OR v_bill.status = 'paid' THEN RETURN false; END IF;
+  IF NOT p_paid THEN
+    PERFORM commune_private.operator_payment_failed(v_bill.id);
+    RETURN true;
+  END IF;
+  UPDATE commune_private.operator_bills SET status = 'paid', paid_at = now(), sent_at = coalesce(sent_at, now()), invoice_url = coalesce(p_invoice_url, invoice_url), last_error = NULL WHERE id = v_bill.id;
+  PERFORM commune_private.operator_note(v_bill.operator_id, NULL, 'payment_paid', NULL, to_char(v_bill.month, 'FMMonth YYYY'));
+  -- The homes open again when nothing that failed is still owed.
+  UPDATE commune_private.operators o SET payment_failed_at = (SELECT min(b.failed_at) FROM commune_private.operator_bills b WHERE b.operator_id = o.id AND b.status = 'open')
+    WHERE o.id = v_bill.operator_id;
+  RETURN true;
 END;
 $$;
 
@@ -1428,6 +2561,50 @@ $$;
 
 
 --
+-- Name: refuse_while_paused(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.refuse_while_paused() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_commune uuid;
+  v_actor text;
+  v_host text;
+  v_pause text;
+  v_words text;
+BEGIN
+  IF (SELECT pause_from FROM commune_private.plan_settings) IS NULL THEN RETURN NEW; END IF;
+  IF TG_ARGV[0] = 'pledge' THEN
+    SELECT f.commune_id INTO v_commune FROM public.funds f WHERE f.id = NEW.fund_id;
+  ELSE
+    v_commune := NEW.commune_id;
+  END IF;
+  v_pause := commune_private.commune_pause(v_commune);
+  IF v_pause IS NULL OR (v_pause = 'not_started' AND TG_ARGV[0] = 'people') THEN RETURN NEW; END IF;
+  v_actor := commune_private.data_api_user_id();
+  v_host := commune_private.commune_host(v_commune);
+  -- Starting one more commune than the plan covers is 0053's to refuse, in
+  -- words that say which plan has room.
+  IF v_pause = 'over' AND TG_TABLE_NAME = 'commune_members' AND to_jsonb(NEW)->>'user_id' = v_host THEN RETURN NEW; END IF;
+  v_words := CASE
+    -- Only the people already in it are told who can start it again.
+    WHEN TG_TABLE_NAME IN ('commune_members', 'commune_join_requests') AND to_jsonb(NEW)->>'user_id' = v_actor AND (v_pause = 'sponsor' OR v_actor <> v_host)
+      THEN 'This commune is paused, so nobody new can join for now.'
+    WHEN v_pause = 'sponsor' THEN format('This commune is paused until %s pays for it. You can still see everything and settle up.',
+      (commune_private.commune_operator(v_commune)).name)
+    WHEN v_actor = v_host THEN CASE v_pause
+      WHEN 'not_started' THEN 'Pick a plan to start using this commune.'
+      WHEN 'ended' THEN 'Your plan has ended. Pick one to carry on.'
+      ELSE 'This commune is paused. It isn''t one of those your plan covers.' END
+    ELSE format('This commune is paused. %s can start it again by picking a plan.', commune_private.member_name(v_host)) END;
+  RAISE EXCEPTION '%', v_words USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: reminder_email_state(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1440,6 +2617,52 @@ CREATE FUNCTION commune_private.reminder_email_state(p_reminder_id uuid) RETURNS
       ELSE 'possible' END
     FROM public.reminder_email_outbox q WHERE q.reminder_id = p_reminder_id), 'none');
 $$;
+
+
+--
+-- Name: repair_job(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.repair_job(p_token text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT jsonb_build_object('operator', o.name, 'to', j.passed_to, 'title', r.title, 'status', r.status, 'version', r.version, 'today', commune_private.uk_today())
+    || CASE WHEN r.status = 'fixed' THEN jsonb_build_object('fixedOn', r.fixed_on)
+      ELSE jsonb_build_object('reference', h.reference, 'building', h.building, 'detail', r.detail, 'urgent', r.urgent, 'note', j.note, 'sentAt', r.sent_at, 'bookedOn', r.booked_on, 'bookedFrom', r.booked_from,
+        'photo', (SELECT jsonb_build_object('id', f.id, 'contentType', f.content_type) FROM commune_private.home_files f WHERE f.id = r.file_id AND f.stored_at IS NOT NULL)) END
+  FROM commune_private.repair_jobs j JOIN commune_private.home_repairs r ON r.id = j.repair_id
+    JOIN commune_private.operator_homes h ON h.id = r.home_id JOIN commune_private.operators o ON o.id = h.operator_id
+  WHERE j.token = p_token AND j.ended_at IS NULL AND commune_private.repair_job_ends(j, r) > now() AND r.status <> 'withdrawn' AND h.removed_at IS NULL AND o.status = 'approved' $$;
+
+
+--
+-- Name: repair_jobs; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.repair_jobs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    repair_id uuid NOT NULL,
+    token text NOT NULL,
+    passed_to text NOT NULL,
+    note text,
+    passed_at timestamp with time zone DEFAULT now() NOT NULL,
+    ended_at timestamp with time zone,
+    CONSTRAINT repair_jobs_note_check CHECK ((length(note) <= 300)),
+    CONSTRAINT repair_jobs_passed_to_check CHECK (((length(passed_to) >= 2) AND (length(passed_to) <= 60))),
+    CONSTRAINT repair_jobs_token_check CHECK ((token ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: repair_job_ends(commune_private.repair_jobs, commune_private.home_repairs); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.repair_job_ends(p_job commune_private.repair_jobs, p_repair commune_private.home_repairs) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT greatest(p_job.passed_at + interval '30 days', (p_repair.booked_on + 8)::timestamp AT TIME ZONE 'Europe/London') $$;
 
 
 --
@@ -1463,6 +2686,24 @@ $$;
 
 
 --
+-- Name: resident_tenancy(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.resident_tenancy(p_commune_id uuid) RETURNS commune_private.home_tenancies
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_tenancy commune_private.home_tenancies;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) THEN RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO v_tenancy FROM commune_private.home_tenancies WHERE id = commune_private.commune_tenancy(p_commune_id) FOR SHARE;
+  IF v_tenancy.id IS NULL THEN RAISE EXCEPTION 'No landlord pays for this commune any more' USING ERRCODE = 'P0001'; END IF;
+  RETURN v_tenancy;
+END;
+$$;
+
+
+--
 -- Name: revoke_orphaned_invites(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1479,6 +2720,21 @@ BEGIN
         AND m.user_id = i.invited_by AND m.active AND m.role = 'admin');
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
+END;
+$$;
+
+
+--
+-- Name: save_operator_customer(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.save_operator_customer(p_operator_id uuid, p_customer_id text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  INSERT INTO commune_private.operator_payers (operator_id, customer_id) VALUES (p_operator_id, p_customer_id) ON CONFLICT (operator_id) DO NOTHING;
+  RETURN (SELECT customer_id FROM commune_private.operator_payers WHERE operator_id = p_operator_id);
 END;
 $$;
 
@@ -1505,6 +2761,46 @@ CREATE FUNCTION commune_private.scale_recurring_shares(p_shares jsonb, p_amount_
   FROM (SELECT ranked.ord, ranked.user_id, (base + CASE WHEN rk <= spare.n THEN 1 ELSE 0 END)::bigint AS amount
         FROM ranked, spare) scaled
   WHERE amount > 0;
+$$;
+
+
+--
+-- Name: send_home_invite(uuid, commune_private.operator_homes, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.send_home_invite(p_operator_id uuid, p_home commune_private.operator_homes, p_email text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_email text := lower(btrim(coalesce(p_email, ''))); v_open commune_private.home_tenancies;
+  v_moving boolean := p_home.moving_on >= commune_private.uk_today(); v_id uuid;
+BEGIN
+  IF NOT commune_private.is_email(v_email) THEN
+    RAISE EXCEPTION 'Check the email for %', p_home.reference USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_open FROM commune_private.home_tenancies WHERE home_id = p_home.id AND status IN ('invited', 'yes') AND ends_on IS NULL FOR UPDATE;
+  IF v_open.status = 'yes' THEN
+    RAISE EXCEPTION '% has already said yes', p_home.reference USING ERRCODE = 'P0001';
+  END IF;
+  IF NOT coalesce(v_moving, false) AND EXISTS (SELECT 1 FROM commune_private.home_tenancies t WHERE t.home_id = p_home.id
+      AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)) THEN
+    RAISE EXCEPTION 'Say when the new residents move into % first', p_home.reference USING ERRCODE = 'P0001';
+  END IF;
+  IF (SELECT count(*) FROM commune_private.operator_emails e WHERE e.operator_id = p_operator_id AND e.kind = 'home_invite'
+      AND e.created_at > now() - interval '1 day') >= 200 THEN
+    RAISE EXCEPTION 'You''ve sent 200 invitations today. Send the rest tomorrow.' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_open.email = v_email AND v_open.expires_at > now() THEN
+    IF v_open.sends >= 5 THEN RAISE EXCEPTION 'You''ve sent this one 5 times. Try another way of reaching them.' USING ERRCODE = 'P0001'; END IF;
+    UPDATE commune_private.home_tenancies SET expires_at = now() + interval '7 days', sends = sends + 1 WHERE id = v_open.id RETURNING id INTO v_id;
+  ELSE
+    UPDATE commune_private.home_tenancies SET status = CASE WHEN expires_at <= now() THEN 'expired' ELSE 'withdrawn' END WHERE id = v_open.id;
+    INSERT INTO commune_private.home_tenancies (home_id, email, invited_by, starts_on)
+      VALUES (p_home.id, v_email, v_actor, CASE WHEN v_moving THEN p_home.moving_on END) RETURNING id INTO v_id;
+  END IF;
+  INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, email, queued_by) VALUES ('home_invite', p_operator_id, v_id, v_email, v_actor);
+  PERFORM commune_private.operator_note(p_operator_id, v_actor, 'home_invited', p_home.id);
+END;
 $$;
 
 
@@ -1608,6 +2904,41 @@ $$;
 
 
 --
+-- Name: set_operator_prices(jsonb, date); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.set_operator_prices(p_bands jsonb, p_from_on date) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_band jsonb; v_from integer := 0; v_count integer; v_place integer := 0; v_operator uuid;
+BEGIN
+  IF p_from_on IS NULL OR extract(day FROM p_from_on) <> 1 OR p_from_on < commune_private.uk_today() + 14 THEN
+    RAISE EXCEPTION 'A price starts on the 1st of a month, at least two weeks from today' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_typeof(p_bands) IS DISTINCT FROM 'array' OR jsonb_array_length(p_bands) NOT BETWEEN 1 AND 10 THEN
+    RAISE EXCEPTION 'Give between 1 and 10 bands' USING ERRCODE = '22023';
+  END IF;
+  v_count := jsonb_array_length(p_bands);
+  FOR v_band IN SELECT value FROM jsonb_array_elements(p_bands) LOOP
+    v_place := v_place + 1;
+    IF NOT coalesce((v_band ->> 'eachMinor')::integer BETWEEN 1 AND 10000, false)
+      OR (v_place = v_count) <> ((v_band ->> 'upTo') IS NULL) OR coalesce((v_band ->> 'upTo')::integer <= v_from, false) THEN
+      RAISE EXCEPTION 'Each band needs a price in pence and a higher number of homes than the one before; the last has no end' USING ERRCODE = '22023';
+    END IF;
+    v_from := (v_band ->> 'upTo')::integer;
+  END LOOP;
+  INSERT INTO commune_private.operator_prices (from_on, bands)
+    SELECT p_from_on, jsonb_agg(jsonb_build_object('upTo', (value ->> 'upTo')::integer, 'eachMinor', (value ->> 'eachMinor')::integer) ORDER BY ordinality) FROM jsonb_array_elements(p_bands) WITH ORDINALITY
+    ON CONFLICT (from_on) DO UPDATE SET bands = EXCLUDED.bands, set_at = now();
+  FOR v_operator IN SELECT id FROM commune_private.operators WHERE status = 'approved' LOOP
+    PERFORM commune_private.mail_operator_payers(v_operator, 'billing_opens');
+  END LOOP;
+END;
+$$;
+
+
+--
 -- Name: snapshot_announcements(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1665,9 +2996,14 @@ CREATE FUNCTION commune_private.snapshot_notifications(p_commune_id uuid, p_acto
     SET search_path TO 'public', 'pg_temp'
     AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',n.id,'communeId',n.commune_id,
-      'kind',coalesce(r.kind,replace(n.notice_kind,'_','-')),'sourceId',coalesce(r.source_id,n.expense_id,n.commitment_id),
+      'kind',coalesce(r.kind,replace(n.notice_kind,'_','-')),'sourceId',coalesce(r.source_id,n.expense_id,n.commitment_id,n.id),
       'amountMinor',coalesce(r.amount_minor,n.amount_minor),'senderUserId',coalesce(r.sender_user_id,n.actor_user_id),
-      'expenseId',n.expense_id,'title',coalesce(e.title,pf.name),'detail',n.detail,'createdAt',n.created_at,'readAt',n.read_at) ORDER BY n.created_at DESC),'[]'::jsonb)
+      'expenseId',n.expense_id,'title',coalesce(e.title,pf.name,CASE n.notice_kind
+        WHEN 'trial_ending' THEN 'Your free week' WHEN 'commune_pausing' THEN 'Pick a plan'
+        WHEN 'home_covered' THEN 'Your commune is paid for' WHEN 'home_ending' THEN 'Your landlord stops paying'
+        WHEN 'home_notice' THEN 'From your landlord' WHEN 'home_visit' THEN 'A visit' WHEN 'home_repair' THEN 'Your repair'
+        WHEN 'home_certificate' THEN 'Safety certificate' WHEN 'home_pack' THEN 'Home pack' END),
+      'detail',n.detail,'createdAt',n.created_at,'readAt',n.read_at) ORDER BY n.created_at DESC),'[]'::jsonb)
     FROM (SELECT * FROM public.notifications x WHERE x.commune_id=p_commune_id AND x.recipient_user_id=p_actor
       ORDER BY x.read_at IS NULL DESC, x.created_at DESC LIMIT 100) n LEFT JOIN public.reminders r ON r.id=n.reminder_id
     LEFT JOIN public.expenses e ON e.id=n.expense_id
@@ -1762,6 +3098,17 @@ $$;
 
 
 --
+-- Name: tenancy_live(text, date, uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.tenancy_live(p_status text, p_ends_on date, p_commune_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT p_status = 'yes' AND p_commune_id IS NOT NULL AND (p_ends_on IS NULL OR p_ends_on >= commune_private.uk_today()) $$;
+
+
+--
 -- Name: typed_join_code(text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1770,6 +3117,44 @@ CREATE FUNCTION commune_private.typed_join_code(p_code text) RETURNS text
     SET search_path TO 'public', 'pg_temp'
     AS $$
   SELECT translate(upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')), '01', 'OI');
+$$;
+
+
+--
+-- Name: uk_today(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.uk_today() RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$ SELECT (now() AT TIME ZONE 'Europe/London')::date $$;
+
+
+--
+-- Name: uncovered_reason(uuid); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.uncovered_reason(p_commune_id uuid) RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_host text := commune_private.commune_host(p_commune_id);
+  v_plan commune_private.host_plans;
+  v_operator commune_private.operators := commune_private.commune_operator(p_commune_id);
+BEGIN
+  IF v_operator.id IS NOT NULL THEN
+    RETURN CASE WHEN commune_private.operator_in_grace(v_operator.payment_failed_at) THEN NULL ELSE 'sponsor' END;
+  END IF;
+  SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
+  IF v_plan.user_id IS NULL THEN RETURN 'not_started'; END IF;
+  IF NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at) THEN RETURN 'ended'; END IF;
+  IF (SELECT h.place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id)
+    <= (SELECT l.communes FROM commune_private.plan_limits(v_plan.plan) l) THEN
+    RETURN NULL;
+  END IF;
+  RETURN 'over';
+END;
 $$;
 
 
@@ -1783,6 +3168,24 @@ CREATE FUNCTION commune_private.unread_notice_count(p_commune_id uuid, p_user_id
     AS $$
   SELECT count(*)::integer FROM public.notifications n
     WHERE n.recipient_user_id = p_user_id AND n.commune_id = p_commune_id AND n.read_at IS NULL;
+$$;
+
+
+--
+-- Name: use_home_file(uuid, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.use_home_file(p_file_id uuid, p_kind text) RETURNS uuid
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  IF p_file_id IS NULL THEN RETURN NULL; END IF;
+  UPDATE commune_private.home_files SET used_at = now() WHERE id = p_file_id AND kind = p_kind AND uploaded_by = commune_private.data_api_user_id()
+    AND stored_at IS NOT NULL AND used_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'That file didn''t arrive. Add it again.' USING ERRCODE = '22023'; END IF;
+  RETURN p_file_id;
+END;
 $$;
 
 
@@ -1811,6 +3214,29 @@ BEGIN
   END IF;
 END;
 $$;
+
+
+--
+-- Name: verified_email(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.verified_email(p_user_id text) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT lower(a.email) FROM commune_private.accounts(ARRAY[p_user_id]) a WHERE a."emailVerified" IS TRUE $$;
+
+
+--
+-- Name: visit_words(date, smallint); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.visit_words(p_on date, p_from smallint) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT to_char(p_on, 'FMDay FMDD FMMonth') || ', ' || CASE WHEN p_from > 12 THEN p_from - 12 ELSE p_from END || CASE WHEN p_from < 12 THEN 'am' ELSE 'pm' END
+    || ' to ' || CASE WHEN p_from + 2 > 12 THEN p_from - 10 ELSE p_from + 2 END || CASE WHEN p_from + 2 < 12 THEN 'am' ELSE 'pm' END $$;
 
 
 --
@@ -1971,6 +3397,248 @@ $$;
 
 
 --
+-- Name: add_home_certificate(uuid, text, date, date, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.add_home_certificate(p_home_id uuid, p_kind text, p_checked_on date, p_due_on date, p_file_id uuid, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs', 'homes']); v_result jsonb := commune_private.operator_command(p_request_id, 'certificate');
+  v_home commune_private.operator_homes; v_old commune_private.home_certificates; v_due date; v_tenancy commune_private.home_tenancies;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  v_home := commune_private.operator_home(v_operator.id, p_home_id);
+  IF p_kind IS NULL OR p_kind NOT IN ('gas', 'electrics') OR p_checked_on IS NULL OR p_checked_on > commune_private.uk_today() OR p_checked_on < commune_private.uk_today() - 3700 THEN
+    RAISE EXCEPTION 'Choose the day it was checked, today or earlier' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_old FROM commune_private.home_certificates WHERE home_id = p_home_id AND kind = p_kind AND replaced_at IS NULL FOR UPDATE;
+  IF v_old.checked_on >= p_checked_on THEN RAISE EXCEPTION 'You already have a newer one than that' USING ERRCODE = 'P0001'; END IF;
+  v_due := (p_checked_on + CASE p_kind WHEN 'gas' THEN interval '1 year' ELSE interval '5 years' END)::date;
+  IF p_kind = 'gas' AND p_checked_on <= v_old.due_on AND p_checked_on >= (v_old.due_on - interval '2 months')::date THEN v_due := (v_old.due_on + interval '1 year')::date; END IF;
+  IF p_due_on IS NOT NULL THEN
+    IF p_due_on <= p_checked_on OR p_due_on > v_due THEN RAISE EXCEPTION 'It runs out on % at the latest', to_char(v_due, 'FMDD FMMonth YYYY') USING ERRCODE = '22023'; END IF;
+    v_due := p_due_on;
+  END IF;
+  IF p_file_id IS NULL THEN RAISE EXCEPTION 'Add the certificate, so the residents get their copy' USING ERRCODE = '22023'; END IF;
+  UPDATE commune_private.home_certificates SET replaced_at = now() WHERE id = v_old.id;
+  INSERT INTO commune_private.home_certificates (home_id, kind, checked_on, due_on, file_id, added_by)
+    VALUES (p_home_id, p_kind, p_checked_on, v_due, commune_private.use_home_file(p_file_id, 'certificate'), commune_private.data_api_user_id());
+  v_tenancy := commune_private.home_tenancy_now(p_home_id);
+  IF v_tenancy.id IS NOT NULL THEN
+    PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_certificate', format('%s checked on %s. Your copy is in Your home.', CASE p_kind WHEN 'gas' THEN 'Gas was' ELSE 'The electrics were' END, to_char(p_checked_on, 'FMDD FMMonth')));
+  END IF;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'certificate_added', p_home_id, p_kind);
+  RETURN commune_private.operator_answer(p_request_id, 'certificate', jsonb_build_object('dueOn', v_due));
+END;
+$$;
+
+
+--
+-- Name: add_operator_homes(jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.add_operator_homes(p_homes jsonb, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes']); v_result jsonb := commune_private.operator_command(p_request_id, 'homes');
+  v_item jsonb; v_reference text; v_building text; v_home commune_private.operator_homes; v_invited integer := 0;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  IF jsonb_typeof(p_homes) IS DISTINCT FROM 'array' OR jsonb_array_length(p_homes) NOT BETWEEN 1 AND 200 THEN
+    RAISE EXCEPTION 'Add between 1 and 200 homes at a time' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-homes:' || v_operator.id, 0));
+  IF (SELECT count(*) FROM commune_private.operator_homes WHERE operator_id = v_operator.id AND removed_at IS NULL) + jsonb_array_length(p_homes) > 1000 THEN
+    RAISE EXCEPTION 'An account holds up to 1,000 homes. Write to us if you have more.' USING ERRCODE = 'P0001';
+  END IF;
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_homes) LOOP
+    v_reference := regexp_replace(btrim(coalesce(v_item ->> 'reference', '')), '\s+', ' ', 'g');
+    v_building := coalesce(nullif(regexp_replace(btrim(coalesce(v_item ->> 'building', '')), '\s+', ' ', 'g'), ''), 'Other homes');
+    IF length(v_reference) NOT BETWEEN 1 AND 24 OR v_reference ~ '[[:cntrl:]]' OR length(v_building) > 30 OR v_building ~ '[[:cntrl:]]'
+      OR commune_private.looks_like_contact(v_reference) OR commune_private.looks_like_contact(v_building) THEN
+      RAISE EXCEPTION 'Give each home a short reference and a building or group' USING ERRCODE = '22023';
+    END IF;
+    IF commune_private.looks_like_address(v_reference) THEN
+      RAISE EXCEPTION '% looks like an address. Use a reference your team knows.', v_reference USING ERRCODE = '22023';
+    END IF;
+    BEGIN
+      INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_operator.id, v_reference, v_building) RETURNING * INTO v_home;
+    EXCEPTION WHEN unique_violation THEN
+      RAISE EXCEPTION '% is already in your list', v_reference USING ERRCODE = 'P0001';
+    END;
+    IF nullif(btrim(coalesce(v_item ->> 'email', '')), '') IS NOT NULL THEN
+      IF v_operator.status <> 'approved' THEN RAISE EXCEPTION 'Invitations open once we''ve checked your business.' USING ERRCODE = 'P0001'; END IF;
+      PERFORM commune_private.send_home_invite(v_operator.id, v_home, v_item ->> 'email');
+      v_invited := v_invited + 1;
+    END IF;
+  END LOOP;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'homes_added', NULL, jsonb_array_length(p_homes)::text);
+  RETURN commune_private.operator_answer(p_request_id, 'homes', jsonb_build_object('added', jsonb_array_length(p_homes), 'invited', v_invited));
+END;
+$$;
+
+
+--
+-- Name: answer_home_invite(uuid, boolean, uuid, text, text[], uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_home_invite(p_invite_id uuid, p_accept boolean, p_commune_id uuid, p_name text, p_elsewhere text[], p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_result jsonb := commune_private.operator_command(p_request_id, 'answer');
+  v_tenancy commune_private.home_tenancies;
+  v_home commune_private.operator_homes;
+  v_operator commune_private.operators;
+  v_commune uuid := p_commune_id;
+  v_member text;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  -- Home, then invitation, then commune: the order every command uses.
+  SELECT h.* INTO v_home FROM commune_private.operator_homes h JOIN commune_private.home_tenancies t ON t.home_id = h.id WHERE t.id = p_invite_id FOR UPDATE OF h;
+  SELECT * INTO v_tenancy FROM commune_private.home_tenancies WHERE id = p_invite_id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_home.operator_id;
+  IF v_tenancy.id IS NULL OR v_tenancy.status <> 'invited' OR v_tenancy.expires_at <= now() OR v_operator.status <> 'approved' OR v_home.removed_at IS NOT NULL
+    OR v_tenancy.email IS DISTINCT FROM commune_private.verified_email(v_actor) THEN
+    RAISE EXCEPTION 'This invitation is no longer open' USING ERRCODE = '42501';
+  END IF;
+  IF p_accept IS NOT TRUE THEN
+    UPDATE commune_private.home_tenancies SET status = 'no', answered_at = now(), answered_by = v_actor WHERE id = p_invite_id;
+    PERFORM commune_private.operator_note(v_operator.id, NULL, 'home_no', v_home.id);
+    RETURN commune_private.operator_answer(p_request_id, 'answer', '{}'::jsonb);
+  END IF;
+
+  IF v_commune IS NULL THEN
+    IF length(btrim(coalesce(p_name, ''))) NOT BETWEEN 1 AND 80 OR commune_private.looks_like_contact(p_name) THEN
+      RAISE EXCEPTION 'Give your commune a name' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public.communes (name, kind, currency, created_by) VALUES (btrim(p_name), 'household', 'GBP', v_actor) RETURNING id INTO v_commune;
+  ELSE
+    PERFORM 1 FROM public.communes WHERE id = v_commune AND kind <> 'trip' FOR UPDATE;
+    IF NOT FOUND OR NOT public.is_commune_admin(v_commune) THEN
+      RAISE EXCEPTION 'Only an admin of that commune can choose it' USING ERRCODE = '42501';
+    END IF;
+    IF commune_private.commune_tenancy(v_commune) IS NOT NULL THEN
+      RAISE EXCEPTION 'A landlord already pays for that commune' USING ERRCODE = 'P0001';
+    END IF;
+    IF (SELECT count(*) FROM public.commune_members WHERE commune_id = v_commune AND active) > commune_private.home_people_limit() THEN
+      RAISE EXCEPTION 'A home covers up to % people, and that commune has more', commune_private.home_people_limit() USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+
+  -- Paid for from here, so starting it doesn't count against the resident's own plan.
+  UPDATE commune_private.home_tenancies SET status = 'yes', answered_at = now(), answered_by = v_actor, commune_id = v_commune WHERE id = p_invite_id;
+  IF p_commune_id IS NULL THEN
+    INSERT INTO public.commune_members (commune_id, user_id, role) VALUES (v_commune, v_actor, 'admin');
+  END IF;
+  -- The same check joining makes, for everyone already in it.
+  FOR v_member IN SELECT user_id FROM public.commune_members WHERE commune_id = v_commune AND active ORDER BY user_id LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || v_member, 0));
+    IF EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = v_operator.id AND s.user_id = v_member AND s.active) THEN
+      RAISE EXCEPTION '% works for %, so they can''t be in this home''s commune', CASE WHEN v_member = v_actor THEN 'This account' ELSE commune_private.member_name(v_member) END, v_operator.name
+        USING ERRCODE = 'P0001';
+    END IF;
+  END LOOP;
+  INSERT INTO commune_private.home_not_residents (tenancy_id, user_id, marked_by)
+    SELECT p_invite_id, m.user_id, v_actor FROM public.commune_members m
+    WHERE m.commune_id = v_commune AND m.active AND m.user_id = ANY (coalesce(p_elsewhere, ARRAY[]::text[])) AND m.user_id <> v_actor;
+  PERFORM commune_private.notify_home(v_commune, 'home_covered', format('%s pays for it now, and can see the names of the people who live here.', v_operator.name));
+  PERFORM commune_private.operator_note(v_operator.id, NULL, 'home_yes', v_home.id);
+  RETURN commune_private.operator_answer(p_request_id, 'answer', jsonb_build_object('communeId', v_commune));
+END;
+$$;
+
+
+--
+-- Name: answer_home_repair(uuid, integer, boolean, date, smallint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_home_repair(p_repair_id uuid, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs'], true); v_repair commune_private.home_repairs;
+BEGIN
+  SELECT r.* INTO v_repair FROM commune_private.home_repairs r JOIN commune_private.operator_homes h ON h.id = r.home_id WHERE r.id = p_repair_id AND h.operator_id = v_operator.id FOR UPDATE OF r;
+  IF v_repair.id IS NULL THEN RAISE EXCEPTION 'That repair isn''t in your list' USING ERRCODE = '42501'; END IF;
+  PERFORM commune_private.answer_repair(v_repair, p_expected_version, p_fixed, p_on, p_from, p_message);
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), CASE WHEN p_fixed THEN 'repair_fixed' ELSE 'repair_booked' END, v_repair.home_id, v_repair.title);
+END;
+$$;
+
+
+--
+-- Name: answer_home_visit(uuid, date, smallint, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_home_visit(p_visit_id uuid, p_on date, p_from smallint, p_expected_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_visit commune_private.home_visits; v_commune uuid;
+BEGIN
+  SELECT t.commune_id INTO v_commune FROM commune_private.home_visits v JOIN commune_private.home_tenancies t ON t.id = v.tenancy_id WHERE v.id = p_visit_id;
+  IF v_commune IS NULL THEN RAISE EXCEPTION 'That visit isn''t yours to answer' USING ERRCODE = '42501'; END IF;
+  PERFORM commune_private.resident_tenancy(v_commune);
+  SELECT * INTO v_visit FROM commune_private.home_visits WHERE id = p_visit_id FOR UPDATE;
+  IF v_visit.version IS DISTINCT FROM p_expected_version OR v_visit.status = 'cancelled' OR (p_on IS NULL AND v_visit.status <> 'asked')
+    OR v_visit.visit_on < commune_private.uk_today() THEN
+    RAISE EXCEPTION 'That visit has changed. Look again.' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_on IS NULL THEN
+    UPDATE commune_private.home_visits SET status = 'yes', version = version + 1 WHERE id = p_visit_id;
+  ELSE
+    IF p_from IS NULL OR p_from NOT BETWEEN 8 AND 18 OR p_on < commune_private.uk_today() OR p_on > commune_private.uk_today() + 90 THEN
+      RAISE EXCEPTION 'Choose a day in the next three months' USING ERRCODE = '22023';
+    END IF;
+    UPDATE commune_private.home_visits SET status = 'other', other_on = p_on, other_from = p_from, version = version + 1 WHERE id = p_visit_id;
+  END IF;
+  PERFORM commune_private.operator_note((commune_private.home_operator(v_visit.home_id)).id, NULL, CASE WHEN p_on IS NULL THEN 'visit_yes' ELSE 'visit_other' END, v_visit.home_id, v_visit.why);
+END;
+$$;
+
+
+--
+-- Name: answer_operator_staff_invite(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_operator_staff_invite(p_invite_id uuid, p_accept boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_invite commune_private.operator_staff_invites; v_operator commune_private.operators;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || v_actor, 0));
+  SELECT * INTO v_invite FROM commune_private.operator_staff_invites WHERE id = p_invite_id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_invite.operator_id;
+  IF v_invite.id IS NULL OR v_invite.status <> 'open' OR v_invite.expires_at <= now() OR v_operator.status = 'closed'
+    OR v_invite.email IS DISTINCT FROM commune_private.verified_email(v_actor) THEN
+    RAISE EXCEPTION 'This invitation is no longer open' USING ERRCODE = '42501';
+  END IF;
+  IF p_accept IS NOT TRUE THEN
+    UPDATE commune_private.operator_staff_invites SET status = 'declined' WHERE id = p_invite_id;
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM commune_private.operator_staff WHERE user_id = v_actor AND active) THEN
+    RAISE EXCEPTION 'This account already belongs to a team. Use a different email for this one.' USING ERRCODE = 'P0001';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.commune_members m WHERE m.user_id = v_actor AND m.active
+      AND (commune_private.commune_operator(m.commune_id)).id = v_operator.id) THEN
+    RAISE EXCEPTION 'You live in a home % pays for, so this account can''t join their team. Use a work email.', v_operator.name USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_operator.id, v_actor, v_invite.role)
+    ON CONFLICT (operator_id, user_id) DO UPDATE SET role = excluded.role, active = true, removed_at = NULL, joined_at = now(), seen_at = now();
+  UPDATE commune_private.operator_staff_invites SET status = 'accepted' WHERE id = p_invite_id;
+  PERFORM commune_private.operator_note(v_operator.id, v_actor, 'staff_joined');
+END;
+$$;
+
+
+--
 -- Name: archive_announcement(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2001,6 +3669,41 @@ $$;
 
 
 --
+-- Name: ask_home_visit(uuid, text, date, smallint, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ask_home_visit(p_home_id uuid, p_why text, p_on date, p_from smallint, p_visit_id uuid, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs', 'homes'], true); v_result jsonb := commune_private.operator_command(p_request_id, 'visit');
+  v_home commune_private.operator_homes; v_tenancy commune_private.home_tenancies; v_id uuid; v_why text := regexp_replace(btrim(coalesce(p_why, '')), '\s+', ' ', 'g'); v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  v_home := commune_private.operator_home(v_operator.id, p_home_id);
+  v_tenancy := commune_private.home_tenancy_now(p_home_id);
+  IF v_tenancy.id IS NULL THEN RAISE EXCEPTION '% hasn''t said yes, so there''s nobody to ask', v_home.reference USING ERRCODE = 'P0001'; END IF;
+  IF length(v_why) NOT BETWEEN 3 AND 80 THEN RAISE EXCEPTION 'Say why you''re visiting' USING ERRCODE = '22023'; END IF;
+  IF NOT commune_private.enough_notice(p_on, p_from) THEN RAISE EXCEPTION 'Give at least 24 hours'' notice' USING ERRCODE = '22023'; END IF;
+  IF p_visit_id IS NOT NULL THEN
+    UPDATE commune_private.home_visits SET status = 'cancelled', version = version + 1 WHERE id = p_visit_id AND home_id = p_home_id AND status IN ('asked', 'other');
+    IF NOT FOUND THEN RAISE EXCEPTION 'That visit has changed. Look again.' USING ERRCODE = 'P0001'; END IF;
+  END IF;
+  IF (SELECT count(*) FROM commune_private.home_visits WHERE home_id = p_home_id AND asked_at > now() - interval '1 day') >= 6 THEN
+    RAISE EXCEPTION 'You''ve asked this home 6 times today. Wait for an answer.' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO commune_private.home_visits (home_id, tenancy_id, why, visit_on, visit_from, asked_by) VALUES (p_home_id, v_tenancy.id, v_why, p_on, p_from, v_actor) RETURNING id INTO v_id;
+  PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_visit', format('%s asks to visit: %s. %s.', v_operator.name, v_why, commune_private.visit_words(p_on, p_from)));
+  INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, user_id, queued_by)
+    SELECT 'visit_asked', v_operator.id, v_id, m.user_id, v_actor FROM public.commune_members m WHERE m.commune_id = v_tenancy.commune_id AND m.active
+      AND NOT EXISTS (SELECT 1 FROM commune_private.home_not_residents n WHERE n.tenancy_id = v_tenancy.id AND n.user_id = m.user_id);
+  PERFORM commune_private.operator_note(v_operator.id, v_actor, 'visit_asked', p_home_id, v_why);
+  RETURN commune_private.operator_answer(p_request_id, 'visit', jsonb_build_object('id', v_id));
+END;
+$$;
+
+
+--
 -- Name: cancel_join_request(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2011,6 +3714,135 @@ CREATE FUNCTION public.cancel_join_request(p_join_request_id uuid) RETURNS void
 BEGIN
   UPDATE public.commune_join_requests SET status = 'cancelled', decided_at = now(), decided_by = user_id
     WHERE id = p_join_request_id AND user_id = commune_private.data_api_user_id() AND status = 'pending';
+END;
+$$;
+
+
+--
+-- Name: change_home_repair(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.change_home_repair(p_repair_id uuid, p_action text, p_expected_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_repair commune_private.home_repairs; v_commune uuid;
+BEGIN
+  SELECT t.commune_id INTO v_commune FROM commune_private.home_repairs r JOIN commune_private.home_tenancies t ON t.id = r.tenancy_id WHERE r.id = p_repair_id;
+  IF v_commune IS NULL THEN RAISE EXCEPTION 'That repair isn''t yours to change' USING ERRCODE = '42501'; END IF;
+  PERFORM commune_private.resident_tenancy(v_commune);
+  SELECT * INTO v_repair FROM commune_private.home_repairs WHERE id = p_repair_id FOR UPDATE;
+  IF v_repair.version IS DISTINCT FROM p_expected_version OR NOT coalesce((p_action = 'withdraw' AND v_repair.status = 'new') OR (p_action = 'still_broken' AND v_repair.status = 'fixed'), false) THEN
+    RAISE EXCEPTION 'That repair has changed. Look again.' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_action = 'withdraw' THEN
+    UPDATE commune_private.home_repairs SET status = 'withdrawn', version = version + 1 WHERE id = p_repair_id;
+  ELSE
+    UPDATE commune_private.home_repairs SET status = 'new', fixed_on = NULL, booked_on = NULL, booked_from = NULL, version = version + 1 WHERE id = p_repair_id;
+  END IF;
+  PERFORM commune_private.operator_note((commune_private.home_operator(v_repair.home_id)).id, NULL, CASE p_action WHEN 'withdraw' THEN 'repair_withdrawn' ELSE 'repair_again' END, v_repair.home_id, v_repair.title);
+END;
+$$;
+
+
+--
+-- Name: change_home_visit(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.change_home_visit(p_visit_id uuid, p_action text, p_expected_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs', 'homes'], true); v_visit commune_private.home_visits; v_tenancy commune_private.home_tenancies;
+BEGIN
+  SELECT v.* INTO v_visit FROM commune_private.home_visits v JOIN commune_private.operator_homes h ON h.id = v.home_id WHERE v.id = p_visit_id AND h.operator_id = v_operator.id FOR UPDATE OF v;
+  IF v_visit.id IS NULL THEN RAISE EXCEPTION 'That visit isn''t in your list' USING ERRCODE = '42501'; END IF;
+  IF v_visit.version IS DISTINCT FROM p_expected_version OR NOT coalesce((p_action = 'agree' AND v_visit.status = 'other') OR (p_action = 'cancel' AND v_visit.status <> 'cancelled'), false) THEN
+    RAISE EXCEPTION 'That visit has changed. Look again.' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_action = 'agree' THEN
+    UPDATE commune_private.home_visits SET status = 'yes', visit_on = other_on, visit_from = other_from, other_on = NULL, other_from = NULL, version = version + 1 WHERE id = p_visit_id RETURNING * INTO v_visit;
+  ELSE
+    UPDATE commune_private.home_visits SET status = 'cancelled', version = version + 1 WHERE id = p_visit_id;
+  END IF;
+  SELECT * INTO v_tenancy FROM commune_private.home_tenancies WHERE id = v_visit.tenancy_id;
+  IF commune_private.tenancy_live(v_tenancy.status, v_tenancy.ends_on, v_tenancy.commune_id) THEN
+    PERFORM commune_private.notify_home(v_tenancy.commune_id, 'home_visit', CASE WHEN p_action = 'agree' THEN format('Agreed: %s. %s.', v_visit.why, commune_private.visit_words(v_visit.visit_on, v_visit.visit_from))
+      ELSE format('Cancelled: %s.', v_visit.why) END);
+  END IF;
+END;
+$$;
+
+
+--
+-- Name: change_operator_home(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.change_operator_home(p_home_id uuid, p_action text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes']);
+  v_home commune_private.operator_homes := commune_private.operator_home(v_operator.id, p_home_id);
+  v_actor text := commune_private.data_api_user_id();
+  v_moving boolean := coalesce(v_home.moving_on >= commune_private.uk_today(), false);
+  v_open commune_private.home_tenancies;
+  v_now commune_private.home_tenancies;
+BEGIN
+  SELECT * INTO v_open FROM commune_private.home_tenancies WHERE home_id = p_home_id AND status IN ('invited', 'yes') AND ends_on IS NULL FOR UPDATE;
+  SELECT * INTO v_now FROM commune_private.home_tenancies t WHERE t.home_id = p_home_id AND t.ends_on IS NOT NULL
+    AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id) ORDER BY t.ends_on DESC LIMIT 1 FOR UPDATE;
+  IF p_action = 'cancel_invite' AND v_open.status = 'invited' THEN
+    UPDATE commune_private.home_tenancies SET status = 'withdrawn' WHERE id = v_open.id;
+  ELSIF p_action = 'stop' AND v_open.status = 'yes' AND NOT v_moving THEN
+    UPDATE commune_private.home_tenancies SET ends_on = commune_private.month_end(commune_private.uk_today()) WHERE id = v_open.id RETURNING * INTO v_now;
+    PERFORM commune_private.notify_home(v_now.commune_id, 'home_ending', format('%s pays until %s. Everything here stays yours.', v_operator.name, to_char(v_now.ends_on, 'FMDD FMMonth')));
+  ELSIF p_action = 'keep' AND v_now.id IS NOT NULL AND NOT v_moving AND v_open.id IS NULL THEN
+    UPDATE commune_private.home_tenancies SET ends_on = NULL WHERE id = v_now.id;
+    PERFORM commune_private.notify_home(v_now.commune_id, 'home_covered', format('%s is still paying for this commune.', v_operator.name));
+  ELSIF p_action = 'cancel_move' AND v_moving THEN
+    IF v_open.status = 'yes' THEN RAISE EXCEPTION 'The new residents have already said yes. Stop paying for them instead.' USING ERRCODE = 'P0001'; END IF;
+    UPDATE commune_private.home_tenancies SET status = 'withdrawn' WHERE id = v_open.id;
+    UPDATE commune_private.operator_homes SET moving_on = NULL WHERE id = p_home_id;
+    IF v_now.id IS NOT NULL THEN
+      UPDATE commune_private.home_tenancies SET ends_on = NULL WHERE id = v_now.id;
+      PERFORM commune_private.notify_home(v_now.commune_id, 'home_covered', format('%s is still paying for this commune.', v_operator.name));
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'That home has changed. Reload the page.' USING ERRCODE = 'P0001';
+  END IF;
+  PERFORM commune_private.operator_note(v_operator.id, v_actor, 'home_' || p_action, p_home_id);
+END;
+$$;
+
+
+--
+-- Name: change_operator_staff(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.change_operator_staff(p_user_id text, p_role text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_operator commune_private.operators; v_member commune_private.operator_staff;
+BEGIN
+  v_operator := commune_private.operator_for(CASE WHEN p_user_id = v_actor AND p_role IS NULL THEN ARRAY['billing', 'homes', 'repairs'] ELSE ARRAY[]::text[] END);
+  PERFORM 1 FROM commune_private.operators WHERE id = v_operator.id FOR UPDATE;
+  SELECT * INTO v_member FROM commune_private.operator_staff WHERE operator_id = v_operator.id AND user_id = p_user_id AND active FOR UPDATE;
+  IF v_member.user_id IS NULL OR (p_role IS NOT NULL AND p_role NOT IN ('owner', 'billing', 'homes', 'repairs')) THEN
+    RAISE EXCEPTION 'They aren''t on your team' USING ERRCODE = '22023';
+  END IF;
+  IF v_member.role = 'owner' AND p_role IS DISTINCT FROM 'owner' AND NOT EXISTS (SELECT 1 FROM commune_private.operator_staff s
+      WHERE s.operator_id = v_operator.id AND s.active AND s.role = 'owner' AND s.user_id <> p_user_id) THEN
+    RAISE EXCEPTION 'Keep at least one owner. Make somebody else one first.' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_role IS NULL THEN
+    UPDATE commune_private.operator_staff SET active = false, removed_at = now() WHERE operator_id = v_operator.id AND user_id = p_user_id;
+  ELSE
+    UPDATE commune_private.operator_staff SET role = p_role WHERE operator_id = v_operator.id AND user_id = p_user_id;
+  END IF;
+  PERFORM commune_private.operator_note(v_operator.id, v_actor, CASE WHEN p_role IS NULL THEN 'staff_left' ELSE 'staff_changed' END, NULL, commune_private.member_name(p_user_id));
 END;
 $$;
 
@@ -2117,35 +3949,48 @@ CREATE FUNCTION public.commune_plan(p_commune_id uuid) RETURNS jsonb
     AS $$
 DECLARE
   v_host text;
+  v_is_host boolean;
   v_plan commune_private.host_plans;
-  v_rank integer;
+  v_paid boolean;
+  v_place bigint;
   v_limits record;
-  v_people integer;
-  v_covers boolean;
+  v_people bigint;
+  v_used bigint;
+  v_operator commune_private.operators;
+  v_ends date;
 BEGIN
   IF NOT public.is_commune_member(p_commune_id) THEN
     RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501';
   END IF;
-  SELECT created_by INTO v_host FROM public.communes WHERE id = p_commune_id;
+  v_host := commune_private.commune_host(p_commune_id);
+  v_is_host := v_host = commune_private.data_api_user_id();
   SELECT * INTO v_plan FROM commune_private.host_plans WHERE user_id = v_host;
-  SELECT n INTO v_rank FROM (SELECT c.id, row_number() OVER (ORDER BY c.created_at, c.id) n
-    FROM public.communes c WHERE c.created_by = v_host) x WHERE x.id = p_commune_id;
+  v_paid := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at);
   SELECT * INTO v_limits FROM commune_private.plan_limits(v_plan.plan);
+  SELECT h.place INTO v_place FROM commune_private.host_communes(v_host) h WHERE h.commune_id = p_commune_id;
   SELECT count(*) INTO v_people FROM public.commune_members WHERE commune_id = p_commune_id AND active;
-  v_covers := v_plan.user_id IS NOT NULL AND commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
-    AND v_rank <= v_limits.communes;
+  v_operator := commune_private.commune_operator(p_commune_id);
+  IF v_operator.id IS NOT NULL THEN
+    SELECT t.ends_on INTO v_ends FROM commune_private.home_tenancies t WHERE t.id = commune_private.commune_tenancy(p_commune_id);
+    v_used := v_people;
+  ELSIF v_is_host AND v_paid THEN
+    v_used := commune_private.host_places(v_host, v_limits.communes);
+  END IF;
   RETURN jsonb_build_object(
     'hostUserId', v_host,
     'hostName', commune_private.member_name(v_host),
-    'youAreHost', v_host = commune_private.data_api_user_id(),
+    'youAreHost', v_is_host,
     'plan', v_plan.plan,
-    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT commune_private.plan_covers(v_plan.status, v_plan.period_ends_at)
-      THEN 'lapsed' ELSE v_plan.status END, 'none'),
+    'status', coalesce(CASE WHEN v_plan.user_id IS NOT NULL AND NOT v_paid THEN 'lapsed' ELSE v_plan.status END, 'none'),
     'endsAt', v_plan.period_ends_at,
-    'covered', coalesce(v_covers, false),
+    'covered', CASE WHEN v_operator.id IS NOT NULL THEN commune_private.operator_in_grace(v_operator.payment_failed_at)
+      ELSE coalesce(v_paid AND v_place <= v_limits.communes, false) END,
+    'paused', commune_private.commune_pause(p_commune_id),
     'people', v_people,
-    'peopleLimit', v_limits.people,
-    'communeLimit', v_limits.communes);
+    'peopleUsed', v_used,
+    'peopleLimit', CASE WHEN v_operator.id IS NOT NULL THEN commune_private.home_people_limit() ELSE v_limits.people END,
+    'communeLimit', v_limits.communes,
+    'paidBy', CASE WHEN v_operator.id IS NOT NULL THEN jsonb_build_object('name', v_operator.name, 'endsOn', v_ends) END);
 END;
 $$;
 
@@ -2873,6 +4718,53 @@ $$;
 
 
 --
+-- Name: decide_operator(uuid, text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.decide_operator(p_operator_id uuid, p_decision text, p_note text, p_expected_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_operator commune_private.operators; v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_row record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.approvers WHERE user_id = v_actor) THEN
+    RAISE EXCEPTION 'This page isn''t for your account' USING ERRCODE = '42501';
+  END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('approve', 'refuse', 'close') OR length(v_note) > 300 THEN
+    RAISE EXCEPTION 'Invalid decision' USING ERRCODE = '22023';
+  END IF;
+  -- Homes before the operator, as every command about a home does.
+  PERFORM 1 FROM commune_private.operator_homes h WHERE h.operator_id = p_operator_id ORDER BY h.id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = p_operator_id FOR UPDATE;
+  IF v_operator.id IS NULL OR v_operator.version IS DISTINCT FROM p_expected_version
+    OR v_operator.status <> (CASE WHEN p_decision = 'close' THEN 'approved' ELSE 'checking' END) THEN
+    RAISE EXCEPTION 'This changed while you were looking at it. Reload the page.' USING ERRCODE = 'P0001';
+  END IF;
+  -- Nobody checks a business they work for.
+  IF EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.user_id = v_actor AND s.active) THEN
+    RAISE EXCEPTION 'You work for this one, so somebody else has to check it' USING ERRCODE = '42501';
+  END IF;
+  IF p_decision <> 'approve' AND v_note IS NULL THEN
+    RAISE EXCEPTION 'Say why, so they know what to do' USING ERRCODE = '22023';
+  END IF;
+  UPDATE commune_private.operators SET status = CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END,
+    decided_by = v_actor, decided_at = now(), decision_note = v_note, version = version + 1 WHERE id = p_operator_id;
+  IF p_decision = 'close' THEN
+    UPDATE commune_private.home_tenancies t SET status = 'withdrawn' FROM commune_private.operator_homes h
+      WHERE h.id = t.home_id AND h.operator_id = p_operator_id AND t.status = 'invited';
+    FOR v_row IN UPDATE commune_private.home_tenancies t SET ends_on = commune_private.month_end(commune_private.uk_today()) FROM commune_private.operator_homes h
+      WHERE h.id = t.home_id AND h.operator_id = p_operator_id AND t.status = 'yes' AND t.ends_on IS NULL RETURNING t.commune_id, t.ends_on LOOP
+      PERFORM commune_private.notify_home(v_row.commune_id, 'home_ending', format('%s pays until %s.', v_operator.name, to_char(v_row.ends_on, 'FMDD FMMonth')));
+    END LOOP;
+  END IF;
+  PERFORM commune_private.operator_note(p_operator_id, NULL, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END);
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by)
+    SELECT 'decided', p_operator_id, s.user_id, v_actor FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active AND s.role = 'owner';
+END;
+$$;
+
+
+--
 -- Name: decline_my_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2897,7 +4789,7 @@ CREATE FUNCTION public.delete_my_account() RETURNS jsonb
     AS $$
 DECLARE
   v_actor text := commune_private.data_api_user_id();
-  v_email text; v_known boolean; v_commune uuid;
+  v_email text; v_known boolean; v_commune uuid; v_home record;
   v_erased integer := 0; v_left integer := 0;
 BEGIN
   -- The same lock as creating a commune, so neither runs in the middle of the other.
@@ -2905,12 +4797,20 @@ BEGIN
   SELECT lower(a.email) INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) a;
   v_known := FOUND;
 
+  -- Homes before communes, as every command about a home locks them.
+  PERFORM commune_private.erase_from_operators(v_actor, v_email);
+
   -- Communes first, in id order, as every other command locks them.
   FOR v_commune IN SELECT co.id FROM public.communes co
       WHERE EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = co.id AND m.user_id = v_actor)
       ORDER BY co.id FOR UPDATE LOOP
     IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id = v_actor AND active) THEN
       IF NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id <> v_actor AND active) THEN
+        FOR v_home IN UPDATE commune_private.home_tenancies t SET status = 'ended', ended_at = now(), ends_on = coalesce(t.ends_on, commune_private.uk_today())
+          FROM commune_private.operator_homes h WHERE h.id = t.home_id AND t.commune_id = v_commune AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+          RETURNING h.id, h.operator_id LOOP
+          PERFORM commune_private.operator_note(v_home.operator_id, NULL, 'home_left', v_home.id);
+        END LOOP;
         PERFORM commune_private.erase_commune(v_commune);
         v_erased := v_erased + 1;
         CONTINUE;
@@ -2942,12 +4842,31 @@ BEGIN
   DELETE FROM commune_private.confirmed_phones WHERE user_id = v_actor;
   DELETE FROM commune_private.client_reports WHERE user_id = v_actor;
   DELETE FROM commune_private.host_plans WHERE user_id = v_actor;
+  DELETE FROM commune_private.plan_notices WHERE user_id = v_actor;
   DELETE FROM commune_private.store_events WHERE app_user_id = v_actor;
 
   IF v_known THEN
     PERFORM commune_private.erase_sign_in(v_actor, v_email);
   END IF;
   RETURN jsonb_build_object('alreadyDeleted', NOT v_known, 'communesDeleted', v_erased, 'communesLeft', v_left);
+END;
+$$;
+
+
+--
+-- Name: end_repair_job(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.end_repair_job(p_job_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs']); v_row record;
+BEGIN
+  UPDATE commune_private.repair_jobs j SET ended_at = now() FROM commune_private.home_repairs r JOIN commune_private.operator_homes h ON h.id = r.home_id
+    WHERE j.id = p_job_id AND r.id = j.repair_id AND h.operator_id = v_operator.id AND j.ended_at IS NULL RETURNING r.home_id, r.title, j.passed_to INTO v_row;
+  IF v_row.home_id IS NULL THEN RAISE EXCEPTION 'That link has already ended' USING ERRCODE = 'P0001'; END IF;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'job_ended', v_row.home_id, v_row.passed_to || ': ' || v_row.title);
 END;
 $$;
 
@@ -2983,6 +4902,17 @@ BEGIN
   RETURN v_token;
 END;
 $_$;
+
+
+--
+-- Name: forget_phone(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_phone(p_token text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  DELETE FROM commune_private.phones WHERE token = p_token AND user_id = commune_private.data_api_user_id() $$;
 
 
 --
@@ -3102,6 +5032,34 @@ $_$;
 
 
 --
+-- Name: invite_operator_staff(text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.invite_operator_staff(p_email text, p_role text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['owner']); v_email text := lower(btrim(coalesce(p_email, ''))); v_id uuid;
+  v_result jsonb := commune_private.operator_command(p_request_id, 'staff'); v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  IF NOT commune_private.is_email(v_email) OR p_role IS NULL OR p_role NOT IN ('owner', 'billing', 'homes', 'repairs') THEN
+    RAISE EXCEPTION 'Enter an email address and a role' USING ERRCODE = '22023';
+  END IF;
+  PERFORM 1 FROM commune_private.operators WHERE id = v_operator.id FOR UPDATE;
+  IF (SELECT count(*) FROM commune_private.operator_staff_invites i WHERE i.operator_id = v_operator.id AND i.created_at > now() - interval '1 day') >= 20 THEN
+    RAISE EXCEPTION 'You''ve invited 20 people today. Try again tomorrow.' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.operator_staff_invites SET status = 'withdrawn' WHERE operator_id = v_operator.id AND email = v_email AND status = 'open';
+  INSERT INTO commune_private.operator_staff_invites (operator_id, email, role, invited_by) VALUES (v_operator.id, v_email, p_role, v_actor) RETURNING id INTO v_id;
+  INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, email, queued_by) VALUES ('staff_invite', v_operator.id, v_id, v_email, v_actor);
+  PERFORM commune_private.operator_note(v_operator.id, v_actor, 'staff_invited', NULL, v_email);
+  RETURN commune_private.operator_answer(p_request_id, 'staff', jsonb_build_object('id', v_id));
+END;
+$$;
+
+
+--
 -- Name: invite_people(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3150,6 +5108,28 @@ $_$;
 
 
 --
+-- Name: invite_to_homes(jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.invite_to_homes(p_invites jsonb, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes'], true); v_result jsonb := commune_private.operator_command(p_request_id, 'invite'); v_item jsonb;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  IF jsonb_typeof(p_invites) IS DISTINCT FROM 'array' OR jsonb_array_length(p_invites) NOT BETWEEN 1 AND 200 THEN
+    RAISE EXCEPTION 'Enter at least one email address' USING ERRCODE = '22023';
+  END IF;
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_invites) ORDER BY value ->> 'homeId' LOOP
+    PERFORM commune_private.send_home_invite(v_operator.id, commune_private.operator_home(v_operator.id, (v_item ->> 'homeId')::uuid), v_item ->> 'email');
+  END LOOP;
+  RETURN commune_private.operator_answer(p_request_id, 'invite', jsonb_build_object('sent', jsonb_array_length(p_invites)));
+END;
+$$;
+
+
+--
 -- Name: is_commune_admin(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3172,6 +5152,69 @@ CREATE FUNCTION public.is_commune_member(p_commune_id uuid) RETURNS boolean
     AS $$
   SELECT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = p_commune_id
     AND m.user_id = commune_private.data_api_user_id() AND m.active);
+$$;
+
+
+--
+-- Name: keep_phone(text, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.keep_phone(p_token text, p_platform text, p_kinds text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_user text := commune_private.data_api_user_id();
+BEGIN
+  IF p_token IS NULL OR p_token !~ '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,80}\]$' OR p_platform IS NULL OR p_platform NOT IN ('ios', 'android')
+    OR p_kinds IS NULL OR array_position(p_kinds, NULL) IS NOT NULL OR NOT p_kinds <@ ARRAY['home', 'landlord'] THEN
+    RAISE EXCEPTION 'This phone couldn''t be set up for alerts' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('phones:' || v_user, 0));
+  -- An access token outlives a deleted account by some minutes.
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_user])) THEN RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501'; END IF;
+  -- Whatever was waiting for the last person on this phone isn't for this one.
+  DELETE FROM commune_private.phones WHERE token = p_token AND user_id <> v_user;
+  INSERT INTO commune_private.phones (token, user_id, platform, kinds) VALUES (p_token, v_user, p_platform, ARRAY(SELECT DISTINCT unnest(p_kinds) ORDER BY 1))
+    ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, kinds = EXCLUDED.kinds, seen_at = now();
+  -- Ten phones is plenty for one person: the ones not opened for longest go.
+  DELETE FROM commune_private.phones WHERE user_id = v_user AND token IN (
+    SELECT token FROM commune_private.phones WHERE user_id = v_user ORDER BY (token = p_token) DESC, seen_at DESC, token OFFSET 10);
+END;
+$_$;
+
+
+--
+-- Name: landlord_of_link(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.landlord_of_link(p_token text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+  SELECT (commune_private.commune_operator(coalesce(
+    (SELECT i.commune_id FROM public.commune_invites i WHERE p_token ~ '^[0-9a-f]{64}$' AND i.token_hash = digest(p_token, 'sha256')
+      AND i.expires_at > now() AND i.accepted_at IS NULL AND i.revoked_at IS NULL),
+    (SELECT (commune_private.live_join_code(p_token)).commune_id)))).name $_$;
+
+
+--
+-- Name: leave_landlord(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.leave_landlord(p_commune_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_id uuid := commune_private.commune_tenancy(p_commune_id); v_home commune_private.operator_homes; v_name text;
+BEGIN
+  IF NOT public.is_commune_admin(p_commune_id) THEN RAISE EXCEPTION 'Only an admin can do this' USING ERRCODE = '42501'; END IF;
+  SELECT h.* INTO v_home FROM commune_private.operator_homes h JOIN commune_private.home_tenancies t ON t.home_id = h.id WHERE t.id = v_id FOR UPDATE OF h;
+  UPDATE commune_private.home_tenancies SET status = 'ended', ended_at = now(), ends_on = coalesce(ends_on, commune_private.uk_today()) WHERE id = v_id AND status = 'yes';
+  IF v_id IS NULL OR NOT FOUND THEN RAISE EXCEPTION 'No landlord pays for this commune' USING ERRCODE = 'P0001'; END IF;
+  SELECT name INTO v_name FROM commune_private.operators WHERE id = v_home.operator_id;
+  PERFORM commune_private.notify_home(p_commune_id, 'home_ending', format('%s no longer pays for this commune or sees who lives here.', v_name));
+  PERFORM commune_private.operator_note(v_home.operator_id, NULL, 'home_left', v_home.id);
+END;
 $$;
 
 
@@ -3312,6 +5355,17 @@ $$;
 
 
 --
+-- Name: mark_operator_seen(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.mark_operator_seen() RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  UPDATE commune_private.operator_staff SET seen_at = now() WHERE user_id = commune_private.data_api_user_id() AND active $$;
+
+
+--
 -- Name: member_profiles(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3353,6 +5407,36 @@ $$;
 
 
 --
+-- Name: move_operator_home(uuid, date, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.move_operator_home(p_home_id uuid, p_moving_on date, p_email text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes'], true); v_result jsonb := commune_private.operator_command(p_request_id, 'move');
+  v_home commune_private.operator_homes; v_today date := commune_private.uk_today(); v_now commune_private.home_tenancies;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  v_home := commune_private.operator_home(v_operator.id, p_home_id);
+  IF p_moving_on IS NULL OR p_moving_on <= v_today OR p_moving_on > v_today + 366 THEN
+    RAISE EXCEPTION 'Choose a day from tomorrow' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_now FROM commune_private.home_tenancies t WHERE t.home_id = p_home_id AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id) FOR UPDATE;
+  IF v_now.id IS NULL OR v_home.moving_on >= v_today THEN
+    RAISE EXCEPTION 'That home has changed. Reload the page.' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.operator_homes SET moving_on = p_moving_on WHERE id = p_home_id RETURNING * INTO v_home;
+  UPDATE commune_private.home_tenancies SET ends_on = p_moving_on WHERE id = v_now.id;
+  PERFORM commune_private.notify_home(v_now.commune_id, 'home_ending', format('%s pays until %s. Your commune, bills and notes stay yours.', v_operator.name, to_char(p_moving_on, 'FMDD FMMonth')));
+  IF nullif(btrim(coalesce(p_email, '')), '') IS NOT NULL THEN PERFORM commune_private.send_home_invite(v_operator.id, v_home, p_email); END IF;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'home_move', p_home_id, to_char(p_moving_on, 'YYYY-MM-DD'));
+  RETURN commune_private.operator_answer(p_request_id, 'move', jsonb_build_object('movingOn', p_moving_on));
+END;
+$$;
+
+
+--
 -- Name: my_communes(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3365,7 +5449,8 @@ CREATE FUNCTION public.my_communes() RETURNS jsonb
       'chatLink', c.chat_link,
       'role', m.role, 'memberCount', (SELECT count(*) FROM public.commune_members cm WHERE cm.commune_id = c.id AND cm.active),
       'changeMark', commune_private.change_mark(c.id),
-      'unreadNotices', commune_private.unread_notice_count(c.id, m.user_id)) ORDER BY c.created_at DESC, c.id), '[]'::jsonb)
+      'unreadNotices', commune_private.unread_notice_count(c.id, m.user_id),
+      'landlord', (commune_private.commune_operator(c.id)).name) ORDER BY c.created_at DESC, c.id), '[]'::jsonb)
     FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id
     WHERE m.user_id = commune_private.data_api_user_id() AND m.active;
 $$;
@@ -3396,6 +5481,86 @@ BEGIN
     AND EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = i.invited_by AND m.active AND m.role = 'admin')
     AND NOT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = i.commune_id AND m.user_id = v_actor AND m.active)
   ORDER BY i.commune_id, i.created_at DESC;
+END;
+$$;
+
+
+--
+-- Name: my_home(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_home(p_commune_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_id uuid; v_result jsonb;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) THEN RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501'; END IF;
+  v_id := commune_private.commune_tenancy(p_commune_id);
+  SELECT jsonb_build_object('operator', o.name, 'kind', o.kind, 'reference', h.reference, 'building', h.building,
+      'since', (t.answered_at AT TIME ZONE 'Europe/London')::date, 'endsOn', t.ends_on, 'canChange', public.is_commune_admin(p_commune_id),
+      'elsewhere', (SELECT coalesce(jsonb_agg(n.user_id ORDER BY n.user_id), '[]'::jsonb) FROM commune_private.home_not_residents n
+        JOIN public.commune_members m ON m.commune_id = t.commune_id AND m.user_id = n.user_id AND m.active WHERE n.tenancy_id = t.id))
+    INTO v_result
+    FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id JOIN commune_private.operators o ON o.id = h.operator_id
+    WHERE t.id = v_id;
+  RETURN v_result;
+END;
+$$;
+
+
+--
+-- Name: my_home_invites(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_home_invites() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_email text := commune_private.verified_email(v_actor);
+BEGIN
+  RETURN jsonb_build_object(
+    'homes', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'operator', o.name, 'kind', o.kind, 'reference', h.reference, 'building', h.building,
+        'startsOn', t.starts_on, 'expiresAt', t.expires_at) ORDER BY t.invited_at), '[]'::jsonb)
+      FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id JOIN commune_private.operators o ON o.id = h.operator_id
+      WHERE t.email = v_email AND t.status = 'invited' AND t.expires_at > now() AND o.status = 'approved' AND h.removed_at IS NULL),
+    'teams', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'operator', o.name, 'role', i.role, 'expiresAt', i.expires_at) ORDER BY i.created_at), '[]'::jsonb)
+      FROM commune_private.operator_staff_invites i JOIN commune_private.operators o ON o.id = i.operator_id
+      WHERE i.email = v_email AND i.status = 'open' AND i.expires_at > now() AND o.status <> 'closed'),
+    'operator', EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.user_id = v_actor AND s.active),
+    'approver', EXISTS (SELECT 1 FROM commune_private.approvers a WHERE a.user_id = v_actor));
+END;
+$$;
+
+
+--
+-- Name: my_home_work(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_home_work(p_commune_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_tenancy commune_private.home_tenancies; v_home commune_private.operator_homes;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) THEN RAISE EXCEPTION 'Not a commune member' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO v_tenancy FROM commune_private.home_tenancies WHERE id = commune_private.commune_tenancy(p_commune_id);
+  IF v_tenancy.id IS NULL THEN RETURN NULL; END IF;
+  SELECT * INTO v_home FROM commune_private.operator_homes WHERE id = v_tenancy.home_id;
+  RETURN jsonb_build_object(
+    'today', commune_private.uk_today(),
+    'repairs', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'detail', r.detail, 'urgent', r.urgent, 'fileId', r.file_id, 'sentAt', r.sent_at, 'sentBy', r.sent_by,
+        'status', r.status, 'bookedOn', r.booked_on, 'bookedFrom', r.booked_from, 'reply', r.reply, 'fixedOn', r.fixed_on, 'version', r.version,
+        'passedTo', (SELECT j.passed_to FROM commune_private.repair_jobs j WHERE j.repair_id = r.id AND j.ended_at IS NULL AND commune_private.repair_job_ends(j, r) > now())) ORDER BY r.sent_at DESC), '[]'::jsonb)
+      FROM commune_private.home_repairs r WHERE r.tenancy_id = v_tenancy.id AND r.status <> 'withdrawn'),
+    'visits', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'why', v.why, 'on', v.visit_on, 'from', v.visit_from, 'status', v.status, 'otherOn', v.other_on, 'otherFrom', v.other_from,
+        'version', v.version) ORDER BY v.visit_on, v.visit_from), '[]'::jsonb)
+      FROM commune_private.home_visits v WHERE v.tenancy_id = v_tenancy.id AND v.status <> 'cancelled' AND v.visit_on >= commune_private.uk_today()),
+    'notices', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'title', n.title, 'body', n.body, 'sentAt', n.sent_at) ORDER BY n.sent_at DESC), '[]'::jsonb)
+      FROM commune_private.home_notice_copies c JOIN commune_private.home_notices n ON n.id = c.notice_id WHERE c.tenancy_id = v_tenancy.id),
+    'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', c.kind, 'checkedOn', c.checked_on, 'dueOn', c.due_on, 'fileId', c.file_id) ORDER BY c.kind DESC), '[]'::jsonb)
+      FROM commune_private.home_certificates c WHERE c.home_id = v_home.id AND c.replaced_at IS NULL),
+    'pack', (SELECT p.sections FROM commune_private.home_packs p WHERE p.operator_id = v_home.operator_id AND p.building = v_home.building));
 END;
 $$;
 
@@ -3511,6 +5676,198 @@ CREATE FUNCTION public.my_unread_notices() RETURNS jsonb
   WHERE m.user_id = commune_private.data_api_user_id() AND m.active
     AND commune_private.unread_notice_count(m.commune_id, m.user_id) > 0
     AND n.notice ->> 'readAt' IS NULL;
+$$;
+
+
+--
+-- Name: new_home_file(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.new_home_file(p_kind text, p_content_type text, p_size_bytes integer) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_id uuid;
+BEGIN
+  IF NOT coalesce(p_kind IN ('document', 'repair', 'certificate') AND p_size_bytes BETWEEN 1 AND 8388608
+    AND (p_content_type IN ('image/jpeg', 'image/png', 'image/webp') OR (p_content_type = 'application/pdf' AND p_kind <> 'repair')), false) THEN
+    RAISE EXCEPTION 'Choose a picture%, up to 8 MB', CASE WHEN p_kind IS DISTINCT FROM 'repair' THEN ' or a PDF' ELSE '' END USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('home-files:' || v_actor, 0));
+  -- An access token outlives a deleted account by some minutes.
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor])) THEN RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501'; END IF;
+  IF (SELECT count(*) FROM commune_private.home_files WHERE uploaded_by = v_actor AND created_at > now() - interval '1 day') >= 60 THEN
+    RAISE EXCEPTION 'You''ve added 60 files today. Try again tomorrow.' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by) VALUES (p_kind, p_content_type, p_size_bytes, v_actor) RETURNING id INTO v_id;
+  RETURN v_id;
+END;
+$$;
+
+
+--
+-- Name: operator_account(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.operator_account() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_staff commune_private.operator_staff; v_operator commune_private.operators; v_today date := commune_private.uk_today();
+BEGIN
+  SELECT * INTO v_staff FROM commune_private.operator_staff WHERE user_id = v_actor AND active;
+  IF v_staff.user_id IS NULL THEN RETURN NULL; END IF;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_staff.operator_id;
+  RETURN jsonb_build_object(
+    'today', v_today,
+    'operator', jsonb_build_object('id', v_operator.id, 'name', v_operator.name, 'kind', v_operator.kind, 'status', v_operator.status, 'note', v_operator.decision_note),
+    'me', jsonb_build_object('id', v_actor, 'name', commune_private.member_name(v_actor), 'role', v_staff.role),
+    'team', (SELECT jsonb_agg(jsonb_build_object('id', s.user_id, 'name', commune_private.member_name(s.user_id), 'role', s.role) ORDER BY s.joined_at, s.user_id)
+      FROM commune_private.operator_staff s WHERE s.operator_id = v_operator.id AND s.active),
+    'teamInvites', CASE WHEN v_staff.role = 'owner' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'email', i.email, 'role', i.role) ORDER BY i.created_at), '[]'::jsonb)
+      FROM commune_private.operator_staff_invites i WHERE i.operator_id = v_operator.id AND i.status = 'open' AND i.expires_at > now()) ELSE '[]'::jsonb END,
+    'homes', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'reference', h.reference, 'building', h.building,
+        'state', CASE
+          WHEN h.moving_on >= v_today THEN 'moving'
+          WHEN cur.id IS NOT NULL THEN CASE WHEN cur.ends_on IS NULL THEN 'on' ELSE 'ending' END
+          WHEN nxt.id IS NOT NULL THEN 'invited'
+          WHEN last.status IN ('no', 'expired', 'invited') THEN 'back' ELSE 'new' END,
+        'since', CASE WHEN cur.id IS NOT NULL THEN (cur.answered_at AT TIME ZONE 'Europe/London')::date END,
+        'endsOn', cur.ends_on,
+        'movingOn', CASE WHEN h.moving_on >= v_today THEN h.moving_on END,
+        'invite', CASE WHEN nxt.status = 'invited' THEN jsonb_build_object('email', CASE WHEN v_staff.role IN ('owner', 'homes') THEN nxt.email END, 'expiresAt', nxt.expires_at)
+          END,
+        'nextSaidYes', coalesce(h.moving_on >= v_today, false) AND nxt.status IS NOT DISTINCT FROM 'yes',
+        'people', CASE WHEN cur.id IS NOT NULL AND v_staff.role <> 'billing' THEN commune_private.home_people(cur.id) END)
+        ORDER BY h.building, length(h.reference), h.reference), '[]'::jsonb)
+      FROM commune_private.operator_homes h
+      -- Who is there now: until moving day, the people leaving.
+      LEFT JOIN LATERAL (SELECT t.* FROM commune_private.home_tenancies t WHERE t.home_id = h.id AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+        AND (t.starts_on IS NULL OR t.starts_on <= v_today OR h.moving_on IS NULL) AND NOT (coalesce(h.moving_on >= v_today, false) AND t.ends_on IS NULL)
+        ORDER BY t.ends_on DESC NULLS FIRST LIMIT 1) cur ON true
+      LEFT JOIN LATERAL (SELECT t.* FROM commune_private.home_tenancies t WHERE t.home_id = h.id AND t.ends_on IS NULL AND t.id IS DISTINCT FROM cur.id
+        AND (t.status = 'yes' OR (t.status = 'invited' AND t.expires_at > now())) LIMIT 1) nxt ON true
+      LEFT JOIN LATERAL (SELECT t.status FROM commune_private.home_tenancies t WHERE t.home_id = h.id ORDER BY t.invited_at DESC, t.status = 'withdrawn' LIMIT 1) last ON true
+      WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL),
+    'log', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'kind', l.kind, 'home', h.reference, 'detail', l.detail,
+        'by', CASE WHEN l.actor IS NOT NULL THEN coalesce((SELECT left(a.name, 80) FROM commune_private.accounts(ARRAY[l.actor]) a), 'Former member') END, 'new', l.at > v_staff.seen_at AND l.actor IS DISTINCT FROM v_actor) ORDER BY l.id DESC), '[]'::jsonb)
+      FROM (SELECT * FROM commune_private.operator_log x WHERE x.operator_id = v_operator.id
+        AND (v_staff.role IN ('owner', 'billing') OR x.kind NOT LIKE 'payment%') AND (v_staff.role = 'owner' OR x.kind NOT LIKE 'staff%')
+        ORDER BY x.id DESC LIMIT 30) l LEFT JOIN commune_private.operator_homes h ON h.id = l.home_id));
+END;
+$$;
+
+
+--
+-- Name: operator_billing(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.operator_billing() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id(); v_operator commune_private.operators; v_today date := commune_private.uk_today(); v_next date; v_homes integer;
+BEGIN
+  SELECT o.* INTO v_operator FROM commune_private.operator_staff s JOIN commune_private.operators o ON o.id = s.operator_id WHERE s.user_id = v_actor AND s.active AND s.role IN ('owner', 'billing');
+  IF v_operator.id IS NULL THEN RETURN NULL; END IF;
+  -- The next 1st that has a price.
+  SELECT greatest((date_trunc('month', v_today::timestamp) + interval '1 month')::date, min(from_on)) INTO v_next FROM commune_private.operator_prices;
+  SELECT count(*) INTO v_homes FROM commune_private.operator_billable_homes(v_operator.id, v_next);
+  RETURN jsonb_build_object(
+    'next', CASE WHEN v_next IS NOT NULL AND v_operator.status = 'approved' THEN commune_private.operator_quote(v_homes, v_next) || jsonb_build_object('on', v_next) END,
+    -- Bills have started, rather than only been announced.
+    'started', EXISTS (SELECT 1 FROM commune_private.operator_prices WHERE from_on < v_next),
+    'card', (SELECT jsonb_build_object('brand', card_brand, 'last4', card_last4) FROM commune_private.operator_payers WHERE operator_id = v_operator.id AND card_last4 IS NOT NULL),
+    'failed', CASE WHEN v_operator.payment_failed_at IS NOT NULL THEN jsonb_build_object('until', ((v_operator.payment_failed_at + interval '14 days') AT TIME ZONE 'Europe/London')::date,
+      'paused', NOT commune_private.operator_in_grace(v_operator.payment_failed_at),
+      'owedMinor', (SELECT coalesce(sum(b.total_minor), 0) FROM commune_private.operator_bills b WHERE b.operator_id = v_operator.id AND b.status = 'open')) END,
+    'bills', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'month', b.month, 'homes', b.homes, 'totalMinor', b.total_minor,
+        'state', CASE WHEN b.status = 'paid' THEN 'paid' WHEN b.failed_at IS NOT NULL THEN 'failed' ELSE 'taking' END, 'url', b.invoice_url) ORDER BY b.month DESC), '[]'::jsonb)
+      FROM (SELECT * FROM commune_private.operator_bills x WHERE x.operator_id = v_operator.id ORDER BY x.month DESC LIMIT 24) b));
+END;
+$$;
+
+
+--
+-- Name: operator_checks(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.operator_checks() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.approvers WHERE user_id = commune_private.data_api_user_id()) THEN
+    RAISE EXCEPTION 'This page isn''t for your account' USING ERRCODE = '42501';
+  END IF;
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'status', o.status, 'version', o.version,
+      'companyNumber', o.company_number, 'redressScheme', o.redress_scheme, 'redressNumber', o.redress_number, 'documentId', o.document_id,
+      'person', a.name, 'email', a.email, 'sentAt', o.created_at, 'decidedAt', o.decided_at, 'note', o.decision_note,
+      'homes', (SELECT count(*) FROM commune_private.operator_homes h WHERE h.operator_id = o.id AND h.removed_at IS NULL),
+      'homesOn', (SELECT count(DISTINCT t.home_id) FROM commune_private.operator_homes h JOIN commune_private.home_tenancies t ON t.home_id = h.id
+        WHERE h.operator_id = o.id AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)))
+      ORDER BY o.status = 'checking' DESC, coalesce(o.decided_at, o.created_at) DESC), '[]'::jsonb)
+    FROM commune_private.operators o LEFT JOIN LATERAL commune_private.accounts(ARRAY[o.created_by]) a ON true);
+END;
+$$;
+
+
+--
+-- Name: operator_work(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.operator_work() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes', 'repairs']); v_today date := commune_private.uk_today();
+BEGIN
+  RETURN jsonb_build_object(
+    'repairs', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'homeId', r.home_id, 'title', r.title, 'detail', r.detail, 'urgent', r.urgent, 'fileId', r.file_id, 'sentAt', r.sent_at,
+        'status', r.status, 'bookedOn', r.booked_on, 'bookedFrom', r.booked_from, 'reply', r.reply, 'fixedOn', r.fixed_on, 'version', r.version,
+        'job', (SELECT jsonb_build_object('id', j.id, 'to', j.passed_to, 'note', j.note, 'token', j.token, 'endsOn', (commune_private.repair_job_ends(j, r) AT TIME ZONE 'Europe/London')::date)
+          FROM commune_private.repair_jobs j WHERE j.repair_id = r.id AND j.ended_at IS NULL AND commune_private.repair_job_ends(j, r) > now())) ORDER BY r.sent_at DESC), '[]'::jsonb)
+      FROM commune_private.home_repairs r JOIN commune_private.operator_homes h ON h.id = r.home_id
+      WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND r.status <> 'withdrawn' AND (r.status <> 'fixed' OR r.fixed_on > v_today - 90)),
+    'visits', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'homeId', v.home_id, 'why', v.why, 'on', v.visit_on, 'from', v.visit_from, 'status', v.status,
+        'otherOn', v.other_on, 'otherFrom', v.other_from, 'version', v.version) ORDER BY v.visit_on, v.visit_from), '[]'::jsonb)
+      FROM commune_private.home_visits v JOIN commune_private.operator_homes h ON h.id = v.home_id JOIN commune_private.home_tenancies t ON t.id = v.tenancy_id
+      WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND v.status <> 'cancelled' AND v.visit_on >= v_today AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)),
+    'notices', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'building', n.building, 'title', n.title, 'body', n.body, 'sentAt', n.sent_at,
+        'homes', (SELECT count(*) FROM commune_private.home_notice_copies c WHERE c.notice_id = n.id)) ORDER BY n.sent_at DESC), '[]'::jsonb)
+      FROM (SELECT * FROM commune_private.home_notices x WHERE x.operator_id = v_operator.id ORDER BY x.sent_at DESC LIMIT 60) n),
+    'certificates', (SELECT coalesce(jsonb_agg(jsonb_build_object('homeId', c.home_id, 'kind', c.kind, 'checkedOn', c.checked_on, 'dueOn', c.due_on, 'fileId', c.file_id) ORDER BY c.due_on), '[]'::jsonb)
+      FROM commune_private.home_certificates c JOIN commune_private.operator_homes h ON h.id = c.home_id WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND c.replaced_at IS NULL),
+    'packs', (SELECT coalesce(jsonb_object_agg(p.building, jsonb_build_object('sections', p.sections, 'version', p.version)), '{}'::jsonb) FROM commune_private.home_packs p WHERE p.operator_id = v_operator.id));
+END;
+$$;
+
+
+--
+-- Name: pass_home_repair(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pass_home_repair(p_repair_id uuid, p_to text, p_note text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['repairs'], true); v_result jsonb := commune_private.operator_command(p_request_id, 'pass'); v_repair commune_private.home_repairs;
+  v_to text := regexp_replace(btrim(coalesce(p_to, '')), '\s+', ' ', 'g'); v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_job commune_private.repair_jobs;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  SELECT r.* INTO v_repair FROM commune_private.home_repairs r JOIN commune_private.operator_homes h ON h.id = r.home_id
+    WHERE r.id = p_repair_id AND h.operator_id = v_operator.id AND h.removed_at IS NULL FOR UPDATE OF r;
+  IF v_repair.id IS NULL THEN RAISE EXCEPTION 'That repair isn''t in your list' USING ERRCODE = '42501'; END IF;
+  IF v_repair.status NOT IN ('new', 'booked') THEN RAISE EXCEPTION 'That repair has changed. Look again.' USING ERRCODE = 'P0001'; END IF;
+  IF length(v_to) NOT BETWEEN 2 AND 60 THEN RAISE EXCEPTION 'Say who it''s for, in up to 60 characters' USING ERRCODE = '22023'; END IF;
+  IF length(v_note) > 300 THEN RAISE EXCEPTION 'Keep the note to 300 characters' USING ERRCODE = '22023'; END IF;
+  UPDATE commune_private.repair_jobs SET ended_at = now() WHERE repair_id = v_repair.id AND ended_at IS NULL;
+  INSERT INTO commune_private.repair_jobs (repair_id, token, passed_to, note)
+    VALUES (v_repair.id, encode(sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())), 'hex'), v_to, v_note) RETURNING * INTO v_job;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'job_passed', v_repair.home_id, v_job.passed_to || ': ' || v_repair.title);
+  RETURN commune_private.operator_answer(p_request_id, 'pass', jsonb_build_object('id', v_job.id, 'token', v_job.token));
+END;
 $$;
 
 
@@ -4185,6 +6542,27 @@ $$;
 
 
 --
+-- Name: remove_operator_home(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_operator_home(p_home_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes']); v_home commune_private.operator_homes := commune_private.operator_home(v_operator.id, p_home_id);
+BEGIN
+  IF EXISTS (SELECT 1 FROM commune_private.home_tenancies t WHERE t.home_id = p_home_id
+      AND ((t.status = 'invited' AND t.expires_at > now()) OR commune_private.tenancy_live(t.status, t.ends_on, t.commune_id))) THEN
+    RAISE EXCEPTION 'Stop paying for % or cancel its invitation first', v_home.reference USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.home_tenancies SET status = 'expired' WHERE home_id = p_home_id AND status = 'invited';
+  UPDATE commune_private.operator_homes SET removed_at = now(), moving_on = NULL WHERE id = p_home_id;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'home_removed', p_home_id);
+END;
+$$;
+
+
+--
 -- Name: remove_pay_link(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4600,6 +6978,43 @@ $$;
 
 
 --
+-- Name: save_home_pack(text, jsonb, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_home_pack(p_building text, p_sections jsonb, p_expected_version integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes']); v_item jsonb; v_clean jsonb := '[]'::jsonb; v_version integer; v_title text; v_body text; v_commune uuid; v_first boolean;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.operator_homes WHERE operator_id = v_operator.id AND building = p_building AND removed_at IS NULL) THEN
+    RAISE EXCEPTION 'You have no homes there' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_typeof(p_sections) IS DISTINCT FROM 'array' OR jsonb_array_length(p_sections) NOT BETWEEN 1 AND 12 THEN RAISE EXCEPTION 'Write between 1 and 12 parts' USING ERRCODE = '22023'; END IF;
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_sections) LOOP
+    v_title := btrim(coalesce(v_item ->> 'title', '')); v_body := btrim(coalesce(v_item ->> 'body', ''));
+    IF length(v_title) NOT BETWEEN 1 AND 40 OR length(v_body) NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Each part needs a title and something under it' USING ERRCODE = '22023'; END IF;
+    v_clean := v_clean || jsonb_build_object('title', v_title, 'body', v_body);
+  END LOOP;
+  PERFORM pg_advisory_xact_lock(hashtextextended('home-pack:' || v_operator.id || ':' || p_building, 0));
+  SELECT version INTO v_version FROM commune_private.home_packs WHERE operator_id = v_operator.id AND building = p_building;
+  IF v_version IS DISTINCT FROM nullif(p_expected_version, 0) THEN RAISE EXCEPTION 'Somebody else changed this one. Reload the page.' USING ERRCODE = 'P0001'; END IF;
+  v_first := v_version IS NULL;
+  INSERT INTO commune_private.home_packs (operator_id, building, sections, changed_by) VALUES (v_operator.id, p_building, v_clean, commune_private.data_api_user_id())
+    ON CONFLICT (operator_id, building) DO UPDATE SET sections = excluded.sections, version = home_packs.version + 1, changed_by = excluded.changed_by, changed_at = now() RETURNING version INTO v_version;
+  -- Said once, when there is something to read; later changes are just there.
+  IF v_first THEN
+    FOR v_commune IN SELECT t.commune_id FROM commune_private.operator_homes h CROSS JOIN LATERAL commune_private.home_tenancy_now(h.id) t
+      WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND h.building = p_building AND t.id IS NOT NULL LOOP
+      PERFORM commune_private.notify_home(v_commune, 'home_pack', format('%s added a home pack: Wi-Fi, bins and what to do if something goes wrong.', v_operator.name));
+    END LOOP;
+  END IF;
+  RETURN v_version;
+END;
+$$;
+
+
+--
 -- Name: save_recurring_bill(uuid, text, bigint, text, jsonb, text, date, uuid, integer, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4844,6 +7259,71 @@ BEGIN
     'total',(SELECT count(*) FROM matches),
     'hasMore',EXISTS(SELECT 1 FROM ranked WHERE position>p_limit)) INTO v_result;
   RETURN v_result;
+END;
+$$;
+
+
+--
+-- Name: send_home_notice(text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_home_notice(p_building text, p_title text, p_body text, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['homes'], true); v_result jsonb := commune_private.operator_command(p_request_id, 'notice');
+  v_title text := regexp_replace(btrim(coalesce(p_title, '')), '\s+', ' ', 'g'); v_body text := btrim(coalesce(p_body, '')); v_id uuid; v_row record; v_homes integer := 0;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  IF length(v_title) NOT BETWEEN 3 AND 60 THEN RAISE EXCEPTION 'Give it a title, up to 60 characters' USING ERRCODE = '22023'; END IF;
+  IF length(v_body) NOT BETWEEN 3 AND 600 THEN RAISE EXCEPTION 'Write the message, up to 600 characters' USING ERRCODE = '22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('home-notices:' || v_operator.id, 0));
+  IF (SELECT count(*) FROM commune_private.home_notices WHERE operator_id = v_operator.id AND sent_at > now() - interval '1 day') >= 10 THEN
+    RAISE EXCEPTION 'You''ve sent 10 notices today. Send the rest tomorrow.' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO commune_private.home_notices (operator_id, building, title, body, sent_by) VALUES (v_operator.id, p_building, v_title, v_body, commune_private.data_api_user_id()) RETURNING id INTO v_id;
+  FOR v_row IN SELECT t.id, t.commune_id FROM commune_private.operator_homes h CROSS JOIN LATERAL commune_private.home_tenancy_now(h.id) t
+    WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL AND (p_building IS NULL OR h.building = p_building) AND t.id IS NOT NULL ORDER BY h.id LOOP
+    INSERT INTO commune_private.home_notice_copies (notice_id, tenancy_id) VALUES (v_id, v_row.id);
+    PERFORM commune_private.notify_home(v_row.commune_id, 'home_notice', v_title);
+    v_homes := v_homes + 1;
+  END LOOP;
+  IF v_homes = 0 THEN RAISE EXCEPTION 'No home there has said yes yet' USING ERRCODE = 'P0001'; END IF;
+  PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'notice_sent', NULL, v_title);
+  RETURN commune_private.operator_answer(p_request_id, 'notice', jsonb_build_object('id', v_id, 'homes', v_homes));
+END;
+$$;
+
+
+--
+-- Name: send_home_repair(uuid, text, text, boolean, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_home_repair(p_commune_id uuid, p_title text, p_detail text, p_urgent boolean, p_file_id uuid, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_result jsonb := commune_private.operator_command(p_request_id, 'repair'); v_tenancy commune_private.home_tenancies; v_id uuid;
+  v_title text := regexp_replace(btrim(coalesce(p_title, '')), '\s+', ' ', 'g'); v_detail text := btrim(coalesce(p_detail, ''));
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  v_tenancy := commune_private.resident_tenancy(p_commune_id);
+  IF length(v_title) NOT BETWEEN 3 AND 80 OR length(v_detail) > 600 THEN RAISE EXCEPTION 'Say what''s wrong, in up to 80 characters' USING ERRCODE = '22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('home-repairs:' || v_tenancy.id, 0));
+  IF (SELECT count(*) FROM commune_private.home_repairs WHERE tenancy_id = v_tenancy.id AND sent_at > now() - interval '1 day') >= 10 THEN
+    RAISE EXCEPTION 'Your home has sent 10 repairs today. Ring your landlord if this one can''t wait.' USING ERRCODE = 'P0001';
+  END IF;
+  INSERT INTO commune_private.home_repairs (home_id, tenancy_id, title, detail, urgent, file_id, sent_by)
+    VALUES (v_tenancy.home_id, v_tenancy.id, v_title, v_detail, coalesce(p_urgent, false), commune_private.use_home_file(p_file_id, 'repair'), commune_private.data_api_user_id())
+    RETURNING id INTO v_id;
+  PERFORM commune_private.operator_note((commune_private.home_operator(v_tenancy.home_id)).id, NULL, CASE WHEN p_urgent THEN 'repair_urgent' ELSE 'repair_new' END, v_tenancy.home_id, v_title);
+  -- An urgent one is worth an email to the people who deal with repairs.
+  IF p_urgent THEN
+    INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, user_id, queued_by)
+      SELECT 'repair_urgent', s.operator_id, v_id, s.user_id, commune_private.data_api_user_id() FROM commune_private.operator_staff s
+      WHERE s.operator_id = (commune_private.home_operator(v_tenancy.home_id)).id AND s.active AND s.role IN ('owner', 'repairs');
+  END IF;
+  RETURN commune_private.operator_answer(p_request_id, 'repair', jsonb_build_object('id', v_id));
 END;
 $$;
 
@@ -5128,6 +7608,31 @@ $$;
 
 
 --
+-- Name: set_lives_here(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_tenancy uuid;
+BEGIN
+  IF NOT public.is_commune_member(p_commune_id) OR NOT (p_user_id = v_actor OR public.is_commune_admin(p_commune_id))
+    OR NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = p_commune_id AND user_id = p_user_id AND active) THEN
+    RAISE EXCEPTION 'Only an admin can change this for someone else' USING ERRCODE = '42501';
+  END IF;
+  v_tenancy := commune_private.commune_tenancy(p_commune_id);
+  IF v_tenancy IS NULL OR p_lives_here IS NULL THEN RAISE EXCEPTION 'No landlord pays for this commune' USING ERRCODE = 'P0001'; END IF;
+  IF p_lives_here THEN
+    DELETE FROM commune_private.home_not_residents WHERE tenancy_id = v_tenancy AND user_id = p_user_id;
+  ELSE
+    INSERT INTO commune_private.home_not_residents (tenancy_id, user_id, marked_by) VALUES (v_tenancy, p_user_id, v_actor) ON CONFLICT DO NOTHING;
+  END IF;
+END;
+$$;
+
+
+--
 -- Name: set_pay_link(text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5358,6 +7863,70 @@ BEGIN
   RETURN commune_private.recurring_period_result(p_id, p_expected_due_on, false);
 END;
 $$;
+
+
+--
+-- Name: start_operator(text, text, text, text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.start_operator(p_name text, p_kind text, p_company_number text, p_redress_scheme text, p_redress_number text, p_document_id uuid, p_request_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+  v_company text := nullif(upper(regexp_replace(coalesce(p_company_number, ''), '\s', '', 'g')), '');
+  v_redress text := nullif(btrim(coalesce(p_redress_number, '')), '');
+  v_result jsonb := commune_private.operator_command(p_request_id, 'start');
+  v_old commune_private.operators;
+  v_id uuid;
+BEGIN
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+  IF commune_private.verified_email(v_actor) IS NULL THEN
+    RAISE EXCEPTION 'Confirm your email address first' USING ERRCODE = '42501';
+  END IF;
+  IF length(v_name) NOT BETWEEN 2 AND 60 OR v_name ~ '[[:cntrl:]]' OR commune_private.looks_like_contact(v_name) THEN
+    RAISE EXCEPTION 'Enter a name residents will know, up to 60 characters' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind IS NULL OR p_kind NOT IN ('agent', 'landlord', 'company') THEN
+    RAISE EXCEPTION 'Say whether you''re a letting agent, a landlord or a company' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind IN ('agent', 'company') AND (v_company IS NULL OR v_company !~ '^[A-Z0-9]{8}$') THEN
+    RAISE EXCEPTION 'A company number has 8 characters' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind = 'agent' AND (p_redress_scheme IS NULL OR p_redress_scheme NOT IN ('tpo', 'prs') OR v_redress IS NULL OR length(v_redress) NOT BETWEEN 3 AND 20) THEN
+    RAISE EXCEPTION 'Enter your redress scheme and membership number' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind = 'landlord' AND p_document_id IS NULL THEN
+    RAISE EXCEPTION 'Add something with your name and one of your properties on it' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || v_actor, 0));
+  SELECT o.* INTO v_old FROM commune_private.operator_staff s JOIN commune_private.operators o ON o.id = s.operator_id
+    WHERE s.user_id = v_actor AND s.active FOR UPDATE OF o;
+  IF v_old.id IS NOT NULL AND v_old.status <> 'refused' THEN
+    RAISE EXCEPTION 'This account already belongs to %.', v_old.name USING ERRCODE = 'P0001';
+  END IF;
+  IF p_kind = 'landlord' THEN PERFORM commune_private.use_home_file(p_document_id, 'document'); END IF;
+  IF v_old.id IS NOT NULL THEN
+    PERFORM commune_private.operator_for(ARRAY['owner']);
+    UPDATE commune_private.operators SET name = v_name, kind = p_kind, status = 'checking', version = version + 1,
+      company_number = CASE WHEN p_kind <> 'landlord' THEN v_company END, redress_scheme = CASE WHEN p_kind = 'agent' THEN p_redress_scheme END,
+      redress_number = CASE WHEN p_kind = 'agent' THEN v_redress END, document_id = CASE WHEN p_kind = 'landlord' THEN p_document_id END,
+      decided_by = NULL, decided_at = NULL, decision_note = NULL
+      WHERE id = v_old.id RETURNING id INTO v_id;
+  ELSE
+    INSERT INTO commune_private.operators (name, kind, company_number, redress_scheme, redress_number, document_id, created_by)
+      VALUES (v_name, p_kind, CASE WHEN p_kind <> 'landlord' THEN v_company END, CASE WHEN p_kind = 'agent' THEN p_redress_scheme END,
+        CASE WHEN p_kind = 'agent' THEN v_redress END, CASE WHEN p_kind = 'landlord' THEN p_document_id END, v_actor)
+      RETURNING id INTO v_id;
+    INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_id, v_actor, 'owner');
+  END IF;
+  PERFORM commune_private.operator_note(v_id, v_actor, 'sent_for_checking');
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by) SELECT 'check_waiting', v_id, a.user_id, v_actor FROM commune_private.approvers a;
+  RETURN commune_private.operator_answer(p_request_id, 'start', jsonb_build_object('id', v_id));
+END;
+$_$;
 
 
 --
@@ -5976,6 +8545,22 @@ $$;
 
 
 --
+-- Name: withdraw_operator_staff_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.withdraw_operator_staff_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_operator commune_private.operators := commune_private.operator_for(ARRAY['owner']);
+BEGIN
+  UPDATE commune_private.operator_staff_invites SET status = 'withdrawn' WHERE id = p_invite_id AND operator_id = v_operator.id AND status = 'open';
+  IF NOT FOUND THEN RAISE EXCEPTION 'That invitation is no longer open' USING ERRCODE = 'P0001'; END IF;
+END;
+$$;
+
+
+--
 -- Name: withdraw_share_payment_report(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6006,6 +8591,16 @@ BEGIN
   RETURN commune_private.payment_report_result(v_report.id, false);
 END;
 $$;
+
+
+--
+-- Name: approvers; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.approvers (
+    user_id text NOT NULL,
+    added_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 
 --
@@ -6088,6 +8683,145 @@ CREATE TABLE commune_private.confirmed_phones (
 
 
 --
+-- Name: home_certificate_reminders; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_certificate_reminders (
+    certificate_id uuid NOT NULL,
+    days integer NOT NULL,
+    queued_on date NOT NULL,
+    CONSTRAINT home_certificate_reminders_days_check CHECK ((days = ANY (ARRAY[60, 30, 7])))
+);
+
+
+--
+-- Name: home_certificates; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_certificates (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    home_id uuid NOT NULL,
+    kind text NOT NULL,
+    checked_on date NOT NULL,
+    due_on date NOT NULL,
+    file_id uuid NOT NULL,
+    added_by text NOT NULL,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    replaced_at timestamp with time zone,
+    CONSTRAINT home_certificates_check CHECK ((due_on > checked_on)),
+    CONSTRAINT home_certificates_kind_check CHECK ((kind = ANY (ARRAY['gas'::text, 'electrics'::text])))
+);
+
+
+--
+-- Name: home_files; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_files (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    content_type text NOT NULL,
+    size_bytes integer NOT NULL,
+    uploaded_by text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    stored_at timestamp with time zone,
+    used_at timestamp with time zone,
+    CONSTRAINT home_files_check CHECK (((kind <> 'repair'::text) OR (content_type <> 'application/pdf'::text))),
+    CONSTRAINT home_files_content_type_check CHECK ((content_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text, 'application/pdf'::text]))),
+    CONSTRAINT home_files_kind_check CHECK ((kind = ANY (ARRAY['document'::text, 'repair'::text, 'certificate'::text]))),
+    CONSTRAINT home_files_size_bytes_check CHECK (((size_bytes >= 1) AND (size_bytes <= 8388608)))
+);
+
+
+--
+-- Name: home_files_to_erase; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_files_to_erase (
+    id uuid NOT NULL,
+    since timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: home_not_residents; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_not_residents (
+    tenancy_id uuid NOT NULL,
+    user_id text NOT NULL,
+    marked_by text NOT NULL,
+    marked_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: home_notice_copies; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_notice_copies (
+    notice_id uuid NOT NULL,
+    tenancy_id uuid NOT NULL
+);
+
+
+--
+-- Name: home_notices; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_notices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    building text,
+    title text NOT NULL,
+    body text NOT NULL,
+    sent_by text NOT NULL,
+    sent_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT home_notices_body_check CHECK (((length(body) >= 3) AND (length(body) <= 600))),
+    CONSTRAINT home_notices_title_check CHECK (((length(title) >= 3) AND (length(title) <= 60)))
+);
+
+
+--
+-- Name: home_packs; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_packs (
+    operator_id uuid NOT NULL,
+    building text NOT NULL,
+    sections jsonb NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    changed_by text NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: home_visits; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.home_visits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    home_id uuid NOT NULL,
+    tenancy_id uuid NOT NULL,
+    why text NOT NULL,
+    visit_on date NOT NULL,
+    visit_from smallint NOT NULL,
+    status text DEFAULT 'asked'::text NOT NULL,
+    other_on date,
+    other_from smallint,
+    asked_by text NOT NULL,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT home_visits_check CHECK (((status <> 'other'::text) OR ((other_on IS NOT NULL) AND (other_from IS NOT NULL)))),
+    CONSTRAINT home_visits_other_from_check CHECK (((other_from >= 8) AND (other_from <= 18))),
+    CONSTRAINT home_visits_status_check CHECK ((status = ANY (ARRAY['asked'::text, 'yes'::text, 'other'::text, 'cancelled'::text]))),
+    CONSTRAINT home_visits_visit_from_check CHECK (((visit_from >= 8) AND (visit_from <= 18))),
+    CONSTRAINT home_visits_why_check CHECK (((length(why) >= 3) AND (length(why) <= 80)))
+);
+
+
+--
 -- Name: host_plans; Type: TABLE; Schema: commune_private; Owner: -
 --
 
@@ -6117,6 +8851,270 @@ CREATE TABLE commune_private.invite_addressees (
     invite_id uuid NOT NULL,
     user_id text NOT NULL,
     declined_at timestamp with time zone
+);
+
+
+--
+-- Name: operator_bill_homes; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_bill_homes (
+    bill_id uuid NOT NULL,
+    home_id uuid NOT NULL,
+    reference text NOT NULL
+);
+
+
+--
+-- Name: operator_bills; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_bills (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    month date NOT NULL,
+    homes integer NOT NULL,
+    lines jsonb NOT NULL,
+    total_minor integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    invoice_id text,
+    invoice_url text,
+    sent_at timestamp with time zone,
+    failed_at timestamp with time zone,
+    paid_at timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_error text,
+    CONSTRAINT operator_bills_check CHECK (((status = 'paid'::text) = (paid_at IS NOT NULL))),
+    CONSTRAINT operator_bills_homes_check CHECK ((homes > 0)),
+    CONSTRAINT operator_bills_invoice_id_check CHECK (((length(invoice_id) >= 4) AND (length(invoice_id) <= 255))),
+    CONSTRAINT operator_bills_invoice_url_check CHECK (((invoice_url ~ '^https://'::text) AND (length(invoice_url) <= 2000))),
+    CONSTRAINT operator_bills_month_check CHECK ((EXTRACT(day FROM month) = (1)::numeric)),
+    CONSTRAINT operator_bills_status_check CHECK ((status = ANY (ARRAY['open'::text, 'paid'::text]))),
+    CONSTRAINT operator_bills_total_minor_check CHECK ((total_minor > 0))
+);
+
+
+--
+-- Name: operator_commands; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_commands (
+    actor text NOT NULL,
+    request_id uuid NOT NULL,
+    command text NOT NULL,
+    result jsonb NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: operator_emails; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_emails (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    operator_id uuid NOT NULL,
+    subject_id uuid,
+    email text,
+    user_id text,
+    queued_by text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    provider_message_id text,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT operator_emails_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT operator_emails_check CHECK (((email IS NULL) <> (user_id IS NULL))),
+    CONSTRAINT operator_emails_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'suppressed'::text])))
+);
+
+
+--
+-- Name: operator_log; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_log (
+    id bigint NOT NULL,
+    operator_id uuid NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    actor text,
+    kind text NOT NULL,
+    home_id uuid,
+    detail text,
+    CONSTRAINT operator_log_detail_check CHECK ((length(detail) <= 240))
+);
+
+
+--
+-- Name: operator_log_id_seq; Type: SEQUENCE; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE commune_private.operator_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME commune_private.operator_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: operator_payers; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_payers (
+    operator_id uuid NOT NULL,
+    customer_id text NOT NULL,
+    card_brand text,
+    card_last4 text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    card_at timestamp with time zone,
+    CONSTRAINT operator_payers_card_brand_check CHECK (((length(card_brand) >= 1) AND (length(card_brand) <= 30))),
+    CONSTRAINT operator_payers_card_last4_check CHECK ((card_last4 ~ '^[0-9]{4}$'::text)),
+    CONSTRAINT operator_payers_check CHECK (((card_brand IS NULL) = (card_last4 IS NULL))),
+    CONSTRAINT operator_payers_customer_id_check CHECK (((length(customer_id) >= 4) AND (length(customer_id) <= 255)))
+);
+
+
+--
+-- Name: operator_payment_events; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_payment_events (
+    id text NOT NULL,
+    kind text NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT operator_payment_events_id_check CHECK (((length(id) >= 4) AND (length(id) <= 255)))
+);
+
+
+--
+-- Name: operator_prices; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_prices (
+    from_on date NOT NULL,
+    bands jsonb NOT NULL,
+    set_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT operator_prices_from_on_check CHECK ((EXTRACT(day FROM from_on) = (1)::numeric))
+);
+
+
+--
+-- Name: operator_staff; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_staff (
+    operator_id uuid NOT NULL,
+    user_id text NOT NULL,
+    role text NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    joined_at timestamp with time zone DEFAULT now() NOT NULL,
+    removed_at timestamp with time zone,
+    seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT operator_staff_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'billing'::text, 'homes'::text, 'repairs'::text])))
+);
+
+
+--
+-- Name: operator_staff_invites; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.operator_staff_invites (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    operator_id uuid NOT NULL,
+    email text NOT NULL,
+    role text NOT NULL,
+    invited_by text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '7 days'::interval) NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    CONSTRAINT operator_staff_invites_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'billing'::text, 'homes'::text, 'repairs'::text]))),
+    CONSTRAINT operator_staff_invites_status_check CHECK ((status = ANY (ARRAY['open'::text, 'accepted'::text, 'declined'::text, 'withdrawn'::text])))
+);
+
+
+--
+-- Name: phone_alerts; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.phone_alerts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    token text NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    opens text NOT NULL,
+    commune_id uuid,
+    urgent boolean DEFAULT false NOT NULL,
+    queued_by text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    receipt_id text,
+    receipt_checked_at timestamp with time zone,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT phone_alerts_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT phone_alerts_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'failed'::text])))
+);
+
+
+--
+-- Name: phones; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.phones (
+    token text NOT NULL,
+    user_id text NOT NULL,
+    platform text NOT NULL,
+    kinds text[] NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT phones_kinds_check CHECK ((kinds <@ ARRAY['home'::text, 'landlord'::text])),
+    CONSTRAINT phones_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text]))),
+    CONSTRAINT phones_token_check CHECK ((token ~ '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,80}\]$'::text))
+);
+
+
+--
+-- Name: plan_notices; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.plan_notices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id text NOT NULL,
+    kind text NOT NULL,
+    due_at timestamp with time zone NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    provider_message_id text,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT plan_notices_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT plan_notices_kind_check CHECK ((kind = ANY (ARRAY['trial_ending'::text, 'pausing'::text]))),
+    CONSTRAINT plan_notices_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'suppressed'::text])))
+);
+
+
+--
+-- Name: plan_settings; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.plan_settings (
+    only_row boolean DEFAULT true NOT NULL,
+    enforce_limits boolean DEFAULT false NOT NULL,
+    pause_from timestamp with time zone,
+    remind_hosts boolean DEFAULT false NOT NULL,
+    CONSTRAINT plan_settings_only_row_check CHECK (only_row)
 );
 
 
@@ -6710,7 +9708,7 @@ CREATE TABLE public.notifications (
     detail text,
     commitment_id uuid,
     CONSTRAINT notifications_detail_check CHECK (((detail IS NULL) OR (length(detail) <= 240))),
-    CONSTRAINT notifications_source_check CHECK ((((reminder_id IS NOT NULL) AND (notice_kind IS NULL)) OR ((reminder_id IS NULL) AND (expense_id IS NOT NULL) AND (actor_user_id IS NOT NULL) AND (notice_kind = ANY (ARRAY['receipt_reversed'::text, 'expense_corrected'::text, 'expense_voided'::text, 'payment_reported'::text, 'payment_confirmed'::text, 'payment_declined'::text]))) OR ((reminder_id IS NULL) AND (expense_id IS NULL) AND (commitment_id IS NOT NULL) AND (actor_user_id IS NOT NULL) AND (notice_kind = ANY (ARRAY['pledge_changed'::text, 'pledge_cancelled'::text])))))
+    CONSTRAINT notifications_source_check CHECK ((((reminder_id IS NOT NULL) AND (notice_kind IS NULL)) OR ((reminder_id IS NULL) AND (expense_id IS NOT NULL) AND (actor_user_id IS NOT NULL) AND (notice_kind = ANY (ARRAY['receipt_reversed'::text, 'expense_corrected'::text, 'expense_voided'::text, 'payment_reported'::text, 'payment_confirmed'::text, 'payment_declined'::text]))) OR ((reminder_id IS NULL) AND (expense_id IS NULL) AND (commitment_id IS NOT NULL) AND (actor_user_id IS NOT NULL) AND (notice_kind = ANY (ARRAY['pledge_changed'::text, 'pledge_cancelled'::text]))) OR ((reminder_id IS NULL) AND (expense_id IS NULL) AND (commitment_id IS NULL) AND (actor_user_id = recipient_user_id) AND (detail IS NOT NULL) AND (notice_kind = ANY (ARRAY['trial_ending'::text, 'commune_pausing'::text, 'home_covered'::text, 'home_ending'::text, 'home_notice'::text, 'home_visit'::text, 'home_repair'::text, 'home_certificate'::text, 'home_pack'::text])))))
 );
 
 
@@ -6865,6 +9863,14 @@ CREATE TABLE public.split_templates (
 
 
 --
+-- Name: approvers approvers_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.approvers
+    ADD CONSTRAINT approvers_pkey PRIMARY KEY (user_id);
+
+
+--
 -- Name: client_reports client_reports_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
 --
 
@@ -6889,6 +9895,94 @@ ALTER TABLE ONLY commune_private.confirmed_phones
 
 
 --
+-- Name: home_certificate_reminders home_certificate_reminders_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_certificate_reminders
+    ADD CONSTRAINT home_certificate_reminders_pkey PRIMARY KEY (certificate_id, days);
+
+
+--
+-- Name: home_certificates home_certificates_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_certificates
+    ADD CONSTRAINT home_certificates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_files home_files_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_files
+    ADD CONSTRAINT home_files_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_files_to_erase home_files_to_erase_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_files_to_erase
+    ADD CONSTRAINT home_files_to_erase_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_not_residents home_not_residents_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_not_residents
+    ADD CONSTRAINT home_not_residents_pkey PRIMARY KEY (tenancy_id, user_id);
+
+
+--
+-- Name: home_notice_copies home_notice_copies_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_notice_copies
+    ADD CONSTRAINT home_notice_copies_pkey PRIMARY KEY (notice_id, tenancy_id);
+
+
+--
+-- Name: home_notices home_notices_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_notices
+    ADD CONSTRAINT home_notices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_packs home_packs_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_packs
+    ADD CONSTRAINT home_packs_pkey PRIMARY KEY (operator_id, building);
+
+
+--
+-- Name: home_repairs home_repairs_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_repairs
+    ADD CONSTRAINT home_repairs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_tenancies home_tenancies_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_tenancies
+    ADD CONSTRAINT home_tenancies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: home_visits home_visits_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_visits
+    ADD CONSTRAINT home_visits_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: host_plans host_plans_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
 --
 
@@ -6902,6 +9996,182 @@ ALTER TABLE ONLY commune_private.host_plans
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
+-- Name: operator_bill_homes operator_bill_homes_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bill_homes
+    ADD CONSTRAINT operator_bill_homes_pkey PRIMARY KEY (bill_id, home_id);
+
+
+--
+-- Name: operator_bills operator_bills_invoice_id_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bills
+    ADD CONSTRAINT operator_bills_invoice_id_key UNIQUE (invoice_id);
+
+
+--
+-- Name: operator_bills operator_bills_operator_id_month_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bills
+    ADD CONSTRAINT operator_bills_operator_id_month_key UNIQUE (operator_id, month);
+
+
+--
+-- Name: operator_bills operator_bills_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bills
+    ADD CONSTRAINT operator_bills_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_commands operator_commands_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_commands
+    ADD CONSTRAINT operator_commands_pkey PRIMARY KEY (actor, request_id);
+
+
+--
+-- Name: operator_emails operator_emails_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_emails
+    ADD CONSTRAINT operator_emails_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_homes operator_homes_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_homes
+    ADD CONSTRAINT operator_homes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_log operator_log_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_log
+    ADD CONSTRAINT operator_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_payers operator_payers_customer_id_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_payers
+    ADD CONSTRAINT operator_payers_customer_id_key UNIQUE (customer_id);
+
+
+--
+-- Name: operator_payers operator_payers_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_payers
+    ADD CONSTRAINT operator_payers_pkey PRIMARY KEY (operator_id);
+
+
+--
+-- Name: operator_payment_events operator_payment_events_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_payment_events
+    ADD CONSTRAINT operator_payment_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_prices operator_prices_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_prices
+    ADD CONSTRAINT operator_prices_pkey PRIMARY KEY (from_on);
+
+
+--
+-- Name: operator_staff_invites operator_staff_invites_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_staff_invites
+    ADD CONSTRAINT operator_staff_invites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operator_staff operator_staff_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_staff
+    ADD CONSTRAINT operator_staff_pkey PRIMARY KEY (operator_id, user_id);
+
+
+--
+-- Name: operators operators_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operators
+    ADD CONSTRAINT operators_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: phone_alerts phone_alerts_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.phone_alerts
+    ADD CONSTRAINT phone_alerts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: phones phones_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.phones
+    ADD CONSTRAINT phones_pkey PRIMARY KEY (token);
+
+
+--
+-- Name: plan_notices plan_notices_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_notices
+    ADD CONSTRAINT plan_notices_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: plan_notices plan_notices_user_id_kind_due_at_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_notices
+    ADD CONSTRAINT plan_notices_user_id_kind_due_at_key UNIQUE (user_id, kind, due_at);
+
+
+--
+-- Name: plan_settings plan_settings_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.plan_settings
+    ADD CONSTRAINT plan_settings_pkey PRIMARY KEY (only_row);
+
+
+--
+-- Name: repair_jobs repair_jobs_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.repair_jobs
+    ADD CONSTRAINT repair_jobs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: repair_jobs repair_jobs_token_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.repair_jobs
+    ADD CONSTRAINT repair_jobs_token_key UNIQUE (token);
 
 
 --
@@ -7332,10 +10602,178 @@ CREATE UNIQUE INDEX confirmed_phones_phone_key ON commune_private.confirmed_phon
 
 
 --
+-- Name: home_certificates_current; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX home_certificates_current ON commune_private.home_certificates USING btree (home_id, kind) WHERE (replaced_at IS NULL);
+
+
+--
+-- Name: home_files_uploader; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_files_uploader ON commune_private.home_files USING btree (uploaded_by, created_at);
+
+
+--
+-- Name: home_notice_copies_tenancy; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_notice_copies_tenancy ON commune_private.home_notice_copies USING btree (tenancy_id);
+
+
+--
+-- Name: home_notices_operator; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_notices_operator ON commune_private.home_notices USING btree (operator_id, sent_at DESC);
+
+
+--
+-- Name: home_repairs_home; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_repairs_home ON commune_private.home_repairs USING btree (home_id, sent_at DESC);
+
+
+--
+-- Name: home_repairs_tenancy; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_repairs_tenancy ON commune_private.home_repairs USING btree (tenancy_id);
+
+
+--
+-- Name: home_tenancies_commune; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX home_tenancies_commune ON commune_private.home_tenancies USING btree (commune_id) WHERE ((status = 'yes'::text) AND (ends_on IS NULL));
+
+
+--
+-- Name: home_tenancies_communes; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_tenancies_communes ON commune_private.home_tenancies USING btree (commune_id) WHERE (status = 'yes'::text);
+
+
+--
+-- Name: home_tenancies_email; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_tenancies_email ON commune_private.home_tenancies USING btree (email) WHERE (status = 'invited'::text);
+
+
+--
+-- Name: home_tenancies_home; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_tenancies_home ON commune_private.home_tenancies USING btree (home_id);
+
+
+--
+-- Name: home_tenancies_open; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX home_tenancies_open ON commune_private.home_tenancies USING btree (home_id) WHERE ((status = ANY (ARRAY['invited'::text, 'yes'::text])) AND (ends_on IS NULL));
+
+
+--
+-- Name: home_visits_home; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX home_visits_home ON commune_private.home_visits USING btree (home_id, visit_on);
+
+
+--
 -- Name: invite_addressees_user; Type: INDEX; Schema: commune_private; Owner: -
 --
 
 CREATE INDEX invite_addressees_user ON commune_private.invite_addressees USING btree (user_id);
+
+
+--
+-- Name: operator_bill_homes_home; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX operator_bill_homes_home ON commune_private.operator_bill_homes USING btree (home_id);
+
+
+--
+-- Name: operator_bills_to_send; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX operator_bills_to_send ON commune_private.operator_bills USING btree (next_attempt_at) WHERE ((status = 'open'::text) AND (sent_at IS NULL));
+
+
+--
+-- Name: operator_emails_waiting; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX operator_emails_waiting ON commune_private.operator_emails USING btree (next_attempt_at) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text, 'sending'::text]));
+
+
+--
+-- Name: operator_homes_reference; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX operator_homes_reference ON commune_private.operator_homes USING btree (operator_id, lower(reference)) WHERE (removed_at IS NULL);
+
+
+--
+-- Name: operator_log_recent; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX operator_log_recent ON commune_private.operator_log USING btree (operator_id, id DESC);
+
+
+--
+-- Name: operator_staff_invites_open; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX operator_staff_invites_open ON commune_private.operator_staff_invites USING btree (operator_id, email) WHERE (status = 'open'::text);
+
+
+--
+-- Name: operator_staff_one_place; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX operator_staff_one_place ON commune_private.operator_staff USING btree (user_id) WHERE active;
+
+
+--
+-- Name: phone_alerts_receipts; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX phone_alerts_receipts ON commune_private.phone_alerts USING btree (updated_at) WHERE ((status = 'sent'::text) AND (receipt_checked_at IS NULL));
+
+
+--
+-- Name: phone_alerts_token; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX phone_alerts_token ON commune_private.phone_alerts USING btree (token);
+
+
+--
+-- Name: phone_alerts_waiting; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX phone_alerts_waiting ON commune_private.phone_alerts USING btree (next_attempt_at) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text, 'sending'::text]));
+
+
+--
+-- Name: phones_user; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX phones_user ON commune_private.phones USING btree (user_id);
+
+
+--
+-- Name: repair_jobs_open; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX repair_jobs_open ON commune_private.repair_jobs USING btree (repair_id) WHERE (ended_at IS NULL);
 
 
 --
@@ -7721,6 +11159,20 @@ CREATE INDEX templates_search_idx ON public.split_templates USING gin ((((name |
 
 
 --
+-- Name: operator_bill_homes operator_bill_homes_keep; Type: TRIGGER; Schema: commune_private; Owner: -
+--
+
+CREATE TRIGGER operator_bill_homes_keep BEFORE DELETE OR UPDATE ON commune_private.operator_bill_homes FOR EACH ROW EXECUTE FUNCTION commune_private.keep_operator_bills();
+
+
+--
+-- Name: operator_bills operator_bills_keep; Type: TRIGGER; Schema: commune_private; Owner: -
+--
+
+CREATE TRIGGER operator_bills_keep BEFORE DELETE OR UPDATE ON commune_private.operator_bills FOR EACH ROW EXECUTE FUNCTION commune_private.keep_operator_bills();
+
+
+--
 -- Name: announcement_acknowledgements change_mark; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -7966,6 +11418,13 @@ CREATE TRIGGER expense_voided_closes_reports AFTER UPDATE OF voided_at ON public
 
 
 --
+-- Name: commune_members keep_operators_out; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER keep_operators_out BEFORE INSERT OR UPDATE OF active ON public.commune_members FOR EACH ROW EXECUTE FUNCTION commune_private.keep_operators_out();
+
+
+--
 -- Name: commune_members member_departure_operations; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8008,6 +11467,146 @@ CREATE TRIGGER operation_version BEFORE UPDATE ON public.commune_operations FOR 
 
 
 --
+-- Name: commune_announcements paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_announcements FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_notes paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_notes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_operations paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.commune_operations FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: expenses paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.expenses FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: fund_commitments paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.fund_commitments FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('pledge');
+
+
+--
+-- Name: funds paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.funds FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: operation_occurrences paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.operation_occurrences FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: recurring_bills paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.recurring_bills FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: split_templates paused_add; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_add BEFORE INSERT ON public.split_templates FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_notes paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.commune_notes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_operations paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.commune_operations FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: recurring_bills paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF title ON public.recurring_bills FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: split_templates paused_edit; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_edit BEFORE UPDATE OF name ON public.split_templates FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('add');
+
+
+--
+-- Name: commune_invites paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_invites FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_join_codes paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_join_codes FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_join_requests paused_people; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER paused_people BEFORE INSERT ON public.commune_join_requests FOR EACH ROW EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_members plan_limits_join; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_limits_join AFTER INSERT ON public.commune_members FOR EACH ROW WHEN (new.active) EXECUTE FUNCTION commune_private.check_plan_limits();
+
+
+--
+-- Name: commune_members plan_limits_return; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_limits_return AFTER UPDATE OF active ON public.commune_members FOR EACH ROW WHEN ((new.active AND (NOT old.active))) EXECUTE FUNCTION commune_private.check_plan_limits();
+
+
+--
+-- Name: commune_members plan_pause_join; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_pause_join AFTER INSERT ON public.commune_members FOR EACH ROW WHEN (new.active) EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
+-- Name: commune_members plan_pause_return; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER plan_pause_return AFTER UPDATE OF active ON public.commune_members FOR EACH ROW WHEN ((new.active AND (NOT old.active))) EXECUTE FUNCTION commune_private.refuse_while_paused('people');
+
+
+--
 -- Name: expense_share_receipts receipt_event; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8043,6 +11642,126 @@ CREATE CONSTRAINT TRIGGER share_settlement_matches_receipts AFTER INSERT OR UPDA
 
 
 --
+-- Name: home_certificate_reminders home_certificate_reminders_certificate_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_certificate_reminders
+    ADD CONSTRAINT home_certificate_reminders_certificate_id_fkey FOREIGN KEY (certificate_id) REFERENCES commune_private.home_certificates(id);
+
+
+--
+-- Name: home_certificates home_certificates_file_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_certificates
+    ADD CONSTRAINT home_certificates_file_id_fkey FOREIGN KEY (file_id) REFERENCES commune_private.home_files(id);
+
+
+--
+-- Name: home_certificates home_certificates_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_certificates
+    ADD CONSTRAINT home_certificates_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: home_not_residents home_not_residents_tenancy_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_not_residents
+    ADD CONSTRAINT home_not_residents_tenancy_id_fkey FOREIGN KEY (tenancy_id) REFERENCES commune_private.home_tenancies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: home_notice_copies home_notice_copies_notice_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_notice_copies
+    ADD CONSTRAINT home_notice_copies_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES commune_private.home_notices(id);
+
+
+--
+-- Name: home_notice_copies home_notice_copies_tenancy_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_notice_copies
+    ADD CONSTRAINT home_notice_copies_tenancy_id_fkey FOREIGN KEY (tenancy_id) REFERENCES commune_private.home_tenancies(id);
+
+
+--
+-- Name: home_notices home_notices_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_notices
+    ADD CONSTRAINT home_notices_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: home_packs home_packs_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_packs
+    ADD CONSTRAINT home_packs_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: home_repairs home_repairs_file_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_repairs
+    ADD CONSTRAINT home_repairs_file_id_fkey FOREIGN KEY (file_id) REFERENCES commune_private.home_files(id);
+
+
+--
+-- Name: home_repairs home_repairs_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_repairs
+    ADD CONSTRAINT home_repairs_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: home_repairs home_repairs_tenancy_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_repairs
+    ADD CONSTRAINT home_repairs_tenancy_id_fkey FOREIGN KEY (tenancy_id) REFERENCES commune_private.home_tenancies(id);
+
+
+--
+-- Name: home_tenancies home_tenancies_commune_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_tenancies
+    ADD CONSTRAINT home_tenancies_commune_id_fkey FOREIGN KEY (commune_id) REFERENCES public.communes(id) ON DELETE SET NULL;
+
+
+--
+-- Name: home_tenancies home_tenancies_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_tenancies
+    ADD CONSTRAINT home_tenancies_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: home_visits home_visits_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_visits
+    ADD CONSTRAINT home_visits_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: home_visits home_visits_tenancy_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.home_visits
+    ADD CONSTRAINT home_visits_tenancy_id_fkey FOREIGN KEY (tenancy_id) REFERENCES commune_private.home_tenancies(id);
+
+
+--
 -- Name: host_plans host_plans_last_event_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
 --
 
@@ -8056,6 +11775,110 @@ ALTER TABLE ONLY commune_private.host_plans
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES public.commune_invites(id) ON DELETE CASCADE;
+
+
+--
+-- Name: operator_bill_homes operator_bill_homes_bill_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bill_homes
+    ADD CONSTRAINT operator_bill_homes_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES commune_private.operator_bills(id);
+
+
+--
+-- Name: operator_bill_homes operator_bill_homes_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bill_homes
+    ADD CONSTRAINT operator_bill_homes_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: operator_bills operator_bills_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_bills
+    ADD CONSTRAINT operator_bills_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_emails operator_emails_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_emails
+    ADD CONSTRAINT operator_emails_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_homes operator_homes_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_homes
+    ADD CONSTRAINT operator_homes_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_log operator_log_home_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_log
+    ADD CONSTRAINT operator_log_home_id_fkey FOREIGN KEY (home_id) REFERENCES commune_private.operator_homes(id);
+
+
+--
+-- Name: operator_log operator_log_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_log
+    ADD CONSTRAINT operator_log_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_payers operator_payers_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_payers
+    ADD CONSTRAINT operator_payers_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_staff_invites operator_staff_invites_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_staff_invites
+    ADD CONSTRAINT operator_staff_invites_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operator_staff operator_staff_operator_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operator_staff
+    ADD CONSTRAINT operator_staff_operator_id_fkey FOREIGN KEY (operator_id) REFERENCES commune_private.operators(id);
+
+
+--
+-- Name: operators operators_document_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.operators
+    ADD CONSTRAINT operators_document_id_fkey FOREIGN KEY (document_id) REFERENCES commune_private.home_files(id);
+
+
+--
+-- Name: phone_alerts phone_alerts_token_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.phone_alerts
+    ADD CONSTRAINT phone_alerts_token_fkey FOREIGN KEY (token) REFERENCES commune_private.phones(token) ON DELETE CASCADE;
+
+
+--
+-- Name: repair_jobs repair_jobs_repair_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.repair_jobs
+    ADD CONSTRAINT repair_jobs_repair_id_fkey FOREIGN KEY (repair_id) REFERENCES commune_private.home_repairs(id);
 
 
 --
@@ -8860,6 +12683,20 @@ REVOKE ALL ON FUNCTION commune_private.announcement_result(p_id uuid, p_duplicat
 
 
 --
+-- Name: FUNCTION answer_repair(p_repair commune_private.home_repairs, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.answer_repair(p_repair commune_private.home_repairs, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION answer_repair_job(p_token text, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.answer_repair_job(p_token text, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION bump_recurring_bill_version(); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8874,6 +12711,13 @@ REVOKE ALL ON FUNCTION commune_private.change_mark(p_commune_id uuid) FROM PUBLI
 
 
 --
+-- Name: FUNCTION check_plan_limits(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.check_plan_limits() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION check_share_settlement(); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -8881,10 +12725,45 @@ REVOKE ALL ON FUNCTION commune_private.check_share_settlement() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION claim_operator_bill(p_operator_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.claim_operator_bill(p_operator_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION close_payment_reports(); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.close_payment_reports() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION commune_host(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_host(p_commune_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION commune_operator(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_operator(p_commune_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION commune_pause(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_pause(p_commune_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION commune_tenancy(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.commune_tenancy(p_commune_id uuid) FROM PUBLIC;
 
 
 --
@@ -8931,10 +12810,24 @@ REVOKE ALL ON FUNCTION commune_private.email_hash(p_email text) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION enough_notice(p_on date, p_from smallint); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.enough_notice(p_on date, p_from smallint) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION erase_commune(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.erase_commune(p_commune_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION erase_from_operators(p_user_id text, p_email text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.erase_from_operators(p_user_id text, p_email text) FROM PUBLIC;
 
 
 --
@@ -8994,6 +12887,90 @@ REVOKE ALL ON FUNCTION commune_private.format_money(p_minor bigint, p_currency t
 
 
 --
+-- Name: FUNCTION home_file_access(p_file_id uuid, p_user_id text, p_store boolean); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_file_access(p_file_id uuid, p_user_id text, p_store boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_file_erased(p_file_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_file_erased(p_file_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_file_stored(p_file_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_file_stored(p_file_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_operator(p_home_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_operator(p_home_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_people(p_tenancy_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_people(p_tenancy_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_people_limit(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_people_limit() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION home_tenancy_now(p_home_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.home_tenancy_now(p_home_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION host_communes(p_host text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.host_communes(p_host text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION host_places(p_host text, p_communes integer); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.host_places(p_host text, p_communes integer) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION is_email(p_text text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.is_email(p_text text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION keep_operator_bills(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.keep_operator_bills() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION keep_operators_out(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.keep_operators_out() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION live_join_code(p_token text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9008,10 +12985,31 @@ REVOKE ALL ON FUNCTION commune_private.lock_fund_membership(p_fund_id uuid) FROM
 
 
 --
+-- Name: FUNCTION looks_like_address(p_text text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.looks_like_address(p_text text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION looks_like_contact(p_text text); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.looks_like_contact(p_text text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION mail_operator_payers(p_operator_id uuid, p_kind text, p_queued_by text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.mail_operator_payers(p_operator_id uuid, p_kind text, p_queued_by text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION make_operator_bills(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.make_operator_bills() FROM PUBLIC;
 
 
 --
@@ -9047,6 +13045,13 @@ REVOKE ALL ON FUNCTION commune_private.member_names(p_commune_id uuid) FROM PUBL
 --
 
 REVOKE ALL ON FUNCTION commune_private.money_correction_reserve(p_kind text, p_description text, p_details jsonb) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION month_end(p_day date); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.month_end(p_day date) FROM PUBLIC;
 
 
 --
@@ -9108,6 +13113,13 @@ GRANT ALL ON FUNCTION commune_private.note_search_excerpt(p_pill text, p_body te
 
 
 --
+-- Name: FUNCTION notify_home(p_commune_id uuid, p_kind text, p_detail text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.notify_home(p_commune_id uuid, p_kind text, p_detail text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION notify_ledger(p_commune_id uuid, p_recipient text, p_kind text, p_expense_id uuid, p_actor text, p_amount_minor bigint, p_detail text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9143,6 +13155,90 @@ REVOKE ALL ON FUNCTION commune_private.operation_content(p_kind text, p_category
 
 
 --
+-- Name: FUNCTION operator_answer(p_request_id uuid, p_command text, p_result jsonb); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_answer(p_request_id uuid, p_command text, p_result jsonb) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_bill_progress(p_bill_id uuid, p_invoice_id text, p_invoice_url text, p_sent boolean, p_error text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_bill_progress(p_bill_id uuid, p_invoice_id text, p_invoice_url text, p_sent boolean, p_error text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_billable_homes(p_operator_id uuid, p_month date); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_billable_homes(p_operator_id uuid, p_month date) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_command(p_request_id uuid, p_command text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_command(p_request_id uuid, p_command text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_email_details(p_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_email_details(p_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_for(p_roles text[], p_approved boolean); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_for(p_roles text[], p_approved boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_home(p_operator_id uuid, p_home_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_home(p_operator_id uuid, p_home_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_in_grace(p_failed_at timestamp with time zone); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_in_grace(p_failed_at timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_note(p_operator_id uuid, p_actor text, p_kind text, p_home_id uuid, p_detail text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_note(p_operator_id uuid, p_actor text, p_kind text, p_home_id uuid, p_detail text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_payer(p_user_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_payer(p_user_id text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_payment_failed(p_bill_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_payment_failed(p_bill_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION operator_quote(p_homes integer, p_month date); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.operator_quote(p_homes integer, p_month date) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION pay_links_for(p_user_id text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9154,6 +13250,13 @@ REVOKE ALL ON FUNCTION commune_private.pay_links_for(p_user_id text) FROM PUBLIC
 --
 
 REVOKE ALL ON FUNCTION commune_private.payment_report_result(p_id uuid, p_duplicate boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION pays_for_operator(p_operator_id uuid, p_user_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.pays_for_operator(p_operator_id uuid, p_user_id text) FROM PUBLIC;
 
 
 --
@@ -9171,6 +13274,13 @@ REVOKE ALL ON FUNCTION commune_private.plan_limits(p_plan text) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION plan_notice_details(p_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.plan_notice_details(p_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION project_share_settlement(p_share_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9182,6 +13292,34 @@ REVOKE ALL ON FUNCTION commune_private.project_share_settlement(p_share_id uuid)
 --
 
 REVOKE ALL ON FUNCTION commune_private.prune_delivery_records() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION queue_certificate_reminders(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.queue_certificate_reminders() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION queue_payment_reminders(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.queue_payment_reminders() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION queue_phone_alerts(p_people text[], p_kind text, p_title text, p_body text, p_opens text, p_commune_id uuid, p_urgent boolean); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.queue_phone_alerts(p_people text[], p_kind text, p_title text, p_body text, p_opens text, p_commune_id uuid, p_urgent boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION queue_plan_notices(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.queue_plan_notices() FROM PUBLIC;
 
 
 --
@@ -9203,6 +13341,20 @@ REVOKE ALL ON FUNCTION commune_private.record_commune_change() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.record_note_revision() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION record_operator_card(p_event_id text, p_customer_id text, p_brand text, p_last4 text, p_user_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.record_operator_card(p_event_id text, p_customer_id text, p_brand text, p_last4 text, p_user_id text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION record_operator_payment(p_event_id text, p_invoice_id text, p_paid boolean, p_invoice_url text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.record_operator_payment(p_event_id text, p_invoice_id text, p_paid boolean, p_invoice_url text) FROM PUBLIC;
 
 
 --
@@ -9248,10 +13400,31 @@ REVOKE ALL ON FUNCTION commune_private.recurring_period_result(p_bill_id uuid, p
 
 
 --
+-- Name: FUNCTION refuse_while_paused(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.refuse_while_paused() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION reminder_email_state(p_reminder_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.reminder_email_state(p_reminder_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION repair_job(p_token text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.repair_job(p_token text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION repair_job_ends(p_job commune_private.repair_jobs, p_repair commune_private.home_repairs); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.repair_job_ends(p_job commune_private.repair_jobs, p_repair commune_private.home_repairs) FROM PUBLIC;
 
 
 --
@@ -9262,6 +13435,13 @@ REVOKE ALL ON FUNCTION commune_private.report_text(p_text text, p_limit integer)
 
 
 --
+-- Name: FUNCTION resident_tenancy(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.resident_tenancy(p_commune_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION revoke_orphaned_invites(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -9269,10 +13449,24 @@ REVOKE ALL ON FUNCTION commune_private.revoke_orphaned_invites(p_commune_id uuid
 
 
 --
+-- Name: FUNCTION save_operator_customer(p_operator_id uuid, p_customer_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.save_operator_customer(p_operator_id uuid, p_customer_id text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION scale_recurring_shares(p_shares jsonb, p_amount_minor bigint); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.scale_recurring_shares(p_shares jsonb, p_amount_minor bigint) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION send_home_invite(p_operator_id uuid, p_home commune_private.operator_homes, p_email text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.send_home_invite(p_operator_id uuid, p_home commune_private.operator_homes, p_email text) FROM PUBLIC;
 
 
 --
@@ -9287,6 +13481,13 @@ REVOKE ALL ON FUNCTION commune_private.set_operation_anchor() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.set_operation_people() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION set_operator_prices(p_bands jsonb, p_from_on date); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.set_operator_prices(p_bands jsonb, p_from_on date) FROM PUBLIC;
 
 
 --
@@ -9346,10 +13547,31 @@ REVOKE ALL ON FUNCTION commune_private.start_note_version() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION tenancy_live(p_status text, p_ends_on date, p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.tenancy_live(p_status text, p_ends_on date, p_commune_id uuid) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION typed_join_code(p_code text); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.typed_join_code(p_code text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION uk_today(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.uk_today() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION uncovered_reason(p_commune_id uuid); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.uncovered_reason(p_commune_id uuid) FROM PUBLIC;
 
 
 --
@@ -9360,10 +13582,31 @@ REVOKE ALL ON FUNCTION commune_private.unread_notice_count(p_commune_id uuid, p_
 
 
 --
+-- Name: FUNCTION use_home_file(p_file_id uuid, p_kind text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.use_home_file(p_file_id uuid, p_kind text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION validate_expense_split(p_commune_id uuid, p_amount bigint, p_shares jsonb); Type: ACL; Schema: commune_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION commune_private.validate_expense_split(p_commune_id uuid, p_amount bigint, p_shares jsonb) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION verified_email(p_user_id text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.verified_email(p_user_id text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION visit_words(p_on date, p_from smallint); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.visit_words(p_on date, p_from smallint) FROM PUBLIC;
 
 
 --
@@ -9398,6 +13641,54 @@ GRANT ALL ON FUNCTION public.acknowledge_announcement(p_announcement_id uuid) TO
 
 
 --
+-- Name: FUNCTION add_home_certificate(p_home_id uuid, p_kind text, p_checked_on date, p_due_on date, p_file_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.add_home_certificate(p_home_id uuid, p_kind text, p_checked_on date, p_due_on date, p_file_id uuid, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.add_home_certificate(p_home_id uuid, p_kind text, p_checked_on date, p_due_on date, p_file_id uuid, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION add_operator_homes(p_homes jsonb, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.add_operator_homes(p_homes jsonb, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.add_operator_homes(p_homes jsonb, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION answer_home_invite(p_invite_id uuid, p_accept boolean, p_commune_id uuid, p_name text, p_elsewhere text[], p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_home_invite(p_invite_id uuid, p_accept boolean, p_commune_id uuid, p_name text, p_elsewhere text[], p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_home_invite(p_invite_id uuid, p_accept boolean, p_commune_id uuid, p_name text, p_elsewhere text[], p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION answer_home_repair(p_repair_id uuid, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_home_repair(p_repair_id uuid, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_home_repair(p_repair_id uuid, p_expected_version integer, p_fixed boolean, p_on date, p_from smallint, p_message text) TO authenticated;
+
+
+--
+-- Name: FUNCTION answer_home_visit(p_visit_id uuid, p_on date, p_from smallint, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_home_visit(p_visit_id uuid, p_on date, p_from smallint, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_home_visit(p_visit_id uuid, p_on date, p_from smallint, p_expected_version integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION answer_operator_staff_invite(p_invite_id uuid, p_accept boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_operator_staff_invite(p_invite_id uuid, p_accept boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_operator_staff_invite(p_invite_id uuid, p_accept boolean) TO authenticated;
+
+
+--
 -- Name: FUNCTION archive_announcement(p_announcement_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9420,11 +13711,51 @@ REVOKE ALL ON FUNCTION public.armor(bytea, text[], text[]) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION ask_home_visit(p_home_id uuid, p_why text, p_on date, p_from smallint, p_visit_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ask_home_visit(p_home_id uuid, p_why text, p_on date, p_from smallint, p_visit_id uuid, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ask_home_visit(p_home_id uuid, p_why text, p_on date, p_from smallint, p_visit_id uuid, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION cancel_join_request(p_join_request_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION change_home_repair(p_repair_id uuid, p_action text, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.change_home_repair(p_repair_id uuid, p_action text, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_home_repair(p_repair_id uuid, p_action text, p_expected_version integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION change_home_visit(p_visit_id uuid, p_action text, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.change_home_visit(p_visit_id uuid, p_action text, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_home_visit(p_visit_id uuid, p_action text, p_expected_version integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION change_operator_home(p_home_id uuid, p_action text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.change_operator_home(p_home_id uuid, p_action text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_operator_home(p_home_id uuid, p_action text) TO authenticated;
+
+
+--
+-- Name: FUNCTION change_operator_staff(p_user_id text, p_role text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.change_operator_staff(p_user_id text, p_role text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_operator_staff(p_user_id text, p_role text) TO authenticated;
 
 
 --
@@ -9610,6 +13941,14 @@ GRANT ALL ON FUNCTION public.decide_join_request(p_join_request_id uuid, p_decis
 
 
 --
+-- Name: FUNCTION decide_operator(p_operator_id uuid, p_decision text, p_note text, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.decide_operator(p_operator_id uuid, p_decision text, p_note text, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.decide_operator(p_operator_id uuid, p_decision text, p_note text, p_expected_version integer) TO authenticated;
+
+
+--
 -- Name: FUNCTION decline_my_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9668,11 +14007,27 @@ REVOKE ALL ON FUNCTION public.encrypt_iv(bytea, bytea, bytea, text) FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION end_repair_job(p_job_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.end_repair_job(p_job_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.end_repair_job(p_job_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION find_join_code(p_code text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.find_join_code(p_code text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.find_join_code(p_code text) TO authenticated;
+
+
+--
+-- Name: FUNCTION forget_phone(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_phone(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_phone(p_token text) TO authenticated;
 
 
 --
@@ -9825,11 +14180,27 @@ GRANT ALL ON FUNCTION public.invite_address_hint(p_token text) TO authenticated;
 
 
 --
+-- Name: FUNCTION invite_operator_staff(p_email text, p_role text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.invite_operator_staff(p_email text, p_role text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_operator_staff(p_email text, p_role text, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION invite_people(p_token text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.invite_people(p_token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.invite_people(p_token text) TO authenticated;
+
+
+--
+-- Name: FUNCTION invite_to_homes(p_invites jsonb, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.invite_to_homes(p_invites jsonb, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_to_homes(p_invites jsonb, p_request_id uuid) TO authenticated;
 
 
 --
@@ -9846,6 +14217,30 @@ GRANT ALL ON FUNCTION public.is_commune_admin(p_commune_id uuid) TO authenticate
 
 REVOKE ALL ON FUNCTION public.is_commune_member(p_commune_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_commune_member(p_commune_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION keep_phone(p_token text, p_platform text, p_kinds text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.keep_phone(p_token text, p_platform text, p_kinds text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_phone(p_token text, p_platform text, p_kinds text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION landlord_of_link(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.landlord_of_link(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.landlord_of_link(p_token text) TO authenticated;
+
+
+--
+-- Name: FUNCTION leave_landlord(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.leave_landlord(p_commune_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.leave_landlord(p_commune_id uuid) TO authenticated;
 
 
 --
@@ -9881,6 +14276,14 @@ GRANT ALL ON FUNCTION public.mark_notification_read(p_notification_id uuid) TO a
 
 
 --
+-- Name: FUNCTION mark_operator_seen(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.mark_operator_seen() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mark_operator_seen() TO authenticated;
+
+
+--
 -- Name: FUNCTION member_profiles(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9897,6 +14300,14 @@ GRANT ALL ON FUNCTION public.member_profiles_with_status(p_commune_id uuid) TO a
 
 
 --
+-- Name: FUNCTION move_operator_home(p_home_id uuid, p_moving_on date, p_email text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.move_operator_home(p_home_id uuid, p_moving_on date, p_email text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.move_operator_home(p_home_id uuid, p_moving_on date, p_email text, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION my_communes(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9910,6 +14321,30 @@ GRANT ALL ON FUNCTION public.my_communes() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.my_declined_invites() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_declined_invites() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_home(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_home(p_commune_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_home(p_commune_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION my_home_invites(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_home_invites() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_home_invites() TO authenticated;
+
+
+--
+-- Name: FUNCTION my_home_work(p_commune_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_home_work(p_commune_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_home_work(p_commune_id uuid) TO authenticated;
 
 
 --
@@ -9950,6 +14385,54 @@ GRANT ALL ON FUNCTION public.my_plan() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.my_unread_notices() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_unread_notices() TO authenticated;
+
+
+--
+-- Name: FUNCTION new_home_file(p_kind text, p_content_type text, p_size_bytes integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.new_home_file(p_kind text, p_content_type text, p_size_bytes integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.new_home_file(p_kind text, p_content_type text, p_size_bytes integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION operator_account(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.operator_account() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.operator_account() TO authenticated;
+
+
+--
+-- Name: FUNCTION operator_billing(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.operator_billing() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.operator_billing() TO authenticated;
+
+
+--
+-- Name: FUNCTION operator_checks(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.operator_checks() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.operator_checks() TO authenticated;
+
+
+--
+-- Name: FUNCTION operator_work(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.operator_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.operator_work() TO authenticated;
+
+
+--
+-- Name: FUNCTION pass_home_repair(p_repair_id uuid, p_to text, p_note text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.pass_home_repair(p_repair_id uuid, p_to text, p_note text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pass_home_repair(p_repair_id uuid, p_to text, p_note text, p_request_id uuid) TO authenticated;
 
 
 --
@@ -10205,6 +14688,14 @@ GRANT ALL ON FUNCTION public.remove_operation(p_operation_id uuid) TO authentica
 
 
 --
+-- Name: FUNCTION remove_operator_home(p_home_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_operator_home(p_home_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_operator_home(p_home_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION remove_pay_link(p_provider text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10277,6 +14768,14 @@ GRANT ALL ON FUNCTION public.revoke_join_code(p_code_id uuid) TO authenticated;
 
 
 --
+-- Name: FUNCTION save_home_pack(p_building text, p_sections jsonb, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_home_pack(p_building text, p_sections jsonb, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_home_pack(p_building text, p_sections jsonb, p_expected_version integer) TO authenticated;
+
+
+--
 -- Name: FUNCTION save_recurring_bill(p_commune_id uuid, p_title text, p_amount_minor bigint, p_paid_by text, p_shares jsonb, p_frequency text, p_next_due_on date, p_id uuid, p_expected_version integer, p_request_id uuid, p_paused boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10298,6 +14797,22 @@ GRANT ALL ON FUNCTION public.save_split_template(p_commune_id uuid, p_name text,
 
 REVOKE ALL ON FUNCTION public.search_commune_records(p_query text, p_commune_id uuid, p_limit integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.search_commune_records(p_query text, p_commune_id uuid, p_limit integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION send_home_notice(p_building text, p_title text, p_body text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_home_notice(p_building text, p_title text, p_body text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_home_notice(p_building text, p_title text, p_body text, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION send_home_repair(p_commune_id uuid, p_title text, p_detail text, p_urgent boolean, p_file_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_home_repair(p_commune_id uuid, p_title text, p_detail text, p_urgent boolean, p_file_id uuid, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_home_repair(p_commune_id uuid, p_title text, p_detail text, p_urgent boolean, p_file_id uuid, p_request_id uuid) TO authenticated;
 
 
 --
@@ -10353,6 +14868,14 @@ GRANT ALL ON FUNCTION public.set_fund_archived(p_fund_id uuid, p_archived boolea
 --
 
 REVOKE ALL ON FUNCTION public.set_limit(real) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean) TO authenticated;
 
 
 --
@@ -10428,6 +14951,14 @@ REVOKE ALL ON FUNCTION public.similarity_op(text, text) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.skip_recurring_period(p_id uuid, p_expected_due_on date, p_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.skip_recurring_period(p_id uuid, p_expected_due_on date, p_reason text) TO authenticated;
+
+
+--
+-- Name: FUNCTION start_operator(p_name text, p_kind text, p_company_number text, p_redress_scheme text, p_redress_number text, p_document_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.start_operator(p_name text, p_kind text, p_company_number text, p_redress_scheme text, p_redress_number text, p_document_id uuid, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.start_operator(p_name text, p_kind text, p_company_number text, p_redress_scheme text, p_redress_number text, p_document_id uuid, p_request_id uuid) TO authenticated;
 
 
 --
@@ -10575,6 +15106,14 @@ GRANT ALL ON FUNCTION public.void_expense(p_expense_id uuid, p_expected_version 
 
 REVOKE ALL ON FUNCTION public.void_fund_contribution(p_contribution_id uuid, p_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.void_fund_contribution(p_contribution_id uuid, p_reason text) TO authenticated;
+
+
+--
+-- Name: FUNCTION withdraw_operator_staff_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.withdraw_operator_staff_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.withdraw_operator_staff_invite(p_invite_id uuid) TO authenticated;
 
 
 --

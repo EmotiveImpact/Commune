@@ -28,6 +28,8 @@ export type Commune = {
   stayAddress?: string | null;
   /** The commune's WhatsApp group invite link, or "" (0045). */
   chatLink?: string;
+  /** The landlord or letting agent who pays for it, if one does (0057). */
+  landlord?: string | null;
 };
 
 export type Member = { userId: string; name: string; email?: string; role: MemberRole; active?: boolean };
@@ -103,7 +105,11 @@ export type ReminderTarget = {
 export type Notification = {
   id: string;
   kind: "nudge" | "chase" | "receipt-reversed" | "expense-corrected" | "expense-voided"
-    | "payment-reported" | "payment-confirmed" | "payment-declined";
+    | "payment-reported" | "payment-confirmed" | "payment-declined"
+    /** About the reader's own plan (0055): `title` and `detail` say it all. */
+    | "trial-ending" | "commune-pausing"
+    /** From the landlord who pays for the commune (0057, 0058): the same. */
+    | "home-covered" | "home-ending" | "home-notice" | "home-visit" | "home-repair" | "home-certificate" | "home-pack";
   sourceId: string;
   amountMinor: number | null;
   communeId: string;

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { PressScale } from "./motion";
-import { Image, RefreshControl, StyleSheet, View, type ScrollViewProps } from "react-native";
+import { ActivityIndicator, Image, RefreshControl, StyleSheet, View, type ScrollViewProps } from "react-native";
 import { Text } from "./text";
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,26 +25,30 @@ import { FEATURES } from "../lib/features";
  * beside the scrolling Body, never inside it: it starts clear, stays where it
  * is, and turns solid as the photo moves up behind it.
  */
-export function TopBar({ title, children, over }: { title?: string; children?: ReactNode; over?: SharedValue<number> }) {
+export function TopBar({ title, children, over, side }: {
+  title?: string; children?: ReactNode; over?: SharedValue<number>;
+  /** The landlord's side of the app: its name beside the wordmark, where the residents’ side has its search, and its own notifications. */
+  side?: { name: string; unread: boolean; onBell(): void };
+}) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const menu = useMenu();
   const router = useRouter();
   const { snapshots, joinWaiting } = useApp();
   // Someone waiting to join counts as new until an admin decides.
-  const unread = joinWaiting.length > 0 || snapshots.some((snapshot) => snapshot.notifications.some((item) => !item.readAt && (FEATURES.funds || item.kind !== "chase")));
+  const unread = side ? side.unread : joinWaiting.length > 0 || snapshots.some((snapshot) => snapshot.notifications.some((item) => !item.readAt && (FEATURES.funds || item.kind !== "chase")));
   const [searching, setSearching] = useState(false);
   return <View style={[{ paddingTop: insets.top }, over ? { position: "absolute", top: 0, left: 0, right: 0, zIndex: 3 } : { backgroundColor: c.frame }]}>
     {over ? <PhotoTop scrollY={over} /> : null}
     <View style={{ height: BAR_HEIGHT, flexDirection: "row", alignItems: "center", paddingLeft: 20, paddingRight: 8, gap: 4 }}>
       <Text accessibilityRole="header" accessibilityLabel={title ? `Commune, ${title}` : "Commune, Home"} style={{ color: c.onFrame, fontSize: 25, fontFamily: "CommuneWordmark25", letterSpacing: -1.4 }}>commune.</Text>
-      <View style={{ flex: 1 }} />
-      <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Search" hitSlop={4}
+      <View style={{ flex: 1, minWidth: 0 }}>{side ? <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 13, lineHeight: 18, fontWeight: "500", marginLeft: 6, marginTop: 5 }}>{side.name}</Text> : null}</View>
+      {side ? null : <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Search" hitSlop={4}
         onPress={() => setSearching(true)} style={({ pressed }) => ({ width: 46, height: 46, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
         <Search size={22} color={c.onFrame} strokeWidth={1.7} />
-      </PressScale>
+      </PressScale>}
       <PressScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel={unread ? "Notifications, something new" : "Notifications"} hitSlop={4}
-        onPress={() => router.push("/notifications")} style={({ pressed }) => ({ width: 46, height: 46, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+        onPress={() => (side ? side.onBell() : router.push("/notifications"))} style={({ pressed }) => ({ width: 46, height: 46, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
         <Bell size={22} color={c.onFrame} strokeWidth={1.7} />
         {unread ? <View style={{ position: "absolute", top: 10, right: 11, width: 9, height: 9, borderRadius: 5, backgroundColor: c.dot, borderWidth: 2, borderColor: c.frame }} /> : null}
       </PressScale>
@@ -91,6 +95,15 @@ function OfflineStrip() {
 }
 
 export { BAR_HEIGHT };
+
+/** The wordmark while an account opens. */
+export function Splash() {
+  const { c } = useTheme();
+  return <View style={{ flex: 1, backgroundColor: c.frame, alignItems: "center", justifyContent: "center", gap: 16 }}>
+    <Text style={{ color: c.onFrame, fontSize: 34, fontFamily: "CommuneWordmark36", letterSpacing: -2 }}>commune.</Text>
+    <ActivityIndicator color={c.onFrame} />
+  </View>;
+}
 
 /**
  * The top bar on inner screens (Notifications, Settings and the rest): the

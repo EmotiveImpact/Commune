@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { covers, fits, offeringFor, parseCommunePlan, parseHostRecord, planFromEntitlements, planSummary, trialDayOf, dayMonth } from "../src/lib/plans";
+import { covers, fits, offeringFor, parseCommunePlan, parseHostRecord, pausedNotice, planFromEntitlements, planSummary, trialDayOf, dayMonth } from "../src/lib/plans";
 
 const ent = (identifier: string, over: Record<string, unknown> = {}) => ({
   identifier, isActive: true, willRenew: true, periodType: "NORMAL", expirationDate: "2027-01-21T10:00:00Z", store: "APP_STORE", billingIssueDetectedAt: null, ...over,
@@ -50,12 +50,25 @@ describe("one free week per host", () => {
       .toEqual({ plan: "pro", status: "trial", endsOn: "2026-12-28", trialUsed: true });
     expect(parseHostRecord(null)).toEqual({ plan: null, status: "none", endsOn: null, trialUsed: false });
     expect(parseCommunePlan({ hostName: "Maya", youAreHost: false, plan: "standard", status: "active", covered: true, people: 4, peopleLimit: 8 }))
-      .toMatchObject({ hostName: "Maya", covered: true, people: 4, peopleLimit: 8 });
+      .toMatchObject({ hostName: "Maya", covered: true, people: 4, peopleUsed: null, peopleLimit: 8 });
+    expect(parseCommunePlan({ hostName: "Maya", youAreHost: true, plan: "pro", status: "active", covered: true, people: 4, peopleUsed: 11, peopleLimit: 30 }))
+      .toMatchObject({ people: 4, peopleUsed: 11, peopleLimit: 30 });
+  });
+  it("says why a commune is paused, and who can start it again", () => {
+    const plan = (over: Record<string, unknown>) => parseCommunePlan({ hostName: "Maya", youAreHost: true, plan: "standard", status: "lapsed", covered: false, ...over });
+    for (const paused of [null, undefined, "later"]) expect(pausedNotice(plan({ paused }))).toBeNull();
+    expect(pausedNotice(plan({ paused: "not_started" }))?.title).toBe("Pick a plan to get started");
+    expect(pausedNotice(plan({ paused: "ended" }))?.title).toBe("Your plan has ended");
+    expect(pausedNotice(plan({ paused: "over" }))?.line).toContain("covers 1 commune,");
+    expect(pausedNotice(plan({ paused: "ended", youAreHost: false }))?.line).toContain("Maya can start it again");
   });
   it("knows what each plan holds", () => {
     expect(fits("standard", { communes: 1, people: 8 })).toBe(true);
     expect(fits("standard", { people: 9 })).toBe(false);
-    expect(fits("pro", { communes: 3, people: 15 })).toBe(true);
+    expect(fits("pro", { communes: 3, people: 30 })).toBe(true);
+    expect(fits("pro", { communes: 3, people: 31 })).toBe(false);
+    expect(fits("collective", { communes: 5, people: 100 })).toBe(true);
+    expect(fits("collective", { communes: 6 })).toBe(false);
     expect(fits(null, { people: 1 })).toBe(false);
   });
 });

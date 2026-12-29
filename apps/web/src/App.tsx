@@ -17,6 +17,10 @@ import { usePageTitle } from "./shell/pageTitle";
 
 // The signed-in app, so that the sign-in pages do not download every screen.
 const ProductShell = lazyComponent(() => import("./shell/ProductShell").then((m) => m.ProductShell));
+// One repair, for a plumber with a landlord’s link.
+const JobPage = lazyComponent(() => import("./operators/JobPage").then((m) => m.JobPage));
+// The account of a landlord or letting agent, which few people ever open.
+const OperatorApp = lazyComponent(() => import("./operators/OperatorApp").then((m) => m.OperatorApp));
 
 // Sign-in comes first: the form stands wherever an account is needed and none
 // is known, from the first moment, while the session is still being checked.
@@ -88,6 +92,9 @@ const Pages = memo(function Pages() {
         <PageTitle title="Join a commune" />
         <JoinCodePage />
       </Route>
+      <Route path="/job/:token">
+        {(params) => <><PageTitle title="A repair" /><Suspense fallback={null}><JobPage key={params.token} token={params.token} /></Suspense></>}
+      </Route>
       <Route path="/privacy">
         <PageTitle title="Privacy" />
         <PrivacyPage />
@@ -95,6 +102,9 @@ const Pages = memo(function Pages() {
       <Route path="/terms">
         <PageTitle title="Terms of use" />
         <TermsPage />
+      </Route>
+      <Route path="/operators/*?">
+        <AuthenticatedOnly><Suspense fallback={null}><OperatorApp /></Suspense></AuthenticatedOnly>
       </Route>
       <Route path="/onboard">
         <PageTitle title="Name your commune" />

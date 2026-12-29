@@ -60,7 +60,9 @@ function Plans() {
   const day = trialDayOf(state, today);
   const store = STORE_NAME[state.store ?? "app_store"];
   const offer = offerFor(billing.offers, picked);
-  const coveredBySomeone = covering && !covering.youAreHost && covering.covered && !has;
+  // The landlord who pays for the commune on screen, if one does.
+  const payer = has ? null : covering?.paidBy;
+  const coveredBySomeone = payer || (covering && !covering.youAreHost && covering.covered && !has);
 
   async function buy(plan: PlanId) {
     const o = offerFor(billing.offers, plan);
@@ -99,8 +101,8 @@ function Plans() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Users size={17} color={c.onSettled} /></View>
             <View style={{ flex: 1 }}>
-              <T kind="strong">{`Covered by ${covering!.hostName}`}</T>
-              <T kind="label" muted>{`${commune?.name ?? "This commune"} is on ${covering!.hostName}’s ${covering!.plan ? planById(covering!.plan).name : ""} plan. You pay nothing.`}</T>
+              <T kind="strong">{payer ? `${payer.name} pays` : `Covered by ${covering!.hostName}`}</T>
+              <T kind="label" muted>{payer ? `${payer.name} pays for ${commune?.name ?? "this commune"}${payer.endsOn ? ` until ${dayMonth(payer.endsOn)}` : ""}. Nothing to pay from you.` : `${commune?.name ?? "This commune"} is on ${covering!.hostName}’s ${covering!.plan ? planById(covering!.plan).name : ""} plan. You pay nothing.`}</T>
             </View>
           </View>
         </Panel></Rise> : null}
@@ -137,7 +139,7 @@ function Plans() {
                 accessibilityLabel={`${p.name}, ${o.price} a month. ${p.lead}${current ? " Your plan." : ""}`}
                 onPress={() => { tap("select"); if (has) { if (!current) void buy(p.id); } else setPicked(p.id); }}
                 title={p.name}
-                meta={<T kind="label" muted>{`${p.communes} commune${p.communes === 1 ? "" : "s"} · ${p.people} people`}</T>}
+                meta={<T kind="label" muted>{p.communes === 1 ? `1 commune · ${p.people} people` : `${p.communes} communes\n${p.people} people shared`}</T>}
                 right={<View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <T kind="amount">{o.price}<T kind="note" muted>{" /month"}</T></T>
                   <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 6 : 1.5, borderColor: on ? c.action : c.outline }} />

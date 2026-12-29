@@ -1,9 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { changePassword, codeSignIn, createAccount, getUser, login, logout, logoutOthers, rename, setSessionCookie, type User } from "./auth.js";
 import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
+import { billingConfig, operatorBilling } from "../../reminder-worker/src/operatorBilling.js";
+import { eraseHomeFiles, type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
+import { jobPath, repairJob } from "../../reminder-worker/src/repairJobs.js";
 import { invitationEmailSetting } from "./invitation-email.js";
 
 const host = "127.0.0.1";
@@ -344,6 +350,7 @@ route("POST", /^\/api\/auth\/logout$/, async (req, res) => {
 // place in the others, everything that is only about them, and the sign-in.
 route("DELETE", /^\/api\/auth\/account$/, async (req, res) => {
   await userAction(req, async (client) => client.query("SELECT public.delete_my_account()"));
+  await eraseHomeFiles(pool, folderStore);
   setSessionCookie(res, null);
   send(res, { ok: true });
 });
@@ -1175,6 +1182,80 @@ route("POST", /^\/api\/client-reports$/, async (req, res) => {
       words(input.stack), figure(input.lcpMs, "lcpMs"), figure(input.inpMs, "inpMs"), figure(input.cls, "cls")]));
   send(res, { stored: result.rows[0].stored });
 });
+
+// Operators, and what passes between them and the homes they pay for (0057 to
+// 0059). The hosted app calls these functions through Neon's Data API by name;
+// this stands in for it, for these functions only. The database checks every
+// value, and the caller is only ever the signed-in session.
+const OPERATOR_FUNCTIONS = new Set([
+  "start_operator", "operator_checks", "decide_operator", "invite_operator_staff", "withdraw_operator_staff_invite",
+  "answer_operator_staff_invite", "change_operator_staff", "mark_operator_seen", "add_operator_homes", "remove_operator_home",
+  "invite_to_homes", "change_operator_home", "move_operator_home", "operator_account", "my_home_invites",
+  "answer_home_invite", "my_home", "set_lives_here", "leave_landlord", "landlord_of_link",
+  "new_home_file", "send_home_repair", "change_home_repair", "answer_home_repair", "ask_home_visit",
+  "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
+  "operator_work", "my_home_work", "operator_billing", "keep_phone", "forget_phone",
+  "pass_home_repair", "end_repair_job",
+]);
+route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
+  const name = match[1];
+  if (!OPERATOR_FUNCTIONS.has(name)) throw new ApiError(404, "Not found");
+  const input = Object.entries(await body(req));
+  if (!input.every(([key]) => /^p_[a-z_]{1,40}$/.test(key))) throw new ApiError(400, "Invalid arguments");
+  const result = await userAction(req, (client) => client.query(
+    `SELECT public.${name}(${input.map(([key], index) => `${key} => $${index + 1}`).join(", ")}) AS value`,
+    input.map(([, value]) => value !== null && typeof value === "object" && !(Array.isArray(value) && value.every((item) => typeof item === "string"))
+      ? JSON.stringify(value) : value)));
+  // void comes back as an empty string.
+  send(res, { value: result.rows[0].value === "" ? null : result.rows[0].value });
+});
+
+// The billing page's two buttons: the email worker's own code. Without test keys
+// for Stripe in the environment it says payments haven't opened.
+route("POST", /^\/api\/operators\/billing$/, async (req, res) => {
+  const user = await actor(req);
+  const input = JSON.stringify(await body(req));
+  const answer = await operatorBilling(pool, billingConfig(process.env), user.id, new Request(`http://${host}`, { method: "POST", body: input }), {});
+  send(res, await answer.json(), answer.status);
+});
+
+// Their photos and documents: the email worker's own code, with a folder on
+// this machine standing in for the private bucket. Emptied by the system.
+const filesFolder = join(tmpdir(), `commune-home-files-${port}`);
+const folderStore: FileStore = {
+  get: async (key) => readFile(join(filesFolder, key)).then((bytes) => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer }), () => null),
+  delete: (key) => rm(join(filesFolder, key), { force: true }),
+  put: async (key, value) => { await mkdir(filesFolder, { recursive: true, mode: 0o700 }); await writeFile(join(filesFolder, key), value, { mode: 0o600 }); },
+};
+for (const method of ["GET", "PUT"]) {
+  route(method, /^\/api(\/files\/[0-9a-f-]{36})$/, async (req, res, match) => {
+    const user = await actor(req);
+    const id = fileId(match[1]);
+    if (!id) throw new ApiError(404, "File not found");
+    const parts: Buffer[] = [];
+    let size = 0;
+    if (method === "PUT") for await (const chunk of req as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > 10 * 1024 * 1024) throw new ApiError(413, "That file is too big");
+      parts.push(chunk);
+    }
+    const answer = await homeFile(pool, folderStore, new Request(`http://${host}${match[1]}`, { method, ...(method === "PUT" ? { body: new Uint8Array(Buffer.concat(parts)) } : {}) }), id, user.id, {});
+    res.writeHead(answer.status, Object.fromEntries(answer.headers));
+    res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+}
+
+// A repair a landlord has passed on, for whoever holds its link: the email
+// worker's own code. Nobody is signed in.
+for (const method of ["GET", "POST"]) {
+  route(method, /^\/api(\/jobs\/[0-9a-f]{64}(?:\/photo)?)$/, async (req, res, match) => {
+    const job = jobPath(match[1]);
+    if (!job) throw new ApiError(404, "Not found");
+    const { response } = await repairJob(pool, folderStore, new Request(`http://${host}${match[1]}`, { method, ...(method === "POST" ? { body: JSON.stringify(await body(req)) } : {}) }), job, {});
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(Buffer.from(await response.arrayBuffer()));
+  });
+}
 
 function normalizedError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

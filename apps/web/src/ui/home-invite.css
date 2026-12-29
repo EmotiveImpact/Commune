@@ -1,0 +1,16 @@
+/* A landlord's invitation: the line on Home, and the whole of it on Your home. */
+@layer screens {
+  .c-home-invited { display: flex; align-items: center; gap: 16px; padding: 14px 16px; }
+  .c-home-invited > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .c-home-invited h2 { margin: 0; font: 600 15px/20px var(--font); color: var(--r-ink); }
+  .c-home-invited p { margin: 0; font: 400 13px/18px var(--font); color: var(--r-ink-2); }
+  .c-home-invite { display: grid; gap: 16px; padding: 22px 20px; }
+  .c-home-invite > h2 { margin: 0; font: 600 21px/28px var(--font); letter-spacing: -0.015em; }
+  .c-home-invite h3 { margin: 0; font: 600 13px/18px var(--font); }
+  .c-home-invite-for { margin: -8px 0 0; font: 400 15px/22px var(--font); color: var(--r-ink-2); }
+  .c-home-invite-sees { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 28px; }
+  .c-home-invite-sees ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 0 0 0 18px; font: 400 14px/20px var(--font); color: var(--r-ink-2); }
+  .c-home-invite form { display: grid; gap: 16px; }
+  .c-home-invite-people { display: grid; gap: 8px; }
+  .c-home-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+}

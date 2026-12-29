@@ -40,6 +40,8 @@ export type Commune = {
   changeMark?: string;
   /** The reader's unread notices in this commune (0039), for the bell across communes. */
   unreadNotices?: number;
+  /** The landlord or letting agent who pays for it (0057), if one does. In the list of communes only. */
+  landlord?: string;
   /** In a snapshot: what the database says keeps the currency as it is (0035). */
   currencyLockedBy?: CurrencyLock[];
 };
@@ -243,7 +245,11 @@ export type Notification = {
    * changes someone else made to the reader's own pledge (sourceId is the pledge).
    */
   kind: "nudge" | "chase" | "receipt-reversed" | "expense-corrected" | "expense-voided"
-    | "payment-reported" | "payment-confirmed" | "payment-declined" | "pledge-changed" | "pledge-cancelled";
+    | "payment-reported" | "payment-confirmed" | "payment-declined" | "pledge-changed" | "pledge-cancelled"
+    /** About the reader's own plan (0055): `title` and `detail` say it all. */
+    | "trial-ending" | "commune-pausing"
+    /** From the landlord who pays for the commune (0057, 0058): the same. */
+    | "home-covered" | "home-ending" | "home-notice" | "home-visit" | "home-repair" | "home-certificate" | "home-pack";
   sourceId: string;
   amountMinor: number | null;
   communeId: string;

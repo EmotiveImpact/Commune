@@ -48,6 +48,9 @@
 .c-commune-form .a-field label { font: 600 13px/18px var(--font); color: var(--r-ink); }
 .c-commune-form .a-field-limit { display: none; }
 .c-commune-photo .r-note { padding: 0; }
+/* The plan card is a panel with its own inside, unlike a list of rows. */
+.r-panel.a-plan { padding: 16px; }
+.r-panel.a-plan > :is(.r-kicker, .r-note) { padding: 0; }
 @media (max-width: 560px) {
   .c-set-pick { width: 168px; height: 38px; }
 }

@@ -83,14 +83,17 @@ function serverCompletes() {
   return { id: "occurrence-1", duplicate: false, date: next, assignee: "Housemate Two", status: "open" };
 }
 
+/** What was sent to be saved. Asking whether this person has a landlord account saves nothing. */
+const saves = () => vi.mocked(post).mock.calls.filter(([path]) => path !== "/operators/call/my_home_invites");
+
 describe("task completion, undo and occurrence history", () => {
   it("sends a completion command and reports the rotation the server saved", async () => {
     vi.mocked(post).mockImplementation(async () => serverCompletes());
     mount("/operations");
     const trigger = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(trigger); });
-    expect(vi.mocked(post)).toHaveBeenCalledTimes(1);
-    const [path, body] = vi.mocked(post).mock.calls[0];
+    expect(saves()).toHaveLength(1);
+    const [path, body] = saves()[0];
     expect(path).toBe("/operations/task-1/occurrences");
     expect(body).toMatchObject({ action: "completed", expectedDate: rota.date, today });
     expect((body as { requestId: string }).requestId).toMatch(/^[0-9a-f-]{36}$/);
@@ -113,7 +116,7 @@ describe("task completion, undo and occurrence history", () => {
     const trigger = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(trigger); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Undo" })); });
-    expect(vi.mocked(post).mock.calls.map(([path]) => path)).toEqual(["/operations/task-1/occurrences", "/occurrences/occurrence-1/undo"]);
+    expect(saves().map(([path]) => path)).toEqual(["/operations/task-1/occurrences", "/occurrences/occurrence-1/undo"]);
     expect(toastRegion().textContent).toContain("Undone. The task is back as it was.");
     expect(app.operations[0]).toMatchObject({ date: rota.date, assignee: user.name, undoOccurrenceId: null });
     expect(await screen.findByRole("button", { name: "Mark Put the bins out done" })).toBeTruthy();
@@ -166,14 +169,14 @@ describe("task completion, undo and occurrence history", () => {
     act(() => app.go("operation", { operation: "task-1" }));
     const windowFrame = await screen.findByRole("dialog", { name: "Put the bins out" });
     await act(async () => { fireEvent.click(within(windowFrame).getByRole("button", { name: "Mark open" })); });
-    expect(vi.mocked(post).mock.calls[0][0]).toBe("/occurrences/occurrence-9/undo");
+    expect(saves()[0][0]).toBe("/occurrences/occurrence-9/undo");
 
     current.operations = [{ ...done, undoOccurrenceId: null }];
     await act(async () => { await app.refresh(); });
     vi.mocked(post).mockClear();
     await act(async () => { fireEvent.click(within(windowFrame).getByRole("button", { name: "Mark open" })); });
-    expect(vi.mocked(post).mock.calls[0][0]).toBe("/operations/task-1/occurrences");
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ action: "reopened", expectedDate: today });
+    expect(saves()[0][0]).toBe("/operations/task-1/occurrences");
+    expect(saves()[0][1]).toMatchObject({ action: "reopened", expectedDate: today });
   });
 
   it("skips a repeating task as a recorded, undoable action", async () => {
@@ -184,7 +187,7 @@ describe("task completion, undo and occurrence history", () => {
     fireEvent.click(within(windowFrame).getByRole("button", { name: "Skip a week" }));
     const panel = windowFrame.querySelector<HTMLElement>(".operation-panel")!;
     await act(async () => { fireEvent.click(within(panel).getByRole("button", { name: "Skip a week" })); });
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ action: "skipped", expectedDate: rota.date });
+    expect(saves()[0][1]).toMatchObject({ action: "skipped", expectedDate: rota.date });
     expect(within(windowFrame).getByRole("status").textContent).toBe("Moved on a week. You can undo this in History.");
   });
 });
@@ -287,7 +290,7 @@ describe("handing over a turn and skip reasons", () => {
     fireEvent.change(within(windowFrame).getByLabelText("Hand to"), { target: { value: "user-2" } });
     fireEvent.change(within(windowFrame).getByLabelText("Reason (optional)"), { target: { value: "  Away this weekend " } });
     await act(async () => { fireEvent.click(confirm); });
-    const [path, body] = vi.mocked(post).mock.calls[0];
+    const [path, body] = saves()[0];
     expect(path).toBe("/operations/task-1/handovers");
     expect(body).toMatchObject({ toMemberId: "user-2", expectedDate: rota.date, expectedAssigneeId: user.id, today, reason: "Away this weekend" });
     expect((body as { requestId: string }).requestId).toMatch(/^[0-9a-f-]{36}$/);
@@ -302,11 +305,11 @@ describe("handing over a turn and skip reasons", () => {
     vi.mocked(post).mockResolvedValue({ id: "occurrence-4", duplicate: false, date: addDays(today, 7), assignee: user.name, status: "open" });
     const windowFrame = await openTask();
     await act(async () => { fireEvent.click(within(windowFrame).getByRole("button", { name: "Skip a week" })); });
-    expect(vi.mocked(post)).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     fireEvent.change(within(windowFrame).getByLabelText("Reason (optional)"), { target: { value: "Bins not collected" } });
     const panel = windowFrame.querySelector<HTMLElement>(".operation-panel")!;
     await act(async () => { fireEvent.click(within(panel).getByRole("button", { name: "Skip a week" })); });
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ action: "skipped", expectedDate: rota.date, reason: "Bins not collected" });
+    expect(saves()[0][1]).toMatchObject({ action: "skipped", expectedDate: rota.date, reason: "Bins not collected" });
   });
 
   it("keeps a cover out of the rotation when the task is edited", async () => {
@@ -360,7 +363,7 @@ describe("the chores list", () => {
     await act(async () => { fireEvent.click(first); });
     expect([first.disabled, first.getAttribute("aria-busy")]).toEqual([true, "true"]);
     fireEvent.click(first);
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(saves()).toHaveLength(1);
     expect((screen.getByRole("button", { name: "Mark Put the bins out done" }) as HTMLButtonElement).disabled).toBe(false);
     await act(async () => { finish({ id: "occurrence-1", duplicate: false, date: today, assignee: user.name, status: "done" }); });
     expect(first.disabled).toBe(false);
@@ -372,7 +375,7 @@ describe("the chores list", () => {
     mount("/operations");
     const take = await screen.findByRole("button", { name: "I’ll do Clear the gutters" });
     await act(async () => { fireEvent.click(take); });
-    expect(vi.mocked(post).mock.calls[0]).toEqual(["/operations/task-c/handovers", expect.objectContaining({ toMemberId: user.id })]);
+    expect(saves()[0]).toEqual(["/operations/task-c/handovers", expect.objectContaining({ toMemberId: user.id })]);
     expect(toastRegion().textContent).toContain("Clear the gutters is yours now.");
   });
 
@@ -408,7 +411,7 @@ describe("adding, editing and removing tasks as commands", () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add chore" })); });
     expect(within(dialog).getByRole("alert").textContent).toBe(UNCERTAIN_RETRY_SAFE);
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Add chore" })); });
-    const bodies = vi.mocked(post).mock.calls.map(([, body]) => body as Record<string, unknown>);
+    const bodies = saves().map(([, body]) => body as Record<string, unknown>);
     expect(bodies).toHaveLength(2);
     expect(bodies[0].requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(bodies[1].requestId).toBe(bodies[0].requestId);

@@ -1,4 +1,4 @@
--- Deleting an account (0056). Run only in an empty disposable local DB built
+-- Deleting an account (0056, and 0061 for landlords). Run only in an empty disposable local DB built
 -- from infra/neon/tests/local_auth_stub.sql and every migration. The sign-in
 -- tables are given Managed Auth's shape first. Everything is rolled back.
 --
@@ -171,6 +171,86 @@ BEGIN
 END;
 $$;
 
+-- Landlords. Her namesake's firm, Elm, pays for the shared home and for the
+-- commune she is alone in. She runs Maple with Ama and Bea. Cal runs Oak alone
+-- and Dee runs Ash, which has a bill.
+DO $$
+DECLARE p people%ROWTYPE; v_elm uuid; v_maple uuid; v_oak uuid; v_ash uuid; v_home uuid; v_stay uuid; v_other uuid; v_file uuid; v_id uuid;
+  v_bea text := '55555555-5555-4555-8555-555555555555'; v_cal text := '66666666-6666-4666-8666-666666666666'; v_dee text := '77777777-7777-4777-8777-777777777777';
+BEGIN
+  SELECT * INTO p FROM people;
+  INSERT INTO neon_auth."user" (id, name, email, "emailVerified") VALUES (v_bea::uuid, 'Bea Hill', 'bea@delete.test', true),
+    (v_cal::uuid, 'Cal Reed', 'cal@delete.test', true), (v_dee::uuid, 'Dee Shaw', 'dee@delete.test', true);
+  INSERT INTO commune_private.operators (name, kind, status, created_by) VALUES ('Elm Lettings', 'agent', 'approved', p.twin) RETURNING id INTO v_elm;
+  INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_elm, p.twin, 'owner');
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at, used_at) VALUES ('document', 'application/pdf', 9, p.maya, now(), now()) RETURNING id INTO v_file;
+  INSERT INTO made VALUES ('her passport', v_file);
+  INSERT INTO commune_private.operators (name, kind, status, created_by, document_id) VALUES ('Maple Housing', 'landlord', 'approved', p.maya, v_file) RETURNING id INTO v_maple;
+  INSERT INTO commune_private.operator_staff (operator_id, user_id, role, joined_at) VALUES (v_maple, p.maya, 'owner', now()),
+    (v_maple, p.ama, 'repairs', now() + interval '2 days'), (v_maple, v_bea, 'homes', now() + interval '1 day');
+  INSERT INTO made VALUES ('elm', v_elm), ('maple', v_maple);
+
+  -- The two homes Elm pays for, and what she did in one of them.
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_elm, 'E-1', 'Elm') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, status, email, invited_by, answered_at, answered_by, commune_id)
+    SELECT v_home, 'yes', 'old-maya@delete.test', p.twin, now(), p.maya, id FROM made WHERE what = 'home' RETURNING id INTO v_stay;
+  INSERT INTO made VALUES ('stay', v_stay);
+  INSERT INTO commune_private.home_not_residents (tenancy_id, user_id, marked_by) VALUES (v_stay, p.maya, p.maya), (v_stay, p.theo, p.maya);
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at, used_at) VALUES ('repair', 'image/jpeg', 9, p.maya, now(), now()) RETURNING id INTO v_file;
+  INSERT INTO made VALUES ('repair photo', v_file);
+  INSERT INTO commune_private.home_repairs (home_id, tenancy_id, title, file_id, sent_by) VALUES (v_home, v_stay, 'Cold radiator', v_file, p.maya);
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_elm, 'E-2', 'Elm') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, status, email, invited_by, answered_at, answered_by, commune_id)
+    SELECT v_home, 'yes', 'maya@delete.test', p.twin, now(), p.maya, id FROM made WHERE what = 'alone' RETURNING id INTO v_stay;
+  INSERT INTO made VALUES ('stay alone', v_stay);
+  -- One she has not answered, and Elm's invitation to its team.
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_elm, 'E-3', 'Elm') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, email, invited_by) VALUES (v_home, 'maya@delete.test', p.twin) RETURNING id INTO v_stay;
+  INSERT INTO made VALUES ('unanswered', v_stay);
+  INSERT INTO commune_private.operator_staff_invites (operator_id, email, role, invited_by) VALUES (v_elm, 'maya@delete.test', 'homes', p.twin);
+  INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, email, queued_by) VALUES ('home_invite', v_elm, v_stay, 'maya@delete.test', p.twin);
+  PERFORM commune_private.operator_note(v_elm, p.twin, 'staff_invited', NULL, 'maya@delete.test');
+
+  -- What she did for Maple.
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_maple, 'M-1', 'Maple') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, email, invited_by) VALUES (v_home, 'someone@delete.test', p.maya) RETURNING id INTO v_other;
+  INSERT INTO made VALUES ('sent by maya', v_other);
+  INSERT INTO commune_private.operator_emails (kind, operator_id, subject_id, email, queued_by) VALUES ('home_invite', v_maple, v_other, 'someone@delete.test', p.maya);
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by) VALUES ('decided', v_maple, p.maya, p.twin);
+  INSERT INTO commune_private.operator_staff_invites (operator_id, email, role, invited_by) VALUES (v_maple, 'new@delete.test', 'homes', p.maya);
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at) VALUES ('certificate', 'application/pdf', 9, p.maya, now()) RETURNING id INTO v_id;
+  INSERT INTO made VALUES ('never used', v_id);
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at, used_at) VALUES ('certificate', 'application/pdf', 9, p.maya, now(), now()) RETURNING id INTO v_id;
+  INSERT INTO commune_private.home_certificates (home_id, kind, checked_on, due_on, file_id, added_by) VALUES (v_home, 'gas', current_date, current_date + 365, v_id, p.maya);
+  INSERT INTO commune_private.home_notices (operator_id, title, body, sent_by) VALUES (v_maple, 'Lift', 'Being serviced on Monday', p.maya);
+  INSERT INTO commune_private.operator_commands (actor, request_id, command, result) VALUES (p.maya, gen_random_uuid(), 'staff', '{}');
+  PERFORM commune_private.operator_note(v_maple, p.maya, 'staff_joined');
+  PERFORM commune_private.operator_note(v_maple, v_bea, 'staff_changed', NULL, 'Maya (Lee)');
+  INSERT INTO commune_private.phones (token, user_id, platform, kinds) VALUES ('ExponentPushToken[mayamayamaya]', p.maya, 'ios', '{home}'), ('ExponentPushToken[theotheotheo]', p.theo, 'ios', '{home}');
+  INSERT INTO commune_private.phone_alerts (token, title, body, opens, queued_by) VALUES ('ExponentPushToken[mayamayamaya]', 'a', 'b', '/', p.theo), ('ExponentPushToken[theotheotheo]', 'a', 'b', '/', p.maya);
+  INSERT INTO commune_private.plan_notices (user_id, kind, due_at) VALUES (p.maya, 'trial_ending', now());
+  INSERT INTO commune_private.approvers (user_id) VALUES (p.maya);
+
+  -- Oak pays for a home where Theo is, and has never had a bill. Ash has.
+  INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at, used_at) VALUES ('document', 'application/pdf', 9, v_cal, now(), now()) RETURNING id INTO v_file;
+  INSERT INTO commune_private.operators (name, kind, status, created_by, document_id, company_number, redress_scheme, redress_number)
+    VALUES ('Cal Reed Homes', 'landlord', 'approved', v_cal, v_file, '01234567', 'tpo', 'R123') RETURNING id INTO v_oak;
+  INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_oak, v_cal, 'owner');
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_oak, 'O-1', 'Oak') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, status, email, invited_by, answered_at, answered_by, commune_id)
+    SELECT v_home, 'yes', 'theo@delete.test', v_cal, now(), p.theo, id FROM made WHERE what = 'past';
+  INSERT INTO commune_private.operator_homes (operator_id, reference, building) VALUES (v_oak, 'O-2', 'Oak') RETURNING id INTO v_home;
+  INSERT INTO commune_private.home_tenancies (home_id, email, invited_by) VALUES (v_home, 'someone@delete.test', v_cal);
+  INSERT INTO commune_private.operator_payers (operator_id, customer_id, card_brand, card_last4) VALUES (v_oak, 'cus_oak1', 'Visa', '4242');
+  PERFORM commune_private.operator_note(v_oak, v_cal, 'payment_card', NULL, 'Visa ending 4242');
+  INSERT INTO commune_private.operators (name, kind, status, created_by, company_number) VALUES ('Dee Shaw Lettings', 'company', 'approved', v_dee, '07654321') RETURNING id INTO v_ash;
+  INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_ash, v_dee, 'owner');
+  INSERT INTO commune_private.operator_bills (operator_id, month, homes, lines, total_minor) VALUES (v_ash, date_trunc('month', current_date)::date, 1, '[]', 100);
+  INSERT INTO commune_private.operator_payers (operator_id, customer_id) VALUES (v_ash, 'cus_ash1');
+  INSERT INTO made VALUES ('oak', v_oak), ('ash', v_ash), ('cal passport', v_file);
+END;
+$$;
+
 -- What everyone's money looked like before. None of it may change.
 CREATE FUNCTION pg_temp.money() RETURNS TABLE (what text, record jsonb) LANGUAGE sql AS $$
   WITH bills AS (SELECT e.* FROM public.expenses e WHERE e.commune_id = (SELECT id FROM made WHERE made.what = 'home')),
@@ -209,7 +289,7 @@ BEGIN
   SET CONSTRAINTS ALL DEFERRED;
 
   -- The sign-in, and only hers.
-  PERFORM pg_temp.check_that((SELECT array_agg(u.name ORDER BY u.name) FROM neon_auth."user" u) = ARRAY['Ama Boa', 'Maya (Lee)', 'Theo Marsh'], 'only her sign-in went');
+  PERFORM pg_temp.check_that((SELECT array_agg(u.name ORDER BY u.name) FROM neon_auth."user" u) = ARRAY['Ama Boa', 'Bea Hill', 'Cal Reed', 'Dee Shaw', 'Maya (Lee)', 'Theo Marsh'], 'only her sign-in went');
   PERFORM pg_temp.check_that((SELECT count(*) FROM neon_auth.session) = 1 AND (SELECT count(*) FROM neon_auth.account) = 1, 'her sessions and password went');
   PERFORM pg_temp.check_that((SELECT array_agg(v.identifier ORDER BY v.identifier) FROM neon_auth.verification v)
     = ARRAY['sign-in-otp-other-maya@delete.test', 'sign-in-otp-theo@delete.test'], 'only her waiting codes went');
@@ -281,6 +361,76 @@ BEGIN
   -- Asked again with the token she still has: nothing more to do, and no error.
   PERFORM pg_temp.act_as(p.maya);
   PERFORM pg_temp.check_that(public.delete_my_account() = '{"alreadyDeleted": true, "communesDeleted": 0, "communesLeft": 0}'::jsonb, 'asking twice is safe');
+  -- That token leaves nothing new behind either.
+  BEGIN
+    PERFORM public.keep_phone('ExponentPushToken[mayamayamaya]', 'ios', '{home}');
+    RAISE EXCEPTION 'Failed: a deleted account kept a phone';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.new_home_file('document', 'application/pdf', 9);
+    RAISE EXCEPTION 'Failed: a deleted account added a file';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$$;
+
+-- Landlords, after her.
+DO $$
+DECLARE p people%ROWTYPE; v_elm uuid; v_maple uuid; r jsonb; v_bea text := '55555555-5555-4555-8555-555555555555';
+BEGIN
+  SELECT * INTO p FROM people;
+  SELECT id INTO v_elm FROM made WHERE what = 'elm';
+  SELECT id INTO v_maple FROM made WHERE what = 'maple';
+  PERFORM pg_temp.check_that((SELECT jsonb_object_agg(s.user_id, s.role) FROM commune_private.operator_staff s WHERE s.operator_id = v_maple)
+    = jsonb_build_object(v_bea, 'owner', p.ama, 'repairs'), 'the one who has been there longest owns Maple now');
+  PERFORM pg_temp.check_that((SELECT status = 'approved' AND name = 'Maple Housing' AND document_id IS NULL FROM commune_private.operators WHERE id = v_maple), 'Maple carries on without her papers');
+  PERFORM pg_temp.act_as(v_bea);
+  r := public.operator_account();
+  PERFORM pg_temp.check_that(r #>> '{me,role}' = 'owner' AND jsonb_array_length(r -> 'team') = 2 AND r -> 'teamInvites' = '[]'::jsonb, 'Bea sees a team of two and no invitation of hers');
+  PERFORM pg_temp.check_that((SELECT string_agg((l ->> 'kind') || ' ' || coalesce(l ->> 'by', '-') || ' ' || coalesce(l ->> 'detail', '-'), ', ' ORDER BY n) FROM jsonb_array_elements(r -> 'log') WITH ORDINALITY x (l, n))
+    = 'staff_owner - Bea Hill, staff_left - Former member, staff_changed Bea Hill Former member, staff_joined Former member -', 'the activity has no name of hers: ' || (r -> 'log')::text);
+  PERFORM pg_temp.check_that((SELECT status = 'invited' FROM commune_private.home_tenancies WHERE id = (SELECT id FROM made WHERE what = 'sent by maya'))
+    AND EXISTS (SELECT 1 FROM commune_private.operator_emails WHERE operator_id = v_maple AND email = 'someone@delete.test' AND status = 'pending'), 'the home she invited still can answer');
+
+  PERFORM pg_temp.check_that((SELECT status = 'yes' AND ends_on IS NULL AND email = '' FROM commune_private.home_tenancies WHERE id = (SELECT id FROM made WHERE what = 'stay')), 'the shared home is still paid for');
+  PERFORM pg_temp.check_that((SELECT status = 'ended' AND ends_on = commune_private.uk_today() AND commune_id IS NULL FROM commune_private.home_tenancies WHERE id = (SELECT id FROM made WHERE what = 'stay alone')),
+    'the home she was alone in is not');
+  PERFORM pg_temp.check_that((SELECT status = 'expired' FROM commune_private.home_tenancies WHERE id = (SELECT id FROM made WHERE what = 'unanswered')), 'the unanswered invitation ran out');
+  PERFORM pg_temp.check_that(NOT EXISTS (SELECT 1 FROM commune_private.operator_staff_invites WHERE operator_id = v_elm), 'her invitation to a team went');
+  PERFORM pg_temp.check_that((SELECT array_agg(user_id) FROM commune_private.home_not_residents) = ARRAY[p.theo], 'only her own mark went');
+  PERFORM pg_temp.check_that((SELECT count(*) FROM commune_private.home_repairs WHERE file_id = (SELECT id FROM made WHERE what = 'repair photo')) = 1, 'the repair and its photo stay');
+  PERFORM pg_temp.check_that((SELECT array_agg(f.id ORDER BY f.id) FROM commune_private.home_files_to_erase f) = (SELECT array_agg(id ORDER BY id) FROM made WHERE what IN ('her passport', 'never used'))
+    AND NOT EXISTS (SELECT 1 FROM commune_private.home_files f JOIN commune_private.home_files_to_erase e ON e.id = f.id), 'her papers and what she never used are to be erased, and nobody can open them');
+  PERFORM pg_temp.check_that((SELECT count(*) FROM commune_private.phones) = 1 AND (SELECT count(*) FROM commune_private.phone_alerts) = 1, 'her phone went, with what was waiting for it');
+END;
+$$;
+
+-- Landlords who are the only one there.
+DO $$
+DECLARE p people%ROWTYPE; r jsonb; v_oak uuid; v_ash uuid; v_past uuid;
+BEGIN
+  SELECT * INTO p FROM people;
+  SELECT id INTO v_oak FROM made WHERE what = 'oak';
+  SELECT id INTO v_ash FROM made WHERE what = 'ash';
+  SELECT id INTO v_past FROM made WHERE what = 'past';
+  PERFORM pg_temp.act_as('66666666-6666-4666-8666-666666666666');
+  r := public.delete_my_account();
+  PERFORM pg_temp.check_that(r = '{"alreadyDeleted": false, "communesDeleted": 0, "communesLeft": 0}'::jsonb, 'a landlord can go: ' || r::text);
+  PERFORM pg_temp.check_that((SELECT status = 'closed' AND name = 'Former landlord' AND company_number IS NULL AND redress_scheme IS NULL AND redress_number IS NULL AND document_id IS NULL
+    FROM commune_private.operators WHERE id = v_oak), 'Oak closed, with nothing left that says whose it was');
+  PERFORM pg_temp.check_that((SELECT array_agg(t.status || ' ' || coalesce((t.ends_on = commune_private.month_end(commune_private.uk_today()))::text, '-') ORDER BY t.status)
+    FROM commune_private.home_tenancies t JOIN commune_private.operator_homes h ON h.id = t.home_id WHERE h.operator_id = v_oak) = ARRAY['withdrawn -', 'yes true'], 'its home is covered to the end of the month');
+  PERFORM pg_temp.check_that((SELECT n.detail LIKE 'Cal Reed Homes pays until %' FROM public.notifications n WHERE n.recipient_user_id = p.theo AND n.commune_id = v_past AND n.notice_kind = 'home_ending'), 'and its people are told');
+  PERFORM pg_temp.check_that(NOT EXISTS (SELECT 1 FROM commune_private.operator_payers WHERE operator_id = v_oak) AND NOT EXISTS (SELECT 1 FROM commune_private.operator_log WHERE operator_id = v_oak)
+    AND EXISTS (SELECT 1 FROM commune_private.home_files_to_erase WHERE id = (SELECT id FROM made WHERE what = 'cal passport')), 'the card, the activity and the papers went');
+  PERFORM pg_temp.act_as('77777777-7777-4777-8777-777777777777');
+  PERFORM public.delete_my_account();
+  PERFORM pg_temp.check_that((SELECT o.status = 'closed' AND o.name = 'Dee Shaw Lettings' AND o.company_number = '07654321' AND b.status = 'open' AND b.total_minor = 100
+    FROM commune_private.operators o JOIN commune_private.operator_bills b ON b.operator_id = o.id JOIN commune_private.operator_payers y ON y.operator_id = o.id WHERE o.id = v_ash),
+    'a bill stays, with who it was made out to and what its payment is matched by');
+  PERFORM pg_temp.check_that(NOT has_function_privilege('authenticated', 'commune_private.erase_from_operators(text, text)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'commune_private.home_file_erased(uuid)', 'EXECUTE'), 'nobody can run the parts by themselves');
 END;
 $$;
 
@@ -324,7 +474,12 @@ DECLARE
     'public.operation_occurrences.next_turn_owner_id', 'public.operation_occurrences.done_by_id',
     'public.commune_announcements.author_id', 'public.commune_announcements.archived_by',
     'public.commune_invites.invited_by', 'public.commune_join_codes.created_by', 'public.commune_join_codes.revoked_by', 'public.commune_join_requests.decided_by',
-    'public.reminders.sender_user_id', 'public.notifications.actor_user_id'];
+    'public.reminders.sender_user_id', 'public.notifications.actor_user_id',
+    'commune_private.operators.created_by', 'commune_private.operators.decided_by', 'commune_private.operator_staff_invites.invited_by',
+    'commune_private.operator_log.actor', 'commune_private.home_tenancies.invited_by', 'commune_private.home_tenancies.answered_by',
+    'commune_private.home_not_residents.marked_by', 'commune_private.home_files.uploaded_by', 'commune_private.home_repairs.sent_by',
+    'commune_private.home_visits.asked_by', 'commune_private.home_notices.sent_by', 'commune_private.home_certificates.added_by',
+    'commune_private.home_packs.changed_by'];
   v_cleared text[] := ARRAY[
     'public.commune_invites.email', 'public.commune_invites.accepted_by',
     'public.invitation_email_deliveries.sender_id', 'public.invitation_email_deliveries.recipient_email',
@@ -335,6 +490,10 @@ DECLARE
     'commune_private.confirmed_phones.user_id', 'commune_private.confirmed_phones.phone', 'commune_private.confirmed_phones.confirmed_by',
     'commune_private.client_reports.user_id', 'commune_private.host_plans.user_id',
     'commune_private.invite_addressees.user_id', 'commune_private.store_events.app_user_id',
+    'commune_private.plan_notices.user_id', 'commune_private.approvers.user_id', 'commune_private.phones.user_id', 'commune_private.phone_alerts.queued_by',
+    'commune_private.operator_staff.user_id', 'commune_private.operator_staff_invites.email', 'commune_private.operator_commands.actor',
+    'commune_private.operator_emails.email', 'commune_private.operator_emails.user_id', 'commune_private.operator_emails.queued_by',
+    'commune_private.home_tenancies.email', 'commune_private.home_not_residents.user_id',
     -- Outlive an account on purpose: see the start of 0056.
     'public.email_suppressions.email', 'commune_private.trial_claims.email_hash'];
 BEGIN

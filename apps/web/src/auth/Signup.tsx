@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { AuthLayout } from "./AuthLayout";
+import { LandlordChoice, useLandlordSignIn } from "./landlord";
 import { visitStory } from "../stories/choose";
 import { useApp } from "../state";
 import { LIMITS } from "../data/limits";
@@ -18,6 +19,7 @@ export function SignupPage() {
   const [verificationPending, setVerificationPending] = useState(false);
   const [code, setCode] = useState("");
   const [story] = useState(() => visitStory());
+  const { landlord, choose } = useLandlordSignIn();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -78,7 +80,8 @@ export function SignupPage() {
         <h2>{verificationPending ? "Verify your email" : "Create your account"}</h2>
         <p className="commune-auth-lede">{verificationPending
           ? `Enter the code sent to ${email}. If your message has a verification link, open it and then sign in.`
-          : "Your expenses and membership will be shared securely with the people you invite."}</p>
+          : landlord ? "One account for the homes you look after. Next, you tell us who you are."
+            : "Your expenses and membership will be shared securely with the people you invite."}</p>
         {error ? <div className="commune-auth-alert" role="alert" {...messageProps}>{error}</div> : null}
         {verificationPending ? <form onSubmit={onVerify}>
           <div className="commune-auth-field">
@@ -120,6 +123,7 @@ export function SignupPage() {
           Already have an account?{" "}
           <Link href={keepSearch("/login")} className="commune-auth-link">Sign in</Link>
         </p>
+        {verificationPending ? null : <LandlordChoice landlord={landlord} choose={choose} />}
       </div>
     </AuthLayout>
   );

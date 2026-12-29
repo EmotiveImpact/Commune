@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
 import { firstName } from "../src/lib/format";
-import { partingLine, partings, unsettledLine } from "../src/lib/leaving";
+import { landlordLine, partingLine, partings, unsettledLine } from "../src/lib/leaving";
+import type { OperatorAccount } from "../src/lib/operators";
 import type { Member, Snapshot } from "../src/lib/types";
 
 const commune = (members: Member[]): Snapshot => ({ commune: { id: "c", name: "Park Street", kind: "household", currency: "GBP", role: "admin" }, members, expenses: [] } as unknown as Snapshot);
@@ -27,6 +28,15 @@ describe("what deleting an account does to each commune", () => {
     expect(line([{ ...me, role: "member" }, { ...theo, role: "admin" }])).toBe("Carries on without you");
     // An admin who has left doesn't count.
     expect(line([me, theo, { ...phil, role: "admin", active: false }])).toBe("Theo becomes the admin");
+  });
+
+  it("says what happens to a landlord's account", () => {
+    const account = (team: [string, string][], homes: string[] = []) => landlordLine({ today: "2026-12-29", me: { id: "me", name: "Maya Ferreira", role: "owner" },
+      team: [["me", "owner"], ...team].map(([name, role]) => ({ id: name, name, role })), homes: homes.map((state) => ({ state })) } as unknown as OperatorAccount);
+    expect(account([])).toBe("Only you are on its team, so it closes too.");
+    expect(account([], ["new", "on"])).toBe("Only you are on its team, so it closes too. Its homes stay covered until Thursday 31 December.");
+    expect(account([["Bea Hill", "repairs"], ["Cal Reed", "homes"]], ["on"])).toBe("Bea becomes the owner");
+    expect(account([["Bea Hill", "repairs"], ["Cal Reed", "owner"]])).toBe("Carries on without you");
   });
 
   it("points out what isn't settled, either way round, and nothing when all is", () => {

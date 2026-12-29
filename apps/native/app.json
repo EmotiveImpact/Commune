@@ -17,8 +17,8 @@
       },
       "infoPlist": {
         "NSFaceIDUsageDescription": "Commune uses Face ID to unlock the app when you turn it on in Settings.",
-        "NSCameraUsageDescription": "Commune uses the camera to photograph receipts when you add an expense, and to scan a commune's QR code when you join it.",
-        "NSPhotoLibraryUsageDescription": "Commune lets you choose a receipt photo, your profile photo and a cover photo for a commune."
+        "NSCameraUsageDescription": "Commune uses the camera to photograph receipts and repairs, and to scan a commune's QR code when you join it.",
+        "NSPhotoLibraryUsageDescription": "Commune lets you choose a receipt photo, a photo of a repair, your profile photo and a cover photo for a commune."
       }
     },
     "android": {
@@ -44,7 +44,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Commune uses the camera to photograph receipts when you add an expense, and to scan a commune's QR code when you join it.",
+          "cameraPermission": "Commune uses the camera to photograph receipts and repairs, and to scan a commune's QR code when you join it.",
           "recordAudioAndroid": false
         }
       ],

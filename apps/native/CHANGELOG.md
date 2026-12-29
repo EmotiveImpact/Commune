@@ -19,6 +19,16 @@ Deleting an account needs migration 0056, on the live database since 29 December
 - **Paying someone who has left** is recorded straight away. Nobody is there to confirm it, so before it would have
   waited for good.
 - The Delete, Void and other red buttons on questions are readable in dark mode.
+- **Your home**, only for a commune whose landlord pays for it: the invitation and what the landlord can and can't see,
+  repairs with a photo, visits, notices, certificates, the home pack, who lives there, and stopping it. Every other
+  commune's app stays as it was. It needs migrations 0057 and 0058, and the email sender's file store for photos.
+- "Use a password instead" no longer makes an unwanted commune for someone the phone still has signed in.
+- Adds `expo-image-manipulator` and `expo-sharing`, so it needs a new TestFlight build.
+- **The landlord's side of the app**: homes, repairs, visits, notices, certificates, home packs, billing and the team, for
+  a landlord or letting agent. Reached from sign-in, Home or the menu. A repair can be passed to somebody outside Commune
+  with a link. It needs migrations 0057 to 0061.
+- **Alerts on the phone** for an urgent repair, a visit answer, a notice or a repair's answer. Left out of builds until
+  Push Notifications is on for the app at Apple (README, "Alerts on the phone").
 - **A record that couldn't be sent tries again by itself**, after 5 seconds, then 15, a minute and every five minutes,
   and when the app comes back into view. In build 56 it could sit on "Sending…" after Commune's server had trouble.
 - **A record Commune turned down is kept until its owner has seen why.** With the app lock on, the note could come and go
@@ -26,7 +36,8 @@ Deleting an account needs migration 0056, on the live database since 29 December
 - **Two people sharing a phone** no longer see each other's receipt photos on a bill they share. Each gets their own back
   when they sign in again, and so does a request to join a commune.
 - **Going to a sample build and back** keeps a bill that was still waiting to send. It is put aside, and used to be cleared.
-- Tests 293.
+- Deleting an account also says what happens to a landlord's account, and clears that side out.
+- Tests 329.
 
 ## Build 56, 28 December
 

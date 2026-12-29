@@ -64,7 +64,7 @@ export async function settleWorld(world: string, store: Store = AsyncStorage): P
 }
 
 /** The choices that belong to a person, and not to the phone they made them on. */
-export const PERSONAL_PREFS = { displayName: DEFAULT_SAVED.displayName, photoUri: DEFAULT_SAVED.photoUri, covers: DEFAULT_SAVED.covers };
+export const PERSONAL_PREFS = { displayName: DEFAULT_SAVED.displayName, photoUri: DEFAULT_SAVED.photoUri, covers: DEFAULT_SAVED.covers, alerts: DEFAULT_SAVED.alerts, alertsOffered: DEFAULT_SAVED.alertsOffered };
 
 /** The account that last used Commune on this phone, by id. */
 export const OWNER_STORE = "commune.owner.v1";

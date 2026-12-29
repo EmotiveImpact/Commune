@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { type Backend, type DeclinedInvite, type MyInvite, routedBackend, serverBackend } from "./lib/backend";
 import { dataUrlFromAuth, neonCall } from "./lib/neon";
+import { forgetPhone } from "./lib/reminders";
 import { sessionStore } from "./lib/sessionStore";
 import { demoBackend } from "./lib/demo";
 import {
@@ -332,6 +333,8 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         await loadAll(viewer);
       },
       async signOut() {
+        // Alerts stop with it. A phone with no signal still signs out: the next person on it takes its place.
+        await Promise.race([forgetPhone(backend).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
         await backend.signOut();
         clearAccount();
       },
