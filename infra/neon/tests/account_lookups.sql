@@ -105,11 +105,12 @@ BEGIN
     RAISE EXCEPTION 'Only the exact id should match';
   END IF;
 
-  -- Every other function looks accounts up through commune_private.accounts.
+  -- Every other function looks accounts up through commune_private.accounts,
+  -- but for the admin's search by name or email, which has no id to look up.
   SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_stray
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname IN ('public', 'commune_private') AND p.prosrc LIKE '%neon_auth%'
-      AND p.oid <> 'commune_private.accounts(text[])'::regprocedure;
+      AND p.oid NOT IN ('commune_private.accounts(text[])'::regprocedure, 'commune_private.find_accounts(text, integer)'::regprocedure);
   IF v_stray IS NOT NULL THEN
     RAISE EXCEPTION 'These functions still read neon_auth directly: %', v_stray;
   END IF;

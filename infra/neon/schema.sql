@@ -131,6 +131,47 @@ $$;
 
 
 --
+-- Name: admin_actor(text[]); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.admin_actor(p_roles text[]) RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.admin_team t WHERE t.user_id = v_actor AND t.active AND (t.role = 'owner' OR t.role = ANY (p_roles))) THEN
+    RAISE EXCEPTION 'This page isn''t for your account' USING ERRCODE = '42501';
+  END IF;
+  RETURN v_actor;
+END;
+$$;
+
+
+--
+-- Name: admin_note(text, text, text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.admin_note(p_actor text, p_action text, p_subject text, p_detail text) RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  INSERT INTO commune_private.admin_log (user_id, action, subject, detail)
+    VALUES (p_actor, p_action, left(p_subject, 160), left(nullif(btrim(coalesce(p_detail, '')), ''), 300)) $$;
+
+
+--
+-- Name: admin_sees_work(text, text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.admin_sees_work(p_role text, p_kind text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  SELECT CASE p_role WHEN 'owner' THEN true WHEN 'support' THEN p_kind IN ('person', 'other') WHEN 'checks' THEN p_kind = 'landlord' WHEN 'money' THEN p_kind = 'payment' ELSE false END $$;
+
+
+--
 -- Name: announcement_result(uuid, boolean); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -603,6 +644,18 @@ $$;
 
 
 --
+-- Name: find_accounts(text, integer); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.find_accounts(p_like text, p_most integer) RETURNS TABLE(id text, name text, email text)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT u.id::text, u.name::text, u.email::text FROM neon_auth."user" u
+    WHERE lower(u.email) LIKE p_like OR lower(u.name) LIKE p_like ORDER BY u.name LIMIT p_most $$;
+
+
+--
 -- Name: format_money(bigint, text); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -775,6 +828,17 @@ CREATE FUNCTION commune_private.is_email(p_text text) RETURNS boolean
     SET search_path TO 'pg_catalog'
     AS $_$
   SELECT coalesce(length(p_text) <= 254 AND p_text ~ '^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;.]{2,}$', false) $_$;
+
+
+--
+-- Name: keep_admin_log(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.keep_admin_log() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN RAISE EXCEPTION 'The admin log can''t be changed' USING ERRCODE = '42501'; END; $$;
 
 
 --
@@ -1667,6 +1731,31 @@ CREATE FUNCTION commune_private.pays_for_operator(p_operator_id uuid, p_user_id 
 
 
 --
+-- Name: place_of(text); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.place_of(p_text text) RETURNS TABLE(town text, district text)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_code text[] := regexp_match(upper(coalesce(p_text, '')), '(?:^|[^A-Z0-9])([A-Z]{1,2})([0-9][A-Z0-9]?) ?[0-9][A-Z]{2}(?:$|[^A-Z0-9])');
+BEGIN
+  IF v_code IS NOT NULL THEN
+    RETURN QUERY SELECT a.town, a.area || v_code[2] FROM commune_private.postcode_areas a WHERE a.area = v_code[1];
+    IF FOUND THEN RETURN; END IF;
+  END IF;
+  -- No postcode: the last town named, as in "12 York Road, Leeds". "York Road" on
+  -- its own is a street, and a town that is also a word needs its capital.
+  RETURN QUERY SELECT t.town, NULL::text FROM commune_private.towns t
+    WHERE CASE WHEN t.town IN ('Bath', 'Nice', 'Reading', 'Split') THEN p_text ~ ('(^|[^[:alpha:]])' || t.town || '($|[^[:alpha:]])')
+      ELSE lower(coalesce(p_text, '')) ~ ('(^|[^[:alpha:]])' || lower(t.town) || '($|[^[:alpha:]])') END
+      AND lower(p_text) !~ (lower(t.town) || ' (road|rd|street|st|avenue|ave|lane|close|way|terrace|place|drive|gardens|grove|court)($|[^[:alpha:]])(?!.*' || lower(t.town) || ')')
+    ORDER BY length(p_text) - position(reverse(lower(t.town)) IN reverse(lower(p_text))) DESC, length(t.town) DESC LIMIT 1;
+END;
+$_$;
+
+
+--
 -- Name: plan_covers(text, timestamp with time zone); Type: FUNCTION; Schema: commune_private; Owner: -
 --
 
@@ -1881,6 +1970,22 @@ BEGIN
   RETURN v_trials + v_pauses;
 END;
 $$;
+
+
+--
+-- Name: read_places(); Type: FUNCTION; Schema: commune_private; Owner: -
+--
+
+CREATE FUNCTION commune_private.read_places() RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  INSERT INTO commune_private.commune_places (commune_id, read_from, town, district)
+  SELECT c.id, md5(c.address || '|' || c.destination), p.town, p.district
+    FROM public.communes c LEFT JOIN commune_private.commune_places k ON k.commune_id = c.id
+    LEFT JOIN LATERAL commune_private.place_of(CASE WHEN c.kind = 'trip' THEN c.destination ELSE c.address END) p ON true
+    WHERE k.commune_id IS NULL OR k.read_from <> md5(c.address || '|' || c.destination)
+  ON CONFLICT (commune_id) DO UPDATE SET read_from = excluded.read_from, town = excluded.town, district = excluded.district $$;
 
 
 --
@@ -2958,6 +3063,30 @@ $$;
 
 
 --
+-- Name: add_admin_work(text, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.add_admin_work(p_title text, p_detail text, p_town text, p_holder text, p_request_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support']); v_id uuid;
+BEGIN
+  IF length(btrim(coalesce(p_title, ''))) NOT BETWEEN 1 AND 120 OR length(coalesce(p_detail, '')) > 500 OR length(p_town) > 60 OR p_request_id IS NULL THEN
+    RAISE EXCEPTION 'Say what needs doing' USING ERRCODE = '22023';
+  END IF;
+  IF p_holder IS NOT NULL AND NOT EXISTS (SELECT 1 FROM commune_private.admin_team t WHERE t.user_id = p_holder AND t.active AND t.role <> 'viewer') THEN
+    RAISE EXCEPTION 'They can''t take work' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO commune_private.admin_work (kind, title, detail, town, state, holder, created_by, request_id)
+    VALUES ('other', btrim(p_title), btrim(coalesce(p_detail, '')), nullif(btrim(coalesce(p_town, '')), ''), CASE WHEN p_holder IS NULL THEN 'new' ELSE 'doing' END, p_holder, v_actor, p_request_id)
+    ON CONFLICT (request_id) DO NOTHING RETURNING id INTO v_id;
+  RETURN coalesce(v_id, (SELECT w.id FROM commune_private.admin_work w WHERE w.request_id = p_request_id AND w.created_by = v_actor));
+END;
+$$;
+
+
+--
 -- Name: add_home_certificate(uuid, text, date, date, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3037,6 +3166,361 @@ BEGIN
   END LOOP;
   PERFORM commune_private.operator_note(v_operator.id, commune_private.data_api_user_id(), 'homes_added', NULL, jsonb_array_length(p_homes)::text);
   RETURN commune_private.operator_answer(p_request_id, 'homes', jsonb_build_object('added', jsonb_array_length(p_homes), 'invited', v_invited));
+END;
+$$;
+
+
+--
+-- Name: admin_allow_mail(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_allow_mail(p_user_id text, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support']); v_person record;
+BEGIN
+  IF length(btrim(coalesce(p_reason, ''))) NOT BETWEEN 3 AND 300 THEN RAISE EXCEPTION 'Say why' USING ERRCODE = '22023'; END IF;
+  SELECT a.* INTO v_person FROM commune_private.accounts(ARRAY[p_user_id]) a;
+  DELETE FROM public.email_suppressions x WHERE x.email = lower(v_person.email) AND x.reason = 'bounce';
+  IF NOT FOUND THEN RAISE EXCEPTION 'There is nothing to put right for this address' USING ERRCODE = 'P0001'; END IF;
+  PERFORM commune_private.admin_note(v_actor, 'allowed_mail', v_person.name, p_reason);
+END;
+$$;
+
+
+--
+-- Name: admin_board(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_board() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support', 'checks', 'money']); v_role text;
+BEGIN
+  SELECT role INTO v_role FROM commune_private.admin_team WHERE user_id = v_actor;
+  INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at, created_at)
+    SELECT 'landlord', o.id::text, 'Check ' || o.name, initcap(CASE o.kind WHEN 'agent' THEN 'letting agent' ELSE o.kind END), o.created_at + interval '1 day', o.created_at
+    FROM commune_private.operators o WHERE o.status = 'checking' ON CONFLICT DO NOTHING;
+  INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at, created_at)
+    SELECT 'payment', o.id::text, o.name || '''s payment failed', 'Landlord', o.payment_failed_at + interval '3 days', o.payment_failed_at
+    FROM commune_private.operators o WHERE o.status = 'approved' AND o.payment_failed_at IS NOT NULL ON CONFLICT DO NOTHING;
+  UPDATE commune_private.admin_work w SET state = 'done', done_at = now(), version = version + 1 WHERE w.state <> 'done'
+    AND ((w.kind = 'landlord' AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'checking'))
+      OR (w.kind = 'payment' AND w.subject IS NOT NULL AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'approved' AND o.payment_failed_at IS NOT NULL)));
+  RETURN jsonb_build_object(
+    'work', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'kind', w.kind, 'subject', w.subject, 'title', w.title, 'detail', w.detail, 'town', w.town, 'state', w.state,
+        'holder', w.holder, 'dueAt', w.due_at, 'createdAt', w.created_at, 'doneAt', w.done_at, 'version', w.version,
+        'notes', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', commune_private.member_name(n.user_id), 'body', n.body, 'at', n.at) ORDER BY n.at), '[]'::jsonb) FROM commune_private.admin_work_notes n WHERE n.work_id = w.id))
+        ORDER BY w.due_at NULLS LAST, w.created_at), '[]'::jsonb)
+      FROM commune_private.admin_work w WHERE (w.state <> 'done' OR w.done_at > now() - interval '1 day') AND (w.holder = v_actor OR commune_private.admin_sees_work(v_role, w.kind))),
+    'people', (SELECT jsonb_agg(jsonb_build_object('id', t.user_id, 'name', commune_private.member_name(t.user_id), 'role', t.role, 'here', t.seen_at > now() - interval '10 minutes') ORDER BY t.added_at)
+      FROM commune_private.admin_team t WHERE t.active));
+END;
+$$;
+
+
+--
+-- Name: admin_find_people(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_find_people(p_query text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_like text := '%' || replace(replace(replace(lower(btrim(coalesce(p_query, ''))), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY['support', 'money']);
+  IF length(btrim(coalesce(p_query, ''))) NOT BETWEEN 3 AND 120 THEN
+    RAISE EXCEPTION 'Type at least three letters' USING ERRCODE = '22023';
+  END IF;
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'email', f.email, 'plan', p.plan, 'status', p.status,
+      'blocked', EXISTS (SELECT 1 FROM public.email_suppressions x WHERE x.email = lower(f.email))) ORDER BY f.name), '[]'::jsonb)
+    FROM commune_private.find_accounts(v_like, 20) f
+    LEFT JOIN commune_private.host_plans p ON p.user_id = f.id AND NOT p.sandbox);
+END;
+$$;
+
+
+--
+-- Name: admin_health(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_health() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY['support', 'viewer']);
+  RETURN jsonb_build_object(
+    'errors', (SELECT coalesce(jsonb_agg(jsonb_build_object('message', e.message, 'route', e.route, 'people', e.people, 'times', e.times, 'browsers', e.browsers, 'release', e.release, 'last', e.last) ORDER BY e.people DESC, e.last DESC), '[]'::jsonb)
+      FROM (SELECT left(r.message, 160) AS message, r.route, count(DISTINCT r.user_id) AS people, count(*) AS times, count(DISTINCT r.browser) AS browsers, max(r.release) AS release, max(r.created_at) AS last
+        FROM commune_private.client_reports r WHERE r.kind = 'error' AND r.created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 3 DESC, 7 DESC LIMIT 20) e),
+    'days', (SELECT jsonb_agg(jsonb_build_object('day', d.day::date,
+        'errors', (SELECT count(*) FROM commune_private.client_reports r WHERE r.kind = 'error' AND r.created_at >= d.day AND r.created_at < d.day + interval '1 day'),
+        'openMs', (SELECT round(percentile_cont(0.75) WITHIN GROUP (ORDER BY r.lcp_ms)) FROM commune_private.client_reports r WHERE r.lcp_ms IS NOT NULL AND r.created_at >= d.day AND r.created_at < d.day + interval '1 day')) ORDER BY d.day)
+      FROM generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day') d(day)),
+    'mail', jsonb_build_object('waiting', (SELECT count(*) FROM public.reminder_email_outbox WHERE status IN ('pending', 'sending')) + (SELECT count(*) FROM public.invitation_email_deliveries WHERE status = 'sending'),
+      'oldest', (SELECT min(created_at) FROM public.reminder_email_outbox WHERE status = 'pending' AND next_attempt_at <= now()),
+      'sentWeek', (SELECT count(*) FROM public.reminder_email_outbox WHERE status = 'sent' AND updated_at > now() - interval '7 days') + (SELECT count(*) FROM public.invitation_email_deliveries WHERE status = 'sent' AND updated_at > now() - interval '7 days'),
+      'failedWeek', (SELECT count(*) FROM public.reminder_email_outbox WHERE status = 'failed' AND updated_at > now() - interval '7 days') + (SELECT count(*) FROM public.invitation_email_deliveries WHERE status = 'failed' AND updated_at > now() - interval '7 days'),
+      'refused', (SELECT coalesce(jsonb_agg(jsonb_build_object('company', x.company, 'addresses', x.n) ORDER BY x.n DESC), '[]'::jsonb) FROM (SELECT CASE WHEN split_part(email, '@', 2) IN ('gmail.com', 'googlemail.com') THEN 'Gmail'
+          WHEN split_part(email, '@', 2) ~ '^(outlook|hotmail|live|msn)\.' THEN 'Outlook and Hotmail' WHEN split_part(email, '@', 2) IN ('icloud.com', 'me.com', 'mac.com') THEN 'iCloud' WHEN split_part(email, '@', 2) ~ '^yahoo\.' THEN 'Yahoo' ELSE 'Everyone else' END AS company, count(*) AS n
+        FROM public.email_suppressions WHERE created_at > now() - interval '30 days' GROUP BY 1) x)),
+    'databaseBytes', pg_database_size(current_database()));
+END;
+$$;
+
+
+--
+-- Name: admin_local(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_local() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY['support', 'viewer']);
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('district', d.district, 'town', d.town, 'communes', d.communes, 'people', d.people, 'active', d.active,
+      'state', a.state, 'note', a.note) ORDER BY d.communes DESC), '[]'::jsonb)
+    FROM (SELECT p.district, p.town, count(*) AS communes, sum(m.people) AS people,
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.commune_events v WHERE v.commune_id = c.id AND v.created_at > now() - interval '28 days')) AS active
+      FROM public.communes c JOIN commune_private.commune_places p ON p.commune_id = c.id AND p.district IS NOT NULL
+        JOIN LATERAL (SELECT count(*) AS people FROM public.commune_members x WHERE x.commune_id = c.id AND x.active) m ON m.people > 0
+      WHERE c.kind <> 'trip' GROUP BY p.district, p.town HAVING count(*) >= 5) d
+    LEFT JOIN commune_private.local_areas a ON a.district = d.district);
+END;
+$$;
+
+
+--
+-- Name: admin_me(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_me() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_role text; v_invite text;
+BEGIN
+  UPDATE commune_private.admin_team SET seen_at = now() WHERE user_id = v_actor AND active RETURNING role INTO v_role;
+  IF v_role IS NULL THEN
+    SELECT i.role INTO v_invite FROM commune_private.admin_invites i
+      WHERE i.email = commune_private.verified_email(v_actor) AND i.status = 'open' AND i.expires_at > now();
+    IF v_invite IS NULL THEN RETURN NULL; END IF;
+  END IF;
+  RETURN jsonb_build_object('id', v_actor, 'name', commune_private.member_name(v_actor), 'role', v_role, 'invitedAs', v_invite);
+END;
+$$;
+
+
+--
+-- Name: admin_money(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_money() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['money', 'viewer']); v_names boolean;
+BEGIN
+  v_names := EXISTS (SELECT 1 FROM commune_private.admin_team t WHERE t.user_id = v_actor AND t.role IN ('owner', 'money'));
+  RETURN jsonb_build_object(
+    'plans', (SELECT coalesce(jsonb_agg(jsonb_build_object('plan', p.plan, 'status', p.status, 'hosts', p.n)), '[]'::jsonb)
+      FROM (SELECT plan, status, count(*) AS n FROM commune_private.host_plans WHERE NOT sandbox GROUP BY plan, status) p),
+    'landlordMonths', (SELECT coalesce(jsonb_agg(jsonb_build_object('month', b.month, 'homes', b.homes, 'totalMinor', b.total, 'paidMinor', b.paid) ORDER BY b.month), '[]'::jsonb)
+      FROM (SELECT month, sum(homes) AS homes, sum(total_minor) AS total, coalesce(sum(total_minor) FILTER (WHERE status = 'paid'), 0) AS paid
+        FROM commune_private.operator_bills WHERE month > commune_private.uk_today() - 400 GROUP BY month) b),
+    'hostsFailed', (SELECT count(*) FROM commune_private.host_plans WHERE NOT sandbox AND status = 'billing_issue'),
+    'landlords', CASE WHEN v_names THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'failedAt', o.payment_failed_at,
+        'lastMinor', (SELECT b.total_minor FROM commune_private.operator_bills b WHERE b.operator_id = o.id ORDER BY b.month DESC LIMIT 1),
+        'owesMinor', (SELECT coalesce(sum(b.total_minor), 0) FROM commune_private.operator_bills b WHERE b.operator_id = o.id AND b.status = 'open')) ORDER BY o.payment_failed_at NULLS LAST, o.name), '[]'::jsonb)
+      FROM commune_private.operators o WHERE o.status = 'approved') END);
+END;
+$$;
+
+
+--
+-- Name: admin_overview(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_overview() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_first date := (date_trunc('week', commune_private.uk_today()) - interval '52 weeks')::date; v_answer jsonb;
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY['support', 'checks', 'money', 'viewer']);
+  PERFORM commune_private.read_places();
+  WITH live AS MATERIALIZED (
+    SELECT c.id, c.kind, date_trunc('week', c.created_at AT TIME ZONE 'Europe/London')::date AS week, p.town, p.district, m.people
+    FROM public.communes c JOIN LATERAL (SELECT count(*) AS people FROM public.commune_members x WHERE x.commune_id = c.id AND x.active) m ON m.people > 0
+    LEFT JOIN commune_private.commune_places p ON p.commune_id = c.id
+  ), weeks AS (SELECT generate_series(v_first, date_trunc('week', commune_private.uk_today())::date, interval '7 days')::date AS week),
+  homes AS (
+    SELECT p.town, count(*) AS homes FROM commune_private.home_tenancies t JOIN commune_private.commune_places p ON p.commune_id = t.commune_id
+    WHERE commune_private.tenancy_live(t.status, t.ends_on, t.commune_id) GROUP BY p.town
+  ), towns AS (
+    SELECT l.town, count(*) AS communes, sum(l.people) AS people FROM live l WHERE l.kind <> 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5
+  )
+  SELECT jsonb_build_object(
+    'today', commune_private.uk_today(),
+    'communes', (SELECT count(*) FROM live), 'people', (SELECT count(DISTINCT m.user_id) FROM public.commune_members m WHERE m.active),
+    'kinds', (SELECT coalesce(jsonb_object_agg(k.kind, k.n), '{}'::jsonb) FROM (SELECT kind, count(*) AS n FROM live GROUP BY kind) k),
+    'noPlace', (SELECT count(*) FROM live WHERE town IS NULL),
+    'smallPlaces', (SELECT count(*) FROM live l WHERE l.kind <> 'trip' AND l.town IS NOT NULL AND NOT EXISTS (SELECT 1 FROM towns t WHERE t.town = l.town)),
+    'landlords', (SELECT count(*) FROM commune_private.operators WHERE status = 'approved'),
+    'homes', (SELECT count(*) FROM commune_private.home_tenancies t WHERE commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)),
+    'before', (SELECT count(*) FROM live WHERE week < v_first),
+    'weeks', (SELECT jsonb_agg(jsonb_build_object('start', w.week,
+        'communes', (SELECT count(*) FROM live l WHERE l.week = w.week),
+        'people', (SELECT count(*) FROM public.commune_members m WHERE m.joined_at >= w.week AND m.joined_at < w.week + 7),
+        'left', (SELECT count(*) FROM public.commune_members m WHERE m.left_at >= w.week AND m.left_at < w.week + 7)) ORDER BY w.week) FROM weeks w),
+    'towns', (SELECT coalesce(jsonb_agg(jsonb_build_object('town', t.town, 'country', g.country, 'communes', t.communes, 'people', t.people,
+        'homes', coalesce((SELECT h.homes FROM homes h WHERE h.town = t.town), 0),
+        'before', (SELECT count(*) FROM live l WHERE l.town = t.town AND l.kind <> 'trip' AND l.week < v_first),
+        'weeks', (SELECT jsonb_agg((SELECT count(*) FROM live l WHERE l.town = t.town AND l.kind <> 'trip' AND l.week = w.week) ORDER BY w.week) FROM weeks w))
+        ORDER BY t.communes DESC), '[]'::jsonb) FROM towns t JOIN commune_private.towns g ON g.town = t.town),
+    'districts', (SELECT coalesce(jsonb_agg(jsonb_build_object('district', d.district, 'town', d.town, 'communes', d.communes, 'people', d.people) ORDER BY d.communes DESC), '[]'::jsonb)
+      FROM (SELECT l.district, l.town, count(*) AS communes, sum(l.people) AS people FROM live l WHERE l.kind <> 'trip' AND l.district IS NOT NULL
+        GROUP BY l.district, l.town HAVING count(*) >= 5) d),
+    'trips', (SELECT coalesce(jsonb_agg(jsonb_build_object('to', d.town, 'country', g.country, 'communes', d.communes) ORDER BY d.communes DESC), '[]'::jsonb)
+      FROM (SELECT l.town, count(*) AS communes FROM live l WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5) d
+        JOIN commune_private.towns g ON g.town = d.town)
+  ) INTO v_answer;
+  RETURN v_answer;
+END;
+$$;
+
+
+--
+-- Name: admin_people(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_people() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY[]::text[]);
+  RETURN jsonb_build_object(
+    'team', (SELECT jsonb_agg(jsonb_build_object('id', t.user_id, 'name', a.name, 'email', a.email, 'role', t.role, 'addedAt', t.added_at, 'seenAt', t.seen_at,
+        'holds', (SELECT count(*) FROM commune_private.admin_work w WHERE w.holder = t.user_id AND w.state <> 'done')) ORDER BY t.added_at)
+      FROM commune_private.admin_team t LEFT JOIN LATERAL commune_private.accounts(ARRAY[t.user_id]) a ON true WHERE t.active),
+    'invites', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'email', i.email, 'role', i.role, 'expiresAt', i.expires_at) ORDER BY i.created_at), '[]'::jsonb)
+      FROM commune_private.admin_invites i WHERE i.status = 'open' AND i.expires_at > now()),
+    'log', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'by', commune_private.member_name(l.user_id), 'action', l.action, 'subject', l.subject, 'detail', l.detail) ORDER BY l.id DESC), '[]'::jsonb)
+      FROM (SELECT * FROM commune_private.admin_log ORDER BY id DESC LIMIT 200) l));
+END;
+$$;
+
+
+--
+-- Name: admin_person(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_person(p_user_id text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support', 'money']); v_person record;
+BEGIN
+  SELECT a.* INTO v_person FROM commune_private.accounts(ARRAY[p_user_id]) a;
+  IF v_person.id IS NULL THEN RAISE EXCEPTION 'That account no longer exists' USING ERRCODE = 'P0002'; END IF;
+  PERFORM commune_private.admin_note(v_actor, 'opened_person', v_person.name, NULL);
+  RETURN jsonb_build_object('id', v_person.id, 'name', v_person.name, 'email', v_person.email, 'confirmed', v_person."emailVerified",
+    'phone', EXISTS (SELECT 1 FROM commune_private.confirmed_phones f WHERE f.user_id = p_user_id),
+    'plan', (SELECT jsonb_build_object('plan', p.plan, 'status', p.status, 'store', p.store, 'endsAt', p.period_ends_at) FROM commune_private.host_plans p WHERE p.user_id = p_user_id AND NOT p.sandbox),
+    'refusedMail', (SELECT jsonb_build_object('reason', x.reason, 'at', x.created_at) FROM public.email_suppressions x WHERE x.email = lower(v_person.email)),
+    'communes', (SELECT coalesce(jsonb_agg(jsonb_build_object('name', c.name, 'kind', c.kind, 'host', c.created_by = p_user_id, 'since', m.joined_at,
+        'people', (SELECT count(*) FROM public.commune_members x WHERE x.commune_id = c.id AND x.active)) ORDER BY m.joined_at), '[]'::jsonb)
+      FROM public.commune_members m JOIN public.communes c ON c.id = m.commune_id WHERE m.user_id = p_user_id AND m.active),
+    'mail', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', e.kind, 'state', e.state, 'at', e.at) ORDER BY e.at DESC), '[]'::jsonb) FROM (
+      SELECT 'reminder' AS kind, o.status AS state, o.updated_at AS at FROM public.reminder_email_outbox o JOIN public.reminders r ON r.id = o.reminder_id WHERE r.recipient_user_id = p_user_id
+      UNION ALL SELECT 'invitation', d.status, d.updated_at FROM public.invitation_email_deliveries d WHERE lower(d.recipient_email) = lower(v_person.email)
+      ORDER BY 3 DESC LIMIT 8) e));
+END;
+$$;
+
+
+--
+-- Name: admin_switches(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_switches() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY[]::text[]);
+  RETURN (SELECT jsonb_build_object('remind', s.remind_hosts, 'limits', s.enforce_limits, 'pauseFrom', s.pause_from,
+    'hosts', (SELECT count(DISTINCT c.created_by) FROM public.communes c)) FROM commune_private.plan_settings s);
+END;
+$$;
+
+
+--
+-- Name: admin_watch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_watch() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_now date := date_trunc('week', commune_private.uk_today())::date; v_answer jsonb;
+BEGIN
+  PERFORM commune_private.admin_actor(ARRAY[]::text[]);
+  WITH weeks AS (SELECT generate_series(v_now - 182, v_now - 7, interval '7 days')::date AS week),
+  begun AS MATERIALIZED (
+    SELECT c.id, c.kind, c.created_at, date_trunc('week', c.created_at AT TIME ZONE 'Europe/London')::date AS week,
+      (SELECT min(e.created_at) FROM public.expenses e WHERE e.commune_id = c.id) AS first_bill,
+      (SELECT count(*) FROM public.commune_members m WHERE m.commune_id = c.id AND m.joined_at < c.created_at + interval '7 days') AS week_people,
+      EXISTS (SELECT 1 FROM public.commune_operations o WHERE o.commune_id = c.id AND o.created_at < c.created_at + interval '7 days') AS week_chore,
+      EXISTS (SELECT 1 FROM public.commune_notes n WHERE n.commune_id = c.id AND n.created_at < c.created_at + interval '7 days') AS week_note,
+      EXISTS (SELECT 1 FROM public.recurring_bills r WHERE r.commune_id = c.id AND r.created_at < c.created_at + interval '7 days') AS week_repeat,
+      EXISTS (SELECT 1 FROM public.commune_events v WHERE v.commune_id = c.id AND v.created_at >= c.created_at + interval '28 days') AS stayed
+    FROM public.communes c
+  ), old AS (SELECT * FROM begun WHERE created_at < now() - interval '35 days' AND created_at > now() - interval '365 days'),
+  last_used AS MATERIALIZED (SELECT v.commune_id, max(v.created_at) AS at, count(DISTINCT v.created_at::date) FILTER (WHERE v.created_at > now() - interval '42 days' AND v.created_at <= now() - interval '14 days') AS days_before
+    FROM public.commune_events v WHERE v.created_at > now() - interval '90 days' GROUP BY v.commune_id),
+  carriers AS (SELECT e.commune_id, max(e.n)::numeric / sum(e.n) AS share FROM (SELECT commune_id, recorded_by, count(*) AS n FROM public.expenses
+      WHERE voided_at IS NULL AND created_at > now() - interval '60 days' GROUP BY commune_id, recorded_by) e GROUP BY e.commune_id HAVING sum(e.n) >= 6),
+  shared AS (SELECT k.share FROM carriers k WHERE (SELECT count(*) FROM public.commune_members m WHERE m.commune_id = k.commune_id AND m.active) >= 3)
+  SELECT jsonb_build_object(
+    'weeks', (SELECT jsonb_agg(jsonb_build_object('start', w.week,
+        'started', (SELECT count(*) FROM begun b WHERE b.week = w.week),
+        'billed', (SELECT count(*) FROM begun b WHERE b.week = w.week AND b.first_bill < b.created_at + interval '3 days'),
+        'used', (SELECT count(DISTINCT v.commune_id) FROM public.commune_events v WHERE v.created_at >= w.week AND v.created_at < w.week + 7),
+        'invited', (SELECT count(*) FROM public.commune_invites i WHERE i.created_at >= w.week AND i.created_at < w.week + 7),
+        'accepted', (SELECT count(*) FROM public.commune_invites i WHERE i.created_at >= w.week AND i.created_at < w.week + 7 AND i.accepted_at IS NOT NULL),
+        'settleDays', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.recorded_at - e.created_at) / 86400))::numeric, 1)
+          FROM public.expense_share_receipts r JOIN public.expense_shares s ON s.id = r.share_id JOIN public.expenses e ON e.id = s.expense_id
+          WHERE r.reversed_at IS NULL AND r.recorded_at >= w.week AND r.recorded_at < w.week + 7),
+        'chased', (SELECT count(*) FROM public.reminders r WHERE r.created_at >= w.week AND r.created_at < w.week + 7),
+        'bounced', (SELECT count(*) FROM public.email_suppressions x WHERE x.created_at >= w.week AND x.created_at < w.week + 7),
+        'errors', (SELECT count(*) FROM commune_private.client_reports x WHERE x.kind = 'error' AND x.created_at >= w.week AND x.created_at < w.week + 7)) ORDER BY w.week) FROM weeks w),
+    'habits', (SELECT jsonb_agg(jsonb_build_object('habit', h.habit, 'with', h.n, 'withStayed', h.s, 'without', h.n0, 'withoutStayed', h.s0) ORDER BY h.habit) FROM (
+      SELECT x.habit, count(*) FILTER (WHERE x.did) AS n, count(*) FILTER (WHERE x.did AND x.stayed) AS s, count(*) FILTER (WHERE NOT x.did) AS n0, count(*) FILTER (WHERE NOT x.did AND x.stayed) AS s0
+      FROM old o CROSS JOIN LATERAL (VALUES ('people', o.week_people >= 3, o.stayed), ('bill', coalesce(o.first_bill < o.created_at + interval '3 days', false), o.stayed),
+        ('chore', o.week_chore, o.stayed), ('note', o.week_note, o.stayed), ('repeat', o.week_repeat, o.stayed)) x(habit, did, stayed) GROUP BY x.habit) h),
+    'kept', (SELECT coalesce(jsonb_agg(jsonb_build_object('month', k.month, 'started', k.n, 'after', k.after) ORDER BY k.month), '[]'::jsonb) FROM (
+      SELECT date_trunc('month', b.created_at)::date AS month, count(*) AS n, (SELECT jsonb_agg(CASE WHEN date_trunc('month', min(b.created_at)) + make_interval(months => g.i + 1) <= now()
+          THEN (SELECT count(DISTINCT v.commune_id) FROM public.commune_events v JOIN begun c ON c.id = v.commune_id AND date_trunc('month', c.created_at) = date_trunc('month', min(b.created_at))
+            WHERE v.created_at >= date_trunc('month', min(b.created_at)) + make_interval(months => g.i) AND v.created_at < date_trunc('month', min(b.created_at)) + make_interval(months => g.i + 1)) END ORDER BY g.i)
+        FROM generate_series(1, 6) g(i)) AS after
+      FROM begun b WHERE b.created_at >= date_trunc('month', now()) - interval '7 months' GROUP BY 1) k),
+    'quiet', jsonb_build_object('communes', (SELECT count(*) FROM last_used l WHERE l.at <= now() - interval '14 days' AND l.days_before >= 3),
+      'paying', (SELECT count(*) FROM last_used l JOIN public.communes c ON c.id = l.commune_id JOIN commune_private.host_plans p ON p.user_id = c.created_by AND NOT p.sandbox AND p.status IN ('active', 'ending', 'billing_issue')
+        WHERE l.at <= now() - interval '14 days' AND l.days_before >= 3),
+      'towns', (SELECT coalesce(jsonb_agg(jsonb_build_object('town', q.town, 'communes', q.n) ORDER BY q.n DESC), '[]'::jsonb) FROM (SELECT p.town, count(*) AS n FROM last_used l
+        JOIN commune_private.commune_places p ON p.commune_id = l.commune_id WHERE p.town IS NOT NULL AND l.at <= now() - interval '14 days' AND l.days_before >= 3 GROUP BY p.town HAVING count(*) >= 5) q)),
+    'carry', jsonb_build_object('communes', (SELECT count(*) FROM shared), 'oneCarries', (SELECT count(*) FROM shared WHERE share >= 0.8)),
+    'hours', (SELECT coalesce(jsonb_agg(jsonb_build_array(h.d, h.h, h.n)), '[]'::jsonb) FROM (SELECT extract(isodow FROM v.created_at AT TIME ZONE 'Europe/London')::int AS d,
+        extract(hour FROM v.created_at AT TIME ZONE 'Europe/London')::int AS h, count(*) AS n FROM public.commune_events v WHERE v.created_at > now() - interval '56 days' GROUP BY 1, 2) h)
+  ) INTO v_answer;
+  RETURN v_answer;
 END;
 $$;
 
@@ -3292,6 +3776,31 @@ CREATE FUNCTION public.cancel_join_request(p_join_request_id uuid) RETURNS void
 BEGIN
   UPDATE public.commune_join_requests SET status = 'cancelled', decided_at = now(), decided_by = user_id
     WHERE id = p_join_request_id AND user_id = commune_private.data_api_user_id() AND status = 'pending';
+END;
+$$;
+
+
+--
+-- Name: change_admin(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.change_admin(p_user_id text, p_role text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_old text;
+BEGIN
+  IF p_role IS NOT NULL AND p_role NOT IN ('owner', 'support', 'checks', 'money', 'viewer') THEN RAISE EXCEPTION 'Choose a role' USING ERRCODE = '22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('commune-admin-team', 0));
+  SELECT t.role INTO v_old FROM commune_private.admin_team t WHERE t.user_id = p_user_id AND t.active FOR UPDATE;
+  IF v_old IS NULL THEN RAISE EXCEPTION 'They''re no longer on the team' USING ERRCODE = 'P0001'; END IF;
+  IF v_old = 'owner' AND p_role IS DISTINCT FROM 'owner' AND (SELECT count(*) FROM commune_private.admin_team t WHERE t.active AND t.role = 'owner') = 1 THEN
+    RAISE EXCEPTION 'Commune needs at least one owner' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.admin_team SET role = coalesce(p_role, role), active = p_role IS NOT NULL WHERE user_id = p_user_id;
+  UPDATE commune_private.admin_work w SET holder = NULL, state = 'new', version = version + 1
+    WHERE w.holder = p_user_id AND w.state <> 'done' AND (p_role IS NULL OR NOT commune_private.admin_sees_work(p_role, w.kind));
+  PERFORM commune_private.admin_note(v_actor, CASE WHEN p_role IS NULL THEN 'removed' ELSE 'changed_role' END, commune_private.member_name(p_user_id), p_role);
 END;
 $$;
 
@@ -4507,6 +5016,29 @@ $_$;
 
 
 --
+-- Name: invite_admin(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.invite_admin(p_email text, p_role text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_email text := lower(btrim(coalesce(p_email, '')));
+BEGIN
+  IF NOT commune_private.is_email(v_email) OR p_role IS NULL OR p_role NOT IN ('owner', 'support', 'checks', 'money', 'viewer') THEN
+    RAISE EXCEPTION 'Enter an email address and a role' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM commune_private.admin_team t WHERE t.active AND commune_private.verified_email(t.user_id) = v_email) THEN
+    RAISE EXCEPTION 'They''re already on the team' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE email = v_email AND status = 'open';
+  INSERT INTO commune_private.admin_invites (email, role, invited_by) VALUES (v_email, p_role, v_actor);
+  PERFORM commune_private.admin_note(v_actor, 'invited', v_email, p_role);
+END;
+$$;
+
+
+--
 -- Name: invite_operator_staff(text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4627,6 +5159,26 @@ CREATE FUNCTION public.is_commune_member(p_commune_id uuid) RETURNS boolean
     AS $$
   SELECT EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = p_commune_id
     AND m.user_id = commune_private.data_api_user_id() AND m.active);
+$$;
+
+
+--
+-- Name: join_admin_team(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.join_admin_team() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_invite commune_private.admin_invites;
+BEGIN
+  UPDATE commune_private.admin_invites SET status = 'accepted'
+    WHERE email = commune_private.verified_email(v_actor) AND status = 'open' AND expires_at > now() RETURNING * INTO v_invite;
+  IF v_invite.id IS NULL THEN RAISE EXCEPTION 'That invitation is no longer open' USING ERRCODE = 'P0001'; END IF;
+  INSERT INTO commune_private.admin_team (user_id, role, added_by) VALUES (v_actor, v_invite.role, v_invite.invited_by)
+    ON CONFLICT (user_id) DO UPDATE SET role = excluded.role, active = true, added_by = excluded.added_by, added_at = now();
+  PERFORM commune_private.admin_note(v_actor, 'joined', v_invite.role, NULL);
+END;
 $$;
 
 
@@ -4849,6 +5401,35 @@ BEGIN
   RETURN QUERY SELECT m.user_id, coalesce(u.name, 'Former member'), CASE WHEN m.active THEN u.email END, m.role, m.active
     FROM public.commune_members m LEFT JOIN commune_private.accounts(ARRAY(SELECT x.user_id FROM public.commune_members x WHERE x.commune_id = p_commune_id)) u ON u.id = m.user_id
     WHERE m.commune_id = p_commune_id ORDER BY m.joined_at;
+END;
+$$;
+
+
+--
+-- Name: move_admin_work(uuid, text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.move_admin_work(p_work_id uuid, p_state text, p_holder text, p_expected_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support', 'checks', 'money']); v_work commune_private.admin_work; v_role text;
+BEGIN
+  SELECT role INTO v_role FROM commune_private.admin_team WHERE user_id = v_actor;
+  SELECT * INTO v_work FROM commune_private.admin_work WHERE id = p_work_id FOR UPDATE;
+  IF v_work.id IS NULL OR NOT (v_work.holder IS NOT DISTINCT FROM v_actor OR commune_private.admin_sees_work(v_role, v_work.kind)) THEN
+    RAISE EXCEPTION 'That isn''t yours to change' USING ERRCODE = '42501';
+  END IF;
+  IF v_work.version <> p_expected_version THEN RAISE EXCEPTION 'This changed while you were looking at it. Reload the page.' USING ERRCODE = 'P0001'; END IF;
+  IF p_state IS NULL OR p_state NOT IN ('new', 'doing', 'waiting', 'done') THEN RAISE EXCEPTION 'Invalid state' USING ERRCODE = '22023'; END IF;
+  IF p_state = 'done' AND v_work.kind IN ('landlord', 'payment') AND v_work.subject IS NOT NULL THEN
+    RAISE EXCEPTION '%', CASE v_work.kind WHEN 'landlord' THEN 'Approve or refuse them and this finishes itself' ELSE 'This finishes itself when they pay' END USING ERRCODE = 'P0001';
+  END IF;
+  IF p_holder IS NOT NULL AND NOT EXISTS (SELECT 1 FROM commune_private.admin_team t WHERE t.user_id = p_holder AND t.active AND (t.role = 'owner' OR commune_private.admin_sees_work(t.role, v_work.kind))) THEN
+    RAISE EXCEPTION 'Their role can''t take this' USING ERRCODE = '22023';
+  END IF;
+  UPDATE commune_private.admin_work SET state = p_state, holder = CASE WHEN p_state = 'new' THEN NULL ELSE coalesce(p_holder, v_actor) END,
+    done_at = CASE WHEN p_state = 'done' THEN now() END, version = version + 1 WHERE id = p_work_id;
 END;
 $$;
 
@@ -5145,6 +5726,26 @@ BEGIN
   END IF;
   INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by) VALUES (p_kind, p_content_type, p_size_bytes, v_actor) RETURNING id INTO v_id;
   RETURN v_id;
+END;
+$$;
+
+
+--
+-- Name: note_admin_work(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.note_admin_work(p_work_id uuid, p_body text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY['support', 'checks', 'money']); v_role text;
+BEGIN
+  SELECT role INTO v_role FROM commune_private.admin_team WHERE user_id = v_actor;
+  IF NOT EXISTS (SELECT 1 FROM commune_private.admin_work w WHERE w.id = p_work_id AND (w.holder = v_actor OR commune_private.admin_sees_work(v_role, w.kind))) THEN
+    RAISE EXCEPTION 'That isn''t yours to change' USING ERRCODE = '42501';
+  END IF;
+  IF length(btrim(coalesce(p_body, ''))) NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Write something first' USING ERRCODE = '22023'; END IF;
+  INSERT INTO commune_private.admin_work_notes (work_id, user_id, body) VALUES (p_work_id, v_actor, btrim(p_body));
 END;
 $$;
 
@@ -6903,6 +7504,35 @@ $$;
 
 
 --
+-- Name: set_admin_switch(text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_admin_switch(p_switch text, p_on boolean, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_now commune_private.plan_settings;
+BEGIN
+  IF p_switch IS NULL OR p_switch NOT IN ('remind', 'limits', 'pause') OR p_on IS NULL OR length(btrim(coalesce(p_reason, ''))) NOT BETWEEN 3 AND 300 THEN
+    RAISE EXCEPTION 'Say why' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_now FROM commune_private.plan_settings FOR UPDATE;
+  IF v_now.only_row IS NULL THEN RAISE EXCEPTION 'The plan settings are missing' USING ERRCODE = 'P0001'; END IF;
+  IF p_switch = 'pause' AND p_on AND NOT (v_now.enforce_limits AND v_now.remind_hosts) THEN
+    RAISE EXCEPTION 'Turn on the reminder and the limits first' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_switch <> 'pause' AND NOT p_on AND v_now.pause_from IS NOT NULL THEN
+    RAISE EXCEPTION 'Turn off pausing first' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE commune_private.plan_settings SET remind_hosts = CASE WHEN p_switch = 'remind' THEN p_on ELSE remind_hosts END,
+    enforce_limits = CASE WHEN p_switch = 'limits' THEN p_on ELSE enforce_limits END,
+    pause_from = CASE WHEN p_switch <> 'pause' THEN pause_from WHEN NOT p_on THEN NULL ELSE coalesce(pause_from, now() + interval '7 days') END;
+  PERFORM commune_private.admin_note(v_actor, CASE WHEN p_on THEN 'turned_on' ELSE 'turned_off' END, p_switch, p_reason);
+END;
+$$;
+
+
+--
 -- Name: set_commune_chat_link(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7033,6 +7663,26 @@ BEGIN
   END IF;
 END;
 $$;
+
+
+--
+-- Name: set_local_area(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_local_area(p_district text, p_state text, p_note text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]);
+BEGIN
+  IF p_district IS NULL OR p_district !~ '^[A-Z]{1,2}[0-9][A-Z0-9]?$' OR p_state IS NULL OR p_state NOT IN ('watching', 'next', 'paused') OR length(coalesce(p_note, '')) > 300 THEN
+    RAISE EXCEPTION 'Choose an area' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO commune_private.local_areas (district, state, note, changed_by) VALUES (p_district, p_state, btrim(coalesce(p_note, '')), v_actor)
+    ON CONFLICT (district) DO UPDATE SET state = excluded.state, note = excluded.note, changed_by = excluded.changed_by, changed_at = now();
+  PERFORM commune_private.admin_note(v_actor, 'local_' || p_state, p_district, p_note);
+END;
+$_$;
 
 
 --
@@ -7948,6 +8598,23 @@ $$;
 
 
 --
+-- Name: withdraw_admin_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.withdraw_admin_invite(p_invite_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_actor text := commune_private.admin_actor(ARRAY[]::text[]); v_email text;
+BEGIN
+  UPDATE commune_private.admin_invites SET status = 'withdrawn' WHERE id = p_invite_id AND status = 'open' RETURNING email INTO v_email;
+  IF v_email IS NULL THEN RAISE EXCEPTION 'That invitation is no longer open' USING ERRCODE = 'P0001'; END IF;
+  PERFORM commune_private.admin_note(v_actor, 'withdrew', v_email, NULL);
+END;
+$$;
+
+
+--
 -- Name: withdraw_operator_staff_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7997,13 +8664,134 @@ $$;
 
 
 --
--- Name: approvers; Type: TABLE; Schema: commune_private; Owner: -
+-- Name: admin_invites; Type: TABLE; Schema: commune_private; Owner: -
 --
 
-CREATE TABLE commune_private.approvers (
-    user_id text NOT NULL,
-    added_at timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE commune_private.admin_invites (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    role text NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    invited_by text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '7 days'::interval) NOT NULL,
+    CONSTRAINT admin_invites_email_check CHECK (((email = lower(btrim(email))) AND ((length(email) >= 3) AND (length(email) <= 254)))),
+    CONSTRAINT admin_invites_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'support'::text, 'checks'::text, 'money'::text, 'viewer'::text]))),
+    CONSTRAINT admin_invites_status_check CHECK ((status = ANY (ARRAY['open'::text, 'accepted'::text, 'withdrawn'::text])))
 );
+
+
+--
+-- Name: admin_log; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.admin_log (
+    id bigint NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    user_id text NOT NULL,
+    action text NOT NULL,
+    subject text,
+    detail text,
+    CONSTRAINT admin_log_action_check CHECK (((length(action) >= 1) AND (length(action) <= 60))),
+    CONSTRAINT admin_log_detail_check CHECK ((length(detail) <= 300)),
+    CONSTRAINT admin_log_subject_check CHECK ((length(subject) <= 160))
+);
+
+
+--
+-- Name: admin_log_id_seq; Type: SEQUENCE; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE commune_private.admin_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME commune_private.admin_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: admin_team; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.admin_team (
+    user_id text NOT NULL,
+    role text DEFAULT 'checks'::text NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    added_by text,
+    seen_at timestamp with time zone,
+    CONSTRAINT admin_team_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'support'::text, 'checks'::text, 'money'::text, 'viewer'::text])))
+);
+
+
+--
+-- Name: admin_work; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.admin_work (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    subject text,
+    title text NOT NULL,
+    detail text DEFAULT ''::text NOT NULL,
+    town text,
+    state text DEFAULT 'new'::text NOT NULL,
+    holder text,
+    due_at timestamp with time zone,
+    created_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    done_at timestamp with time zone,
+    version integer DEFAULT 1 NOT NULL,
+    request_id uuid,
+    CONSTRAINT admin_work_check CHECK (((state = 'done'::text) = (done_at IS NOT NULL))),
+    CONSTRAINT admin_work_detail_check CHECK ((length(detail) <= 500)),
+    CONSTRAINT admin_work_kind_check CHECK ((kind = ANY (ARRAY['landlord'::text, 'payment'::text, 'person'::text, 'other'::text]))),
+    CONSTRAINT admin_work_state_check CHECK ((state = ANY (ARRAY['new'::text, 'doing'::text, 'waiting'::text, 'done'::text]))),
+    CONSTRAINT admin_work_title_check CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 120))),
+    CONSTRAINT admin_work_town_check CHECK ((length(town) <= 60))
+);
+
+
+--
+-- Name: admin_work_notes; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.admin_work_notes (
+    id bigint NOT NULL,
+    work_id uuid NOT NULL,
+    user_id text NOT NULL,
+    body text NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT admin_work_notes_body_check CHECK (((length(btrim(body)) >= 1) AND (length(btrim(body)) <= 500)))
+);
+
+
+--
+-- Name: admin_work_notes_id_seq; Type: SEQUENCE; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE commune_private.admin_work_notes ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME commune_private.admin_work_notes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: approvers; Type: VIEW; Schema: commune_private; Owner: -
+--
+
+CREATE VIEW commune_private.approvers AS
+ SELECT user_id,
+    added_at
+   FROM commune_private.admin_team
+  WHERE (active AND (role = ANY (ARRAY['owner'::text, 'checks'::text])));
 
 
 --
@@ -8068,6 +8856,18 @@ ALTER TABLE commune_private.commune_changes ALTER COLUMN id ADD GENERATED ALWAYS
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: commune_places; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.commune_places (
+    commune_id uuid NOT NULL,
+    read_from text NOT NULL,
+    town text,
+    district text
 );
 
 
@@ -8273,6 +9073,22 @@ CREATE TABLE commune_private.invite_addressees (
     invite_id uuid NOT NULL,
     user_id text NOT NULL,
     declined_at timestamp with time zone
+);
+
+
+--
+-- Name: local_areas; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.local_areas (
+    district text NOT NULL,
+    state text NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    changed_by text NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT local_areas_district_check CHECK ((district ~ '^[A-Z]{1,2}[0-9][A-Z0-9]?$'::text)),
+    CONSTRAINT local_areas_note_check CHECK ((length(note) <= 300)),
+    CONSTRAINT local_areas_state_check CHECK ((state = ANY (ARRAY['watching'::text, 'next'::text, 'paused'::text])))
 );
 
 
@@ -8498,6 +9314,17 @@ CREATE TABLE commune_private.plan_settings (
 
 
 --
+-- Name: postcode_areas; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.postcode_areas (
+    area text NOT NULL,
+    town text NOT NULL,
+    CONSTRAINT postcode_areas_area_check CHECK ((area ~ '^[A-Z]{1,2}$'::text))
+);
+
+
+--
 -- Name: store_events; Type: TABLE; Schema: commune_private; Owner: -
 --
 
@@ -8513,6 +9340,16 @@ CREATE TABLE commune_private.store_events (
     CONSTRAINT store_events_event_id_check CHECK (((length(event_id) >= 1) AND (length(event_id) <= 200))),
     CONSTRAINT store_events_outcome_check CHECK ((outcome = ANY (ARRAY['applied'::text, 'stale'::text, 'ignored'::text]))),
     CONSTRAINT store_events_type_check CHECK (((length(type) >= 1) AND (length(type) <= 64)))
+);
+
+
+--
+-- Name: towns; Type: TABLE; Schema: commune_private; Owner: -
+--
+
+CREATE TABLE commune_private.towns (
+    town text NOT NULL,
+    country text NOT NULL
 );
 
 
@@ -9242,11 +10079,51 @@ CREATE TABLE public.split_templates (
 
 
 --
--- Name: approvers approvers_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+-- Name: admin_invites admin_invites_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
 --
 
-ALTER TABLE ONLY commune_private.approvers
-    ADD CONSTRAINT approvers_pkey PRIMARY KEY (user_id);
+ALTER TABLE ONLY commune_private.admin_invites
+    ADD CONSTRAINT admin_invites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_log admin_log_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_log
+    ADD CONSTRAINT admin_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_team admin_team_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_team
+    ADD CONSTRAINT admin_team_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: admin_work_notes admin_work_notes_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_work_notes
+    ADD CONSTRAINT admin_work_notes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_work admin_work_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_work
+    ADD CONSTRAINT admin_work_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_work admin_work_request_id_key; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_work
+    ADD CONSTRAINT admin_work_request_id_key UNIQUE (request_id);
 
 
 --
@@ -9263,6 +10140,14 @@ ALTER TABLE ONLY commune_private.client_reports
 
 ALTER TABLE ONLY commune_private.commune_changes
     ADD CONSTRAINT commune_changes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commune_places commune_places_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.commune_places
+    ADD CONSTRAINT commune_places_pkey PRIMARY KEY (commune_id);
 
 
 --
@@ -9367,6 +10252,14 @@ ALTER TABLE ONLY commune_private.host_plans
 
 ALTER TABLE ONLY commune_private.invite_addressees
     ADD CONSTRAINT invite_addressees_pkey PRIMARY KEY (invite_id);
+
+
+--
+-- Name: local_areas local_areas_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.local_areas
+    ADD CONSTRAINT local_areas_pkey PRIMARY KEY (district);
 
 
 --
@@ -9514,11 +10407,27 @@ ALTER TABLE ONLY commune_private.plan_settings
 
 
 --
+-- Name: postcode_areas postcode_areas_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.postcode_areas
+    ADD CONSTRAINT postcode_areas_pkey PRIMARY KEY (area);
+
+
+--
 -- Name: store_events store_events_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
 --
 
 ALTER TABLE ONLY commune_private.store_events
     ADD CONSTRAINT store_events_pkey PRIMARY KEY (event_id);
+
+
+--
+-- Name: towns towns_pkey; Type: CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.towns
+    ADD CONSTRAINT towns_pkey PRIMARY KEY (town);
 
 
 --
@@ -9903,6 +10812,27 @@ ALTER TABLE ONLY public.reminders
 
 ALTER TABLE ONLY public.split_templates
     ADD CONSTRAINT split_templates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_invites_open; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX admin_invites_open ON commune_private.admin_invites USING btree (email) WHERE (status = 'open'::text);
+
+
+--
+-- Name: admin_work_notes_work; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE INDEX admin_work_notes_work ON commune_private.admin_work_notes USING btree (work_id, at);
+
+
+--
+-- Name: admin_work_subject; Type: INDEX; Schema: commune_private; Owner: -
+--
+
+CREATE UNIQUE INDEX admin_work_subject ON commune_private.admin_work USING btree (kind, subject) WHERE ((state <> 'done'::text) AND (subject IS NOT NULL));
 
 
 --
@@ -10463,6 +11393,20 @@ CREATE INDEX templates_search_idx ON public.split_templates USING gin ((((name |
 
 
 --
+-- Name: admin_log keep_admin_log; Type: TRIGGER; Schema: commune_private; Owner: -
+--
+
+CREATE TRIGGER keep_admin_log BEFORE DELETE OR UPDATE ON commune_private.admin_log FOR EACH ROW EXECUTE FUNCTION commune_private.keep_admin_log();
+
+
+--
+-- Name: admin_log keep_admin_log_whole; Type: TRIGGER; Schema: commune_private; Owner: -
+--
+
+CREATE TRIGGER keep_admin_log_whole BEFORE TRUNCATE ON commune_private.admin_log FOR EACH STATEMENT EXECUTE FUNCTION commune_private.keep_admin_log();
+
+
+--
 -- Name: operator_bill_homes operator_bill_homes_keep; Type: TRIGGER; Schema: commune_private; Owner: -
 --
 
@@ -10943,6 +11887,22 @@ CREATE TRIGGER share_settled_closes_reports AFTER UPDATE OF settled_minor ON pub
 --
 
 CREATE CONSTRAINT TRIGGER share_settlement_matches_receipts AFTER INSERT OR UPDATE ON public.expense_shares DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commune_private.check_share_settlement();
+
+
+--
+-- Name: admin_work_notes admin_work_notes_work_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.admin_work_notes
+    ADD CONSTRAINT admin_work_notes_work_id_fkey FOREIGN KEY (work_id) REFERENCES commune_private.admin_work(id);
+
+
+--
+-- Name: commune_places commune_places_commune_id_fkey; Type: FK CONSTRAINT; Schema: commune_private; Owner: -
+--
+
+ALTER TABLE ONLY commune_private.commune_places
+    ADD CONSTRAINT commune_places_commune_id_fkey FOREIGN KEY (commune_id) REFERENCES public.communes(id) ON DELETE CASCADE;
 
 
 --
@@ -11964,6 +12924,27 @@ REVOKE ALL ON FUNCTION commune_private.add_member_by_code(p_commune_id uuid, p_u
 
 
 --
+-- Name: FUNCTION admin_actor(p_roles text[]); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.admin_actor(p_roles text[]) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION admin_note(p_actor text, p_action text, p_subject text, p_detail text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.admin_note(p_actor text, p_action text, p_subject text, p_detail text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION admin_sees_work(p_role text, p_kind text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.admin_sees_work(p_role text, p_kind text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION announcement_result(p_id uuid, p_duplicate boolean); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -12119,6 +13100,13 @@ REVOKE ALL ON FUNCTION commune_private.expense_window_start() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION find_accounts(p_like text, p_most integer); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.find_accounts(p_like text, p_most integer) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION format_money(p_minor bigint, p_currency text); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -12186,6 +13174,13 @@ REVOKE ALL ON FUNCTION commune_private.host_places(p_host text, p_communes integ
 --
 
 REVOKE ALL ON FUNCTION commune_private.is_email(p_text text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION keep_admin_log(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.keep_admin_log() FROM PUBLIC;
 
 
 --
@@ -12492,6 +13487,13 @@ REVOKE ALL ON FUNCTION commune_private.pays_for_operator(p_operator_id uuid, p_u
 
 
 --
+-- Name: FUNCTION place_of(p_text text); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.place_of(p_text text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION plan_covers(p_status text, p_ends timestamp with time zone); Type: ACL; Schema: commune_private; Owner: -
 --
 
@@ -12545,6 +13547,13 @@ REVOKE ALL ON FUNCTION commune_private.queue_payment_reminders() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION commune_private.queue_plan_notices() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION read_places(); Type: ACL; Schema: commune_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION commune_private.read_places() FROM PUBLIC;
 
 
 --
@@ -12845,6 +13854,14 @@ GRANT ALL ON FUNCTION public.acknowledge_announcement(p_announcement_id uuid) TO
 
 
 --
+-- Name: FUNCTION add_admin_work(p_title text, p_detail text, p_town text, p_holder text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.add_admin_work(p_title text, p_detail text, p_town text, p_holder text, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.add_admin_work(p_title text, p_detail text, p_town text, p_holder text, p_request_id uuid) TO authenticated;
+
+
+--
 -- Name: FUNCTION add_home_certificate(p_home_id uuid, p_kind text, p_checked_on date, p_due_on date, p_file_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -12858,6 +13875,102 @@ GRANT ALL ON FUNCTION public.add_home_certificate(p_home_id uuid, p_kind text, p
 
 REVOKE ALL ON FUNCTION public.add_operator_homes(p_homes jsonb, p_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.add_operator_homes(p_homes jsonb, p_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_allow_mail(p_user_id text, p_reason text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_allow_mail(p_user_id text, p_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_allow_mail(p_user_id text, p_reason text) TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_board(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_board() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_board() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_find_people(p_query text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_find_people(p_query text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_find_people(p_query text) TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_health(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_health() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_health() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_local(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_local() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_local() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_me(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_me() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_me() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_money(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_money() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_money() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_overview(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_overview() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_overview() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_people(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_people() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_people() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_person(p_user_id text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_person(p_user_id text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_person(p_user_id text) TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_switches(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_switches() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_switches() TO authenticated;
+
+
+--
+-- Name: FUNCTION admin_watch(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_watch() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_watch() TO authenticated;
 
 
 --
@@ -12928,6 +14041,14 @@ GRANT ALL ON FUNCTION public.ask_home_visit(p_home_id uuid, p_why text, p_on dat
 
 REVOKE ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancel_join_request(p_join_request_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION change_admin(p_user_id text, p_role text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.change_admin(p_user_id text, p_role text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_admin(p_user_id text, p_role text) TO authenticated;
 
 
 --
@@ -13360,6 +14481,14 @@ GRANT ALL ON FUNCTION public.invite_address_hint(p_token text) TO authenticated;
 
 
 --
+-- Name: FUNCTION invite_admin(p_email text, p_role text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.invite_admin(p_email text, p_role text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_admin(p_email text, p_role text) TO authenticated;
+
+
+--
 -- Name: FUNCTION invite_operator_staff(p_email text, p_role text, p_request_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -13397,6 +14526,14 @@ GRANT ALL ON FUNCTION public.is_commune_admin(p_commune_id uuid) TO authenticate
 
 REVOKE ALL ON FUNCTION public.is_commune_member(p_commune_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_commune_member(p_commune_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION join_admin_team(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.join_admin_team() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.join_admin_team() TO authenticated;
 
 
 --
@@ -13469,6 +14606,14 @@ GRANT ALL ON FUNCTION public.member_profiles(p_commune_id uuid) TO authenticated
 
 REVOKE ALL ON FUNCTION public.member_profiles_with_status(p_commune_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.member_profiles_with_status(p_commune_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION move_admin_work(p_work_id uuid, p_state text, p_holder text, p_expected_version integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.move_admin_work(p_work_id uuid, p_state text, p_holder text, p_expected_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.move_admin_work(p_work_id uuid, p_state text, p_holder text, p_expected_version integer) TO authenticated;
 
 
 --
@@ -13565,6 +14710,14 @@ GRANT ALL ON FUNCTION public.my_unread_notices() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.new_home_file(p_kind text, p_content_type text, p_size_bytes integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.new_home_file(p_kind text, p_content_type text, p_size_bytes integer) TO authenticated;
+
+
+--
+-- Name: FUNCTION note_admin_work(p_work_id uuid, p_body text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.note_admin_work(p_work_id uuid, p_body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_admin_work(p_work_id uuid, p_body text) TO authenticated;
 
 
 --
@@ -13996,6 +15149,14 @@ GRANT ALL ON FUNCTION public.send_reminder_command(p_kind text, p_source_id uuid
 
 
 --
+-- Name: FUNCTION set_admin_switch(p_switch text, p_on boolean, p_reason text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_admin_switch(p_switch text, p_on boolean, p_reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_admin_switch(p_switch text, p_on boolean, p_reason text) TO authenticated;
+
+
+--
 -- Name: FUNCTION set_commune_chat_link(p_commune_id uuid, p_link text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -14040,6 +15201,14 @@ REVOKE ALL ON FUNCTION public.set_limit(real) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_lives_here(p_commune_id uuid, p_user_id text, p_lives_here boolean) TO authenticated;
+
+
+--
+-- Name: FUNCTION set_local_area(p_district text, p_state text, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_local_area(p_district text, p_state text, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_local_area(p_district text, p_state text, p_note text) TO authenticated;
 
 
 --
@@ -14270,6 +15439,14 @@ GRANT ALL ON FUNCTION public.void_expense(p_expense_id uuid, p_expected_version 
 
 REVOKE ALL ON FUNCTION public.void_fund_contribution(p_contribution_id uuid, p_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.void_fund_contribution(p_contribution_id uuid, p_reason text) TO authenticated;
+
+
+--
+-- Name: FUNCTION withdraw_admin_invite(p_invite_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.withdraw_admin_invite(p_invite_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.withdraw_admin_invite(p_invite_id uuid) TO authenticated;
 
 
 --

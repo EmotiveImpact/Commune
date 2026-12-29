@@ -1186,18 +1186,28 @@ const OPERATOR_FUNCTIONS = new Set([
   "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
   "operator_work", "my_home_work", "operator_billing",
 ]);
-route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
-  const name = match[1];
-  if (!OPERATOR_FUNCTIONS.has(name)) throw new ApiError(404, "Not found");
-  const input = Object.entries(await body(req));
-  if (!input.every(([key]) => /^p_[a-z_]{1,40}$/.test(key))) throw new ApiError(400, "Invalid arguments");
-  const result = await userAction(req, (client) => client.query(
-    `SELECT public.${name}(${input.map(([key], index) => `${key} => $${index + 1}`).join(", ")}) AS value`,
-    input.map(([, value]) => value !== null && typeof value === "object" && !(Array.isArray(value) && value.every((item) => typeof item === "string"))
-      ? JSON.stringify(value) : value)));
-  // void comes back as an empty string.
-  send(res, { value: result.rows[0].value === "" ? null : result.rows[0].value });
-});
+// Commune's own admin app (apps/admin, 0062), the same way. Which of these
+// somebody may use depends on their role, and the database decides.
+const ADMIN_FUNCTIONS = new Set([
+  "admin_me", "join_admin_team", "admin_overview", "admin_watch", "admin_money", "admin_find_people", "admin_person",
+  "admin_allow_mail", "admin_board", "add_admin_work", "move_admin_work", "note_admin_work", "admin_health", "admin_switches",
+  "set_admin_switch", "admin_local", "set_local_area", "admin_people", "invite_admin", "withdraw_admin_invite", "change_admin",
+  "operator_checks", "decide_operator",
+]);
+for (const [area, functions] of [["operators", OPERATOR_FUNCTIONS], ["admin", ADMIN_FUNCTIONS]] as const) {
+  route("POST", new RegExp(`^/api/${area}/call/([a-z_]+)$`), async (req, res, match) => {
+    const name = match[1];
+    if (!functions.has(name)) throw new ApiError(404, "Not found");
+    const input = Object.entries(await body(req));
+    if (!input.every(([key]) => /^p_[a-z_]{1,40}$/.test(key))) throw new ApiError(400, "Invalid arguments");
+    const result = await userAction(req, (client) => client.query(
+      `SELECT public.${name}(${input.map(([key], index) => `${key} => $${index + 1}`).join(", ")}) AS value`,
+      input.map(([, value]) => value !== null && typeof value === "object" && !(Array.isArray(value) && value.every((item) => typeof item === "string"))
+        ? JSON.stringify(value) : value)));
+    // void comes back as an empty string.
+    send(res, { value: result.rows[0].value === "" ? null : result.rows[0].value });
+  });
+}
 
 // The billing page's two buttons: the email worker's own code. Without test keys
 // for Stripe in the environment it says payments haven't opened.
