@@ -10,9 +10,10 @@
  * the plan follows the person to another phone and to the web, and
  * RevenueCat's webhook tells Commune's database (migration 0049).
  *
- * Without a key (the sample build, and any build made before the store is
- * set up) a pretend store stands in: it shows the same screens and charges
- * nothing.
+ * Without a key, the sample build has a pretend store: the same screens,
+ * and nothing is charged. A build on real accounts has no plans to sell until
+ * it has a key, so it is "closed": the opening leaves out the plan steps and
+ * Your plan says so. Nobody is shown a pretend purchase on a real account.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -43,8 +44,8 @@ export type Offer = {
 export type BuyResult = "bought" | "cancelled" | "pending" | "failed";
 
 type Billing = {
-  /** "store": real App Store, Google Play or Test Store purchases. "demo": the pretend store. */
-  mode: "store" | "demo";
+  /** "store": real App Store, Google Play or Test Store purchases. "demo": the pretend store. "closed": real accounts, with no store yet. */
+  mode: "store" | "demo" | "closed";
   ready: boolean;
   /** Whether the store has answered with this person's plan and its own prices. Never so in the pretend store. */
   loaded: boolean;
@@ -76,9 +77,17 @@ const listOffers = (trialUsed: boolean): Offer[] =>
 
 const Context = createContext<Billing | null>(null);
 
+/** Real accounts before the store is set up: no plan, and none to buy. */
+const CLOSED: Billing = {
+  mode: "closed", ready: true, loaded: false, state: NO_PLAN, offers: [], trialUsed: false,
+  buy: async () => "failed", restore: async () => NO_PLAN, manage: async () => undefined, refresh: async () => undefined,
+};
+
 export function BillingProvider({ children }: { children: ReactNode }) {
   const key = useMemo(storeKey, []);
-  return key ? <StoreBilling apiKey={key}>{children}</StoreBilling> : <DemoBilling>{children}</DemoBilling>;
+  const { backend } = useApp();
+  if (key) return <StoreBilling apiKey={key}>{children}</StoreBilling>;
+  return backend.mode === "server" ? <Context.Provider value={CLOSED}>{children}</Context.Provider> : <DemoBilling>{children}</DemoBilling>;
 }
 
 export function useBilling(): Billing {

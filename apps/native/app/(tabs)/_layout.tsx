@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { Redirect, Tabs } from "expo-router";
 import { View } from "react-native";
 import { ArrowRightLeft, House, LayoutGrid, ReceiptText } from "lucide-react-native";
 import { useApp } from "../../src/state";
 import { useLandlordFirst } from "../../src/operator";
+import { launchTo } from "../../src/opening/engine";
 import { useOpening } from "../../src/opening/store";
 import { Splash } from "../../src/ui/chrome";
 import { Button, T } from "../../src/ui/kit";
@@ -23,9 +25,15 @@ export default function TabsLayout() {
   const { status, error, refresh } = useApp();
   const opening = useOpening();
   useLandlordFirst();
-  // The first time Commune opens, the opening flow comes first.
-  if (opening.loaded && !opening.done) return <Redirect href="/opening" />;
-  if (status === "signed-out") return <Redirect href="/sign-in" />;
+  const { backend, user } = useApp();
+  const go = launchTo({ mode: backend.mode, status, openingLoaded: opening.loaded, openingDone: opening.done, named: !!user?.name.trim() });
+  // Signed in from before (put back on the phone, or closed halfway through setting up): the opening is behind them. Not while signing out, which asks for the opening again.
+  const { save } = opening;
+  const settled = opening.loaded && !opening.done && !opening.signedOut && backend.mode === "server" && go === "stay" && status === "ready";
+  useEffect(() => { if (settled) save({ done: true, signedOut: false }); }, [settled, save]);
+  if (go === "opening") return <Redirect href="/opening" />;
+  if (go === "welcome-back") return <Redirect href="/opening?at=signin" />;
+  if (go === "sample-sign-in") return <Redirect href="/sign-in" />;
   if (status === "starting" || status === "loading" || !opening.loaded) {
     return <Splash />;
   }

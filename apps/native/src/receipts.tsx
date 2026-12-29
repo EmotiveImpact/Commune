@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dropPhotoFile, keepPhotoFile, photoFileUri } from "./lib/receiptFiles";
 import { addReceipt, ownerOf, parseReceipts, receiptName, removeReceipt, RECEIPTS_STORE, type ReceiptPhotos } from "./lib/receiptPhotos";
+import { changeHands } from "./lib/thisPhone";
 import { BILL_ITEMS_STORE, parseBillItemsList, type BillItems, type BillItemsList } from "./lib/billItems";
 
 type Receipts = {
@@ -23,10 +24,12 @@ type Receipts = {
   itemsOf(expenseId: string): BillItems | null;
   /** Keeps who had what with a bill. */
   attachItems(expenseId: string, items: BillItems): void;
+  /** Puts one account's photos and who-had-what aside, and brings back another's: they may share a bill, never a photo. */
+  changeHands(from: string | null, to: string): Promise<void>;
 };
 
 const none = () => undefined;
-const Context = createContext<Receipts>({ photosOf: () => [], keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none });
+const Context = createContext<Receipts>({ photosOf: () => [], keep: () => null, attach: none, drop: none, remove: none, itemsOf: () => null, attachItems: none, changeHands: async () => undefined });
 
 /**
  * Receipt photos, kept with their bills on this phone (every part of a long one). Like your own photo
@@ -41,13 +44,15 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
   // Who had what, kept the same way: on this phone, and for the page's life in a browser.
   const [items, setItems] = useState<BillItemsList>({});
   const latestItems = useRef(items);
+  // Both lists as they were saved, read before anything puts them aside.
+  const read = useRef<Promise<unknown>[]>([]);
   useEffect(() => {
     if (web) return;
-    AsyncStorage.getItem(BILL_ITEMS_STORE).then((raw) => {
+    read.current.push(AsyncStorage.getItem(BILL_ITEMS_STORE).then((raw) => {
       const next = { ...parseBillItemsList(raw), ...latestItems.current };
       latestItems.current = next;
       setItems(next);
-    }).catch(() => undefined);
+    }).catch(() => undefined));
   }, [web]);
   const changeItems = useCallback((next: BillItemsList) => {
     latestItems.current = next;
@@ -56,18 +61,37 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
   }, [web]);
   useEffect(() => {
     if (web) return;
-    AsyncStorage.getItem(RECEIPTS_STORE).then((raw) => {
+    read.current.push(AsyncStorage.getItem(RECEIPTS_STORE).then((raw) => {
       // Anything attached before the saved list arrived is kept on top of it.
       const next = { ...parseReceipts(raw), ...latest.current };
       latest.current = next;
       setList(next);
-    }).catch(() => undefined);
+    }).catch(() => undefined));
   }, [web]);
   const change = useCallback((next: ReceiptPhotos) => {
     if (next === latest.current) return;
     latest.current = next;
     setList(next);
     if (!web) AsyncStorage.setItem(RECEIPTS_STORE, JSON.stringify(next)).catch(() => undefined);
+  }, [web]);
+  // In a browser nothing is stored, so what is put aside waits here.
+  const aside = useRef<Record<string, { photos: ReceiptPhotos; items: BillItemsList }>>({});
+  const handOver = useCallback(async (from: string | null, to: string) => {
+    await Promise.all(read.current);
+    let next: { photos: ReceiptPhotos; items: BillItemsList };
+    if (web) {
+      if (from) aside.current[from] = { photos: latest.current, items: latestItems.current };
+      next = aside.current[to] ?? (from ? { photos: {}, items: {} } : { photos: latest.current, items: latestItems.current });
+      delete aside.current[to];
+    } else {
+      await changeHands([RECEIPTS_STORE, BILL_ITEMS_STORE], from, to);
+      const [photos, kept] = await Promise.all([AsyncStorage.getItem(RECEIPTS_STORE), AsyncStorage.getItem(BILL_ITEMS_STORE)]);
+      next = { photos: parseReceipts(photos), items: parseBillItemsList(kept) };
+    }
+    latest.current = next.photos;
+    latestItems.current = next.items;
+    setList(next.photos);
+    setItems(next.items);
   }, [web]);
   const value = useMemo<Receipts>(() => ({
     photosOf: (expenseId) => (list[expenseId] ?? []).map((kept) => (web ? kept : photoFileUri(kept))),
@@ -94,7 +118,8 @@ export function ReceiptsProvider({ children }: { children: ReactNode }) {
     },
     itemsOf: (expenseId) => items[expenseId] ?? null,
     attachItems: (expenseId, record) => changeItems({ ...latestItems.current, [expenseId]: record }),
-  }), [list, items, web, change, changeItems]);
+    changeHands: handOver,
+  }), [list, items, web, change, changeItems, handOver]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

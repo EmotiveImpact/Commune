@@ -3,7 +3,7 @@ import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ownEmail } from "../src/lib/account";
 import { usePrefs } from "../src/prefs";
-import { useApp } from "../src/state";
+import { failure, useApp } from "../src/state";
 import { Avatar, Button, ErrorText, FITTED, T, TextLink, tap } from "../src/ui/kit";
 import { useFace } from "../src/ui/faces";
 import { pickPhoto } from "../src/ui/pickPhoto";
@@ -21,7 +21,8 @@ export default function EditProfile() {
 
 function Body({ close }: { close(): void }) {
   const toast = useToast();
-  const { user } = useApp();
+  const { user, backend, refresh } = useApp();
+  const shared = backend.mode === "server";
   const { setDisplayName, photoUri, setPhotoUri } = usePrefs();
   // The sample account already shows a portrait, so the link offers your own instead of "add".
   const shown = useFace(user?.name || "You", 88);
@@ -33,10 +34,17 @@ function Body({ close }: { close(): void }) {
   }
   const [name, setName] = useState(user?.name ?? "");
   const [error, setError] = useState("");
-  function save() {
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (busy) return;
     const next = name.trim().replace(/\s+/g, " ");
     if (!next) { setError("Your name can’t be empty."); return; }
-    setDisplayName(next);
+    if (shared) {
+      setBusy(true); setError("");
+      try {
+        if (next !== user?.name) { await backend.setName(next); await refresh(); }
+      } catch (cause) { setError(failure(cause, "Commune couldn’t save your name. Try again.")); return; } finally { setBusy(false); }
+    } else setDisplayName(next);
     tap("success");
     toast("Your profile is updated.");
     close();
@@ -51,8 +59,8 @@ function Body({ close }: { close(): void }) {
       </View>
     </View>
     <Field label="Your name" value={name} onChange={(value) => { setName(value); setError(""); }} max={48} placeholder="Maya Chen" />
-    <T kind="note" muted>This is how you appear on this phone.</T>
+    <T kind="note" muted>{shared ? "Everyone in your communes sees this name. Your photo stays on this phone." : "This is how you appear on this phone."}</T>
     <ErrorText>{error}</ErrorText>
-    <Button size="lg" block label="Save" onPress={save} />
+    <Button size="lg" block label="Save" busy={busy} onPress={() => void save()} />
   </ScrollView>;
 }

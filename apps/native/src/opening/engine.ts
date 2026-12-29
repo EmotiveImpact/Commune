@@ -206,3 +206,19 @@ export function nextAccountStep(
   if ((d.startedWith === "whatsapp" || d.startedWith === "number") && !d.email.trim()) return "email";
   return "name";
 }
+
+/**
+ * Where Commune opens. The first time, the opening flow comes first. On real
+ * accounts the phone may already hold a sign-in when the opening hasn't been
+ * finished here (the app was put back, or closed halfway through), so it
+ * waits to hear who that is before choosing.
+ */
+export function launchTo(d: { mode: "demo" | "server"; status: "starting" | "signed-out" | "loading" | "ready" | "error"; openingLoaded: boolean; openingDone: boolean; named: boolean }):
+  "stay" | "opening" | "welcome-back" | "sample-sign-in" {
+  if (!d.openingLoaded) return "stay";
+  if (d.mode === "demo") return !d.openingDone ? "opening" : d.status === "signed-out" ? "sample-sign-in" : "stay";
+  if (d.status === "signed-out") return d.openingDone ? "welcome-back" : "opening";
+  // Signed in but never got as far as a name: carry on with signing up.
+  if (d.status === "ready" && !d.openingDone && !d.named) return "opening";
+  return "stay";
+}

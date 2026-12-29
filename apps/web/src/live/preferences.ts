@@ -89,6 +89,29 @@ export function forgetAccountPrefs(userId: string): void {
   removeStored(accountKey(userId));
 }
 
+// When this browser last showed a signed-in account, and nothing about whose.
+// It decides one thing: what stands on screen while the session is checked.
+const SIGNED_IN_KEY = "commune.signed-in";
+// A session nobody uses ends after seven days, on Neon Auth and the local API.
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function noteSignedIn(now = Date.now()): void {
+  writeLocal(SIGNED_IN_KEY, String(now));
+}
+
+export function noteSignedOut(): void {
+  removeLocal(SIGNED_IN_KEY);
+}
+
+/**
+ * Whether this browser is probably still signed in. Only a guess for the
+ * moment before the server answers: it never opens the app or shows any data.
+ */
+export function probablySignedIn(now = Date.now()): boolean {
+  const age = now - Number(readLocal(SIGNED_IN_KEY) ?? NaN);
+  return age >= 0 && age < SESSION_MS;
+}
+
 /**
  * Until October 2026 every preference was kept in the tab's session storage,
  * one record per account, and was lost when the tab closed. A tab that still

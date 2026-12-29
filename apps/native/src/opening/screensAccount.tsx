@@ -5,13 +5,15 @@
  * is sent; the code screen offers the demo code the way iOS offers one.
  */
 import { useEffect, useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, View, type TextInput as RNTextInput } from "react-native";
+import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, View, type TextInput as RNTextInput } from "react-native";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/text";
 import { haptic, useCalm } from "../ui/motion";
 import { unlock } from "../lib/faceId";
+import { useBilling } from "../billing";
+import { PRIVACY_URL, TERMS_URL } from "../lib/share";
 import { failure, useApp } from "../state";
 import { looksLikeEmail } from "../lib/account";
 import { addsEmail } from "./engine";
@@ -36,8 +38,14 @@ function Field({ children, focused }: { children: React.ReactNode; focused: bool
   return <View style={[fieldStyle, { backgroundColor: O.surface, borderWidth: focused ? 2 : 1.5, borderColor: focused ? O.action : O.outline2 }]}>{children}</View>;
 }
 
+/** Terms or privacy, opened in the browser from the line under the buttons. */
+function Legal({ text, url }: { text: string; url: string }) {
+  return <Text accessibilityRole="link" suppressHighlighting onPress={() => void Linking.openURL(url).catch(() => undefined)} style={{ color: O.ink, textDecorationLine: "underline" }}>{text}</Text>;
+}
+
 export function Signup() {
   const flow = useFlow();
+  const closed = useBilling().mode === "closed";
   const invite = flow.mode === "invite";
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <View style={{ flex: 1, minHeight: 120, overflow: "hidden" }}>
@@ -52,6 +60,7 @@ export function Signup() {
       <St i={1}><Text style={type.lede}>{invite
         ? `${flow.inv.by} and the others are waiting. It takes about thirty seconds, with nothing to pay.`
         : flow.link ? "Make one or sign in, then go straight to the commune you were sent."
+        : closed ? "About a minute to set up. Nothing to pay for now."
         : "About a minute to set up. Your free week starts when you pick a plan."}</Text></St>
       <View style={{ marginTop: 22, gap: 10 }}>
         {flow.ways.apple ? <St i={2}><Pill kind="black" icon={<AppleLogo />} label="Continue with Apple" onPress={() => { flow.set({ returning: false, startedWith: "apple" }); flow.go(nextAccountStep({ ...flow, startedWith: "apple" }, flow.ways)); }} /></St> : null}
@@ -64,7 +73,7 @@ export function Signup() {
           <St i={5}><LinkBtn text="Use email instead" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} style={{ padding: 8 }} /></St>
         </> : <St i={4}><Pill label="Continue with email" onPress={() => { flow.set({ returning: false, startedWith: "email" }); flow.go("email"); }} /></St>}
       </View>
-      <St i={6}><Text style={{ fontSize: 11.5, lineHeight: 16.7, color: O.ink2, textAlign: "center", marginTop: 12, marginHorizontal: 8 }}>By continuing you agree to Commune's Terms and Privacy Policy.</Text></St>
+      <St i={6}><Text style={{ fontSize: 11.5, lineHeight: 16.7, color: O.ink2, textAlign: "center", marginTop: 12, marginHorizontal: 8 }}>By continuing you agree to Commune's <Legal text="Terms" url={TERMS_URL} /> and <Legal text="Privacy Policy" url={PRIVACY_URL} />.</Text></St>
     </View>
   </View>;
 }

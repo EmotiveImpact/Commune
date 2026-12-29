@@ -2,6 +2,7 @@ import type { AlertKind } from "./lib/phoneAlerts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Appearance as RNAppearance, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PERSONAL_PREFS } from "./lib/thisPhone";
 import { DEFAULT_SAVED, readPrefs, type Appearance, type HubTabsAt, type LockAfter, type NotifyKind, type RemindHour, type Saved } from "./lib/prefsStore";
 
 export type { Appearance, HubTabsAt, NotifyKind, RemindHour } from "./lib/prefsStore";
@@ -35,6 +36,8 @@ type Prefs = Saved & {
   setPhotoUri(value: string | null): void;
   /** Pass null to go back to the commune's own photo. */
   setCover(communeId: string, value: string | null): void;
+  /** Lets go of the name, photo, covers and first-day list of whoever used this phone before. */
+  forgetPerson(): void;
   firstDay: FirstDay | null;
   /** Starts the checklist, or changes it. Pass null to forget it. */
   setFirstDay(value: FirstDay | null): void;
@@ -44,7 +47,7 @@ const PREFS_STORE = "commune.prefs.v1";
 const FIRST_DAY_STORE = "commune.firstday.v1";
 const DEFAULTS: Saved = DEFAULT_SAVED;
 const noop = () => undefined;
-const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setLockAfter: noop, setLockOffered: noop, setNotify: noop, setAlert: noop, setAlertsOffered: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, firstDay: null, setFirstDay: noop });
+const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setLockAfter: noop, setLockOffered: noop, setNotify: noop, setAlert: noop, setAlertsOffered: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, forgetPerson: noop, firstDay: null, setFirstDay: noop });
 
 /** Choices kept on this phone only. None reaches the server, except which alerts it should send here. */
 export function PrefsProvider({ children }: { children: ReactNode }) {
@@ -99,6 +102,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       if (cover) covers[communeId] = cover; else delete covers[communeId];
       change({ covers });
     },
+    forgetPerson: () => { change(PERSONAL_PREFS); setFirstDay(null); },
   }), [saved, loaded, change, firstDay, setFirstDay]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

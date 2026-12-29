@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
-  arrivalFrom, clockGroup, computeWeek, ctxFrom, demoPeople, pickInGroup, pickStory, scoreStory, split, startScreen, storyById, storyMoney,
+  arrivalFrom, clockGroup, computeWeek, ctxFrom, demoPeople, launchTo, pickInGroup, pickStory, scoreStory, split, startScreen, storyById, storyMoney,
 } from "../src/opening/engine";
 import { CAST, GROUPS, INVITES, STORIES } from "../src/opening/stories";
 
@@ -106,5 +106,27 @@ describe("signing out", () => {
     await demo.signOut();
     await demo.signIn("", "");
     expect((await demo.communes()).length).toBeGreaterThan(0);
+  });
+});
+
+describe("where Commune opens", () => {
+  const base = { mode: "server" as const, status: "ready" as const, openingLoaded: true, openingDone: false, named: true };
+  it("waits until it knows who is signed in", () => {
+    expect(launchTo({ ...base, openingLoaded: false })).toBe("stay");
+    for (const status of ["starting", "loading", "error"] as const) expect(launchTo({ ...base, status })).toBe("stay");
+  });
+  it("starts a new phone at the opening, and someone whose sign-in ended at Welcome back", () => {
+    expect(launchTo({ ...base, status: "signed-out" })).toBe("opening");
+    expect(launchTo({ ...base, status: "signed-out", openingDone: true })).toBe("welcome-back");
+  });
+  it("goes straight in for an account already on the phone, unless it has no name yet", () => {
+    expect(launchTo(base)).toBe("stay");
+    expect(launchTo({ ...base, named: false })).toBe("opening");
+    expect(launchTo({ ...base, named: false, openingDone: true })).toBe("stay");
+  });
+  it("leaves the sample build as it was", () => {
+    expect(launchTo({ ...base, mode: "demo", status: "starting" })).toBe("opening");
+    expect(launchTo({ ...base, mode: "demo", status: "signed-out", openingDone: true })).toBe("sample-sign-in");
+    expect(launchTo({ ...base, mode: "demo", openingDone: true })).toBe("stay");
   });
 });

@@ -16,6 +16,7 @@ import { InviteScreen, KindScreen, Loading, NameCommune, Plans, Reminders, Share
 import { TimeBackScreen } from "../src/opening/screensTime";
 import { COMMUNE_KINDS } from "../src/opening/stories";
 import { SHARES, picked, startChores } from "../src/opening/shares";
+import { useToast } from "../src/ui/toast";
 import { coverKey } from "../src/opening/screensSetup";
 
 const SCREENS: Record<ScreenId, React.ComponentType> = {
@@ -39,6 +40,7 @@ export default function Opening() {
   const { backend, status, refresh, setCurrent, signIn } = useApp();
   const { setDisplayName, setCover } = usePrefs();
   const opening = useOpening();
+  const toast = useToast();
 
   const makeCommune = useCallback((d: FlowData) => backend.createCommune({ name: d.communeName.trim() || "Our commune", kind: COMMUNE_KINDS[d.kind], currency: d.currency }), [backend]);
 
@@ -63,7 +65,8 @@ export default function Opening() {
       if (d.mode === "new" && !d.returning) backend.startFresh?.(d.name, addsEmail(d) ? d.email : undefined);
       try { await signIn("", ""); } catch { /* the tabs show sign-in */ }
     }
-    if (d.name.trim() && !d.returning) setDisplayName(d.name.trim());
+    // A real account already has the name it was given.
+    if (backend.mode === "demo" && d.name.trim() && !d.returning) setDisplayName(d.name.trim());
     // Joined a commune that already exists: nothing new is made. Until an
     // admin approves, the waiting screen says so.
     if (d.joining && !d.returning) {
@@ -82,24 +85,29 @@ export default function Opening() {
       return;
     }
     if (d.mode === "new" && !d.returning) {
+      // Each step stands on its own, so one that fails never hides the commune.
       let communeId: string | null = d.communeId;
+      let missed = false;
       try {
         // Made already if its join code was shown; then only what changed since is saved.
         if (communeId) await backend.updateCommune(communeId, { name: d.communeName.trim() || "Our commune", kind: COMMUNE_KINDS[d.kind], currency: d.currency, address: null, destination: null, stayName: null, stayAddress: null });
         else communeId = await makeCommune(d);
+      } catch { missed = true; }
+      if (communeId) {
         // Everything picked on the way is kept: the cover, the chores, and (below) the bills that need an amount.
         setCover(communeId, coverKey(d));
         await startChores(backend, communeId, picked(SHARES[d.kind].chores, d.chores), todayIso());
-        await refresh();
-        setCurrent(communeId);
-      } catch { /* Home still opens; the commune can be made from the menu. */ }
+      }
+      await refresh();
+      if (communeId) setCurrent(communeId);
+      if (missed) toast(communeId ? "The last changes to your commune didn’t save. You can make them in its settings." : `Commune couldn’t set up ${d.communeName.trim() || "your commune"}. Start it again from here.`);
       opening.save({ done: true, signedOut: false, storyId: d.story.id, communeId, trialStart: todayIso(), plan: d.plan.n, storyCardClosed: false, bills: picked(SHARES[d.kind].money, d.money) });
     } else {
       opening.save({ done: true, signedOut: false });
       if (backend.mode === "server") await refresh();
     }
     router.replace("/(tabs)");
-  }, [backend, status, refresh, setCurrent, setDisplayName, setCover, opening, router, signIn, makeCommune]);
+  }, [backend, status, refresh, setCurrent, setDisplayName, setCover, opening, router, signIn, makeCommune, toast]);
 
   if (!opening.loaded) return null;
   return <OpeningFlow arrived={arrivalFrom(typeof from === "string" ? from : null)} link={joinLinkFrom({ code, invite })} signingIn={at === "signin"} screens={SCREENS} onFinish={onFinish} backendMode={backend.mode} ways={backend.ways} makeCommune={makeCommune} />;
