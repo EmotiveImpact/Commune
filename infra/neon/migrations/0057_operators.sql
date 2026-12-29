@@ -989,7 +989,7 @@ BEGIN
       LEFT JOIN LATERAL (SELECT t.status FROM commune_private.home_tenancies t WHERE t.home_id = h.id ORDER BY t.invited_at DESC, t.status = 'withdrawn' LIMIT 1) last ON true
       WHERE h.operator_id = v_operator.id AND h.removed_at IS NULL),
     'log', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'kind', l.kind, 'home', h.reference, 'detail', l.detail,
-        'by', CASE WHEN l.actor IS NOT NULL THEN commune_private.member_name(l.actor) END, 'new', l.at > v_staff.seen_at AND l.actor IS DISTINCT FROM v_actor) ORDER BY l.id DESC), '[]'::jsonb)
+        'by', CASE WHEN l.actor IS NOT NULL THEN coalesce((SELECT left(a.name, 80) FROM commune_private.accounts(ARRAY[l.actor]) a), 'Former member') END, 'new', l.at > v_staff.seen_at AND l.actor IS DISTINCT FROM v_actor) ORDER BY l.id DESC), '[]'::jsonb)
       FROM (SELECT * FROM commune_private.operator_log x WHERE x.operator_id = v_operator.id
         AND (v_staff.role IN ('owner', 'billing') OR x.kind NOT LIKE 'payment%') AND (v_staff.role = 'owner' OR x.kind NOT LIKE 'staff%')
         ORDER BY x.id DESC LIMIT 30) l LEFT JOIN commune_private.operator_homes h ON h.id = l.home_id));

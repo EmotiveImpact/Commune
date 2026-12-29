@@ -65,6 +65,8 @@ BEGIN
     RAISE EXCEPTION 'This phone couldn''t be set up for alerts' USING ERRCODE = '22023';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('phones:' || v_user, 0));
+  -- An access token outlives a deleted account by some minutes.
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_user])) THEN RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501'; END IF;
   -- Whatever was waiting for the last person on this phone isn't for this one.
   DELETE FROM commune_private.phones WHERE token = p_token AND user_id <> v_user;
   INSERT INTO commune_private.phones (token, user_id, platform, kinds) VALUES (p_token, v_user, p_platform, ARRAY(SELECT DISTINCT unnest(p_kinds) ORDER BY 1))

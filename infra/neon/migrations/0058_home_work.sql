@@ -156,6 +156,8 @@ BEGIN
     RAISE EXCEPTION 'Choose a picture%, up to 8 MB', CASE WHEN p_kind IS DISTINCT FROM 'repair' THEN ' or a PDF' ELSE '' END USING ERRCODE = '22023';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('home-files:' || v_actor, 0));
+  -- An access token outlives a deleted account by some minutes.
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor])) THEN RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501'; END IF;
   IF (SELECT count(*) FROM commune_private.home_files WHERE uploaded_by = v_actor AND created_at > now() - interval '1 day') >= 60 THEN
     RAISE EXCEPTION 'You''ve added 60 files today. Try again tomorrow.' USING ERRCODE = 'P0001';
   END IF;

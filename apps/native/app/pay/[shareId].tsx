@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Check, Copy, Star, X } from "lucide-react-native";
-import { findShares, memberName, outstanding, payAllShares, payLinksOf } from "../../src/lib/derive";
+import { findShares, hasLeft, memberName, outstanding, payAllShares, payLinksOf } from "../../src/lib/derive";
 import { firstName, joinAnd, money } from "../../src/lib/format";
 import { bankDetailsText, formatSortCode, payLinkHref, PAY_PROVIDER_NAME, type PayLink } from "../../src/lib/payLinks";
 import { useApp } from "../../src/state";
@@ -46,6 +46,7 @@ function PayBody({ close }: { close: () => void }) {
   const currency = snapshot.commune.currency;
   const fullName = memberName(snapshot, expense.paidByUserId);
   const name = firstName(fullName);
+  const gone = hasLeft(snapshot, expense.paidByUserId);
   const amount = money(left, currency);
   const key = found.map((item) => item.share.id).join(",");
   const what = several ? joinAnd(found.map((item) => item.expense.title)) : expense.title;
@@ -148,8 +149,8 @@ function PayBody({ close }: { close: () => void }) {
       <Rise index={2 + lift} style={{ paddingHorizontal: 16, paddingTop: 14, gap: 10 }}>{action}</Rise>
       <Rise index={3 + lift} style={{ paddingTop: 8 }}><TextLink centred label={`Already paid? Tell ${name}`} onPress={tell} /></Rise>
     </> : <Rise index={1 + lift} style={{ paddingHorizontal: 16, paddingTop: 18, gap: 10 }}>
-      <T kind="body" muted style={{ textAlign: "center", paddingHorizontal: 8 }}>{name} hasn’t said how they like to be paid. Pay them however you usually do, then tell them here.</T>
-      <Button size="lg" block label={`I’ve paid, tell ${name}`} onPress={tell} />
+      <T kind="body" muted style={{ textAlign: "center", paddingHorizontal: 8 }}>{gone ? "They’ve left. Once you’ve paid them, record it here." : `${name} hasn’t said how they like to be paid. Pay them however you usually do, then tell them here.`}</T>
+      <Button size="lg" block label={gone ? "I’ve paid" : `I’ve paid, tell ${name}`} onPress={tell} />
     </Rise>}
   </ScrollView>;
 }

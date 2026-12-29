@@ -207,6 +207,32 @@ describe("reading and changing records", () => {
   }
   const dataCalls = (svc: ReturnType<typeof service>) => svc.state.calls.filter((item) => item.url.startsWith(DATA));
 
+  it("deletes the account in one call, then signs this phone out", async () => {
+    const { svc, backend, kept } = await signedIn();
+    svc.state.rpc.set("delete_my_account", (_args, userId) => { expect(userId).toBe("user-1"); svc.state.users.clear(); svc.state.sessions.clear(); return { alreadyDeleted: false }; });
+    await backend.deleteAccount();
+    expect(dataCalls(svc)).toMatchObject([{ url: `${DATA}/rpc/delete_my_account`, method: "POST", body: {} }]);
+    expect(kept.value).toBeNull();
+    expect(await backend.me()).toBeNull();
+    await expect(backend.communes()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("can ask again when the answer to a deletion got lost", async () => {
+    const { svc, backend, kept } = await signedIn();
+    let asked = 0;
+    svc.state.rpc.set("delete_my_account", () => { asked += 1; svc.state.users.clear(); svc.state.sessions.clear(); if (asked === 1) throw { message: "upstream closed" }; return { alreadyDeleted: true }; });
+    await expect(backend.deleteAccount()).rejects.toBeInstanceOf(ApiError);
+    expect(kept.value).not.toBeNull();
+    await backend.deleteAccount();
+    expect(kept.value).toBeNull();
+  });
+
+  it("keeps the sign-in and says who to write to if the service can't delete accounts yet", async () => {
+    const { backend, kept } = await signedIn();
+    await expect(backend.deleteAccount()).rejects.toMatchObject({ message: expect.stringContaining("support@ourcommune.io") });
+    expect(kept.value).not.toBeNull();
+  });
+
   it("calls the database's own functions with the account's token", async () => {
     const { svc, backend } = await signedIn();
     svc.state.rpc.set("my_communes", (_args, userId) => [{ id: "c1", name: "Park Street", kind: "household", currency: "GBP", role: "admin", memberCount: 1, owner: userId }]);

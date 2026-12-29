@@ -16,7 +16,11 @@
 -- answers a job for the page at /job/<link>, with the two functions marked
 -- "worker only".
 --
--- Depends on 0058 and 0060. Local only until it is released.
+-- It also restates delete_my_account (0056), which was written before there
+-- were landlords, so that it clears out what 0052 to 0061 keep about a person.
+-- That part is at the end, with what goes and what stays.
+--
+-- Depends on 0056, 0058 and 0060. Local only until it is released.
 BEGIN;
 
 CREATE TABLE commune_private.repair_jobs (
@@ -207,12 +211,184 @@ BEGIN
 END;
 $$;
 
+-- Deleting an account ---------------------------------------------------------
+
+-- What a landlord's side holds about somebody who deletes their account:
+--
+--   On a landlord's team, they leave it. If they were its only owner, whoever
+--     has been there longest becomes one, as in a commune. With nobody left the
+--     landlord's account closes as decide_operator closes one: homes stay
+--     covered to the end of the month, and their residents are told. Bills are
+--     kept, with the name they were made out to. Without any, the name and
+--     company details go too.
+--   Papers they sent to show who they are, and anything uploaded and never
+--     used, are erased.
+--   In a home, their place goes with their place in the commune. A commune
+--     deleted with them stops being paid for that day.
+--   Invitations to their address go, and so do their phones, unsent emails,
+--     requests and the name or address kept in a team's activity.
+--   What others rely on stays, with an id that leads to nobody: repairs sent,
+--     visits asked for, notices, certificates and homes invited.
+
+-- Files whose bytes still have to be erased. apps/reminder-worker does that,
+-- then takes them off here. Nothing says whose they were.
+CREATE TABLE commune_private.home_files_to_erase (
+  id uuid PRIMARY KEY,
+  since timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON commune_private.home_files_to_erase FROM PUBLIC;
+
+-- The caller has locked no commune yet: homes come first, as in every command
+-- about one.
+CREATE FUNCTION commune_private.erase_from_operators(p_user_id text, p_email text) RETURNS void
+LANGUAGE plpgsql SET search_path TO 'public', 'pg_temp' AS $$
+DECLARE
+  v_id uuid; v_operator commune_private.operators; v_next text; v_row record; v_billed boolean; v_files uuid[];
+  v_name text := (SELECT left(a.name, 80) FROM commune_private.accounts(ARRAY[p_user_id]) a);
+BEGIN
+  -- The lock joining a team takes, so nobody joins one while they go.
+  PERFORM pg_advisory_xact_lock(hashtextextended('operator-person:' || p_user_id, 0));
+  SELECT s.operator_id INTO v_id FROM commune_private.operator_staff s WHERE s.user_id = p_user_id AND s.active;
+  PERFORM 1 FROM commune_private.operator_homes h WHERE h.operator_id = v_id OR h.id IN (
+      SELECT t.home_id FROM commune_private.home_tenancies t WHERE (t.status = 'invited' AND t.email = p_email) OR (t.status = 'yes' AND EXISTS (
+        SELECT 1 FROM public.commune_members m WHERE m.commune_id = t.commune_id AND m.user_id = p_user_id AND m.active)))
+    ORDER BY h.id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = v_id FOR UPDATE;
+  DELETE FROM commune_private.operator_staff WHERE user_id = p_user_id;
+
+  IF v_operator.id IS NOT NULL THEN
+    PERFORM commune_private.operator_note(v_id, NULL, 'staff_left', NULL, 'Former member');
+    IF NOT EXISTS (SELECT 1 FROM commune_private.operator_staff WHERE operator_id = v_id AND active AND role = 'owner') THEN
+      UPDATE commune_private.operator_staff SET role = 'owner' WHERE operator_id = v_id AND user_id = (
+        SELECT s.user_id FROM commune_private.operator_staff s WHERE s.operator_id = v_id AND s.active ORDER BY s.joined_at, s.user_id LIMIT 1)
+        RETURNING user_id INTO v_next;
+      IF v_next IS NOT NULL THEN
+        PERFORM commune_private.operator_note(v_id, NULL, 'staff_owner', NULL, commune_private.member_name(v_next));
+      ELSE
+        UPDATE commune_private.home_tenancies t SET status = 'withdrawn' FROM commune_private.operator_homes h
+          WHERE h.id = t.home_id AND h.operator_id = v_id AND t.status = 'invited';
+        FOR v_row IN UPDATE commune_private.home_tenancies t SET ends_on = commune_private.month_end(commune_private.uk_today()) FROM commune_private.operator_homes h
+          WHERE h.id = t.home_id AND h.operator_id = v_id AND t.status = 'yes' AND t.ends_on IS NULL RETURNING t.commune_id, t.ends_on LOOP
+          PERFORM commune_private.notify_home(v_row.commune_id, 'home_ending', format('%s pays until %s. Everything here stays yours.', v_operator.name, to_char(v_row.ends_on, 'FMDD FMMonth')));
+        END LOOP;
+        v_billed := EXISTS (SELECT 1 FROM commune_private.operator_bills WHERE operator_id = v_id);
+        UPDATE commune_private.operators SET status = 'closed', decision_note = NULL, version = version + 1,
+          name = CASE WHEN v_billed THEN name ELSE 'Former landlord' END, company_number = CASE WHEN v_billed THEN company_number END,
+          redress_scheme = NULL, redress_number = NULL WHERE id = v_id;
+        -- Nobody is left to read the activity or to join.
+        DELETE FROM commune_private.operator_log WHERE operator_id = v_id;
+        DELETE FROM commune_private.operator_staff_invites WHERE operator_id = v_id;
+        -- An unpaid bill still has to be matched to its payment.
+        DELETE FROM commune_private.operator_payers WHERE operator_id = v_id
+          AND NOT EXISTS (SELECT 1 FROM commune_private.operator_bills b WHERE b.operator_id = v_id AND b.status = 'open');
+      END IF;
+    END IF;
+  END IF;
+
+  SELECT array_agg(f.id) INTO v_files FROM commune_private.home_files f
+    WHERE (f.uploaded_by = p_user_id AND (f.kind = 'document' OR f.used_at IS NULL))
+      OR f.id = (SELECT o.document_id FROM commune_private.operators o WHERE o.id = v_id AND o.status = 'closed');
+  UPDATE commune_private.operators SET document_id = NULL WHERE document_id = ANY (v_files);
+  INSERT INTO commune_private.home_files_to_erase (id) SELECT unnest(v_files);
+  DELETE FROM commune_private.home_files WHERE id = ANY (v_files);
+
+  -- An unanswered invitation to a home comes back to its landlord as one that ran out.
+  UPDATE commune_private.home_tenancies SET email = '', status = CASE WHEN status = 'invited' THEN 'expired' ELSE status END
+    WHERE email = p_email OR answered_by = p_user_id;
+  DELETE FROM commune_private.operator_staff_invites WHERE email = p_email;
+  UPDATE commune_private.operator_staff_invites SET status = 'withdrawn' WHERE invited_by = p_user_id AND status = 'open';
+  UPDATE commune_private.operator_log SET detail = 'Former member' WHERE kind LIKE 'staff%' AND detail IN (v_name, p_email);
+  DELETE FROM commune_private.home_not_residents WHERE user_id = p_user_id;
+  DELETE FROM commune_private.operator_emails WHERE user_id = p_user_id OR email = p_email;
+  UPDATE commune_private.operator_emails SET queued_by = NULL WHERE queued_by = p_user_id;
+  DELETE FROM commune_private.operator_commands WHERE actor = p_user_id;
+  DELETE FROM commune_private.phones WHERE user_id = p_user_id;
+  UPDATE commune_private.phone_alerts SET queued_by = NULL WHERE queued_by = p_user_id;
+  DELETE FROM commune_private.approvers WHERE user_id = p_user_id;
+END;
+$$;
+
+-- As in 0056, with the landlord's side first, and any stay in a commune that
+-- is deleted ended with it.
+CREATE OR REPLACE FUNCTION public.delete_my_account() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  v_actor text := commune_private.data_api_user_id();
+  v_email text; v_known boolean; v_commune uuid; v_home record;
+  v_erased integer := 0; v_left integer := 0;
+BEGIN
+  -- The same lock as creating a commune, so neither runs in the middle of the other.
+  PERFORM pg_advisory_xact_lock(hashtextextended('commune-create:' || v_actor, 0));
+  SELECT lower(a.email) INTO v_email FROM commune_private.accounts(ARRAY[v_actor]) a;
+  v_known := FOUND;
+
+  -- Homes before communes, as every command about a home locks them.
+  PERFORM commune_private.erase_from_operators(v_actor, v_email);
+
+  -- Communes first, in id order, as every other command locks them.
+  FOR v_commune IN SELECT co.id FROM public.communes co
+      WHERE EXISTS (SELECT 1 FROM public.commune_members m WHERE m.commune_id = co.id AND m.user_id = v_actor)
+      ORDER BY co.id FOR UPDATE LOOP
+    IF EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id = v_actor AND active) THEN
+      IF NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = v_commune AND user_id <> v_actor AND active) THEN
+        FOR v_home IN UPDATE commune_private.home_tenancies t SET status = 'ended', ended_at = now(), ends_on = coalesce(t.ends_on, commune_private.uk_today())
+          FROM commune_private.operator_homes h WHERE h.id = t.home_id AND t.commune_id = v_commune AND commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)
+          RETURNING h.id, h.operator_id LOOP
+          PERFORM commune_private.operator_note(v_home.operator_id, NULL, 'home_left', v_home.id);
+        END LOOP;
+        PERFORM commune_private.erase_commune(v_commune);
+        v_erased := v_erased + 1;
+        CONTINUE;
+      END IF;
+      PERFORM commune_private.withdraw_member(v_commune, v_actor);
+      v_left := v_left + 1;
+    END IF;
+    PERFORM commune_private.erase_member_name(v_commune, v_actor);
+  END LOOP;
+
+  -- Emails that carry their name and are not sent yet do not go out.
+  UPDATE public.reminder_email_outbox q SET payload = NULL,
+      status = CASE WHEN q.status IN ('pending', 'sending') THEN 'suppressed' ELSE q.status END, updated_at = now()
+    FROM public.reminders r WHERE r.id = q.reminder_id AND r.sender_user_id = v_actor;
+  DELETE FROM public.invitation_email_deliveries WHERE sender_id = v_actor;
+
+  -- Invitations with their address on, and what others sent only to them.
+  DELETE FROM public.commune_invites WHERE accepted_by = v_actor OR lower(email) = v_email;
+  DELETE FROM commune_private.invite_addressees WHERE user_id = v_actor;
+  DELETE FROM public.reminders WHERE recipient_user_id = v_actor;
+  DELETE FROM public.notifications WHERE recipient_user_id = v_actor;
+
+  DELETE FROM public.commune_join_requests WHERE user_id = v_actor;
+  DELETE FROM public.commune_join_code_tries WHERE user_id = v_actor;
+  DELETE FROM public.announcement_acknowledgements WHERE user_id = v_actor;
+  DELETE FROM public.fund_pledge_requests WHERE user_id = v_actor;
+  DELETE FROM public.member_pay_links WHERE user_id = v_actor;
+  DELETE FROM public.notification_preferences WHERE user_id = v_actor;
+  DELETE FROM commune_private.confirmed_phones WHERE user_id = v_actor;
+  DELETE FROM commune_private.client_reports WHERE user_id = v_actor;
+  DELETE FROM commune_private.host_plans WHERE user_id = v_actor;
+  DELETE FROM commune_private.plan_notices WHERE user_id = v_actor;
+  DELETE FROM commune_private.store_events WHERE app_user_id = v_actor;
+
+  IF v_known THEN
+    PERFORM commune_private.erase_sign_in(v_actor, v_email);
+  END IF;
+  RETURN jsonb_build_object('alreadyDeleted', NOT v_known, 'communesDeleted', v_erased, 'communesLeft', v_left);
+END;
+$$;
+
+-- The bytes are gone from storage. Worker only.
+CREATE FUNCTION commune_private.home_file_erased(p_file_id uuid) RETURNS void
+LANGUAGE sql SET search_path TO 'public', 'pg_temp' AS $$ DELETE FROM commune_private.home_files_to_erase WHERE id = p_file_id $$;
+
 DO $$
 DECLARE v_name text;
 BEGIN
   FOR v_name IN SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE (n.nspname = 'commune_private' AND p.proname IN ('repair_job_ends', 'answer_repair', 'repair_job', 'answer_repair_job', 'operator_note'))
-      OR (n.nspname = 'public' AND p.proname IN ('answer_home_repair', 'pass_home_repair', 'end_repair_job', 'operator_work', 'my_home_work')) LOOP
+    WHERE (n.nspname = 'commune_private' AND p.proname IN ('repair_job_ends', 'answer_repair', 'repair_job', 'answer_repair_job', 'operator_note', 'erase_from_operators', 'home_file_erased'))
+      OR (n.nspname = 'public' AND p.proname IN ('answer_home_repair', 'pass_home_repair', 'end_repair_job', 'operator_work', 'my_home_work', 'delete_my_account')) LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', v_name);
     IF v_name NOT LIKE 'commune_private.%' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', v_name); END IF;
   END LOOP;

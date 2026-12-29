@@ -77,6 +77,8 @@ type App = {
   refresh(): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Deletes the account for good, and everything this phone keeps for it. */
+  deleteAccount(): Promise<void>;
   /** "queued" when there is no signal: it is saved on the phone and sends when back online. */
   reportPayment(communeId: string, shareId: string, amountMinor: number, sentOn: string, reference: string | null, label?: string): Promise<"sent" | "queued">;
   resolveReport(communeId: string, reportId: string, decision: "confirm" | "decline", note?: string): Promise<void>;
@@ -303,6 +305,10 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
 
   const value = useMemo<App>(() => {
     const viewerId = user?.id ?? "";
+    const clearAccount = () => {
+      setUser(null); setCommunes([]); setSnapshots([]); setMyPayLinks(null); setCurrentId(null); setJoins({}); setMyInvites([]); setDeclinedInvites([]);
+      setStatus("signed-out");
+    };
     const owing = needs(snapshots, viewerId, today);
     const owed = waiting(snapshots, viewerId, today);
     return {
@@ -330,8 +336,17 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         // Alerts stop with it. A phone with no signal still signs out: the next person on it takes its place.
         await Promise.race([forgetPhone(backend).catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
         await backend.signOut();
-        setUser(null); setCommunes([]); setSnapshots([]); setMyPayLinks(null); setCurrentId(null); setJoins({}); setMyInvites([]); setDeclinedInvites([]);
-        setStatus("signed-out");
+        clearAccount();
+      },
+      async deleteAccount() {
+        await backend.deleteAccount();
+        const waitingToSend = new Set(ownQueue(outboxRef.current, viewerId).map((item) => item.id));
+        for (const item of outboxRef.current) if (waitingToSend.has(item.id)) receiptsRef.current.drop(queuedPhotos(item));
+        keepOutbox(outboxRef.current.filter((item) => !waitingToSend.has(item.id)));
+        receiptsRef.current.forgetAll();
+        phoneRef.current.prefs.forgetPerson();
+        AsyncStorage.removeItem(OWNER_STORE).catch(() => undefined);
+        clearAccount();
       },
       async reportPayment(communeId, shareId, amountMinor, sentOn, reference, label = "") {
         const input = { amountMinor, sentOn, reference, requestId: requestId() };

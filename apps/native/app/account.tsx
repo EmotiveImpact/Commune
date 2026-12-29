@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Linking, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { Bell, Check, ChevronRight, CircleHelp, Coins, CreditCard, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, MailCheck, Moon, ScanFace, Sun, UserRound } from "lucide-react-native";
+import { Bell, Check, ChevronRight, CircleHelp, Coins, CreditCard, Fingerprint, HandCoins, Info, LayoutPanelTop, Lock, LockKeyhole, LogOut, MailCheck, Moon, ScanFace, Sun, Trash2, UserRound } from "lucide-react-native";
 import { unlock, unlockWith, useUnlockWith } from "../src/lib/faceId";
 import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/lib/prefsStore";
 import { emailToConfirm, ownEmail } from "../src/lib/account";
@@ -29,7 +29,7 @@ const HUB_TABS: Array<{ value: HubTabsAt; label: string }> = [
 
 /**
  * Settings, in groups: you, notifications, security, appearance, money,
- * Hub layout, privacy, help and about, then sign out. Every row goes
+ * Hub layout, privacy, help and about, then sign out and delete account. Every row goes
  * somewhere or switches something.
  */
 export default function Account() {
@@ -137,6 +137,8 @@ export default function Account() {
         <Rise index={7}><Panel>
           <Row first onPress={() => void askSignOut()} left={icon(<LogOut size={17} color={c.late} />, c.lateSoft)}
             title={<T kind="body" color={c.late} style={{ fontSize: 15, lineHeight: 20, fontWeight: "600" }}>Sign out</T>} />
+          <Row onPress={() => router.push("/delete-account")} left={icon(<Trash2 size={17} color={c.ink} />)} title="Delete account"
+            meta={sub("Your account and what’s only yours")} right={chevron} />
         </Panel></Rise>
         {backend.mode === "demo" ? <T kind="note" muted style={{ paddingHorizontal: 4, textAlign: "center" }}>This is the sample account. Nothing you do here reaches anyone.</T> : null}
       </Pad>

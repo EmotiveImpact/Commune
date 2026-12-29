@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { handBackSoon } from "../lib/settled";
-import { findShares, memberName, outstanding, paidAllOutcome, paidOutcome, payAllShares, pendingReport } from "../lib/derive";
+import { findShares, hasLeft, memberName, outstanding, paidAllOutcome, paidOutcome, payAllShares, pendingReport } from "../lib/derive";
 import { addDays, firstName, money, parseAmount, shortDate } from "../lib/format";
 import { PAY_PROVIDER_NAME } from "../lib/payLinks";
 import { HOW_LABEL, joinReference, type How } from "../lib/reference";
@@ -50,6 +50,7 @@ export function TellBody({ shareId, provider, close }: { shareId: string; provid
   const currency = snapshot.commune.currency;
   const payer = memberName(snapshot, expense.paidByUserId);
   const name = firstName(payer);
+  const gone = hasLeft(snapshot, expense.paidByUserId);
   const minor = parseAmount(amount);
   const ways: Way[] = provider ? ["app", "bank", "cash", "other"] : ["bank", "cash", "other"];
   const wayText = (value: Way) => value === "app" ? providerName : HOW_LABEL[value];
@@ -76,7 +77,7 @@ export function TellBody({ shareId, provider, close }: { shareId: string; provid
   const toggle = (key: "how" | "when" | "note") => { tap("select"); setOpen(open === key ? null : key); };
 
   return <ScrollView style={[FITTED, { flexGrow: 0, backgroundColor: c.canvas }]} contentContainerStyle={{ padding: 20, paddingTop: 18, gap: 16 }} keyboardShouldPersistTaps="handled">
-    <SheetHead title={provider ? `Did it go to ${name}?` : `Tell ${name} you’ve paid`} sub={`${expense.title} · ${snapshot.commune.name}`} onClose={close} />
+    <SheetHead title={provider ? `Did it go to ${name}?` : gone ? "Record what you paid" : `Tell ${name} you’ve paid`} sub={`${expense.title} · ${snapshot.commune.name}`} onClose={close} />
     <Receipt style={{ paddingHorizontal: 16, paddingTop: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Avatar name={payer} size={32} />
@@ -98,11 +99,11 @@ export function TellBody({ shareId, provider, close }: { shareId: string; provid
       {open === "note" ? <TextInput accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={60} autoFocus placeholder="What you put on the payment" placeholderTextColor={c.ink2}
         style={{ marginTop: 10, height: 44, borderRadius: 10, borderWidth: 1, borderColor: c.outline, backgroundColor: c.canvas, paddingHorizontal: 12, fontSize: 15, color: c.ink }} /> : null}
       <Dashes gap={10} />
-      <T kind="label" muted>{name} confirms it before anything changes.</T>
+      <T kind="label" muted>{gone ? "They’ve left, so this is recorded straight away." : `${name} confirms it before anything changes.`}</T>
     </Receipt>
     <ErrorText>{error}</ErrorText>
     <View style={{ gap: 6 }}>
-      <Button size="lg" block label={provider ? `Yes, tell ${name}` : `Tell ${name}`} busy={busy} onPress={() => void submit()} />
+      <Button size="lg" block label={gone ? "Record it" : provider ? `Yes, tell ${name}` : `Tell ${name}`} busy={busy} onPress={() => void submit()} />
       {provider ? <TextLink centred muted label="Not yet" onPress={close} /> : null}
     </View>
   </ScrollView>;
@@ -129,11 +130,12 @@ export function TellAllBody({ shareIds, provider, close }: { shareIds: string[];
   const currency = snapshot.commune.currency;
   const payer = memberName(snapshot, expense.paidByUserId);
   const name = firstName(payer);
+  const gone = hasLeft(snapshot, expense.paidByUserId);
   const left = found.reduce((sum, item) => sum + outstanding(item.share), 0);
 
   async function yes() {
     setBusy(true); setError("");
-    const end = paidAllOutcome(settle, found.map((item) => item.share.id), expense.paidByUserId, name, currency, left);
+    const end = paidAllOutcome(settle, found.map((item) => item.share.id), expense.paidByUserId, name, currency, left, gone);
     let told = 0;
     try {
       // One report per bill, each with its own request id, so a retry never doubles one.
@@ -162,11 +164,11 @@ export function TellAllBody({ shareIds, provider, close }: { shareIds: string[];
         <T kind="body" style={{ fontVariant: ["tabular-nums"] }}>{money(outstanding(item.share), currency)}</T>
       </View>)}
       <Dashes gap={8} />
-      <T kind="label" muted>{name} confirms each bill on its own.</T>
+      <T kind="label" muted>{gone ? "They’ve left, so these are recorded straight away." : `${name} confirms each bill on its own.`}</T>
     </Receipt>
     <ErrorText>{error}</ErrorText>
     <View style={{ gap: 6 }}>
-      <Button size="lg" block label={`Yes, tell ${name}`} busy={busy} onPress={() => void yes()} />
+      <Button size="lg" block label={gone ? "Record it" : `Yes, tell ${name}`} busy={busy} onPress={() => void yes()} />
       <TextLink centred muted label="Not yet" onPress={close} />
     </View>
   </ScrollView>;

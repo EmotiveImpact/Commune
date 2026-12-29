@@ -56,6 +56,13 @@ describe("paidOutcome", () => {
     const one = snap([bill("pizza", "b", [["a", 500]]), bill("petrol", "c", [["a", 300]])]);
     expect(paidOutcome(one, "a", "pizza-a", "b", "Ben", 500, 0)).toMatchObject({ title: "All square with Ben.", body: expect.stringContaining("£3.00 to settle with others") });
   });
+  it("asks nobody to confirm once the person has left", () => {
+    const one = snap([bill("pizza", "b", [["a", 500]])]);
+    const gone = { ...one, members: one.members.map((member) => member.userId === "b" ? { ...member, active: false } : member) };
+    expect(paidOutcome(gone, "a", "pizza-a", "b", "Former member", 500, 0).body).toMatch(/^They’ve left, so there’s nothing to confirm\. Nothing is left/);
+    expect(paidOutcome(gone, "a", "pizza-a", "b", "Former member", 300, 200).body).toMatch(/nothing to confirm\. You still owe Former member £2\.00/);
+    expect(paidOutcome(one, "a", "pizza-a", "b", "Ben", 500, 0).body).toContain("gets a note to confirm it");
+  });
   it("is all square only when nothing is left", () => {
     const one = snap([bill("pizza", "b", [["a", 500]])]);
     expect(paidOutcome(one, "a", "pizza-a", "b", "Ben", 500, 0).title).toBe("All square.");
