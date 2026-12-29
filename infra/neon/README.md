@@ -184,6 +184,9 @@ is not built. An operator cannot invite anybody until someone in
 INSERT INTO commune_private.approvers (user_id) SELECT id::text FROM neon_auth."user" WHERE email = '<address>';
 ```
 
+With 0062 this changes: `approvers` becomes a view of the admin team, and the
+first person is added as its owner, as described there.
+
 Release it after 0054 and with the web app and email worker from the same code.
 Depends on 0053. Tests: `tests/operators.sql` and, for the emails and files,
 `tests/operators.mjs` in `apps/reminder-worker`.
@@ -240,8 +243,26 @@ so the team can send it again. What it opens never names anyone who lives
 there. Depends on 0060. Tests: `tests/repair_jobs.sql` and
 `tests/repair-jobs.mjs`.
 
+Commune's own team, **0062**: who is on it (`commune_private.admin_team`), what
+each role may read and do (`admin_actor`, called first by every `admin_*`
+function), the shared list of work, the areas chosen for Local, and a log that
+nothing can edit or delete. `commune_private.approvers` becomes a view of the
+owners and landlord checkers; anybody already in it is carried over.
+`decide_operator` is stated again so that a decision is logged. Towns and postcode districts are
+read from the addresses people typed and kept in `commune_places`; a place with
+fewer than five communes is counted and never named. No function returns a bill,
+balance, chore, note or address. Signed-in people outside the team get nothing,
+and the team starts empty, so **the first owner is added by hand**:
+
+```sql
+INSERT INTO commune_private.admin_team (user_id, role) SELECT id::text, 'owner' FROM neon_auth."user" WHERE email = '<address>';
+```
+
+Release it after 0061. Nothing else depends on it, and the web and phone apps
+don't change. Test: `tests/admin.sql`; over HTTP, `apps/local-api/tests/admin.mjs`.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0061, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0062, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
