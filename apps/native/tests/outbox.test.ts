@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "../src/lib/outbox";
+import { enqueue, flush, isNetworkError, ownQueue, parseOutbox, tryAgainLater, queuedPhotos, retryAfter, toSend, turnedDown, type Queued } from "../src/lib/outbox";
 
 const report = (id: string): Queued => ({
   id, kind: "report", communeId: "c1", shareId: `s-${id}`, label: "Theo",
@@ -10,6 +10,16 @@ const offline = Object.assign(new Error("Commune can’t be reached."), { status
 const refused = Object.assign(new Error("Already settled"), { status: 409 });
 
 describe("outbox", () => {
+  it("never sends a refused record again, and keeps it until its owner is told", () => {
+    const list = parseOutbox(JSON.stringify([{ ...report("a"), refused: "Already settled" }, report("b")]));
+    expect(toSend(list).map((item) => item.id)).toEqual(["b"]);
+    expect(turnedDown(list)).toEqual([{ label: "Theo", reason: "Already settled" }]);
+  });
+
+  it("waits longer after each try that didn't get through, up to five minutes", () => {
+    expect([0, 1, 2, 3, 40].map(retryAfter)).toEqual([5_000, 15_000, 60_000, 300_000, 300_000]);
+  });
+
   it("queues a request id only once", () => {
     const once = enqueue([], report("a"));
     expect(enqueue(once, report("a"))).toHaveLength(1);
@@ -56,5 +66,21 @@ describe("outbox", () => {
     expect(queuedPhotos(bill("receipt-e.jpg"))).toEqual(["receipt-e.jpg"]);
     expect(queuedPhotos(bill())).toEqual([]);
     expect(queuedPhotos(report("a"))).toEqual([]);
+  });
+
+  it("keeps a record when nobody has said no to it: a sign-in that ended, too many tries or a server fault", async () => {
+    for (const status of [401, 429, 500, 503]) {
+      const result = await flush([report("a"), report("b")], async () => { throw Object.assign(new Error("Later"), { status }); });
+      expect(result.failed).toEqual([]);
+      expect(result.left).toHaveLength(2);
+    }
+    expect(tryAgainLater(refused)).toBe(false);
+    expect(tryAgainLater(new Error("odd"))).toBe(false);
+  });
+
+  it("sends only what the signed-in account made", () => {
+    const list = [{ ...report("a"), account: "u1" }, { ...report("b"), account: "u2" }, report("c")];
+    expect(ownQueue(list, "u1").map((item) => item.id)).toEqual(["a", "c"]);
+    expect(ownQueue(list, null)).toEqual([]);
   });
 });

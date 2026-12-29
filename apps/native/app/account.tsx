@@ -8,6 +8,7 @@ import { APPEARANCE_LABEL, hourWords, LOCK_AFTER, notifySummary } from "../src/l
 import { emailToConfirm, ownEmail } from "../src/lib/account";
 import { joinAnd } from "../src/lib/format";
 import { PAY_PROVIDER_NAME } from "../src/lib/payLinks";
+import { PRIVACY_URL } from "../src/lib/share";
 import { usePrefs, type HubTabsAt } from "../src/prefs";
 import { useApp } from "../src/state";
 import { Body, Pad } from "../src/ui/chrome";
@@ -84,7 +85,7 @@ export default function Account() {
           {emailToConfirm(user) ? <Row onPress={() => router.push("/confirm-email")} left={icon(<MailCheck size={17} color={c.ink} />)} title="Confirm your email"
             meta={sub("Check your inbox")} right={chevron} /> : null}
           <Row onPress={() => router.push("/plan")} left={icon(<CreditCard size={17} color={c.ink} />)} title="Your plan"
-            meta={sub(planSummary(billing.state, dayMonth))} right={chevron} />
+            meta={sub(billing.mode === "closed" ? "Plans aren’t open yet" : planSummary(billing.state, dayMonth))} right={chevron} />
         </Panel>)}
 
         {group(1, "Notifications", <Panel>
@@ -127,7 +128,7 @@ export default function Account() {
         </Panel>)}
 
         {group(6, "Privacy and help", <Panel>
-          <Row first onPress={() => void Linking.openURL("https://ourcommune.io/privacy").catch(() => undefined)} left={icon(<Lock size={17} color={c.ink} />)} title="Privacy"
+          <Row first onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => undefined)} left={icon(<Lock size={17} color={c.ink} />)} title="Privacy"
             meta={sub("Who sees your pay links and notes")} right={chevron} />
           <Row onPress={() => router.push("/help")} left={icon(<CircleHelp size={17} color={c.ink} />)} title="Help and feedback" meta={sub("How Commune works, and writing to us")} right={chevron} />
           <Row left={icon(<Info size={17} color={c.ink} />)} title="About" right={<T kind="label" muted>Version {Constants.expoConfig?.version ?? "1.0"}</T>} />

@@ -16,6 +16,7 @@ import { PressScale, haptic } from "../ui/motion";
 import { KIND_NAME } from "../ui/theme";
 import { requestId } from "../lib/format";
 import { joinCodeUrl, readJoinEntry, tokenFromJoinLink, type JoinCodePreview } from "../lib/joinCodes";
+import { useBilling } from "../billing";
 import { failure, useApp } from "../state";
 import { addsEmail } from "./engine";
 import { useFlow } from "./flow";
@@ -25,19 +26,21 @@ import { Chevron, CloseX, Foot, O, Pill, Shade, St, TopBar, FILL, img, type } fr
 /* ---------- start one, or join one ---------- */
 
 const WAYS: Array<{ to: "kind" | "join"; img: ImageKey; title: string; sub: string }> = [
-  { to: "kind", img: "move-a", title: "Start a new commune", sub: "Set it up, then bring your people in. Your free week starts when you pick a plan." },
+  { to: "kind", img: "move-a", title: "Start a new commune", sub: "Set it up, then bring your people in." },
   { to: "join", img: "move-c", title: "Join one that's already going", sub: "Someone has set it up. Scan or type their code. Nothing to pay." },
 ];
 
 export function Start() {
   const flow = useFlow();
+  const closed = useBilling().mode === "closed";
+  const ways = WAYS.map((way) => (way.to === "kind" ? { ...way, sub: `${way.sub} ${closed ? "Nothing to pay for now." : "Your free week starts when you pick a plan."}` } : way));
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
     <TopBar onBack={flow.back} />
     <View style={{ flex: 1, paddingHorizontal: 24, paddingBottom: 30 }}>
       <St i={0}><Text accessibilityRole="header" style={[type.h2, { marginTop: 14 }]}>{`Start a commune, ${flow.first}, or join one?`}</Text></St>
       <St i={1}><Text style={type.lede}>Either way you can do the other later, and be in more than one.</Text></St>
       <View style={{ flex: 1, gap: 12, marginTop: 22 }}>
-        {WAYS.map((way, i) => <St key={way.to} i={2 + i} style={{ flex: 1, maxHeight: 230 }}>
+        {ways.map((way, i) => <St key={way.to} i={2 + i} style={{ flex: 1, maxHeight: 230 }}>
           <PressScale accessibilityRole="button" accessibilityLabel={`${way.title}. ${way.sub}`} scaleTo={0.985} onPress={() => { haptic.select(); flow.go(way.to); }}
             style={{ flex: 1, borderRadius: 22, overflow: "hidden", backgroundColor: "#ccc" }}>
             <Image source={img(way.img)} resizeMode="cover" style={FILL} />

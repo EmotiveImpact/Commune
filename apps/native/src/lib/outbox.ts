@@ -11,7 +11,14 @@ export type ExpenseCommand = {
 };
 export type ReportCommand = { amountMinor: number; sentOn: string; reference: string | null; requestId: string };
 
-export type Queued =
+type Made = {
+  /** The account that made the record. Only that account may send it: anyone else would be refused, and the record lost. */
+  account?: string;
+  /** Why the server said no. The record is never sent again, and stays only until the person who made it has been told. */
+  refused?: string;
+};
+
+export type Queued = Made & (
   | { id: string; kind: "report"; communeId: string; shareId: string; input: ReportCommand; label: string }
   | { id: string; kind: "expense"; communeId: string; input: ExpenseCommand; label: string;
     /**
@@ -21,7 +28,7 @@ export type Queued =
      */
     receipt?: string | string[];
     /** Who had what, for a bill split by item, to keep with the bill once it is sent. */
-    items?: BillItems };
+    items?: BillItems });
 
 export const OUTBOX_STORE = "commune.outbox.v1";
 
@@ -41,10 +48,39 @@ export function isNetworkError(cause: unknown): boolean {
   return !!cause && typeof cause === "object" && (cause as { status?: unknown }).status === 0;
 }
 
+/** The records this account made on this phone. */
+export function ownQueue(list: Queued[], accountId: string | null | undefined): Queued[] {
+  return accountId ? list.filter((item) => !item.account || item.account === accountId) : [];
+}
+
+/** The records still to be sent. */
+export const toSend = (list: Queued[]): Queued[] => list.filter((item) => item.refused == null);
+
+/** The records the server said no to, which nobody has been told about yet. */
+export const turnedDown = (list: Queued[]): Array<{ label: string; reason: string }> =>
+  list.flatMap((item) => (item.refused == null ? [] : [{ label: item.label, reason: item.refused }]));
+
+/** How long to wait before trying again, longer after each try that didn't get through. */
+export function retryAfter(tries: number): number {
+  return [5_000, 15_000, 60_000][tries] ?? 300_000;
+}
+
 /**
- * Sends the queue in order. A network error stops the run and keeps that
- * record and the rest for next time. Any other error means the server looked
- * at it and said no, so it is dropped and reported rather than retried forever.
+ * Worth sending again later: no answer, a sign-in that has ended, too many
+ * tries, or a fault on the server's side. Nobody looked at the record and
+ * said no, so it must not be thrown away.
+ */
+export function tryAgainLater(cause: unknown): boolean {
+  if (isNetworkError(cause)) return true;
+  const status = cause && typeof cause === "object" ? (cause as { status?: unknown }).status : undefined;
+  return typeof status === "number" && (status === 401 || status === 408 || status === 429 || status >= 500);
+}
+
+/**
+ * Sends the queue in order. A dropped connection, or anything else worth
+ * trying again, stops the run and keeps that record and the rest for next
+ * time. Any other error means the server looked at it and said no, so it is
+ * dropped and reported rather than retried forever.
  */
 export async function flush(list: Queued[], send: (item: Queued) => Promise<void>):
   Promise<{ sent: Queued[]; failed: Array<{ item: Queued; cause: unknown }>; left: Queued[] }> {
@@ -56,7 +92,7 @@ export async function flush(list: Queued[], send: (item: Queued) => Promise<void
       await send(item);
       sent.push(item);
     } catch (cause) {
-      if (isNetworkError(cause)) return { sent, failed, left: list.slice(index) };
+      if (tryAgainLater(cause)) return { sent, failed, left: list.slice(index) };
       failed.push({ item, cause });
     }
   }

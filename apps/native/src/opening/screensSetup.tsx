@@ -49,7 +49,7 @@ export function KindScreen() {
   const short = useShort();
   // Filled from the story the first time, so going back keeps any change.
   useEffect(() => {
-    if (flow.kindSetFor !== flow.story.id) flow.set({ kindSetFor: flow.story.id, kind: flow.story.kind, ...startingPicks(flow.story.kind), communeName: flow.story.commune, cover: null });
+    if (flow.kindSetFor !== flow.story.id) flow.set({ kindSetFor: flow.story.id, kind: flow.story.kind, ...startingPicks(flow.story.kind), communeName: flow.backendMode === "demo" ? flow.story.commune : "", cover: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <View style={{ flex: 1, backgroundColor: O.canvas }}>
@@ -92,9 +92,9 @@ const KIND_FACE: Record<Kind, ImageKey> = { "A home": "inv-home", "A trip": "inv
 /** The cover on show while naming the commune: the one tapped, the story's own, or the kind's when the story was of another kind. */
 export const coverKey = (d: Pick<FlowData, "cover" | "story" | "kind">): ImageKey => d.cover !== null ? COVERS[d.cover]
   : d.kind === d.story.kind ? d.story.beats[0].img : KIND_FACE[d.kind];
-/** The story lends its commune's name to a commune of the same kind; "14 Park Street" is no name for a trip. A name typed here stays. */
-const nameFor = (kind: Kind, d: Pick<FlowData, "communeName" | "story">) =>
-  d.communeName && d.communeName !== d.story.commune ? d.communeName : kind === d.story.kind ? d.story.commune : "";
+/** In the sample build the story lends its commune's name to one of the same kind; "14 Park Street" is no name for a trip. A real commune is named by the person making it. A name typed here stays. */
+const nameFor = (kind: Kind, d: Pick<FlowData, "communeName" | "story"> & { backendMode: "demo" | "server" }) =>
+  d.communeName && d.communeName !== d.story.commune ? d.communeName : d.backendMode === "demo" && kind === d.story.kind ? d.story.commune : "";
 const CURRENCIES: Array<[Currency, string]> = [["GBP", "£ Pounds"], ["EUR", "€ Euros"], ["USD", "$ Dollars"]];
 
 function Chip({ label, on, onPress, icon }: { label: string; on: boolean; onPress(): void; icon?: ChipIconName }) {
@@ -479,11 +479,11 @@ function welcomePlanLine(name: string, state: PlanState): string {
 
 export function Welcome() {
   const flow = useFlow();
-  const billingState = useBilling().state;
+  const billing = useBilling();
   const insets = useSafeAreaInsets();
   const m = flow.money.filter(Boolean).length;
   const c = flow.chores.filter(Boolean).length;
-  const items = [...(m ? [`${m} bill${m === 1 ? "" : "s"} waiting for ${m === 1 ? "an amount" : "amounts"}`] : []), ...(c ? [`${c} weekly chore${c === 1 ? "" : "s"} set up`] : []), "Join code live for the next hour", welcomePlanLine(flow.plan.n, billingState)];
+  const items = [...(m ? [`${m} bill${m === 1 ? "" : "s"} waiting for ${m === 1 ? "an amount" : "amounts"}`] : []), ...(c ? [`${c} weekly chore${c === 1 ? "" : "s"} set up`] : []), "Join code live for the next hour", ...(billing.mode === "closed" ? [] : [welcomePlanLine(flow.plan.n, billing.state)])];
   return <View style={{ flex: 1, backgroundColor: O.frame }}>
     <Image source={img("jeanphil")} resizeMode="cover" style={FILL} />
     <Shade stops={[[0, "rgba(10,30,70,0.35)"], [0.3, "rgba(0,0,0,0)"], [0.45, "rgba(0,0,0,0)"], [0.72, "rgba(9,14,10,0.7)"], [1, "rgba(9,14,10,0.92)"]]} />

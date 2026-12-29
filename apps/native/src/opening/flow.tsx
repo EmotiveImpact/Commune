@@ -16,6 +16,7 @@ import {
   type Arrival, type Ctx, type Who,
 } from "./engine";
 import { STORIES, type GroupKey, type Invite, type Kind, type Story } from "./stories";
+import { useBilling } from "../billing";
 import { useOpening } from "./store";
 import type { JoinLink } from "./joinLink";
 import type { SignInWays, WhatsAppPurpose } from "../lib/backend";
@@ -124,6 +125,8 @@ export function OpeningFlow({ arrived, link = null, signingIn = false, screens, 
   makeCommune(flow: FlowData): Promise<string>;
 }) {
   const opening = useOpening();
+  const closedRef = useRef(false);
+  closedRef.current = useBilling().mode === "closed";
   const { dark } = useTheme();
   paintOpening(dark);
   const ctx = useMemo(() => ctxFrom(new Date(), arrived), [arrived]);
@@ -178,6 +181,8 @@ export function OpeningFlow({ arrived, link = null, signingIn = false, screens, 
     if (!opt.back && dataRef.current.joining && from === "reminders" && target === "time") id = "loading";
     // Hours saved over a year say nothing about a week away, so a trip goes on to the plans.
     if (!opt.back && id === "time" && dataRef.current.kind === "A trip") id = "plans";
+    // Nothing to choose from until the plans are open.
+    if (!opt.back && id === "plans" && closedRef.current) id = "welcome";
     // Someone who came by a join link has already chosen to join. A scanned code is looked up for
     // them, with "start or join" one step back; an invitation finishes on its own screen.
     const link = opt.back || id !== "start" ? null : dataRef.current.link;

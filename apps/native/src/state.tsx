@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { type Backend, type DeclinedInvite, type MyInvite, routedBackend, serverBackend } from "./lib/backend";
@@ -14,7 +14,9 @@ import { requestId, todayIso } from "./lib/format";
 import { usePrefs } from "./prefs";
 import { useReceipts } from "./receipts";
 import { parseBillItems, type BillItems } from "./lib/billItems";
-import { OUTBOX_STORE, enqueue, flush, isNetworkError, parseOutbox, queuedPhotos, type Queued } from "./lib/outbox";
+import { OUTBOX_STORE, enqueue, flush, isNetworkError, ownQueue, parseOutbox, queuedPhotos, retryAfter, toSend, turnedDown, type Queued } from "./lib/outbox";
+import { OWNER_STORE, someoneElse } from "./lib/thisPhone";
+import { useOpening } from "./opening/store";
 import type { PayLink, PayLinkInput, PayProvider } from "./lib/payLinks";
 import { EMPTY_JOIN, type JoinCode, type JoinCodeKind, type JoinMode, type JoinState } from "./lib/joinCodes";
 import type { Commune, Snapshot, User } from "./lib/types";
@@ -47,6 +49,9 @@ export function chooseBackend(): Backend {
   const base = process.env.EXPO_PUBLIC_COMMUNE_API?.trim();
   return base ? serverBackend(base) : demoBackend();
 }
+
+/** Coming back to the app asks for what changed, but not more often than this. */
+const FRESH_FOR_MS = 5_000;
 
 type Status = "starting" | "signed-out" | "loading" | "ready" | "error";
 
@@ -86,6 +91,9 @@ type App = {
   online: boolean;
   /** Records made offline, waiting to send. */
   outbox: Queued[];
+  /** Waiting records the server said no to, with its reason, until they have been shown. */
+  refused: Array<{ label: string; reason: string }>;
+  clearRefused(): void;
   /** True while the outbox is sending. */
   sending: boolean;
   nudge(communeId: string, shareId: string): Promise<void>;
@@ -131,7 +139,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   const [status, setStatus] = useState<Status>("starting");
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
-  const { displayName } = usePrefs();
+  const prefs = usePrefs();
+  const { displayName } = prefs;
+  const opening = useOpening();
   // Read through a ref: keeping a photo redraws the receipts list, which must not restart the effects below.
   const receiptsNow = useReceipts();
   const receiptsRef = useRef(receiptsNow);
@@ -175,7 +185,9 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     setStatus("ready");
   }, [backend]);
 
+  const askedAt = useRef(0);
   const refresh = useCallback(async () => {
+    askedAt.current = Date.now();
     try {
       setError("");
       const viewer = await backend.me();
@@ -189,6 +201,41 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
   }, [backend, loadAll]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  /** Counts the times the outbox has been asked to try again. */
+  const [sendAgain, setSendAgain] = useState(0);
+  // Other people change things while Commune is in the background, so coming back to it looks again.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => {
+    const back = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || Date.now() - askedAt.current < FRESH_FOR_MS) return;
+      if (statusRef.current === "ready" || statusRef.current === "error") void refresh();
+      setSendAgain((n) => n + 1);
+    });
+    return () => back.remove();
+  }, [refresh]);
+
+  // A different account on this phone starts without the last person's photo, covers, receipts and unfinished set-up.
+  // A request to join stays: it names its account, and only shows to them.
+  const accountId = backend.mode === "server" ? user?.id ?? null : null;
+  const phoneRef = useRef({ prefs, opening });
+  phoneRef.current = { prefs, opening };
+  const phoneRead = prefs.loaded && opening.loaded;
+  /** The account this phone's own things now belong to. Nothing is sent before then, so a sent bill's photo stays with its owner. */
+  const [phoneOf, setPhoneOf] = useState<string | null>(null);
+  useEffect(() => {
+    if (!accountId || !phoneRead) return;
+    AsyncStorage.getItem(OWNER_STORE).then(async (owner) => {
+      if (owner === accountId) return;
+      await receiptsRef.current.changeHands(owner, accountId);
+      if (someoneElse(owner, accountId)) {
+        phoneRef.current.prefs.forgetPerson();
+        phoneRef.current.opening.save({ storyId: null, communeId: null, trialStart: null, plan: null, storyCardClosed: false, bills: [] });
+      }
+      await AsyncStorage.setItem(OWNER_STORE, accountId);
+    }).catch(() => undefined).finally(() => setPhoneOf(accountId));
+  }, [accountId, phoneRead]);
 
   // Records saved with no signal survive the app closing.
   useEffect(() => {
@@ -210,22 +257,35 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     return () => { stop(); window.removeEventListener("online", change); window.removeEventListener("offline", change); };
   }, []);
 
-  // Back online: send what waited, oldest first, each once.
+  // Back online: send what waited, oldest first, each once. What didn't get
+  // through is tried again after a while, and when the app comes back into view.
   const flushing = useRef(false);
+  const tries = useRef(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (retry.current) clearTimeout(retry.current); }, []);
   useEffect(() => {
-    if (!online || !outbox.length || !user || flushing.current) return;
+    const mine = toSend(ownQueue(outboxRef.current, user?.id));
+    if (!online || !outbox.length || !mine.length || flushing.current || (accountId && phoneOf !== accountId)) return;
     flushing.current = true;
+    if (retry.current) { clearTimeout(retry.current); retry.current = null; }
     setSending(true);
-    void flush(outboxRef.current, (item) => item.kind === "report"
+    void flush(mine, (item) => item.kind === "report"
       ? backend.reportPayment(item.shareId, item.input)
       : backend.addExpense(item.communeId, item.input).then((expenseId) => { const photos = queuedPhotos(item); if (photos.length) receiptsRef.current.attach(expenseId, photos); const kept = parseBillItems(item.items); if (kept) receiptsRef.current.attachItems(expenseId, kept); })).then(async (result) => {
       // A bill the server refused leaves no photo behind.
       for (const { item } of result.failed) if (queuedPhotos(item).length) receiptsRef.current.drop(queuedPhotos(item));
-      const done = new Set([...result.sent, ...result.failed.map((entry) => entry.item)].map((item) => item.id));
-      keepOutbox(outboxRef.current.filter((item) => !done.has(item.id)));
+      const sent = new Set(result.sent.map((item) => item.id));
+      const no = new Map(result.failed.map(({ item, cause }) => [item.id, failure(cause, "Commune said no.")]));
+      if (sent.size || no.size) keepOutbox(outboxRef.current.filter((item) => !sent.has(item.id)).map((item) => (no.has(item.id) ? { ...item, refused: no.get(item.id) } : item)));
+      tries.current = result.left.length ? tries.current + 1 : 0;
       if (result.sent.length || result.failed.length) await refresh();
-    }).finally(() => { flushing.current = false; setSending(false); });
-  }, [online, outbox, user, backend, keepOutbox, refresh]);
+    }).finally(() => {
+      flushing.current = false;
+      setSending(false);
+      // Anything recorded meanwhile goes straight away; what couldn't be sent waits its turn.
+      if (toSend(outboxRef.current).length) retry.current = setTimeout(() => setSendAgain((n) => n + 1), tries.current ? retryAfter(tries.current - 1) : 0);
+    });
+  }, [online, outbox, user, backend, keepOutbox, refresh, accountId, phoneOf, sendAgain]);
 
   // A command changes one commune; reload just that one.
   const reload = useCallback(async (communeId: string) => {
@@ -246,8 +306,8 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
     const owed = waiting(snapshots, viewerId, today);
     return {
       backend, status, error, today, communes, snapshots,
-      // A name chosen in Edit profile shows on this phone in place of the account's.
-      user: user && displayName ? { ...user, name: displayName } : user,
+      // The sample account's name can't be changed, so one chosen in Edit profile is shown over it on this phone.
+      user: user && displayName && backend.mode === "demo" ? { ...user, name: displayName } : user,
       current: snapshots.find((item) => item.commune.id === currentId) ?? snapshots[0],
       setCurrent: setCurrentId,
       snapshotOf: (communeId) => snapshots.find((item) => item.commune.id === communeId),
@@ -272,7 +332,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
       },
       async reportPayment(communeId, shareId, amountMinor, sentOn, reference, label = "") {
         const input = { amountMinor, sentOn, reference, requestId: requestId() };
-        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "report", communeId, shareId, input, label })); return "queued" as const; };
+        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, account: viewerId, kind: "report", communeId, shareId, input, label })); return "queued" as const; };
         if (!online) return save();
         try { await backend.reportPayment(shareId, input); } catch (cause) { if (isNetworkError(cause)) return save(); throw cause; }
         await reload(communeId);
@@ -304,7 +364,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         // The photos are copied into the app's own folder first, so they are still there if the bill has to wait for a signal.
         const receipts = receiptsRef.current;
         const receipt = receiptUris?.length ? receipts.keep(receiptUris, input.requestId) : null;
-        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
+        const save = () => { keepOutbox(enqueue(outboxRef.current, { id: input.requestId, account: viewerId, kind: "expense", communeId, input, label: input.title, ...(receipt ? { receipt } : {}), ...(items ? { items } : {}) })); return "queued" as const; };
         if (!online) return save();
         let expenseId: string;
         try { expenseId = await backend.addExpense(communeId, input); } catch (cause) {
@@ -318,7 +378,12 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         return "sent";
       },
       online,
-      outbox,
+      outbox: toSend(ownQueue(outbox, viewerId)),
+      refused: turnedDown(ownQueue(outbox, viewerId)),
+      clearRefused() {
+        const told = new Set(ownQueue(outboxRef.current, viewerId).filter((item) => item.refused != null).map((item) => item.id));
+        keepOutbox(outboxRef.current.filter((item) => !told.has(item.id)));
+      },
       sending,
       async nudge(communeId, shareId) {
         await backend.nudge(shareId, requestId());
