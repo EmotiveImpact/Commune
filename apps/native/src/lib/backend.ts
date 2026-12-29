@@ -51,6 +51,8 @@ export interface Backend {
   /** The button in that email. It needs no sign-in, and pressing it twice is fine. */
   confirmEmail?(token: string): Promise<EmailConfirmed>;
   signOut(): Promise<void>;
+  /** Deletes the account for good, with everything that is only about this person, and signs them out everywhere. */
+  deleteAccount(): Promise<void>;
   /** Demo only: the next sign-in starts an empty account, as a new person would have, not the sample one. */
   startFresh?(name?: string, pendingEmail?: string): void;
   communes(): Promise<Commune[]>;
@@ -280,6 +282,7 @@ export function routedBackend(call: Call, ways: SignInWays): Backend {
     signInWithCode: (email, code) => post<{ user: User; fresh: boolean }>("/auth/email-code/verify", { email, code }),
     async setName(name) { return (await post<{ user: User }>("/auth/name", { name })).user; },
     async signOut() { await post("/auth/logout"); },
+    async deleteAccount() { await call("/auth/account", { method: "DELETE" }); },
     async communes() { return (await call<{ communes: Commune[] }>("/communes")).communes; },
     snapshot: (commune) => call<Snapshot>(`/communes/${encodeURIComponent(commune.id)}/snapshot`),
     async reportPayment(shareId, input) { await post(`/shares/${shareId}/payment-reports`, input); },

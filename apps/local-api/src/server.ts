@@ -340,6 +340,14 @@ route("POST", /^\/api\/auth\/logout$/, async (req, res) => {
   send(res, { ok: true });
 });
 
+// Deletes the account for good (0056): the communes only this person is in, their
+// place in the others, everything that is only about them, and the sign-in.
+route("DELETE", /^\/api\/auth\/account$/, async (req, res) => {
+  await userAction(req, async (client) => client.query("SELECT public.delete_my_account()"));
+  setSessionCookie(res, null);
+  send(res, { ok: true });
+});
+
 // Both keep this device's session and end the account's others.
 route("POST", /^\/api\/auth\/change-password$/, async (req, res) => {
   const user = await actor(req);

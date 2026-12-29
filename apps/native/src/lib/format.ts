@@ -106,6 +106,8 @@ export function initials(name: string): string {
 const TWO_WORD_GIVEN = /^(jean[ -]phil)\b/i;
 export function firstName(name: string): string {
   const clean = name.trim().replace(/\s+/g, " ");
+  // Someone who has deleted their account has no first name left to show.
+  if (/^(a )?former member$/i.test(clean)) return clean;
   const whole = TWO_WORD_GIVEN.exec(clean);
   return whole ? clean.slice(0, whole[0].length) : clean.split(" ")[0] || name;
 }

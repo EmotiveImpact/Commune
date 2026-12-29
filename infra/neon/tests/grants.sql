@@ -91,7 +91,8 @@ BEGIN
     'public.request_to_join(text,uuid)',
     'public.decide_join_request(uuid,text)',
     'public.my_join_requests()',
-    'public.cancel_join_request(uuid)'
+    'public.cancel_join_request(uuid)',
+    'public.delete_my_account()'
   ] LOOP
     IF has_function_privilege('anonymous', table_name, 'EXECUTE')
       OR has_function_privilege('public', table_name, 'EXECUTE')

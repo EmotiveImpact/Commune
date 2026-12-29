@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { Text } from "./text";
 import { useRouter } from "expo-router";
-import { payLinksOf } from "../lib/derive";
+import { hasLeft, payLinksOf } from "../lib/derive";
 import { firstName, money } from "../lib/format";
 import { payLinkHref, PAY_PROVIDER_NAME, type PayLink } from "../lib/payLinks";
 import type { CurrencyCode } from "../lib/types";
@@ -35,7 +35,9 @@ export function PayPrimary({ target, size = "lg", onStart, allow, quiet }: { tar
   if (!links.length) {
     return <>
       <Button size={size} block label={`I’ve paid ${name} ${amount}`} onPress={tell} />
-      <T kind="note" muted>{name} hasn’t said how they like to be paid. Pay them however you usually do, then record it here.</T>
+      <T kind="note" muted>{hasLeft(snapshots.find((item) => item.commune.id === target.communeId), target.payerId)
+        ? "They’ve left. Once you’ve paid them, record it here."
+        : `${name} hasn’t said how they like to be paid. Pay them however you usually do, then record it here.`}</T>
     </>;
   }
   const favourite = links.find((link) => link.preferred);

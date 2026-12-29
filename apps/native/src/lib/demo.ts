@@ -259,6 +259,8 @@ export function demoBackend(now: () => string = todayIso): Backend {
       return { status: "confirmed", email };
     },
     async signOut() { signedIn = false; },
+    // Nothing to delete anywhere: signing in again opens the sample account as it began.
+    async deleteAccount() { signedIn = false; },
     startFresh(as, typed) { fresh = true; name = as?.trim() || null; pending = typed ?? null; confirmed = null; },
     async communes() { return data.map((snapshot) => clone(snapshot.commune)); },
     async snapshot(commune) {

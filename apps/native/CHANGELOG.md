@@ -9,6 +9,16 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 
 ## Next build, not sent yet
 
+Deleting an account needs migration 0056, on the live database since 29 December 2026 (see
+[infra/neon/README.md](../../infra/neon/README.md)).
+
+- **Delete account**, at the end of Settings, which the App Store requires. It says what happens to each commune, what is
+  deleted, what stays for the people you shared with and what Commune keeps, then asks once. Communes only you are in go
+  too; the others carry on, with a new admin if you were the only one. Money still owed, and a plan the store is still
+  charging for, are pointed out and never stop it. Everything this phone kept is cleared, and the app opens as new.
+- **Paying someone who has left** is recorded straight away. Nobody is there to confirm it, so before it would have
+  waited for good.
+- The Delete, Void and other red buttons on questions are readable in dark mode.
 - **A record that couldn't be sent tries again by itself**, after 5 seconds, then 15, a minute and every five minutes,
   and when the app comes back into view. In build 56 it could sit on "Sending…" after Commune's server had trouble.
 - **A record Commune turned down is kept until its owner has seen why.** With the app lock on, the note could come and go
@@ -16,7 +26,7 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 - **Two people sharing a phone** no longer see each other's receipt photos on a bill they share. Each gets their own back
   when they sign in again, and so does a request to join a commune.
 - **Going to a sample build and back** keeps a bill that was still waiting to send. It is put aside, and used to be cleared.
-- Tests 283.
+- Tests 293.
 
 ## Build 56, 28 December
 
