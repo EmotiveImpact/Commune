@@ -56,6 +56,8 @@ function Join({ me }: { me: Me }) {
 
 function Inside({ me }: { me: Me & { role: Role } }) {
   const [path, setPath] = useHashLocation(), [showing, setShowing] = useState<Showing>(null), [finding, setFinding] = useState(false), [menu, setMenu] = useState(false);
+  // A window belongs to the page it was opened on.
+  useEffect(() => setShowing(null), [path]);
   const [, first = "", rest] = path.split("/"), wanted = (first || "home") as Page, page = PAGES[wanted] && sees(me.role, wanted) ? wanted : "home", place = rest ? decodeURIComponent(rest) : null;
   const session = useMemo<Session>(() => ({
     me, show: setShowing,

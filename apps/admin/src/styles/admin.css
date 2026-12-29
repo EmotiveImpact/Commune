@@ -52,7 +52,7 @@ dl, figure { margin: 0; }
 /* a time never breaks in two; the button drops below it instead */
 .wc .st { white-space: nowrap; }
 .wc > .wf { flex-wrap: wrap; row-gap: 8px; }
-.wf > :last-child { margin-left: auto; }
+.wf > :nth-child(2) { margin-left: auto; }
 .kv b { overflow-wrap: break-word; max-width: 68%; }
 .bulk { position: sticky; bottom: 20px; z-index: 5; display: flex; align-items: center; gap: 10px; width: fit-content; margin: 20px auto 0; padding: 10px 12px 10px 20px; border-radius: 99px; background: #fff; box-shadow: 0 12px 40px #14243b2e, inset 0 0 0 1px var(--line); }
 .bulk b { font-weight: 500; margin-right: 8px; }

@@ -3355,6 +3355,7 @@ $$;
 CREATE FUNCTION public.admin_overview() RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
+    SET jit TO 'off'
     AS $$
 DECLARE v_first date := (date_trunc('week', commune_private.uk_today()) - interval '52 weeks')::date; v_answer jsonb;
 BEGIN
@@ -3370,6 +3371,15 @@ BEGIN
     WHERE commune_private.tenancy_live(t.status, t.ends_on, t.commune_id) GROUP BY p.town
   ), towns AS (
     SELECT l.town, count(*) AS communes, sum(l.people) AS people FROM live l WHERE l.kind <> 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5
+  ),
+  -- Each of these reads its table once for the whole year, so the answer stays quick as Commune grows.
+  begun AS MATERIALIZED (SELECT l.week, count(*) AS n FROM live l GROUP BY l.week),
+  joined AS MATERIALIZED (SELECT date_trunc('week', m.joined_at AT TIME ZONE 'Europe/London')::date AS week, count(*) AS n FROM public.commune_members m GROUP BY 1),
+  gone AS MATERIALIZED (SELECT date_trunc('week', m.left_at AT TIME ZONE 'Europe/London')::date AS week, count(*) AS n FROM public.commune_members m WHERE m.left_at IS NOT NULL GROUP BY 1),
+  town_weeks AS MATERIALIZED (SELECT l.town, l.week, count(*) AS n FROM live l WHERE l.kind <> 'trip' AND l.town IS NOT NULL GROUP BY l.town, l.week),
+  first_homes AS MATERIALIZED (
+    SELECT DISTINCT ON (m.user_id) m.user_id, o.town FROM live o JOIN towns t ON t.town = o.town JOIN public.commune_members m ON m.commune_id = o.id AND m.active
+    WHERE o.kind <> 'trip' ORDER BY m.user_id, m.joined_at, o.id
   )
   SELECT jsonb_build_object(
     'today', commune_private.uk_today(),
@@ -3381,26 +3391,24 @@ BEGIN
     'homes', (SELECT count(*) FROM commune_private.home_tenancies t WHERE commune_private.tenancy_live(t.status, t.ends_on, t.commune_id)),
     'before', (SELECT count(*) FROM live WHERE week < v_first),
     'weeks', (SELECT jsonb_agg(jsonb_build_object('start', w.week,
-        'communes', (SELECT count(*) FROM live l WHERE l.week = w.week),
-        'people', (SELECT count(*) FROM public.commune_members m WHERE m.joined_at >= w.week AND m.joined_at < w.week + 7),
-        'left', (SELECT count(*) FROM public.commune_members m WHERE m.left_at >= w.week AND m.left_at < w.week + 7)) ORDER BY w.week) FROM weeks w),
+        'communes', coalesce(b.n, 0), 'people', coalesce(j.n, 0), 'left', coalesce(g.n, 0)) ORDER BY w.week)
+      FROM weeks w LEFT JOIN begun b ON b.week = w.week LEFT JOIN joined j ON j.week = w.week LEFT JOIN gone g ON g.week = w.week),
     'towns', (SELECT coalesce(jsonb_agg(jsonb_build_object('town', t.town, 'country', g.country, 'communes', t.communes, 'people', t.people,
         'homes', coalesce((SELECT h.homes FROM homes h WHERE h.town = t.town), 0),
-        'before', (SELECT count(*) FROM live l WHERE l.town = t.town AND l.kind <> 'trip' AND l.week < v_first),
-        'weeks', (SELECT jsonb_agg((SELECT count(*) FROM live l WHERE l.town = t.town AND l.kind <> 'trip' AND l.week = w.week) ORDER BY w.week) FROM weeks w))
-        ORDER BY t.communes DESC), '[]'::jsonb) FROM towns t JOIN commune_private.towns g ON g.town = t.town),
-    'districts', (SELECT coalesce(jsonb_agg(jsonb_build_object('district', d.district, 'town', d.town, 'communes', d.communes, 'people', d.people) ORDER BY d.communes DESC), '[]'::jsonb)
+        'before', (SELECT coalesce(sum(x.n), 0) FROM town_weeks x WHERE x.town = t.town AND x.week < v_first),
+        'weeks', (SELECT jsonb_agg(coalesce(x.n, 0) ORDER BY w.week) FROM weeks w LEFT JOIN town_weeks x ON x.town = t.town AND x.week = w.week))
+        ORDER BY t.communes DESC, t.town), '[]'::jsonb) FROM towns t JOIN commune_private.towns g ON g.town = t.town),
+    'districts', (SELECT coalesce(jsonb_agg(jsonb_build_object('district', d.district, 'town', d.town, 'communes', d.communes, 'people', d.people) ORDER BY d.communes DESC, d.district), '[]'::jsonb)
       FROM (SELECT l.district, l.town, count(*) AS communes, sum(l.people) AS people FROM live l WHERE l.kind <> 'trip' AND l.district IS NOT NULL
         GROUP BY l.district, l.town HAVING count(*) >= 5) d),
-    'trips', (SELECT coalesce(jsonb_agg(jsonb_build_object('to', d.town, 'country', g.country, 'communes', d.communes) ORDER BY d.communes DESC), '[]'::jsonb)
+    'trips', (SELECT coalesce(jsonb_agg(jsonb_build_object('to', d.town, 'country', g.country, 'communes', d.communes) ORDER BY d.communes DESC, d.town), '[]'::jsonb)
       FROM (SELECT l.town, count(*) AS communes FROM live l WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5) d
         JOIN commune_private.towns g ON g.town = d.town),
     -- From the town of the first home the trip's host joined, among towns big enough to name, where five or more trips agree.
-    'routes', (SELECT coalesce(jsonb_agg(jsonb_build_object('from', r.home, 'to', r.town, 'communes', r.communes) ORDER BY r.communes DESC), '[]'::jsonb)
-      FROM (SELECT h.town AS home, l.town, count(DISTINCT l.id) AS communes FROM live l JOIN public.communes c ON c.id = l.id
-          JOIN LATERAL (SELECT o.town FROM live o JOIN public.commune_members m ON m.commune_id = o.id AND m.user_id = c.created_by AND m.active
-            WHERE o.kind <> 'trip' AND o.town IN (SELECT t.town FROM towns t) ORDER BY m.joined_at, o.id LIMIT 1) h ON h.town <> l.town
-        WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY h.town, l.town HAVING count(DISTINCT l.id) >= 5) r)
+    'routes', (SELECT coalesce(jsonb_agg(jsonb_build_object('from', r.home, 'to', r.town, 'communes', r.communes) ORDER BY r.communes DESC, r.home, r.town), '[]'::jsonb)
+      FROM (SELECT h.town AS home, l.town, count(*) AS communes FROM live l JOIN public.communes c ON c.id = l.id
+          JOIN first_homes h ON h.user_id = c.created_by AND h.town <> l.town
+        WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY h.town, l.town HAVING count(*) >= 5) r)
   ) INTO v_answer;
   RETURN v_answer;
 END;
@@ -3480,49 +3488,58 @@ $$;
 CREATE FUNCTION public.admin_watch() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
+    SET jit TO 'off'
     AS $$
 DECLARE v_now date := date_trunc('week', commune_private.uk_today())::date; v_answer jsonb;
 BEGIN
   PERFORM commune_private.admin_actor(ARRAY[]::text[]);
+  -- Every table is read once and counted by week, so the answer stays quick as Commune grows.
   WITH weeks AS (SELECT generate_series(v_now - 182, v_now - 7, interval '7 days')::date AS week),
   begun AS MATERIALIZED (
     SELECT c.id, c.kind, c.created_at, date_trunc('week', c.created_at AT TIME ZONE 'Europe/London')::date AS week,
-      (SELECT min(e.created_at) FROM public.expenses e WHERE e.commune_id = c.id) AS first_bill,
-      (SELECT count(*) FROM public.commune_members m WHERE m.commune_id = c.id AND m.joined_at < c.created_at + interval '7 days') AS week_people,
-      EXISTS (SELECT 1 FROM public.commune_operations o WHERE o.commune_id = c.id AND o.created_at < c.created_at + interval '7 days') AS week_chore,
-      EXISTS (SELECT 1 FROM public.commune_notes n WHERE n.commune_id = c.id AND n.created_at < c.created_at + interval '7 days') AS week_note,
-      EXISTS (SELECT 1 FROM public.recurring_bills r WHERE r.commune_id = c.id AND r.created_at < c.created_at + interval '7 days') AS week_repeat,
-      EXISTS (SELECT 1 FROM public.commune_events v WHERE v.commune_id = c.id AND v.created_at >= c.created_at + interval '28 days') AS stayed
+      e.first_bill, coalesce(m.week_people, 0) AS week_people, coalesce(o.first < c.created_at + interval '7 days', false) AS week_chore,
+      coalesce(n.first < c.created_at + interval '7 days', false) AS week_note, coalesce(r.first < c.created_at + interval '7 days', false) AS week_repeat,
+      coalesce(v.latest >= c.created_at + interval '28 days', false) AS stayed
     FROM public.communes c
+      LEFT JOIN (SELECT commune_id, min(created_at) AS first_bill FROM public.expenses GROUP BY 1) e ON e.commune_id = c.id
+      LEFT JOIN (SELECT x.commune_id, count(*) AS week_people FROM public.commune_members x JOIN public.communes y ON y.id = x.commune_id AND x.joined_at < y.created_at + interval '7 days' GROUP BY 1) m ON m.commune_id = c.id
+      LEFT JOIN (SELECT commune_id, min(created_at) AS first FROM public.commune_operations GROUP BY 1) o ON o.commune_id = c.id
+      LEFT JOIN (SELECT commune_id, min(created_at) AS first FROM public.commune_notes GROUP BY 1) n ON n.commune_id = c.id
+      LEFT JOIN (SELECT commune_id, min(created_at) AS first FROM public.recurring_bills GROUP BY 1) r ON r.commune_id = c.id
+      LEFT JOIN (SELECT commune_id, max(created_at) AS latest FROM public.commune_events GROUP BY 1) v ON v.commune_id = c.id
+  ), started AS MATERIALIZED (SELECT b.week, count(*) AS n, count(*) FILTER (WHERE b.first_bill < b.created_at + interval '3 days') AS billed FROM begun b GROUP BY b.week),
+  used AS MATERIALIZED (SELECT DISTINCT v.commune_id, date_trunc('week', v.created_at AT TIME ZONE 'Europe/London')::date AS week, date_trunc('month', v.created_at AT TIME ZONE 'Europe/London')::date AS month
+    FROM public.commune_events v WHERE v.created_at > now() - interval '9 months'),
+  used_weeks AS MATERIALIZED (SELECT u.week, count(DISTINCT u.commune_id) AS n FROM used u GROUP BY u.week),
+  asked AS MATERIALIZED (SELECT date_trunc('week', i.created_at AT TIME ZONE 'Europe/London')::date AS week, count(*) AS n, count(i.accepted_at) AS accepted FROM public.commune_invites i GROUP BY 1),
+  settled AS MATERIALIZED (SELECT date_trunc('week', r.recorded_at AT TIME ZONE 'Europe/London')::date AS week,
+      round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.recorded_at - e.created_at) / 86400))::numeric, 1) AS days
+    FROM public.expense_share_receipts r JOIN public.expense_shares s ON s.id = r.share_id JOIN public.expenses e ON e.id = s.expense_id
+    WHERE r.reversed_at IS NULL AND r.recorded_at > now() - interval '9 months' GROUP BY 1),
+  chased AS MATERIALIZED (SELECT date_trunc('week', r.created_at AT TIME ZONE 'Europe/London')::date AS week, count(*) AS n FROM public.reminders r GROUP BY 1),
+  cohorts AS MATERIALIZED (SELECT b.id, date_trunc('month', b.created_at AT TIME ZONE 'Europe/London')::date AS month FROM begun b WHERE b.created_at > now() - interval '9 months'),
+  kept AS MATERIALIZED (SELECT c.month, u.month AS used, count(DISTINCT u.commune_id) AS n FROM used u JOIN cohorts c ON c.id = u.commune_id GROUP BY c.month, u.month
   ), old AS (SELECT * FROM begun WHERE created_at < now() - interval '35 days' AND created_at > now() - interval '365 days'),
+  -- Trips are left out: one that is over is meant to go quiet.
   last_used AS MATERIALIZED (SELECT v.commune_id, max(v.created_at) AS at, count(DISTINCT v.created_at::date) FILTER (WHERE v.created_at > now() - interval '42 days' AND v.created_at <= now() - interval '14 days') AS days_before
-    FROM public.commune_events v WHERE v.created_at > now() - interval '90 days' GROUP BY v.commune_id),
+    FROM public.commune_events v JOIN public.communes c ON c.id = v.commune_id AND c.kind <> 'trip' WHERE v.created_at > now() - interval '90 days' GROUP BY v.commune_id),
   carriers AS (SELECT e.commune_id, max(e.n)::numeric / sum(e.n) AS share FROM (SELECT commune_id, recorded_by, count(*) AS n FROM public.expenses
       WHERE voided_at IS NULL AND created_at > now() - interval '60 days' GROUP BY commune_id, recorded_by) e GROUP BY e.commune_id HAVING sum(e.n) >= 6),
   shared AS (SELECT k.share FROM carriers k WHERE (SELECT count(*) FROM public.commune_members m WHERE m.commune_id = k.commune_id AND m.active) >= 3)
   SELECT jsonb_build_object(
     'weeks', (SELECT jsonb_agg(jsonb_build_object('start', w.week,
-        'started', (SELECT count(*) FROM begun b WHERE b.week = w.week),
-        'billed', (SELECT count(*) FROM begun b WHERE b.week = w.week AND b.first_bill < b.created_at + interval '3 days'),
-        'used', (SELECT count(DISTINCT v.commune_id) FROM public.commune_events v WHERE v.created_at >= w.week AND v.created_at < w.week + 7),
-        'invited', (SELECT count(*) FROM public.commune_invites i WHERE i.created_at >= w.week AND i.created_at < w.week + 7),
-        'accepted', (SELECT count(*) FROM public.commune_invites i WHERE i.created_at >= w.week AND i.created_at < w.week + 7 AND i.accepted_at IS NOT NULL),
-        'settleDays', (SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.recorded_at - e.created_at) / 86400))::numeric, 1)
-          FROM public.expense_share_receipts r JOIN public.expense_shares s ON s.id = r.share_id JOIN public.expenses e ON e.id = s.expense_id
-          WHERE r.reversed_at IS NULL AND r.recorded_at >= w.week AND r.recorded_at < w.week + 7),
-        'chased', (SELECT count(*) FROM public.reminders r WHERE r.created_at >= w.week AND r.created_at < w.week + 7),
+        'started', coalesce(b.n, 0), 'billed', coalesce(b.billed, 0), 'used', coalesce(u.n, 0), 'invited', coalesce(i.n, 0), 'accepted', coalesce(i.accepted, 0), 'settleDays', s.days, 'chased', coalesce(r.n, 0),
         'bounced', (SELECT count(*) FROM public.email_suppressions x WHERE x.created_at >= w.week AND x.created_at < w.week + 7),
-        'errors', (SELECT count(*) FROM commune_private.client_reports x WHERE x.kind = 'error' AND x.created_at >= w.week AND x.created_at < w.week + 7)) ORDER BY w.week) FROM weeks w),
+        'errors', (SELECT count(*) FROM commune_private.client_reports x WHERE x.kind = 'error' AND x.created_at >= w.week AND x.created_at < w.week + 7)) ORDER BY w.week)
+      FROM weeks w LEFT JOIN started b ON b.week = w.week LEFT JOIN used_weeks u ON u.week = w.week LEFT JOIN asked i ON i.week = w.week LEFT JOIN settled s ON s.week = w.week LEFT JOIN chased r ON r.week = w.week),
     'habits', (SELECT jsonb_agg(jsonb_build_object('habit', h.habit, 'with', h.n, 'withStayed', h.s, 'without', h.n0, 'withoutStayed', h.s0) ORDER BY h.habit) FROM (
       SELECT x.habit, count(*) FILTER (WHERE x.did) AS n, count(*) FILTER (WHERE x.did AND x.stayed) AS s, count(*) FILTER (WHERE NOT x.did) AS n0, count(*) FILTER (WHERE NOT x.did AND x.stayed) AS s0
       FROM old o CROSS JOIN LATERAL (VALUES ('people', o.week_people >= 3, o.stayed), ('bill', coalesce(o.first_bill < o.created_at + interval '3 days', false), o.stayed),
         ('chore', o.week_chore, o.stayed), ('note', o.week_note, o.stayed), ('repeat', o.week_repeat, o.stayed)) x(habit, did, stayed) GROUP BY x.habit) h),
-    'kept', (SELECT coalesce(jsonb_agg(jsonb_build_object('month', k.month, 'started', k.n, 'after', k.after) ORDER BY k.month), '[]'::jsonb) FROM (
-      SELECT date_trunc('month', b.created_at)::date AS month, count(*) AS n, (SELECT jsonb_agg(CASE WHEN date_trunc('month', min(b.created_at)) + make_interval(months => g.i + 1) <= now()
-          THEN (SELECT count(DISTINCT v.commune_id) FROM public.commune_events v JOIN begun c ON c.id = v.commune_id AND date_trunc('month', c.created_at) = date_trunc('month', min(b.created_at))
-            WHERE v.created_at >= date_trunc('month', min(b.created_at)) + make_interval(months => g.i) AND v.created_at < date_trunc('month', min(b.created_at)) + make_interval(months => g.i + 1)) END ORDER BY g.i)
-        FROM generate_series(1, 6) g(i)) AS after
-      FROM begun b WHERE b.created_at >= date_trunc('month', now()) - interval '7 months' GROUP BY 1) k),
+    -- Communes that started in a month, and how many of them were used in each full month after it.
+    'kept', (SELECT coalesce(jsonb_agg(jsonb_build_object('month', k.month, 'started', k.n, 'after', (SELECT jsonb_agg(CASE WHEN k.month + make_interval(months => g.i + 1) <= now()
+          THEN coalesce((SELECT x.n FROM kept x WHERE x.month = k.month AND x.used = (k.month + make_interval(months => g.i))::date), 0) END ORDER BY g.i) FROM generate_series(1, 6) g(i))) ORDER BY k.month), '[]'::jsonb)
+      FROM (SELECT c.month, count(*) AS n FROM cohorts c WHERE c.month >= (date_trunc('month', commune_private.uk_today()) - interval '7 months')::date GROUP BY c.month) k),
     'quiet', jsonb_build_object('communes', (SELECT count(*) FROM last_used l WHERE l.at <= now() - interval '14 days' AND l.days_before >= 3),
       'paying', (SELECT count(*) FROM last_used l JOIN public.communes c ON c.id = l.commune_id JOIN commune_private.host_plans p ON p.user_id = c.created_by AND NOT p.sandbox AND p.status IN ('active', 'ending', 'billing_issue')
         WHERE l.at <= now() - interval '14 days' AND l.days_before >= 3),

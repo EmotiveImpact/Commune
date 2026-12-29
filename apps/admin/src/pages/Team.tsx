@@ -29,7 +29,7 @@ export function TeamPage() {
   );
 }
 function RoleField({ role, onPick }: { role: Role; onPick: (role: Role) => void }) {
-  return <label className="f">What they’ll do<select value={role} onChange={(event) => onPick(event.target.value as Role)}>{ROLE_LIST.map((id) => <option key={id} value={id}>{ROLES[id].name}: {ROLES[id].what.toLowerCase()}</option>)}</select></label>;
+  return <label className="f">What they’ll do<select value={role} onChange={(event) => onPick(event.target.value as Role)}>{ROLE_LIST.map((id) => <option key={id} value={id}>{ROLES[id].name}: {ROLES[id].what.replace(/^./, (letter) => letter.toLowerCase())}</option>)}</select></label>;
 }
 function Invite({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState(""), [role, setRole] = useState<Role>("support"), { busy, error, run } = useDoing();

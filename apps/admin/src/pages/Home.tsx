@@ -46,7 +46,7 @@ export function Home() {
   return (
     <Page of="home">
       <section className={`lead${mine.length || steps.length ? "" : " one"}`}>
-        <div><p className="over">{today()}</p><h2>{headline}</h2><p className="sub">{!all.communes ? "Everything is running. Nobody has joined yet." : <>{count(fresh, "commune")} started this week{money ? <>, and Commune now earns <b>{pounds(month)}</b> a month before fees</> : ""}.</>}</p></div>
+        <div><p className="over">{today()}</p><h2>{headline}</h2><p className="sub">{!all.communes ? "Everything is running. Nobody has joined yet." : <>{count(fresh, "commune")} started this week{month ? <>, and Commune now earns <b>{pounds(month)}</b> a month before fees</> : ""}.</>}</p></div>
         <Next work={mine} steps={steps} />
       </section>
       <section className="tiles">{tiles.map((tile) => <button type="button" key={tile.name} className="card tile" onClick={() => go(tile.to)}><span className="s">{tile.name}</span><strong>{tile.value}</strong><span className="s">{tile.small}</span>{tile.line && <Spark line={tile.line} />}</button>)}</section>

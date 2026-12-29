@@ -35,7 +35,7 @@ export function WeekChart({ title, label, line, weeks, write, note, worse }: Wee
   const shown = at ?? line.length - 1, move = (event: PointerEvent) => { const area = box.current!.getBoundingClientRect(); setAt(Math.max(0, Math.min(line.length - 1, Math.round(((event.clientX - area.left) / area.width * W - left) / (W - left - right) * (line.length - 1))))); };
   return (
     <figure className="card wch">
-      <figcaption><span className="t">{title}</span><strong>{line[shown] === null ? "No data" : write(known[shown])}</strong><span className="s">{weeks[shown]}{band[shown] && `, normally ${write(band[shown]!.low)} to ${write(band[shown]!.high)}`}</span></figcaption>
+      <figcaption><span className="t">{title}</span><strong>{line[shown] === null ? "No data" : write(known[shown])}</strong><span className="s">{weeks[shown]}{band[shown] && line[shown] !== null && `, normally ${write(band[shown]!.low)} to ${write(band[shown]!.high)}`}</span></figcaption>
       <svg ref={box} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}. Last week ${write(known[known.length - 1] ?? 0)}.`} onPointerMove={move} onPointerLeave={() => setAt(null)}>
         {bands.length > 1 && <path className="band" d={`${path(bands.map((item) => [x(item.index), y(item.high)]))}L${path(bands.map((item): [number, number] => [x(item.index), y(item.low)]).reverse()).slice(1)}Z`} />}
         <path className="gd" d={`M0 ${H - 6}H${W}`} />
