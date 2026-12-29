@@ -9,6 +9,7 @@ import { pool, withActor } from "./db.js";
 import { InvitationEmailError, invitationMailConfig, sendInvitationEmail } from "../../reminder-worker/src/invitations.js";
 import { billingConfig, operatorBilling } from "../../reminder-worker/src/operatorBilling.js";
 import { type FileStore, fileId, homeFile } from "../../reminder-worker/src/homeFiles.js";
+import { jobPath, repairJob } from "../../reminder-worker/src/repairJobs.js";
 import { invitationEmailSetting } from "./invitation-email.js";
 
 const host = "127.0.0.1";
@@ -1185,6 +1186,7 @@ const OPERATOR_FUNCTIONS = new Set([
   "new_home_file", "send_home_repair", "change_home_repair", "answer_home_repair", "ask_home_visit",
   "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
   "operator_work", "my_home_work", "operator_billing", "keep_phone", "forget_phone",
+  "pass_home_repair", "end_repair_job",
 ]);
 route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
   const name = match[1];
@@ -1230,6 +1232,18 @@ for (const method of ["GET", "PUT"]) {
     const answer = await homeFile(pool, folderStore, new Request(`http://${host}${match[1]}`, { method, ...(method === "PUT" ? { body: new Uint8Array(Buffer.concat(parts)) } : {}) }), id, user.id, {});
     res.writeHead(answer.status, Object.fromEntries(answer.headers));
     res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+}
+
+// A repair a landlord has passed on, for whoever holds its link: the email
+// worker's own code. Nobody is signed in.
+for (const method of ["GET", "POST"]) {
+  route(method, /^\/api(\/jobs\/[0-9a-f]{64}(?:\/photo)?)$/, async (req, res, match) => {
+    const job = jobPath(match[1]);
+    if (!job) throw new ApiError(404, "Not found");
+    const { response } = await repairJob(pool, folderStore, new Request(`http://${host}${match[1]}`, { method, ...(method === "POST" ? { body: JSON.stringify(await body(req)) } : {}) }), job, {});
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(Buffer.from(await response.arrayBuffer()));
   });
 }
 

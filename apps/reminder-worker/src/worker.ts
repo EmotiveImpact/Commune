@@ -9,6 +9,7 @@ import { billingConfig, operatorBilling, runOperatorBilling, stripeWebhook } fro
 import { sendOperatorEmails } from "./operatorEmails.ts";
 import { sendPhoneAlerts } from "./phoneAlerts.ts";
 import { sendPlanNotices } from "./planNotices.ts";
+import { jobPath, repairJob } from "./repairJobs.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
 import { revenueCatWebhook } from "./storeWebhook.ts";
 import { resendWebhook } from "./webhooks.ts";
@@ -466,6 +467,17 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     return homeFile(pool, files, request, id, person, headers);
   }
 
+  /** One repair, for whoever its landlord gave the link to. Nobody signs in. */
+  async function serveJob(request: Request, config: MailConfig, job: { token: string; photo: boolean }): Promise<Response> {
+    const headers = dispatchCors(request, config.appUrl, "GET, POST, OPTIONS");
+    if (!headers) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    const { response, answered } = await repairJob(pool, files, request, job, headers);
+    // Nobody signed in has an app open to ask for these, so they go now.
+    if (answered && (await sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN)).waiting !== 0) retryDue = true;
+    return response;
+  }
+
   /**
    * Answers a request for one of the worker's routes, or null when the path
    * is not one of them (the caller decides what else, if anything, it serves).
@@ -499,6 +511,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     if (pathname === "/operator-billing") return billing(request, config);
     const file = fileId(pathname);
     if (file) return serveFile(request, config, file);
+    const job = jobPath(pathname);
+    if (job) return serveJob(request, config, job);
     if (pathname === "/unsubscribe") return unsubscribe(request, config);
     if (pathname !== "/dispatch") return null;
     try {
