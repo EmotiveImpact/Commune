@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRightLeft, ChevronLeft, Clock3, FileText, Files, House, KeyRound, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Building2, ChevronLeft, Clock3, FileText, Files, House, KeyRound, LayoutGrid, ReceiptText, Repeat2, ShoppingBag, SquareCheck, UsersRound, type LucideIcon } from "lucide-react";
+import { useLocation } from "wouter";
 import type { IconName } from "../ui/Icon";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/widgets";
@@ -14,6 +15,8 @@ import { showToast } from "../ui/Toast";
 import { useWide } from "../ui/useWide";
 import { PhoneMenu } from "./PhoneMenu";
 import { screenOn } from "../features";
+import { useLandlordAccount } from "../ui/HomeInvite";
+import { keepSearch } from "../nav";
 
 type NavItem = { id: ScreenId; label: string; icon: IconName };
 
@@ -187,7 +190,9 @@ function NavButton({
 }
 
 export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean }) {
-  const { go, hub, landlords, you, setMoreOpen } = useApp();
+  const { go, hub, landlords, session, you, setMoreOpen } = useApp();
+  const landlord = useLandlordAccount(session?.userId);
+  const [, setLocation] = useLocation();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (drawer) closeRef.current?.focus();
@@ -223,6 +228,9 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
         <NavButton item={{ id: "home", label: "Home", icon: "home" }} active={active("home")} onClick={() => go("home")} />
         <NavButton item={{ id: "hub", label: "This Hub", icon: "hub" }} active={active("hub")} onClick={() => go("hub")} />
         {landlords[hub.id] ? <NavButton item={{ id: "your-home", label: "Your home", icon: "keys" }} active={active("your-home")} onClick={() => go("your-home")} /> : null}
+        {landlord ? <button className="a-link" type="button" onClick={() => { setMoreOpen(false); setLocation(keepSearch("/operators")); }}>
+          <Building2 size={19} strokeWidth={1.6} aria-hidden="true" />Landlord account
+        </button> : null}
 
         <div className="a-nav-basic">
           {(drawer ? [...BASIC, ...DRAWER_BASIC] : BASIC).filter((item) => screenOn(item.id)).map((item) => (

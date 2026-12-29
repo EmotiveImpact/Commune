@@ -5,6 +5,9 @@ import './operators.css';
 
 /** Set in vite.website.config.ts. The calculator stays out of the build until its prices are agreed. */
 declare const __OPERATOR_PRICES__: boolean;
+/** Set there too, once the app with the landlord's account is live. */
+declare const __LANDLORD_SIGN_IN__: boolean;
+const showSignIn = typeof __LANDLORD_SIGN_IN__ !== 'undefined' && __LANDLORD_SIGN_IN__;
 const showCost = typeof __OPERATOR_PRICES__ !== 'undefined' && __OPERATOR_PRICES__;
 
 /** Landlords and agents paying for a home the residents run. Sits under the plans. */
@@ -29,6 +32,7 @@ export function Operators() {
     <div className="op-actions">
       <OperatorEnquiry ref={enquiry} />
       {showCost && <OperatorCost onTalk={homes => enquiry.current?.open(homes)} />}
+      {showSignIn && <a className="op-sign-in" href="https://app.ourcommune.io/operators">Landlord sign in</a>}
     </div>
   </article>;
 }

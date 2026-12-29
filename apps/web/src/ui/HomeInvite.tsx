@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatDay } from "@commune/core";
 import { useApp } from "../state";
 import { LIMITS } from "../data/limits";
 import { newRequestId } from "../data/requestId";
 import { todayIso } from "../data/operations";
-import { callOperator, loadMyInvites, type HomeInvite } from "../live/operators";
+import { callOperator, loadMyInvites, type HomeInvite, type MyInvites } from "../live/operators";
 import { dayOf, longDay } from "../data/ukTime";
 import { Dialog } from "./components";
 import { Face, Row, RowButton, RowList } from "./rows";
@@ -22,11 +22,11 @@ import "./home-invite.css";
 
 // Asked once for each sign-in, since hardly anyone ever has one, and again
 // after an answer.
-let asked: { userId: string; answer: Promise<HomeInvite[]> } | null = null;
+let asked: { userId: string; answer: Promise<MyInvites> } | null = null;
 const listeners = new Set<() => void>();
-function ask(userId: string): Promise<HomeInvite[]> {
+function ask(userId: string): Promise<MyInvites> {
   if (asked?.userId !== userId) {
-    const next = { userId, answer: loadMyInvites().then((mine) => mine.homes) };
+    const next = { userId, answer: loadMyInvites() };
     next.answer.catch(() => { if (asked === next) asked = null; });
     asked = next;
   }
@@ -37,9 +37,8 @@ export function forgetHomeInvites(): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Homes this person is invited to, or null until that is known. None is what anyone sees if it can't be read. */
-export function useHomeInvites(userId: string | undefined): HomeInvite[] | null {
-  const [invites, setInvites] = useState<HomeInvite[] | null>(null);
+function useMine(userId: string | undefined): MyInvites | null {
+  const [mine, setMine] = useState<MyInvites | null>(null);
   const [round, setRound] = useState(0);
   useEffect(() => {
     const listener = () => setRound((count) => count + 1);
@@ -49,11 +48,23 @@ export function useHomeInvites(userId: string | undefined): HomeInvite[] | null 
   useEffect(() => {
     if (!userId) return undefined;
     let live = true;
-    ask(userId).then((homes) => { if (live) setInvites(homes.filter((home) => Date.parse(home.expiresAt) > Date.now())); })
-      .catch(() => { if (live) setInvites([]); });
+    ask(userId).then((answer) => { if (live) setMine(answer); })
+      .catch(() => { if (live) setMine({ homes: [], teams: [], operator: false, approver: false }); });
     return () => { live = false; };
   }, [userId, round]);
-  return invites;
+  return mine;
+}
+
+/** Homes this person is invited to, or null until that is known. None is what anyone sees if it can't be read. */
+export function useHomeInvites(userId: string | undefined): HomeInvite[] | null {
+  const mine = useMine(userId);
+  return useMemo(() => mine && mine.homes.filter((home) => Date.parse(home.expiresAt) > Date.now()), [mine]);
+}
+
+/** Whether this person has a landlord account, or has been asked to join a landlord's team. The account itself is at /operators. */
+export function useLandlordAccount(userId: string | undefined): boolean {
+  const mine = useMine(userId);
+  return Boolean(mine && (mine.operator || mine.teams.length));
 }
 
 /** Home's card for someone who is invited: one line, and the way to the whole of it. */

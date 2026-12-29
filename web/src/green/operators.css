@@ -3,6 +3,7 @@
 .op-card img { border-radius: 20px; min-height: 210px; height: 100%; }
 .op-card > div { padding-block: 18px; }
 .op-card > .op-actions { display: grid; gap: 10px; }
+.op-sign-in { justify-self: center; padding: 11px 6px; font-size: 14px; font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
 .op-card .l-eyebrow { margin-bottom: 9px; }
 .op-card h3 { font-size: clamp(25px, 2.1vw, 34px); line-height: 1.1; }
 .op-card p, .op-card summary { margin-top: 10px; font-size: 14px; line-height: 1.52; }

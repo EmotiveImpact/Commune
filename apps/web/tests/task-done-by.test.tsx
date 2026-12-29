@@ -81,13 +81,16 @@ function serverCompletes() {
   return { id: "occurrence-1", duplicate: false, date: next, assignee: user.name, assigneeId: user.id, status: "open" };
 }
 
+/** What was sent to be saved. Asking whether this person has a landlord account saves nothing. */
+const saves = () => vi.mocked(post).mock.calls.filter(([path]) => path !== "/operators/call/my_home_invites");
+
 describe("marking someone else's task done", () => {
   it("asks who did it, ignores a tap, and records the answer once it is held", async () => {
     vi.mocked(post).mockImplementation(async () => serverCompletes());
     mount("/hub");
     const done = await screen.findByRole("checkbox", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
-    expect(vi.mocked(post)).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     const ask = screen.getByRole("group", { name: /This is Housemate’s turn\. Who did it\?/ });
     const theyDid = within(ask).getByRole("button", { name: "Housemate did it" });
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "I did it" }));
@@ -98,13 +101,13 @@ describe("marking someone else's task done", () => {
     expect(within(ask).getByRole("status").textContent).toBe("Keep holding until the bar fills.");
     fireEvent.click(theyDid);
     expect(within(ask).getByRole("status").textContent).toBe("Press and hold to confirm.");
-    expect(vi.mocked(post)).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     // Held until the bar fills, it counts.
     fireEvent.pointerDown(theyDid, { button: 0, pointerId: 1 });
     expect(theyDid.className).toContain("is-holding");
     await hold();
-    expect(vi.mocked(post)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ action: "completed", expectedDate: rota.date, doneBy: "assignee" });
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0][1]).toMatchObject({ action: "completed", expectedDate: rota.date, doneBy: "assignee" });
     expect(document.querySelector(".c-toast")?.textContent).toContain("marked done by Housemate");
   });
 
@@ -120,7 +123,7 @@ describe("marking someone else's task done", () => {
     fireEvent.keyDown(mine, { key: " " });
     await hold();
     fireEvent.keyUp(mine, { key: " " });
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ action: "completed", doneBy: "me" });
+    expect(saves()[0][1]).toMatchObject({ action: "completed", doneBy: "me" });
     expect(document.querySelector(".c-toast")?.textContent).toContain("marked done, covering Housemate");
   });
 
@@ -131,7 +134,7 @@ describe("marking someone else's task done", () => {
     const done = await screen.findByRole("button", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(done); });
     expect(screen.queryByRole("group", { name: /Who did it/ })).toBeNull();
-    expect(vi.mocked(post).mock.calls[0][1]).not.toHaveProperty("doneBy");
+    expect(saves()[0][1]).not.toHaveProperty("doneBy");
   });
 
   it("asks in the task window and on This Hub too", async () => {
@@ -139,7 +142,7 @@ describe("marking someone else's task done", () => {
     mount("/hub");
     const box = await screen.findByRole("checkbox", { name: "Mark Put the bins out done" });
     await act(async () => { fireEvent.click(box); });
-    expect(vi.mocked(post)).not.toHaveBeenCalled();
+    expect(saves()).toEqual([]);
     const hubAsk = screen.getByRole("group", { name: /This is Housemate’s turn/ });
     fireEvent.click(within(hubAsk).getByRole("button", { name: "Cancel" }));
 
@@ -149,7 +152,7 @@ describe("marking someone else's task done", () => {
     const ask = within(windowFrame).getByRole("group", { name: /This is Housemate’s turn/ });
     fireEvent.pointerDown(within(ask).getByRole("button", { name: "Housemate did it" }), { button: 0, pointerId: 1 });
     await hold();
-    expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ doneBy: "assignee" });
+    expect(saves()[0][1]).toMatchObject({ doneBy: "assignee" });
     expect(within(windowFrame).getByText("Marked done for Housemate. You can undo this in History.")).toBeTruthy();
   });
 

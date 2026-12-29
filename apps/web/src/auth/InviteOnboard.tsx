@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Redirect, useLocation, useSearch } from "wouter";
+import { Link, Redirect, useLocation, useSearch } from "wouter";
 import { AuthLayout } from "./AuthLayout";
 import { useApp, type InvitePreview, type JoinCodePreview, type JoinCodeResult } from "../state";
 import type { Hub } from "../data/household";
@@ -11,7 +11,7 @@ import { keepSearch, rememberReturn } from "../nav";
 import { formatDay } from "@commune/core";
 import { timestampDay } from "../data/operations";
 import { Avatar } from "../ui/widgets";
-import { useHomeInvites } from "../ui/HomeInvite";
+import { useHomeInvites, useLandlordAccount } from "../ui/HomeInvite";
 import { callOperator } from "../live/operators";
 
 /** The landlord who pays for the commune a link leads to, so anyone joining knows who will see their name (0057). */
@@ -311,6 +311,7 @@ export function OnboardPage() {
   const [step, setStep] = useState<"choose" | "start" | "join">("choose");
   // A landlord has asked to pay for their home: that starts the commune.
   const invited = Boolean(useHomeInvites(session?.userId)?.length);
+  const landlord = useLandlordAccount(session?.userId);
   if (invited) return <Redirect to={keepSearch("/your-home")} replace />;
   if (step === "start") return <StartCommune back={() => setStep("choose")} />;
   if (step === "join") return <JoinWithCode back={() => setStep("choose")} />;
@@ -324,6 +325,10 @@ export function OnboardPage() {
           <button className="a-btn" type="button" onClick={() => setStep("start")}>Start a new commune</button>
           <button className="a-btn ghost" type="button" onClick={() => setStep("join")}>Join one that’s already going</button>
         </div>
+        <p className="commune-auth-foot">
+          {landlord ? null : "Landlord or letting agent? "}
+          <Link href={keepSearch("/operators")} className="commune-auth-link">{landlord ? "Open your landlord account" : "Set up your account"}</Link>
+        </p>
       </div>
     </AuthLayout>
   );

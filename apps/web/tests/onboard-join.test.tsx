@@ -7,6 +7,7 @@ import { readJoinEntry } from "../src/auth/InviteOnboard";
 import { preloadAll } from "../src/shell/lazyComponent";
 import { forgetHomeInvites } from "../src/ui/HomeInvite";
 import { AppProvider } from "../src/state";
+import { readReturn } from "../src/nav";
 import { api, post, loadCommunes, loadSnapshot } from "../src/live/api";
 
 vi.mock("../src/live/api", async (importOriginal) => ({
@@ -121,5 +122,31 @@ describe("after sign-up: start a commune or join one", () => {
     mount(`/join?code=${TOKEN}`);
     await screen.findByText(/^Maple Housing pays for this commune and sees the names of the people who live there\./);
     expect(post).toHaveBeenCalledWith("/operators/call/landlord_of_link", { p_token: TOKEN });
+  });
+});
+
+describe("a landlord's way in", () => {
+  it("signs in from the usual page and is sent to their own side", async () => {
+    vi.mocked(api).mockResolvedValue({ user: null });
+    const location = mount("/login");
+    fireEvent.click(await screen.findByRole("button", { name: "Use your landlord account" }));
+    await screen.findByText("Sign in to your landlord account.");
+    expect(readReturn()).toBe("/operators");
+    // Creating an account instead keeps the choice, and it can be taken back.
+    fireEvent.click(screen.getByRole("link", { name: "Create an account" }));
+    await screen.findByText(/^One account for the homes you look after/);
+    expect(location.history?.at(-1)).toBe("/signup");
+    fireEvent.click(screen.getByRole("button", { name: "Go to your commune" }));
+    expect(readReturn()).toBeNull();
+  });
+
+  it("offers their account, or setting one up, to someone with no commune", async () => {
+    mount();
+    await screen.findByRole("link", { name: "Set up your account" });
+    cleanup();
+    forgetHomeInvites();
+    vi.mocked(post).mockResolvedValue({ value: { homes: [], teams: [], operator: true, approver: false } });
+    mount();
+    expect((await screen.findByRole("link", { name: "Open your landlord account" })).getAttribute("href")).toBe("/operators");
   });
 });

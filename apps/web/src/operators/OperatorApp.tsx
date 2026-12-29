@@ -8,6 +8,7 @@ import { agoWords, can, daysFrom, logLine, ROLE_WORDS } from "./logic";
 import { Actions, Btn, Icon, Initials, Link2, Problem, useCommand, words, type IconName } from "./parts";
 import { billingPage, certificatesPage, HomePage, homesPage, isFilter, noticesPage, packsPage, repairsPage, seePage, teamPage, visitsPage, type Filter } from "./pages";
 import { OperatorSignUp } from "./SignUp";
+import { forgetHomeInvites } from "../ui/HomeInvite";
 import { Windows, type Desk, type Shown } from "./windows";
 import "./operators.css";
 
@@ -74,7 +75,7 @@ function JoinTeam({ invites, done }: { invites: MyInvites; done: () => Promise<u
   const command = useCommand();
   const invite = invites.teams[0];
   usePageTitle("Join a team");
-  const answer = (accept: boolean) => command.run(async () => { await callOperator("answer_operator_staff_invite", { p_invite_id: invite.id, p_accept: accept }); await done(); });
+  const answer = (accept: boolean) => command.run(async () => { await callOperator("answer_operator_staff_invite", { p_invite_id: invite.id, p_accept: accept }); forgetHomeInvites(); await done(); });
   return (
     <main className="plain"><p className="wm">commune.</p><h1>Join {invite.operator}’s team?</h1><p>You’d look after: {ROLE_WORDS[invite.role].charAt(0).toLowerCase() + ROLE_WORDS[invite.role].slice(1)}.</p>
       <p className="s gap">While you’re on the team you can’t be a member of a commune that {invite.operator} pays for.</p>

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { newRequestId } from "../data/requestId";
 import { callOperator, storeHomeFile, type OperatorKind } from "../live/operators";
+import { forgetHomeInvites } from "../ui/HomeInvite";
 import { keptFile } from "./files";
 import { Actions, Btn, Choice, Field, FileButton, Form, Problem, typed, useCommand } from "./parts";
 import keys from "./keys.jpg";
@@ -40,6 +41,7 @@ export function OperatorSignUp({ note, name: given = "", kind: before = "agent",
               if (kind === "landlord" && file && stored.current?.file !== file) stored.current = { file, id: await storeHomeFile("document", await keptFile(file)) };
               await callOperator("start_operator", { p_name: name.trim(), p_kind: kind, p_company_number: kind === "landlord" ? null : company, p_redress_scheme: kind === "agent" ? typed(form, "scheme") : null,
                 p_redress_number: kind === "agent" ? member : null, p_document_id: kind === "landlord" ? stored.current?.id ?? null : null, p_request_id: request.current });
+              forgetHomeInvites();
               await done();
             });
           }}>

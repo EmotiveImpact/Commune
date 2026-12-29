@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { AuthLayout } from "./AuthLayout";
+import { LandlordChoice, useLandlordSignIn } from "./landlord";
 import { visitStory } from "../stories/choose";
 import { useApp } from "../state";
 import { LIMITS } from "../data/limits";
@@ -11,6 +12,7 @@ import { useFormError } from "../ui/components";
 export function LoginPage() {
   const [story] = useState(() => visitStory());
   const { signInWithPassword, signInWithGoogle, signOutUnconfirmed, retrySignOut, sessionNotice } = useApp();
+  const { landlord, choose } = useLandlordSignIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export function LoginPage() {
     <AuthLayout story={story}>
       <div className="commune-auth-panel">
         <h2>Welcome back</h2>
-        <p className="commune-auth-lede">Sign in to your shared Commune account.</p>
+        <p className="commune-auth-lede">{landlord ? "Sign in to your landlord account." : "Sign in to your shared Commune account."}</p>
         {signOutUnconfirmed ? (
           <div className="commune-auth-alert" role="alert">
             {signOutRetry === "failed"
@@ -93,6 +95,7 @@ export function LoginPage() {
           New to Commune?{" "}
           <Link href={keepSearch("/signup")} className="commune-auth-link">Create an account</Link>
         </p>
+        <LandlordChoice landlord={landlord} choose={choose} />
         {import.meta.env.PROD ? <p className="commune-auth-foot">
           Have a verification code?{" "}
           <Link href={keepSearch("/verify-email")} className="commune-auth-link">Verify your email</Link>
