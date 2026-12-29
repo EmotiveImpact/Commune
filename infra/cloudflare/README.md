@@ -51,7 +51,7 @@ requests a day, five timers) are Commune's alone.
   `X-Robots-Tag: noindex`.
 - Database: Neon project `commune` in the Neon organisation named "Commune"
   (London, PostgreSQL 16), with Neon Auth and the Data API, migrations 0001 to
-  0051 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
+  0051 and 0056 applied. Neon Auth trusts `https://app.ourcommune.io` and the app's
   workers.dev address. Sign-in codes and
   new password links go out through `commune-email`.
   Google sign-in runs on Neon's shared test credentials, which are meant for

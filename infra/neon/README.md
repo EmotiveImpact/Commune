@@ -106,14 +106,20 @@ saying what happens to it. It needs no secret and no worker: the functions'
 owner may delete from `neon_auth."user"`, whose sessions and sign-ins cascade
 (checked on the hosted catalogue on 28 December 2026). Numbers 0052 to 0055
 are taken by work that is not merged yet; 0056 depends on nothing after 0051.
-Apply it before any phone build that shows Delete account. Not live yet.
+Apply it before any phone build that shows Delete account; it is live since
+29 December 2026.
 
 **What is live.** The hosted database (Neon project `commune`) has every
-migration, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration, **0001 to 0051 and 0056**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
 snapshot `before-0044-0051-2026-12-22` is from just before.
+0056 followed in one transaction on 29 December 2026 at 00:55 UTC, after the
+same statements and a trial deletion, rolled back, ran on a branch. All 244
+functions then matched a database built from these files. The snapshot limit was
+already reached, so the backup from just before is the Neon branch
+`backup-before-0056-2026-12-29`.
 
 The release rules below were written for the earlier database, which stopped
 at 0011; they still explain what each change needs. Its order was: apply 0013
