@@ -1,3 +1,5 @@
+import { isPreview, previewPaths, previewTitles, previewEnabled, type PreviewId } from "../previews";
+
 export type SampleHubId = "park" | "studio" | "lisbon";
 // Live communes are UUIDs. The names above only key the default cover photos
 // (HUBS), never application state.
@@ -6,6 +8,7 @@ export type HubId = string;
 export type AvatarTone = "maya" | "jordan" | "alex" | "priya" | "sam" | "ness";
 
 export type ScreenId =
+  | PreviewId
   | "home"
   | "home-empty"
   | "home-inbox"
@@ -140,6 +143,7 @@ export type NoteCard = {
 };
 
 export const PAGE_TITLES: Record<string, string> = {
+  ...previewTitles,
   home: "Home",
   "home-empty": "Home",
   "home-inbox": "Home",
@@ -264,6 +268,7 @@ export const WINDOW_PAGE: Partial<Record<WindowId, ScreenId>> = {
 };
 
 export const SCREEN_PATH: Record<ScreenId, string> = {
+  ...previewPaths,
   home: "/",
   "home-empty": "/home-empty",
   "home-inbox": "/inbox",
@@ -290,7 +295,9 @@ export const SCREEN_PATH: Record<ScreenId, string> = {
 };
 
 export const PATH_SCREEN: Record<string, ScreenId> = Object.fromEntries(
-  Object.entries(SCREEN_PATH).map(([screen, path]) => [path, screen as ScreenId]),
+  Object.entries(SCREEN_PATH)
+    .filter(([id]) => !isPreview(id) || previewEnabled(id))
+    .map(([screen, path]) => [path, screen as ScreenId]),
 ) as Record<string, ScreenId>;
 
 export type ExpenseRow = {

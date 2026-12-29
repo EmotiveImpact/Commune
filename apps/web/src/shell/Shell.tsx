@@ -14,6 +14,7 @@ import { showToast } from "../ui/Toast";
 import { useWide } from "../ui/useWide";
 import { PhoneMenu } from "./PhoneMenu";
 import { screenOn } from "../features";
+import { enabledPreviews, isPreview } from "../previews";
 
 type NavItem = { id: ScreenId; label: string; icon: IconName };
 
@@ -249,6 +250,13 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
             ))}
           </div>
         </div>
+        {enabledPreviews.map(({ id, label, Icon: Symbol, badge }) => (
+          <button key={id} type="button" className={cx("a-link", active(id) && "is-active")}
+            aria-label={[label, badge].filter(Boolean).join(" ")} aria-current={active(id) ? "page" : undefined} onClick={() => go(id)}>
+            <Symbol size={19} strokeWidth={1.6} aria-hidden="true" />{label}
+            {badge && <small style={{ marginLeft: "auto", padding: "2px 7px", borderRadius: 12, background: "rgb(255 255 255 / 12%)" }}>{badge}</small>}
+          </button>
+        ))}
       </nav>
 
       <CommuneSwitch />
@@ -273,7 +281,7 @@ export function Sidebar({ screen, drawer }: { screen: ScreenId; drawer?: boolean
 const TAB_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>(["home", "home-empty", "home-inbox", "hub", "hub-empty", "expenses", "expenses-empty", "settle", "settle-even", "you"]);
 export const isInnerScreen = (screen: ScreenId) => !TAB_SCREENS.has(screen);
 const parentOf = (screen: ScreenId): ScreenId =>
-  screen === "settings" || screen === "help" ? "you" : screen === "communes" || screen === "home-activity" || screen === "search" ? "home" : "hub";
+  screen === "settings" || screen === "help" ? "you" : isPreview(screen) || screen === "communes" || screen === "home-activity" || screen === "search" ? "home" : "hub";
 
 /** A page opens at its top, not as far down as the last one was read. Going back keeps your place, as the browser does. */
 function useOpensAtTop(screen: ScreenId) {

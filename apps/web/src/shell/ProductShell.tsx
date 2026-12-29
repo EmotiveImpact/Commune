@@ -17,6 +17,7 @@ import { usePageTitle } from "./pageTitle";
 import { ToastHost } from "../ui/Toast";
 import { useLayoutMotion } from "../ui/motion";
 import { screenOn } from "../features";
+import { isPreview, previews } from "../previews";
 
 // The signed-in app. App draws it only for someone signed in, and starts
 // fetching it while the session is checked on one of its addresses (never on
@@ -173,6 +174,11 @@ function ScreenBody({ screen }: { screen: ScreenId }) {
   // Never another commune's records in its place.
   if (unknownCommune) {
     return <div className="a-empty"><h2>This commune isn’t available to you.</h2><p>You may have left it, or the link is for a different account.</p><button className="a-btn" type="button" onClick={() => go("home")}>Go to Home</button></div>;
+  }
+
+  if (isPreview(screen)) {
+    const Preview = previews[screen].Page;
+    return Preview && session ? <Preview key={session.userId} /> : null;
   }
 
   if (contentLoading && screen !== "settings" && screen !== "you" && screen !== "help" && screen !== "search") {
