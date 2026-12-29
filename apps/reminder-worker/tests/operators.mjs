@@ -59,7 +59,7 @@ try {
   for (const [id, name] of [["approver", "Jo"], ["alex", "Alex Reed"], ["maya", "Maya Reyes"], ["theo", "Theo Park"], ["rival", "Rival"]]) {
     await db.query(`INSERT INTO neon_auth."user" (id, name, email, "emailVerified") VALUES ($1, $2, $3, true)`, [id, name, `${id}@example.test`]);
   }
-  await db.query("INSERT INTO commune_private.approvers (user_id) VALUES ('approver')");
+  await db.query("INSERT INTO commune_private.admin_team (user_id, role) VALUES ('approver', 'checks')");
   // Nothing queued, nothing sent.
   assert.deepEqual({ ...(await worker.sweep()), pruned: null }, { processed: 0, pruned: null, waiting: 0 });
 
