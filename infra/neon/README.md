@@ -109,6 +109,14 @@ are taken by work that is not merged yet; 0056 depends on nothing after 0051.
 Apply it before any phone build that shows Delete account; it is live since
 29 December 2026.
 
+**0063** closes four gaps in it: a payment already reported to the person who
+deletes is recorded instead of closed, whoever recorded a payment to someone
+who has left can reverse it (`reverse_share_receipt`), a deleted account cannot
+join by code while its access token lasts, and a name comes off chores even
+when somebody else has the same one. It needs 0056. Numbers 0057 to 0062 are
+taken by work that is not merged yet. **Not live yet**; apply it before the
+first phone build that shows Delete account.
+
 **What is live.** The hosted database (Neon project `commune`) has every
 migration, **0001 to 0051 and 0056**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after

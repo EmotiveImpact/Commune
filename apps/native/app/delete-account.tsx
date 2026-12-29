@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ownEmail } from "../src/lib/account";
+import { unpaidTotals } from "../src/lib/derive";
 import { moneyList, yourCommunes } from "../src/lib/format";
 import { partingLine, partings, unsettledLine } from "../src/lib/leaving";
 import { planById } from "../src/lib/plans";
@@ -28,14 +29,14 @@ export default function DeleteAccount() {
   const coverOf = useCovers();
   const billing = useBilling();
   const deleteAccount = useDeleteAccount();
-  const { user, snapshots, owe, owed, online, refresh, backend } = useApp();
+  const { user, snapshots, owed, online, refresh, backend } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Someone may have joined or left since the app last looked.
   useEffect(() => { void refresh(); }, [refresh]);
   if (!user) return null;
 
-  const unsettled = unsettledLine(moneyList(owe), moneyList(owed));
+  const unsettled = unsettledLine(moneyList(unpaidTotals(snapshots, user.id)), moneyList(owed));
   // The store takes the money, so only the store can stop it.
   const { status, plan, store } = billing.state;
   const charging = billing.mode !== "closed" && plan && (status === "trial" || status === "active" || status === "billing_issue")

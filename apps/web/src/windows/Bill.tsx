@@ -30,7 +30,7 @@ function wordsFor(person: BillPerson, payerName: string, today: string): string 
   return person.late ? "Overdue" : person.leftMinor < person.amountMinor ? "Part paid" : "Still to pay";
 }
 
-type HistoryLine = { key: string; at: string; day: string; text: string; note?: string; undo?: { receipt: Receipt; debtorName: string } };
+type HistoryLine = { key: string; at: string; day: string; text: string; note?: string; undo?: { receipt: Receipt; debtorName: string; debtorId: string } };
 
 /**
  * One bill (apps/native/app/expense/[id].tsx): what it is, a slip with your
@@ -76,6 +76,9 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
   const due = bill.dueOn ? `Due ${weekdayShort(bill.dueOn)} ${formatDay(bill.dueOn, today)}` : "No due date";
   const everyone = back.people.length > 0 && back.backCount === back.people.length;
   const shareOf = (person: BillPerson) => bill.shares.find((share) => share.id === person.shareId)!;
+  // Once the payer has left, whoever recorded their own payment is the one who can take it back.
+  const payerLeft = !snapshot.members.some((member) => member.userId === bill.paidByUserId && member.active !== false);
+  const canReverse = (undo: NonNullable<HistoryLine["undo"]>) => !voided && (iPaid || payerLeft && undo.receipt.recordedBy === viewer && undo.debtorId === viewer);
   const canChange = !voided && (iPaid || hub.role === "admin");
   const act = (run: () => void) => () => { setMessage(""); run(); };
 
@@ -178,7 +181,7 @@ function BillPage({ bill }: { bill: LiveExpenseRow }) {
     {history.length ? <section className="r-section is-tight">
       <h3 className="r-kicker" id="bill-history">History</h3>
       <RowList labelledBy="bill-history" className="c-bill-history">{history.map((line) => <Row key={line.key} title={line.text} meta={line.note ? <span>{line.note}</span> : undefined}
-        right={<>{line.undo && iPaid && !voided ? <button className="r-link is-quiet" type="button" onClick={act(() => receipts.reverse({ ...line.undo!, expenseName: bill.name, currency }))}>Reverse</button> : null}
+        right={<>{line.undo && canReverse(line.undo) ? <button className="r-link is-quiet" type="button" onClick={act(() => receipts.reverse({ receipt: line.undo!.receipt, debtorName: line.undo!.debtorName, own: line.undo!.debtorId === viewer, expenseName: bill.name, currency }))}>Reverse</button> : null}
           <time dateTime={line.day} title={longDate(line.day)}>{formatDay(line.day, today)}</time></>} />)}</RowList>
     </section> : null}
 
@@ -224,7 +227,7 @@ function historyOf(bill: LiveExpenseRow, { shortName, fullName, amountOf, today,
       const debtorName = fullName(share.userId);
       const reversed = receipt.reversedAt ? `Reversed by ${by(receipt.reversedBy)} on ${formatDay(dayOf(receipt.reversedAt), today)}: ${receipt.reversalReason}` : "";
       lines.push({ key: receipt.id, at: receipt.recordedAt, day: receipt.receivedOn, text: `${by(share.userId)} paid back ${amountOf(receipt.amountMinor)}`,
-        note: [receipt.reference, reversed].filter(Boolean).join(" · ") || undefined, undo: receipt.reversedAt ? undefined : { receipt, debtorName } });
+        note: [receipt.reference, reversed].filter(Boolean).join(" · ") || undefined, undo: receipt.reversedAt ? undefined : { receipt, debtorName, debtorId: share.userId } });
     }
   };
   bill.shares.forEach(forShare);

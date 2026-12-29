@@ -108,6 +108,22 @@ export function pendingReport(share: Share): PaymentReport | null {
   return share.paymentReports?.find((report) => report.status === "pending") ?? null;
 }
 
+/**
+ * All the viewer has not paid, for someone about to delete their account.
+ * Unlike what's left to pay, a share with a payment waiting for an answer
+ * still counts for the part that payment doesn't cover.
+ */
+export function unpaidTotals(snapshots: Snapshot[], viewerId: string): Totals {
+  const totals: Totals = {};
+  for (const snapshot of snapshots) for (const expense of live(snapshot)) {
+    if (expense.paidByUserId === viewerId) continue;
+    for (const share of expense.shares) {
+      if (share.userId === viewerId) add(totals, snapshot.commune.currency, Math.max(0, outstanding(share) - (pendingReport(share)?.amountMinor ?? 0)));
+    }
+  }
+  return totals;
+}
+
 function live(snapshot: Snapshot): Expense[] {
   return snapshot.expenses.filter((expense) => !expense.voidedAt);
 }

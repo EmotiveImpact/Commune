@@ -10,7 +10,7 @@ TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that 
 ## Next build, not sent yet
 
 Deleting an account needs migration 0056, on the live database since 29 December 2026 (see
-[infra/neon/README.md](../../infra/neon/README.md)).
+[infra/neon/README.md](../../infra/neon/README.md)). Apply 0063 before this build goes out: it corrects four things in 0056.
 
 - **Delete account**, at the end of Settings, which the App Store requires. It says what happens to each commune, what is
   deleted, what stays for the people you shared with and what Commune keeps, then asks once. Communes only you are in go

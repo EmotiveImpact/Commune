@@ -1,4 +1,4 @@
--- Deleting an account (0056). Run only in an empty disposable local DB built
+-- Deleting an account (0056, 0063). Run only in an empty disposable local DB built
 -- from infra/neon/tests/local_auth_stub.sql and every migration. The sign-in
 -- tables are given Managed Auth's shape first. Everything is rolled back.
 --
@@ -151,6 +151,26 @@ BEGIN
   r := public.create_operation(v_twins, 'task', 'chore', 'Post', v_day, NULL, true, p.twin, NULL, 'none', '', gen_random_uuid());
   INSERT INTO made VALUES ('post', (r ->> 'id')::uuid);
   PERFORM public.record_operation_occurrence((r ->> 'id')::uuid, 'completed', v_day, v_day, gen_random_uuid());
+  -- Maya does one herself, and one that is the namesake's, each then skipped once.
+  PERFORM pg_temp.act_as(p.maya);
+  r := public.create_operation(v_twins, 'task', 'chore', 'Plants', v_day, NULL, true, p.maya, NULL, 'weekly', '', gen_random_uuid());
+  INSERT INTO made VALUES ('plants', (r ->> 'id')::uuid);
+  PERFORM public.record_operation_occurrence((r ->> 'id')::uuid, 'completed', v_day, v_day, gen_random_uuid());
+  r := public.create_operation(v_twins, 'task', 'chore', 'Compost', v_day, NULL, true, p.twin, NULL, 'weekly', '', gen_random_uuid());
+  INSERT INTO made VALUES ('compost', (r ->> 'id')::uuid);
+  PERFORM public.record_operation_occurrence((r ->> 'id')::uuid, 'completed', v_day, v_day, gen_random_uuid(), NULL, 'me');
+  PERFORM pg_temp.act_as(p.twin);
+  r := public.record_operation_occurrence((r ->> 'id')::uuid, 'skipped', v_day + 7, v_day, gen_random_uuid());
+  INSERT INTO made VALUES ('compost skipped', (r ->> 'id')::uuid);
+
+  -- A payment to her there that no longer fits: she recorded part of it herself.
+  r := public.create_expense_command(v_twins, 'Milk', 2000, jsonb_build_array(jsonb_build_object('user_id', p.maya, 'amount_minor', 1000),
+    jsonb_build_object('user_id', p.twin, 'amount_minor', 1000)), v_day, p.maya, 'Food', gen_random_uuid());
+  SELECT s.id INTO v_share FROM public.expense_shares s WHERE s.expense_id = (r ->> 'id')::uuid AND s.user_id = p.twin;
+  PERFORM public.report_share_payment(v_share, 1000, v_day, NULL, gen_random_uuid());
+  INSERT INTO made VALUES ('report too big', (SELECT id FROM public.expense_share_payment_reports WHERE share_id = v_share));
+  PERFORM pg_temp.act_as(p.maya);
+  PERFORM public.record_share_receipt(v_share, 600, v_day, NULL, gen_random_uuid());
 
   -- One she left before, and an invitation and a request she has waiting.
   PERFORM pg_temp.act_as(p.theo);
@@ -171,10 +191,12 @@ BEGIN
 END;
 $$;
 
--- What everyone's money looked like before. None of it may change.
+-- What everyone's money looked like before. None of it may change, apart from
+-- the one share whose payment she never confirmed, which is looked at below.
 CREATE FUNCTION pg_temp.money() RETURNS TABLE (what text, record jsonb) LANGUAGE sql AS $$
   WITH bills AS (SELECT e.* FROM public.expenses e WHERE e.commune_id = (SELECT id FROM made WHERE made.what = 'home')),
-    shares AS (SELECT s.* FROM public.expense_shares s JOIN bills b ON b.id = s.expense_id)
+    shares AS (SELECT s.* FROM public.expense_shares s JOIN bills b ON b.id = s.expense_id WHERE s.id <> (SELECT r.share_id
+      FROM public.expense_share_payment_reports r JOIN made ON made.id = r.id WHERE made.what = 'report to maya'))
   SELECT 'expense', to_jsonb(b) FROM bills b
   UNION ALL SELECT 'share', to_jsonb(s) FROM shares s
   UNION ALL SELECT 'receipt', to_jsonb(r) FROM public.expense_share_receipts r JOIN shares s ON s.id = r.share_id
@@ -223,11 +245,15 @@ BEGIN
   PERFORM pg_temp.check_that((SELECT NOT m.active AND m.left_at IS NOT NULL FROM public.commune_members m WHERE m.commune_id = v_home AND m.user_id = p.maya), 'she left');
 
   -- Money is as it was.
-  PERFORM pg_temp.check_that((SELECT count(*) FROM money_before) = 9, 'there was money to look at: ' || (SELECT count(*) FROM money_before));
+  PERFORM pg_temp.check_that((SELECT count(*) FROM money_before) = 8, 'there was money to look at: ' || (SELECT count(*) FROM money_before));
   PERFORM pg_temp.check_that(NOT EXISTS (SELECT * FROM money_before EXCEPT ALL SELECT * FROM pg_temp.money())
     AND NOT EXISTS (SELECT * FROM pg_temp.money() EXCEPT ALL SELECT * FROM money_before), 'bills, shares, repayments and contributions did not change');
-  PERFORM pg_temp.check_that((SELECT status FROM public.expense_share_payment_reports WHERE id = (SELECT id FROM made WHERE what = 'report to maya')) = 'closed',
-    'a payment waiting for her to confirm is closed');
+  PERFORM pg_temp.check_that((SELECT q.status = 'confirmed' AND q.resolved_by = p.ama AND x.recorded_by = p.ama AND x.amount_minor = 1000 AND x.received_on = q.sent_on
+      AND s.settled_minor = 1000 AND s.settled_at IS NOT NULL
+    FROM public.expense_share_payment_reports q JOIN public.expense_share_receipts x ON x.id = q.receipt_id JOIN public.expense_shares s ON s.id = q.share_id
+    WHERE q.id = (SELECT id FROM made WHERE what = 'report to maya')), 'a payment waiting for her to confirm is recorded on the word of whoever sent it');
+  PERFORM pg_temp.check_that((SELECT q.status = 'closed' AND q.receipt_id IS NULL AND s.settled_minor = 600 FROM public.expense_share_payment_reports q
+    JOIN public.expense_shares s ON s.id = q.share_id WHERE q.id = (SELECT id FROM made WHERE what = 'report too big')), 'one for more than is still owed is closed');
   PERFORM pg_temp.check_that((SELECT status FROM public.expense_share_payment_reports WHERE id = (SELECT id FROM made WHERE what = 'report by maya')) = 'pending',
     'a payment she sent still waits for Theo');
   PERFORM pg_temp.check_that((SELECT array_agg(b.title ORDER BY b.title) FROM public.recurring_bills b WHERE b.commune_id = v_home AND b.paused) = ARRAY['Rent', 'Water'],
@@ -260,6 +286,13 @@ BEGIN
   PERFORM pg_temp.check_that((SELECT array_agg(DISTINCT e.title ORDER BY e.title) FROM public.commune_events e WHERE e.commune_id = (SELECT id FROM made WHERE what = 'twins') AND e.kind = 'members')
     = ARRAY['Former member', 'Maya (Lee)'], 'only the namesake''s joining still has the name');
 
+  PERFORM pg_temp.check_that((SELECT last_done ->> 'by' = 'Former member' AND NOT last_done ? 'covering' FROM public.commune_operations WHERE id = (SELECT id FROM made WHERE what = 'plants')),
+    'what she did herself loses her name there too');
+  PERFORM pg_temp.check_that((SELECT last_done ->> 'by' = 'Former member' AND last_done ->> 'covering' = 'Maya (Lee)' FROM public.commune_operations WHERE id = (SELECT id FROM made WHERE what = 'compost')),
+    'and what she did for her namesake keeps only the namesake''s');
+  PERFORM pg_temp.act_as(p.twin);
+  PERFORM public.undo_operation_occurrence((SELECT id FROM made WHERE what = 'compost skipped'));
+
   -- What the others see.
   PERFORM pg_temp.act_as(p.theo);
   r := public.commune_snapshot(v_home);
@@ -275,12 +308,49 @@ BEGIN
   r := public.report_share_payment(v_share, 600, v_day, 'cash', v_id);
   PERFORM pg_temp.check_that((r ->> 'duplicate')::boolean AND (SELECT count(*) = 2 AND sum(x.amount_minor) = 1000 AND count(*) FILTER (WHERE x.recorded_by = p.theo) = 1
     FROM public.expense_share_receipts x WHERE x.share_id = v_share), 'a retry records nothing more, and his own name is on what he recorded');
+  -- He can take back what he recorded, with a reason. Nobody else can, and not what she recorded.
+  SELECT x.id INTO v_id FROM public.expense_share_receipts x WHERE x.share_id = v_share AND x.recorded_by = p.theo;
+  PERFORM pg_temp.act_as(p.ama);
+  BEGIN
+    PERFORM public.reverse_share_receipt(v_id, 'Not mine to reverse');
+    RAISE EXCEPTION 'Failed: somebody else could reverse his payment';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM pg_temp.act_as(p.theo);
+  BEGIN
+    PERFORM public.reverse_share_receipt((SELECT x.id FROM public.expense_share_receipts x WHERE x.share_id = v_share AND x.recorded_by = p.maya), 'She recorded this');
+    RAISE EXCEPTION 'Failed: he could reverse what the payer recorded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  r := public.reverse_share_receipt(v_id, 'Wrong amount');
+  PERFORM pg_temp.check_that((r ->> 'outstandingMinor')::int = 600, 'reversing opens the share again: ' || r::text);
+  r := public.report_share_payment(v_share, 500, v_day, 'cash', gen_random_uuid());
+  PERFORM pg_temp.check_that((r ->> 'outstandingMinor')::int = 100, 'and the right amount can be recorded: ' || r::text);
+  -- While the payer is there, only they can reverse, whoever the receipt names.
+  SELECT x.id INTO v_id FROM public.expense_share_receipts x WHERE x.share_id = v_share AND x.recorded_by = p.theo AND x.reversed_at IS NULL;
+  UPDATE public.commune_members SET active = true, left_at = NULL WHERE commune_id = v_home AND user_id = p.maya;
+  BEGIN
+    PERFORM public.reverse_share_receipt(v_id, 'The payer is here');
+    RAISE EXCEPTION 'Failed: he could reverse while the payer is a member';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE public.commune_members SET active = false, left_at = now() WHERE commune_id = v_home AND user_id = p.maya;
   -- As the admin, Theo can close the bill she left behind.
   PERFORM public.void_expense(e.id, e.version, 'They have left', gen_random_uuid()) FROM public.expenses e WHERE e.id = (SELECT id FROM made WHERE what = 'paid by maya');
 
   -- Asked again with the token she still has: nothing more to do, and no error.
   PERFORM pg_temp.act_as(p.maya);
   PERFORM pg_temp.check_that(public.delete_my_account() = '{"alreadyDeleted": true, "communesDeleted": 0, "communesLeft": 0}'::jsonb, 'asking twice is safe');
+  -- And it joins no commune, even one anybody with the code may join at once.
+  PERFORM pg_temp.act_as(p.theo);
+  UPDATE public.communes SET join_mode = 'instant' WHERE id = v_home;
+  v_text := public.create_join_code(v_home, 'sticker', gen_random_uuid()) ->> 'token';
+  PERFORM pg_temp.act_as(p.maya);
+  BEGIN
+    PERFORM public.request_to_join(v_text, gen_random_uuid());
+    RAISE EXCEPTION 'Failed: a deleted account joined a commune';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END;
 $$;
 

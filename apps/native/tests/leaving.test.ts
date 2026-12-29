@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { demoBackend } from "../src/lib/demo";
 import { firstName } from "../src/lib/format";
+import { unpaidTotals } from "../src/lib/derive";
 import { partingLine, partings, unsettledLine } from "../src/lib/leaving";
 import type { Member, Snapshot } from "../src/lib/types";
 
@@ -34,6 +35,15 @@ describe("what deleting an account does to each commune", () => {
     expect(unsettledLine("£24.50", "")).toMatch(/^You still owe £24\.50\. Deleting/);
     expect(unsettledLine("", "£12")).toMatch(/^You’re still owed £12\. Deleting/);
     expect(unsettledLine("£24.50", "£12")).toMatch(/^You still owe £24\.50 and are owed £12\. Deleting/);
+  });
+
+  it("counts the part of a share that a payment waiting for an answer doesn't cover", () => {
+    const owing = (reported: number | null, extra = {}): Snapshot => ({ ...commune([me, theo]), expenses: [{ id: "e", paidByUserId: "theo", ...extra,
+      shares: [{ id: "s", userId: "me", amountMinor: 2000, settledMinor: 0, paymentReports: reported === null ? [] : [{ status: "pending", amountMinor: reported }] }] }] } as unknown as Snapshot);
+    expect(unpaidTotals([owing(null)], "me")).toEqual({ GBP: 2000 });
+    expect(unpaidTotals([owing(500), owing(null)], "me")).toEqual({ GBP: 3500 });
+    expect(unpaidTotals([owing(2000)], "me")).toEqual({ GBP: 0 });
+    expect(unpaidTotals([owing(null, { voidedAt: "2026-10-01" }), owing(null, { paidByUserId: "me" })], "me")).toEqual({});
   });
 
   it("never calls someone who has gone just “Former”", () => {

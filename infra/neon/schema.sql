@@ -387,7 +387,7 @@ CREATE FUNCTION commune_private.erase_member_name(p_commune_id uuid, p_user_id t
     LANGUAGE plpgsql
     SET search_path TO 'public', 'pg_temp'
     AS $_$
-DECLARE v_names text[]; v_name text;
+DECLARE v_names text[]; v_name text; v_done record;
 BEGIN
   -- The name they have now, and any earlier one the records tie to them.
   SELECT array_agg(DISTINCT x.name) INTO v_names FROM (
@@ -410,6 +410,27 @@ BEGIN
       prev_assignee = CASE WHEN prev_assignee_id = p_user_id THEN 'Former member' ELSE prev_assignee END,
       next_assignee = CASE WHEN next_assignee_id = p_user_id THEN 'Former member' ELSE next_assignee END
     WHERE commune_id = p_commune_id AND p_user_id IN (assignee_id, prev_assignee_id, next_assignee_id);
+
+  -- What the record ties to them by account loses their name even when somebody
+  -- else here has the same one. Later entries for the chore, and the chore
+  -- itself, carry a copy that changes with it, so what could be undone still can.
+  PERFORM set_config('commune.occurrence_event', 'on', true);
+  FOR v_done IN SELECT o.operation_id, o.next_last_done AS was, o.next_last_done
+        || CASE WHEN o.done_by_id = p_user_id THEN '{"by": "Former member"}'::jsonb ELSE '{}'::jsonb END
+        || CASE WHEN o.actor_id = p_user_id AND o.next_last_done ? 'markedBy' THEN '{"markedBy": "Former member"}'::jsonb ELSE '{}'::jsonb END
+        || CASE WHEN o.assignee_id = p_user_id AND o.next_last_done ? 'covering' THEN '{"covering": "Former member"}'::jsonb ELSE '{}'::jsonb END AS becomes
+      FROM public.operation_occurrences o
+      WHERE o.commune_id = p_commune_id AND o.action = 'completed' AND jsonb_typeof(o.next_last_done) = 'object'
+        AND p_user_id IN (o.done_by_id, o.actor_id, o.assignee_id)
+      ORDER BY o.acted_at, o.id LOOP
+    CONTINUE WHEN v_done.becomes = v_done.was;
+    UPDATE public.operation_occurrences SET
+        prev_last_done = CASE WHEN prev_last_done = v_done.was THEN v_done.becomes ELSE prev_last_done END,
+        next_last_done = CASE WHEN next_last_done = v_done.was THEN v_done.becomes ELSE next_last_done END
+      WHERE operation_id = v_done.operation_id AND v_done.was IN (prev_last_done, next_last_done);
+    UPDATE public.commune_operations SET last_done = v_done.becomes WHERE id = v_done.operation_id AND last_done = v_done.was;
+  END LOOP;
+  PERFORM set_config('commune.occurrence_event', 'off', true);
   IF v_names IS NULL THEN RETURN; END IF;
 
   -- The chore and its history change alike, so what could be undone still can.
@@ -1821,7 +1842,7 @@ CREATE FUNCTION commune_private.withdraw_member(p_commune_id uuid, p_user_id tex
     LANGUAGE plpgsql
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE v_bill record; v_pledge record;
+DECLARE v_bill record; v_pledge record; v_sent record; v_receipt uuid;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.commune_members WHERE commune_id = p_commune_id AND active AND role = 'admin' AND user_id <> p_user_id) THEN
     UPDATE public.commune_members SET role = 'admin' WHERE commune_id = p_commune_id AND user_id = (
@@ -1854,12 +1875,29 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- Nobody is left to confirm a payment to them. One they sent to somebody
-  -- else still waits for that person.
-  UPDATE public.expense_share_payment_reports r SET status = 'closed', resolved_at = now(),
-      resolution_note = 'The person who paid this bill has left'
-    FROM public.expense_shares s JOIN public.expenses e ON e.id = s.expense_id
-    WHERE s.id = r.share_id AND e.commune_id = p_commune_id AND e.paid_by_user_id = p_user_id AND r.status = 'pending';
+  -- Nobody is left to confirm a payment to them, so one already reported is
+  -- recorded on the word of whoever sent it, as report_share_payment does from
+  -- now on. Closing it would ask them to pay again. One that no longer fits
+  -- what is owed is closed. One they sent to somebody else still waits for
+  -- that person.
+  FOR v_sent IN SELECT r.id, r.share_id, r.amount_minor, r.sent_on, r.reference, r.reported_by, r.request_id,
+        r.amount_minor <= s.amount_minor - s.settled_minor AND NOT commune_private.expense_is_voided(e.id) AS fits
+      FROM public.expense_share_payment_reports r JOIN public.expense_shares s ON s.id = r.share_id JOIN public.expenses e ON e.id = s.expense_id
+      WHERE e.commune_id = p_commune_id AND e.paid_by_user_id = p_user_id AND r.status = 'pending'
+      ORDER BY r.id FOR UPDATE OF s, r LOOP
+    IF v_sent.fits THEN
+      INSERT INTO public.expense_share_receipts (share_id, amount_minor, received_on, reference, recorded_by, request_id)
+        VALUES (v_sent.share_id, v_sent.amount_minor, v_sent.sent_on, v_sent.reference, v_sent.reported_by, v_sent.request_id) RETURNING id INTO v_receipt;
+      PERFORM commune_private.project_share_settlement(v_sent.share_id);
+      UPDATE public.expense_share_payment_reports SET status = 'confirmed', resolved_at = now(), resolved_by = v_sent.reported_by,
+          receipt_id = v_receipt, resolution_note = NULL
+        WHERE id = v_sent.id;
+    ELSE
+      UPDATE public.expense_share_payment_reports SET status = 'closed', resolved_at = now(),
+          resolution_note = 'The person who paid this bill has left'
+        WHERE id = v_sent.id;
+    END IF;
+  END LOOP;
 
   -- Their chores pass on through the same trigger as for anyone who leaves.
   UPDATE public.commune_members SET active = false, left_at = now() WHERE commune_id = p_commune_id AND user_id = p_user_id;
@@ -4366,6 +4404,12 @@ BEGIN
   IF p_request_id IS NULL THEN
     RAISE EXCEPTION 'A request id is required' USING ERRCODE = '22023';
   END IF;
+  -- An access token outlives a deleted account by some minutes. The lock is the
+  -- one deleting takes, before any commune's, so the two never overlap.
+  PERFORM pg_advisory_xact_lock(hashtextextended('commune-create:' || v_actor, 0));
+  IF NOT EXISTS (SELECT 1 FROM commune_private.accounts(ARRAY[v_actor])) THEN
+    RAISE EXCEPTION 'Sign in to ask to join' USING ERRCODE = '42501';
+  END IF;
   SELECT * INTO v_existing FROM public.commune_join_requests WHERE user_id = v_actor AND request_id = p_request_id;
   IF FOUND THEN
     RETURN jsonb_build_object('status', CASE v_existing.status WHEN 'approved' THEN 'joined' ELSE v_existing.status END,
@@ -4520,7 +4564,10 @@ BEGIN
   SELECT * INTO v_receipt FROM public.expense_share_receipts WHERE id = p_receipt_id FOR UPDATE;
   IF v_share.id IS NOT NULL THEN SELECT * INTO v_expense FROM public.expenses WHERE id = v_share.expense_id; END IF;
   IF v_receipt.id IS NULL OR v_expense.id IS NULL OR NOT public.is_commune_member(v_expense.commune_id)
-     OR v_actor IS DISTINCT FROM v_expense.paid_by_user_id THEN
+     -- Once the payer has left, whoever recorded their own payment may take it back.
+     OR (v_actor IS DISTINCT FROM v_expense.paid_by_user_id AND (v_actor IS DISTINCT FROM v_share.user_id
+       OR v_actor IS DISTINCT FROM v_receipt.recorded_by OR EXISTS (SELECT 1 FROM public.commune_members m
+         WHERE m.commune_id = v_expense.commune_id AND m.user_id = v_expense.paid_by_user_id AND m.active))) THEN
     RAISE EXCEPTION 'Only the bill payer can reverse a repayment' USING ERRCODE = '42501';
   END IF;
   -- A repeated reversal is a no-op that reports the standing result.
