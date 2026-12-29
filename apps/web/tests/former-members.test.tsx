@@ -131,6 +131,25 @@ describe("naming people", () => {
     expect(within(cleaner).getByText("Lee (left)")).toBeTruthy();
   });
 
+  it("lets you take back a payment you recorded to someone who has left, and only that one", async () => {
+    const receipt = { receivedOn: "2026-10-03", reference: null, recordedAt: "2026-10-03T10:00:00Z", origin: "recorded" as const, reversedAt: null, reversedBy: null, reversalReason: null };
+    current.expenses[1].shares[0] = { ...current.expenses[1].shares[0], settledMinor: 700, receipts: [
+      { ...receipt, id: "receipt-mine", amountMinor: 400, recordedBy: user.id }, { ...receipt, id: "receipt-lees", amountMinor: 300, recordedBy: "user-3" }] };
+    mount("/expenses");
+    await screen.findByRole("heading", { name: "Expenses" });
+    await act(async () => app.go("expense", { expense: "expense-2" }));
+    const paint = await screen.findByRole("dialog", { name: "Paint" });
+    fireEvent.click(within(paint).getByRole("button", { name: "Reverse" }));
+    expect(screen.getByText(/What you still owe goes up by £4\.00\. No money moves\./)).toBeTruthy();
+    // While the payer is still a member, reversing is theirs.
+    cleanup();
+    current.members = members.map((member) => ({ ...member, active: true }));
+    mount("/expenses");
+    await screen.findByRole("heading", { name: "Expenses" });
+    await act(async () => app.go("expense", { expense: "expense-2" }));
+    expect(within(await screen.findByRole("dialog", { name: "Paint" })).queryByRole("button", { name: "Reverse" })).toBeNull();
+  });
+
   it("names them on recurring bills and pledges", async () => {
     current.recurringBills = [{ id: "bill-1", title: "Window cleaner", amountMinor: 2000, paidByUserId: "user-3", createdBy: "user-3",
       version: 1, archivedAt: null, frequency: "monthly", nextDueOn: "2026-11-01", paused: true,

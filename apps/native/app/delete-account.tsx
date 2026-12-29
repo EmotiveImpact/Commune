@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ownEmail } from "../src/lib/account";
+import { unpaidTotals } from "../src/lib/derive";
 import { moneyList, yourCommunes } from "../src/lib/format";
 import { partingLine, partings, unsettledLine } from "../src/lib/leaving";
 import { planById } from "../src/lib/plans";
@@ -35,7 +36,9 @@ export default function DeleteAccount() {
   useEffect(() => { void refresh(); }, [refresh]);
   if (!user) return null;
 
-  const unsettled = unsettledLine(moneyList(owe), moneyList(owed));
+  const unsettled = unsettledLine(moneyList(unpaidTotals(snapshots, user.id)), moneyList(owed), moneyList(unpaidTotals(snapshots, user.id, true)));
+  // Settle has nothing to offer for a share that waits on a payment already sent.
+  const canSettle = !!(moneyList(owe) || moneyList(owed));
   // The store takes the money, so only the store can stop it.
   const { status, plan, store } = billing.state;
   const charging = billing.mode !== "closed" && plan && (status === "trial" || status === "active" || status === "billing_issue")
@@ -72,7 +75,7 @@ export default function DeleteAccount() {
       {unsettled ? <Panel pad>
         <T kind="strong">Not settled yet</T>
         <T kind="body" muted>{unsettled}</T>
-        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}><Button variant="secondary" label="Settle up first" onPress={() => router.push("/settle")} /></View>
+        {canSettle ? <View style={{ flexDirection: "row", justifyContent: "flex-end" }}><Button variant="secondary" label="Settle up first" onPress={() => router.push("/settle")} /></View> : null}
       </Panel> : null}
 
       {charging ? <Panel pad>

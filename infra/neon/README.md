@@ -109,8 +109,15 @@ are taken by work that is not merged yet; 0056 depends on nothing after 0051.
 Apply it before any phone build that shows Delete account; it is live since
 29 December 2026.
 
+**0063** closes four gaps in it: a payment already reported to the person who
+deletes is recorded instead of closed, whoever recorded a payment to someone
+who has left can reverse it (`reverse_share_receipt`), a deleted account cannot
+join by code while its access token lasts, and a name comes off chores even
+when somebody else has the same one. It needs 0056. Numbers 0057 to 0062 are
+taken by work that is not merged yet. Live since 29 December 2026.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration, **0001 to 0051 and 0056**: 0001 to 0043 since it was made in December 2026,
+migration, **0001 to 0051, 0056 and 0063**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
@@ -119,7 +126,9 @@ snapshot `before-0044-0051-2026-12-22` is from just before.
 same statements and a trial deletion, rolled back, ran on a branch. All 244
 functions then matched a database built from these files. The snapshot limit was
 already reached, so the backup from just before is the Neon branch
-`backup-before-0056-2026-12-29`.
+`backup-before-0056-2026-12-29`. 0063 followed the same way at 01:18 UTC, with
+its functions checked against a build from these files before it committed; its
+backup is the branch `backup-before-0063-2026-12-29`.
 
 The release rules below were written for the earlier database, which stopped
 at 0011; they still explain what each change needs. Its order was: apply 0013

@@ -35,6 +35,8 @@ export type ReceiptTarget = {
 };
 export type ReversalTarget = {
   receipt: Receipt; debtorName: string; expenseName: string; currency: CurrencyCode;
+  /** The viewer takes back a payment they recorded themselves, to someone who has left. */
+  own?: boolean;
 };
 export type PaymentReportTarget = {
   shareId: string; payerName: string; expenseName: string;
@@ -326,7 +328,7 @@ export function ReverseReceiptDialog({ target, onClose, onReversed }: {
     setPending(true); setError("");
     try {
       const result = await reverseShareReceipt(target.receipt.id, reason.trim());
-      onReversed({ text: `${amount} repayment reversed. ${money(result.outstandingMinor, target.currency)} is outstanding from ${firstWord(target.debtorName)}. The original entry stays in the history.` });
+      onReversed({ text: `${amount} repayment reversed. ${money(result.outstandingMinor, target.currency)} ${target.own ? "is yours to pay again" : `is outstanding from ${firstWord(target.debtorName)}`}. The original entry stays in the history.` });
     } catch (cause) {
       const failure = commandFailure(cause, "Could not reverse the repayment.");
       // Reversal is idempotent on the receipt itself, so a retry is safe.
@@ -338,8 +340,8 @@ export function ReverseReceiptDialog({ target, onClose, onReversed }: {
 
   return <Dialog title="Reverse this repayment?" pending={pending} onClose={onClose} className="c-receipt-dialog">
     <form onSubmit={event => void save(event)}>
-      <p className="c-receipt-context">{amount} from {target.debtorName} · {target.expenseName} · received {formatReminderDay(target.receipt.receivedOn)}{target.receipt.reference ? ` · ${target.receipt.reference}` : ""}</p>
-      <p className="c-receipt-note">The original entry stays in the history, marked as reversed. {target.debtorName}’s outstanding amount goes up by {amount} and they are told in Commune. No money moves.</p>
+      <p className="c-receipt-context">{amount} from {target.own ? "you" : target.debtorName} · {target.expenseName} · {target.own ? "sent" : "received"} {formatReminderDay(target.receipt.receivedOn)}{target.receipt.reference ? ` · ${target.receipt.reference}` : ""}</p>
+      <p className="c-receipt-note">The original entry stays in the history, marked as reversed. {target.own ? `What you still owe goes up by ${amount}.` : `${target.debtorName}’s outstanding amount goes up by ${amount} and they are told in Commune.`} No money moves.</p>
       <Field label="Reason for the reversal">
         <textarea rows={3} maxLength={240} value={reason} disabled={pending} required placeholder="e.g. The transfer bounced"
           onChange={event => setReason(event.target.value)} />

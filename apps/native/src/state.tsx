@@ -13,6 +13,7 @@ import {
 import { requestId, todayIso } from "./lib/format";
 import { usePrefs } from "./prefs";
 import { useReceipts } from "./receipts";
+import { forgetReminders } from "./lib/reminders";
 import { parseBillItems, type BillItems } from "./lib/billItems";
 import { OUTBOX_STORE, enqueue, flush, isNetworkError, ownQueue, parseOutbox, queuedPhotos, retryAfter, toSend, turnedDown, type Queued } from "./lib/outbox";
 import { OWNER_STORE, someoneElse } from "./lib/thisPhone";
@@ -343,6 +344,7 @@ export function AppProvider({ children, backend: given }: { children: ReactNode;
         receiptsRef.current.forgetAll();
         phoneRef.current.prefs.forgetPerson();
         AsyncStorage.removeItem(OWNER_STORE).catch(() => undefined);
+        void forgetReminders(viewerId).catch(() => undefined);
         clearAccount();
       },
       async reportPayment(communeId, shareId, amountMinor, sentOn, reference, label = "") {

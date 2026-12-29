@@ -50,7 +50,7 @@ function RemindBody({ close }: { close: (then?: () => void) => void }) {
   }
   async function pick(index: number) {
     const choice = choices[index];
-    const result = await remindMe(choice.at, target!.title, target!.body).catch(() => "failed" as const);
+    const result = await remindMe(choice.at, target!.title, target!.body, user?.id ?? "").catch(() => "failed" as const);
     if (result === "denied") { toast("Turn on notifications for Commune in Settings to get reminders."); return; }
     if (result === "failed") { toast("Couldn’t set the reminder. Try again."); return; }
     tap("light");

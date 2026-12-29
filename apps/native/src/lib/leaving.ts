@@ -29,9 +29,13 @@ export function partingLine({ goes, heir }: Parting): string {
   return heir ? `${heir} becomes the admin` : "Carries on without you";
 }
 
-/** What is still open between them and other people, or null when nothing is. Amounts as already written. */
-export function unsettledLine(owe: string, owed: string): string | null {
+/**
+ * What is still open between them and other people, or null when nothing is. Amounts as already written.
+ * `held` is the part of what they owe that can't be paid yet, because a payment on the same share waits for an answer.
+ */
+export function unsettledLine(owe: string, owed: string, held = ""): string | null {
   if (!owe && !owed) return null;
   const what = owe && owed ? `You still owe ${owe} and are owed ${owed}.` : owe ? `You still owe ${owe}.` : `You’re still owed ${owed}.`;
-  return `${what} Deleting your account doesn’t settle it, and the bills stay for everyone else.`;
+  const wait = held ? ` ${held === owe && !owed ? "It" : `${held} of what you owe`} can be paid once a payment you’ve already sent is confirmed.` : "";
+  return `${what}${wait} Deleting your account doesn’t settle it, and the bills stay for everyone else.`;
 }
