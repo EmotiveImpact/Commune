@@ -41,6 +41,8 @@ packages:
   - '!apps/native'
   # The table service (a Cloudflare Worker) also keeps its own lockfile.
   - '!apps/table'
+  # So does Commune's own admin app: adding it here re-resolves the phone apps.
+  - '!apps/admin'
   - artifacts/*
   - lib/*
   - lib/integrations/*

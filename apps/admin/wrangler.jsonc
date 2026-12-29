@@ -1,0 +1,10 @@
+{
+  // Commune's own admin app. Not deployed: it needs its address
+  // (admin.ourcommune.io), Cloudflare Access in front of it as a second sign-in
+  // step, that address added to Neon Auth's trusted domains, and 0062 released.
+  "name": "commune-admin",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+  "workers_dev": false,
+  "preview_urls": false
+}

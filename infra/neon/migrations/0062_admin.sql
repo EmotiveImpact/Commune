@@ -65,8 +65,9 @@ CREATE TRIGGER keep_admin_log BEFORE UPDATE OR DELETE ON commune_private.admin_l
 CREATE TRIGGER keep_admin_log_whole BEFORE TRUNCATE ON commune_private.admin_log
   FOR EACH STATEMENT EXECUTE FUNCTION commune_private.keep_admin_log();
 
--- Work for the team. Landlords to check and failed payments put themselves here
--- (admin_board); anything else is added by hand.
+-- Work for the team. Landlords to check, failed payments and somebody sending
+-- far too many invitations put themselves here (admin_board); anything else is
+-- added by hand.
 CREATE TABLE commune_private.admin_work (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   kind text NOT NULL CHECK (kind IN ('landlord', 'payment', 'person', 'other')),
@@ -121,9 +122,8 @@ SELECT split_part(x, ':', 1), split_part(x, ':', 2) FROM unnest(string_to_array(
 INSERT INTO commune_private.towns (town, country) SELECT DISTINCT town, 'United Kingdom' FROM commune_private.postcode_areas;
 INSERT INTO commune_private.towns (town, country)
 SELECT split_part(x, ':', 1), split_part(x, ':', 2) FROM unnest(string_to_array(
-  'Dublin:Ireland,Cork:Ireland,Galway:Ireland,Paris:France,Lyon:France,Marseille:France,Nice:France,Chamonix:France,Berlin:Germany,Hamburg:Germany,Munich:Germany,Cologne:Germany,Amsterdam:Netherlands,Rotterdam:Netherlands,Brussels:Belgium,Lisbon:Portugal,Porto:Portugal,Lagos Portugal:Portugal,Madrid:Spain,Barcelona:Spain,Valencia:Spain,Seville:Spain,Malaga:Spain,Ibiza:Spain,Palma:Spain,Rome:Italy,Milan:Italy,Florence:Italy,Naples:Italy,Venice:Italy,Athens:Greece,Santorini:Greece,Vienna:Austria,Zurich:Switzerland,Geneva:Switzerland,Prague:Czechia,Budapest:Hungary,Krakow:Poland,Warsaw:Poland,Copenhagen:Denmark,Stockholm:Sweden,Oslo:Norway,Helsinki:Finland,Reykjavik:Iceland,Dubrovnik:Croatia,Split:Croatia,Istanbul:Turkey,Marrakech:Morocco,Cairo:Egypt,Lagos:Nigeria,Abuja:Nigeria,Accra:Ghana,Nairobi:Kenya,Cape Town:South Africa,Johannesburg:South Africa,Dubai:United Arab Emirates,New York:United States,Los Angeles:United States,San Francisco:United States,Chicago:United States,Boston:United States,Austin:United States,Miami:United States,Seattle:United States,Las Vegas:United States,Toronto:Canada,Vancouver:Canada,Montreal:Canada,Mexico City:Mexico,Rio de Janeiro:Brazil,Buenos Aires:Argentina,Tokyo:Japan,Kyoto:Japan,Seoul:South Korea,Bangkok:Thailand,Singapore:Singapore,Bali:Indonesia,Mumbai:India,Delhi:India,Goa:India,Sydney:Australia,Melbourne:Australia,Auckland:New Zealand', ',')) x
+  'Dublin:Ireland,Cork:Ireland,Galway:Ireland,Paris:France,Lyon:France,Marseille:France,Nice:France,Chamonix:France,Berlin:Germany,Hamburg:Germany,Munich:Germany,Cologne:Germany,Amsterdam:Netherlands,Rotterdam:Netherlands,Brussels:Belgium,Lisbon:Portugal,Porto:Portugal,Madrid:Spain,Barcelona:Spain,Valencia:Spain,Seville:Spain,Malaga:Spain,Ibiza:Spain,Palma:Spain,Rome:Italy,Milan:Italy,Florence:Italy,Naples:Italy,Venice:Italy,Athens:Greece,Santorini:Greece,Vienna:Austria,Zurich:Switzerland,Geneva:Switzerland,Prague:Czechia,Budapest:Hungary,Krakow:Poland,Warsaw:Poland,Copenhagen:Denmark,Stockholm:Sweden,Oslo:Norway,Helsinki:Finland,Reykjavik:Iceland,Dubrovnik:Croatia,Split:Croatia,Istanbul:Turkey,Marrakech:Morocco,Cairo:Egypt,Lagos:Nigeria,Abuja:Nigeria,Accra:Ghana,Nairobi:Kenya,Cape Town:South Africa,Johannesburg:South Africa,Dubai:United Arab Emirates,New York:United States,Los Angeles:United States,San Francisco:United States,Chicago:United States,Boston:United States,Austin:United States,Miami:United States,Seattle:United States,Las Vegas:United States,Toronto:Canada,Vancouver:Canada,Montreal:Canada,Mexico City:Mexico,Rio de Janeiro:Brazil,Buenos Aires:Argentina,Tokyo:Japan,Kyoto:Japan,Seoul:South Korea,Bangkok:Thailand,Singapore:Singapore,Bali:Indonesia,Mumbai:India,Delhi:India,Goa:India,Sydney:Australia,Melbourne:Australia,Auckland:New Zealand', ',')) x
 ON CONFLICT DO NOTHING;
-DELETE FROM commune_private.towns WHERE town = 'Lagos Portugal';
 
 REVOKE ALL ON commune_private.approvers, commune_private.admin_team, commune_private.admin_invites, commune_private.admin_log, commune_private.admin_work,
   commune_private.admin_work_notes, commune_private.postcode_areas, commune_private.towns, commune_private.commune_places, commune_private.local_areas FROM PUBLIC;
@@ -247,7 +247,13 @@ BEGIN
         GROUP BY l.district, l.town HAVING count(*) >= 5) d),
     'trips', (SELECT coalesce(jsonb_agg(jsonb_build_object('to', d.town, 'country', g.country, 'communes', d.communes) ORDER BY d.communes DESC), '[]'::jsonb)
       FROM (SELECT l.town, count(*) AS communes FROM live l WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5) d
-        JOIN commune_private.towns g ON g.town = d.town)
+        JOIN commune_private.towns g ON g.town = d.town),
+    -- From the town of the first home the trip's host joined, among towns big enough to name, where five or more trips agree.
+    'routes', (SELECT coalesce(jsonb_agg(jsonb_build_object('from', r.home, 'to', r.town, 'communes', r.communes) ORDER BY r.communes DESC), '[]'::jsonb)
+      FROM (SELECT h.town AS home, l.town, count(DISTINCT l.id) AS communes FROM live l JOIN public.communes c ON c.id = l.id
+          JOIN LATERAL (SELECT o.town FROM live o JOIN public.commune_members m ON m.commune_id = o.id AND m.user_id = c.created_by AND m.active
+            WHERE o.kind <> 'trip' AND o.town IN (SELECT t.town FROM towns t) ORDER BY m.joined_at, o.id LIMIT 1) h ON h.town <> l.town
+        WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY h.town, l.town HAVING count(DISTINCT l.id) >= 5) r)
   ) INTO v_answer;
   RETURN v_answer;
 END;
@@ -415,6 +421,12 @@ BEGIN
   INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at, created_at)
     SELECT 'payment', o.id::text, o.name || '''s payment failed', 'Landlord', o.payment_failed_at + interval '3 days', o.payment_failed_at
     FROM commune_private.operators o WHERE o.status = 'approved' AND o.payment_failed_at IS NOT NULL ON CONFLICT DO NOTHING;
+  -- Somebody sending far more invitations than a home needs. Seen once a week each.
+  INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at)
+    SELECT 'person', i.invited_by, i.sent || ' invitations in a day', commune_private.member_name(i.invited_by) || '. ' || i.taken || ' accepted.', now() + interval '1 day'
+    FROM (SELECT invited_by, count(*) AS sent, count(accepted_at) AS taken FROM public.commune_invites WHERE created_at > now() - interval '1 day' GROUP BY invited_by HAVING count(*) >= 25) i
+    WHERE NOT EXISTS (SELECT 1 FROM commune_private.admin_work w WHERE w.kind = 'person' AND w.subject = i.invited_by AND (w.state <> 'done' OR w.created_at > now() - interval '7 days'))
+    ON CONFLICT DO NOTHING;
   UPDATE commune_private.admin_work w SET state = 'done', done_at = now(), version = version + 1 WHERE w.state <> 'done'
     AND ((w.kind = 'landlord' AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'checking'))
       OR (w.kind = 'payment' AND w.subject IS NOT NULL AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'approved' AND o.payment_failed_at IS NOT NULL)));
@@ -572,6 +584,48 @@ END;
 $$;
 
 -- The team --------------------------------------------------------------------------------
+
+-- As 0057, and written to the team's log as well.
+CREATE OR REPLACE FUNCTION public.decide_operator(p_operator_id uuid, p_decision text, p_note text, p_expected_version integer) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+DECLARE v_actor text := commune_private.data_api_user_id(); v_operator commune_private.operators; v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_row record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM commune_private.approvers WHERE user_id = v_actor) THEN
+    RAISE EXCEPTION 'This page isn''t for your account' USING ERRCODE = '42501';
+  END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('approve', 'refuse', 'close') OR length(v_note) > 300 THEN
+    RAISE EXCEPTION 'Invalid decision' USING ERRCODE = '22023';
+  END IF;
+  -- Homes before the operator, as every command about a home does.
+  PERFORM 1 FROM commune_private.operator_homes h WHERE h.operator_id = p_operator_id ORDER BY h.id FOR UPDATE;
+  SELECT * INTO v_operator FROM commune_private.operators WHERE id = p_operator_id FOR UPDATE;
+  IF v_operator.id IS NULL OR v_operator.version IS DISTINCT FROM p_expected_version
+    OR v_operator.status <> (CASE WHEN p_decision = 'close' THEN 'approved' ELSE 'checking' END) THEN
+    RAISE EXCEPTION 'This changed while you were looking at it. Reload the page.' USING ERRCODE = 'P0001';
+  END IF;
+  -- Nobody checks a business they work for.
+  IF EXISTS (SELECT 1 FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.user_id = v_actor AND s.active) THEN
+    RAISE EXCEPTION 'You work for this one, so somebody else has to check it' USING ERRCODE = '42501';
+  END IF;
+  IF p_decision <> 'approve' AND v_note IS NULL THEN
+    RAISE EXCEPTION 'Say why, so they know what to do' USING ERRCODE = '22023';
+  END IF;
+  UPDATE commune_private.operators SET status = CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END,
+    decided_by = v_actor, decided_at = now(), decision_note = v_note, version = version + 1 WHERE id = p_operator_id;
+  IF p_decision = 'close' THEN
+    UPDATE commune_private.home_tenancies t SET status = 'withdrawn' FROM commune_private.operator_homes h
+      WHERE h.id = t.home_id AND h.operator_id = p_operator_id AND t.status = 'invited';
+    FOR v_row IN UPDATE commune_private.home_tenancies t SET ends_on = commune_private.month_end(commune_private.uk_today()) FROM commune_private.operator_homes h
+      WHERE h.id = t.home_id AND h.operator_id = p_operator_id AND t.status = 'yes' AND t.ends_on IS NULL RETURNING t.commune_id, t.ends_on LOOP
+      PERFORM commune_private.notify_home(v_row.commune_id, 'home_ending', format('%s pays until %s.', v_operator.name, to_char(v_row.ends_on, 'FMDD FMMonth')));
+    END LOOP;
+  END IF;
+  PERFORM commune_private.operator_note(p_operator_id, NULL, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END);
+  PERFORM commune_private.admin_note(v_actor, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END, v_operator.name, v_note);
+  INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by)
+    SELECT 'decided', p_operator_id, s.user_id, v_actor FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active AND s.role = 'owner';
+END;
+$$;
 
 CREATE FUNCTION public.admin_people() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$

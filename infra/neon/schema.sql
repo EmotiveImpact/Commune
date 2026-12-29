@@ -3206,6 +3206,12 @@ BEGIN
   INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at, created_at)
     SELECT 'payment', o.id::text, o.name || '''s payment failed', 'Landlord', o.payment_failed_at + interval '3 days', o.payment_failed_at
     FROM commune_private.operators o WHERE o.status = 'approved' AND o.payment_failed_at IS NOT NULL ON CONFLICT DO NOTHING;
+  -- Somebody sending far more invitations than a home needs. Seen once a week each.
+  INSERT INTO commune_private.admin_work (kind, subject, title, detail, due_at)
+    SELECT 'person', i.invited_by, i.sent || ' invitations in a day', commune_private.member_name(i.invited_by) || '. ' || i.taken || ' accepted.', now() + interval '1 day'
+    FROM (SELECT invited_by, count(*) AS sent, count(accepted_at) AS taken FROM public.commune_invites WHERE created_at > now() - interval '1 day' GROUP BY invited_by HAVING count(*) >= 25) i
+    WHERE NOT EXISTS (SELECT 1 FROM commune_private.admin_work w WHERE w.kind = 'person' AND w.subject = i.invited_by AND (w.state <> 'done' OR w.created_at > now() - interval '7 days'))
+    ON CONFLICT DO NOTHING;
   UPDATE commune_private.admin_work w SET state = 'done', done_at = now(), version = version + 1 WHERE w.state <> 'done'
     AND ((w.kind = 'landlord' AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'checking'))
       OR (w.kind = 'payment' AND w.subject IS NOT NULL AND NOT EXISTS (SELECT 1 FROM commune_private.operators o WHERE o.id::text = w.subject AND o.status = 'approved' AND o.payment_failed_at IS NOT NULL)));
@@ -3388,7 +3394,13 @@ BEGIN
         GROUP BY l.district, l.town HAVING count(*) >= 5) d),
     'trips', (SELECT coalesce(jsonb_agg(jsonb_build_object('to', d.town, 'country', g.country, 'communes', d.communes) ORDER BY d.communes DESC), '[]'::jsonb)
       FROM (SELECT l.town, count(*) AS communes FROM live l WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY l.town HAVING count(*) >= 5) d
-        JOIN commune_private.towns g ON g.town = d.town)
+        JOIN commune_private.towns g ON g.town = d.town),
+    -- From the town of the first home the trip's host joined, among towns big enough to name, where five or more trips agree.
+    'routes', (SELECT coalesce(jsonb_agg(jsonb_build_object('from', r.home, 'to', r.town, 'communes', r.communes) ORDER BY r.communes DESC), '[]'::jsonb)
+      FROM (SELECT h.town AS home, l.town, count(DISTINCT l.id) AS communes FROM live l JOIN public.communes c ON c.id = l.id
+          JOIN LATERAL (SELECT o.town FROM live o JOIN public.commune_members m ON m.commune_id = o.id AND m.user_id = c.created_by AND m.active
+            WHERE o.kind <> 'trip' AND o.town IN (SELECT t.town FROM towns t) ORDER BY m.joined_at, o.id LIMIT 1) h ON h.town <> l.town
+        WHERE l.kind = 'trip' AND l.town IS NOT NULL GROUP BY h.town, l.town HAVING count(DISTINCT l.id) >= 5) r)
   ) INTO v_answer;
   RETURN v_answer;
 END;
@@ -4845,6 +4857,7 @@ BEGIN
     END LOOP;
   END IF;
   PERFORM commune_private.operator_note(p_operator_id, NULL, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END);
+  PERFORM commune_private.admin_note(v_actor, CASE p_decision WHEN 'approve' THEN 'approved' WHEN 'refuse' THEN 'refused' ELSE 'closed' END, v_operator.name, v_note);
   INSERT INTO commune_private.operator_emails (kind, operator_id, user_id, queued_by)
     SELECT 'decided', p_operator_id, s.user_id, v_actor FROM commune_private.operator_staff s WHERE s.operator_id = p_operator_id AND s.active AND s.role = 'owner';
 END;

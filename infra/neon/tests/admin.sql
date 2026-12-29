@@ -34,6 +34,8 @@ INSERT INTO public.communes (name, kind, currency, created_by, created_at, addre
 INSERT INTO public.communes (name, kind, currency, created_by, created_at, destination) SELECT 'Trip ' || g, 'trip', 'EUR', 'host', now() - interval '20 days', 'Lisbon' FROM generate_series(1, 5) g;
 INSERT INTO public.commune_members (commune_id, user_id, role, joined_at) SELECT id, 'host', 'admin', created_at FROM public.communes ON CONFLICT DO NOTHING;
 INSERT INTO public.commune_members (commune_id, user_id, role, joined_at) SELECT id, 'mate', 'member', created_at + interval '1 day' FROM public.communes ON CONFLICT DO NOTHING;
+-- The host's first home is in York, which is too small to name even as where a trip starts.
+UPDATE public.commune_members m SET joined_at = m.joined_at - interval '9 days' FROM public.communes c WHERE c.id = m.commune_id AND c.address LIKE '%York';
 INSERT INTO public.expenses (commune_id, title, amount_minor, paid_by_user_id, recorded_by, created_at) SELECT id, 'Secret bill title', 4321, 'host', 'host', created_at + interval '1 day' FROM public.communes;
 INSERT INTO public.commune_events (commune_id, actor_id, kind, entity_id, title, description, created_at)
   SELECT c.id, 'host', 'expense', c.id, 'Secret bill title', '', c.created_at + make_interval(days => g) FROM public.communes c CROSS JOIN generate_series(1, 60, 3) g WHERE c.kind = 'household' AND c.address LIKE '%Leeds%';
@@ -73,6 +75,7 @@ BEGIN
   PERFORM pg_temp.is(jsonb_array_length(v_a -> 'towns') = 1 AND v_a #>> '{towns,0,town}' = 'Leeds' AND (v_a ->> 'smallPlaces')::int = 3, 'York has three communes, so it is not named');
   PERFORM pg_temp.is(v_a #>> '{districts,0,district}' = 'LS6' AND v_a #>> '{trips,0,to}' = 'Lisbon' AND jsonb_array_length(v_a -> 'weeks') = 53, 'districts, trips and a year of weeks');
   PERFORM pg_temp.is(v_a::text !~ 'York|Brudenell|Secret|Home 1', 'no address, title or commune name in the totals');
+  PERFORM pg_temp.is(v_a -> 'routes' = '[{"from": "Leeds", "to": "Lisbon", "communes": 5}]'::jsonb, 'where trips start: ' || (v_a -> 'routes')::text);
   UPDATE public.communes SET address = 'Flat 2, Bristol BS1 4DJ' WHERE name = 'Home 1';
   PERFORM public.admin_overview();
   PERFORM pg_temp.is((SELECT district FROM commune_private.commune_places p JOIN public.communes c ON c.id = p.commune_id WHERE c.name = 'Home 1') = 'BS1', 'a changed address is read again');
@@ -114,6 +117,16 @@ BEGIN
   PERFORM pg_temp.refused(format('SELECT public.note_admin_work(%L, ''x'')', v_id), '42501', 'a note on work it can''t see');
   PERFORM public.decide_operator(v_operator, 'approve', NULL, 1);
   PERFORM pg_temp.is(public.admin_board() #>> '{work,0,state}' = 'done', 'and finishes itself');
+  PERFORM pg_temp.is(EXISTS (SELECT 1 FROM commune_private.admin_log WHERE user_id = 'checks' AND action = 'approved' AND subject = 'Maple Housing'), 'the decision is in the log');
+
+  -- Thirty invitations in a day are for somebody to look at, once.
+  INSERT INTO public.commune_invites (commune_id, email, role, token_hash, invited_by)
+    SELECT (SELECT id FROM public.communes LIMIT 1), 'x' || g || '@example.test', 'member', sha256(g::text::bytea), 'mate' FROM generate_series(1, 30) g;
+  PERFORM pg_temp.act('support');
+  v_a := (SELECT w FROM jsonb_array_elements(public.admin_board() -> 'work') w WHERE w ->> 'kind' = 'person');
+  PERFORM pg_temp.is(v_a ->> 'title' = '30 invitations in a day' AND v_a ->> 'detail' = 'Theo Mate. 0 accepted.', 'too many invitations: ' || coalesce(v_a::text, 'nothing'));
+  PERFORM public.move_admin_work((v_a ->> 'id')::uuid, 'done', NULL, 1);
+  PERFORM pg_temp.is((SELECT count(*) FROM jsonb_array_elements(public.admin_board() -> 'work') w WHERE w ->> 'kind' = 'person') = 1, 'and isn''t raised again the same week');
 
   -- Switches, in their order.
   PERFORM pg_temp.act('owner');
