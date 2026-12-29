@@ -27,10 +27,13 @@ export async function remindMe(at: Date, title: string, body: string, account: s
   return "set";
 }
 
-/** Cancels an account's reminders when it is deleted. One set before they were marked could be anyone's, so it goes too. */
+/** Takes an account's reminders off the phone when it is deleted, waiting or already shown. One set before they were marked could be anyone's, so it goes too. */
 export async function forgetReminders(account: string): Promise<void> {
   if (Platform.OS === "web") return;
-  const waiting = await Notifications.getAllScheduledNotificationsAsync();
-  const theirs = waiting.filter(({ content }) => !content.data?.account || content.data.account === account);
-  await Promise.allSettled(theirs.map(({ identifier }) => Notifications.cancelScheduledNotificationAsync(identifier)));
+  const theirs = ({ content }: Notifications.NotificationRequest) => !content.data?.account || content.data.account === account;
+  const [waiting, shown] = await Promise.all([Notifications.getAllScheduledNotificationsAsync(), Notifications.getPresentedNotificationsAsync().catch(() => [])]);
+  await Promise.allSettled([
+    ...waiting.filter(theirs).map(({ identifier }) => Notifications.cancelScheduledNotificationAsync(identifier)),
+    ...shown.map(({ request }) => request).filter(theirs).map(({ identifier }) => Notifications.dismissNotificationAsync(identifier)),
+  ]);
 }

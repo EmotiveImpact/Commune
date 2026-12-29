@@ -111,14 +111,14 @@ export function pendingReport(share: Share): PaymentReport | null {
 /**
  * All the viewer has not paid, for someone about to delete their account.
  * Unlike what's left to pay, a share with a payment waiting for an answer
- * still counts for the part that payment doesn't cover.
+ * still counts for the part that payment doesn't cover. `heldOnly` gives just those parts.
  */
-export function unpaidTotals(snapshots: Snapshot[], viewerId: string): Totals {
+export function unpaidTotals(snapshots: Snapshot[], viewerId: string, heldOnly = false): Totals {
   const totals: Totals = {};
   for (const snapshot of snapshots) for (const expense of live(snapshot)) {
     if (expense.paidByUserId === viewerId) continue;
     for (const share of expense.shares) {
-      if (share.userId === viewerId) add(totals, snapshot.commune.currency, Math.max(0, outstanding(share) - (pendingReport(share)?.amountMinor ?? 0)));
+      if (share.userId === viewerId && (!heldOnly || pendingReport(share))) add(totals, snapshot.commune.currency, Math.max(0, outstanding(share) - (pendingReport(share)?.amountMinor ?? 0)));
     }
   }
   return totals;

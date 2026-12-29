@@ -413,9 +413,11 @@ BEGIN
 
   -- What the record ties to them by account loses their name even when somebody
   -- else here has the same one. Later entries for the chore, and the chore
-  -- itself, carry a copy that changes with it, so what could be undone still can.
+  -- itself, carry a copy that changes with it, so what could be undone still
+  -- can. A copy comes from the last completion that stood at the time, so one
+  -- the namesake made the same day, which reads alike, is never taken for theirs.
   PERFORM set_config('commune.occurrence_event', 'on', true);
-  FOR v_done IN SELECT o.operation_id, o.next_last_done AS was, o.next_last_done
+  FOR v_done IN SELECT o.id, o.operation_id, o.acted_at, o.undone_at, o.next_last_done AS was, o.next_last_done
         || CASE WHEN o.done_by_id = p_user_id THEN '{"by": "Former member"}'::jsonb ELSE '{}'::jsonb END
         || CASE WHEN o.actor_id = p_user_id AND o.next_last_done ? 'markedBy' THEN '{"markedBy": "Former member"}'::jsonb ELSE '{}'::jsonb END
         || CASE WHEN o.assignee_id = p_user_id AND o.next_last_done ? 'covering' THEN '{"covering": "Former member"}'::jsonb ELSE '{}'::jsonb END AS becomes
@@ -424,11 +426,18 @@ BEGIN
         AND p_user_id IN (o.done_by_id, o.actor_id, o.assignee_id)
       ORDER BY o.acted_at, o.id LOOP
     CONTINUE WHEN v_done.becomes = v_done.was;
-    UPDATE public.operation_occurrences SET
-        prev_last_done = CASE WHEN prev_last_done = v_done.was THEN v_done.becomes ELSE prev_last_done END,
-        next_last_done = CASE WHEN next_last_done = v_done.was THEN v_done.becomes ELSE next_last_done END
-      WHERE operation_id = v_done.operation_id AND v_done.was IN (prev_last_done, next_last_done);
-    UPDATE public.commune_operations SET last_done = v_done.becomes WHERE id = v_done.operation_id AND last_done = v_done.was;
+    UPDATE public.operation_occurrences SET next_last_done = v_done.becomes WHERE id = v_done.id;
+    UPDATE public.operation_occurrences l SET
+        prev_last_done = CASE WHEN l.prev_last_done = v_done.was THEN v_done.becomes ELSE l.prev_last_done END,
+        next_last_done = CASE WHEN l.action <> 'completed' AND l.next_last_done = v_done.was THEN v_done.becomes ELSE l.next_last_done END
+      WHERE l.operation_id = v_done.operation_id AND l.acted_at > v_done.acted_at
+        AND (v_done.undone_at IS NULL OR v_done.undone_at > l.acted_at)
+        AND NOT EXISTS (SELECT 1 FROM public.operation_occurrences k WHERE k.operation_id = l.operation_id AND k.action = 'completed'
+          AND k.acted_at > v_done.acted_at AND k.acted_at < l.acted_at AND (k.undone_at IS NULL OR k.undone_at > l.acted_at));
+    UPDATE public.commune_operations c SET last_done = v_done.becomes
+      WHERE c.id = v_done.operation_id AND c.last_done = v_done.was AND v_done.undone_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM public.operation_occurrences k WHERE k.operation_id = c.id AND k.action = 'completed'
+          AND k.acted_at > v_done.acted_at AND k.undone_at IS NULL);
   END LOOP;
   PERFORM set_config('commune.occurrence_event', 'off', true);
   IF v_names IS NULL THEN RETURN; END IF;

@@ -162,6 +162,16 @@ BEGIN
   PERFORM pg_temp.act_as(p.twin);
   r := public.record_operation_occurrence((r ->> 'id')::uuid, 'skipped', v_day + 7, v_day, gen_random_uuid());
   INSERT INTO made VALUES ('compost skipped', (r ->> 'id')::uuid);
+  -- A chore nobody has: Maya does it and undoes it, then the namesake does it the same day. Both entries read alike.
+  PERFORM pg_temp.act_as(p.maya);
+  r := public.create_operation(v_twins, 'task', 'chore', 'Shelf', v_day, NULL, true, NULL, NULL, 'none', '', gen_random_uuid());
+  INSERT INTO made VALUES ('shelf', (r ->> 'id')::uuid);
+  r := public.record_operation_occurrence((r ->> 'id')::uuid, 'completed', v_day, v_day, gen_random_uuid());
+  INSERT INTO made VALUES ('shelf by maya', (r ->> 'id')::uuid);
+  PERFORM public.undo_operation_occurrence((r ->> 'id')::uuid);
+  PERFORM pg_temp.act_as(p.twin);
+  r := public.record_operation_occurrence((SELECT id FROM made WHERE what = 'shelf'), 'completed', v_day, v_day, gen_random_uuid());
+  INSERT INTO made VALUES ('shelf by twin', (r ->> 'id')::uuid);
 
   -- A payment to her there that no longer fits: she recorded part of it herself.
   r := public.create_expense_command(v_twins, 'Milk', 2000, jsonb_build_array(jsonb_build_object('user_id', p.maya, 'amount_minor', 1000),
@@ -290,6 +300,10 @@ BEGIN
     'what she did herself loses her name there too');
   PERFORM pg_temp.check_that((SELECT last_done ->> 'by' = 'Former member' AND last_done ->> 'covering' = 'Maya (Lee)' FROM public.commune_operations WHERE id = (SELECT id FROM made WHERE what = 'compost')),
     'and what she did for her namesake keeps only the namesake''s');
+  PERFORM pg_temp.check_that((SELECT count(*) = 2 AND bool_and(o.next_last_done ->> 'by' = CASE WHEN m.what = 'shelf by maya' THEN 'Former member' ELSE 'Maya (Lee)' END)
+      FROM public.operation_occurrences o JOIN made m ON m.id = o.id WHERE m.what LIKE 'shelf by %')
+    AND (SELECT last_done ->> 'by' = 'Maya (Lee)' FROM public.commune_operations WHERE id = (SELECT id FROM made WHERE what = 'shelf')),
+    'the namesake keeps the credit for the same chore done the same day');
   PERFORM pg_temp.act_as(p.twin);
   PERFORM public.undo_operation_occurrence((SELECT id FROM made WHERE what = 'compost skipped'));
 

@@ -43,6 +43,9 @@ describe("what deleting an account does to each commune", () => {
     expect(unpaidTotals([owing(null)], "me")).toEqual({ GBP: 2000 });
     expect(unpaidTotals([owing(500), owing(null)], "me")).toEqual({ GBP: 3500 });
     expect(unpaidTotals([owing(2000)], "me")).toEqual({ GBP: 0 });
+    expect(unpaidTotals([owing(500), owing(null)], "me", true)).toEqual({ GBP: 1500 });
+    expect(unsettledLine("£15", "", "£15")).toMatch(/^You still owe £15\. It can be paid once a payment you’ve already sent is confirmed\. Deleting/);
+    expect(unsettledLine("£35", "£12", "£15")).toMatch(/^You still owe £35 and are owed £12\. £15 of what you owe can be paid once/);
     expect(unpaidTotals([owing(null, { voidedAt: "2026-10-01" }), owing(null, { paidByUserId: "me" })], "me")).toEqual({});
   });
 
