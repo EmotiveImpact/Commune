@@ -199,6 +199,9 @@ is not built. An operator cannot invite anybody until someone in
 INSERT INTO commune_private.approvers (user_id) SELECT id::text FROM neon_auth."user" WHERE email = '<address>';
 ```
 
+With 0062 this changes: `approvers` becomes a view of the admin team, and the
+first person is added as its owner, as described there.
+
 Release it after 0054 and with the web app and email worker from the same code.
 Depends on 0053. Tests: `tests/operators.sql` and, for the emails and files,
 `tests/operators.mjs` in `apps/reminder-worker`.
@@ -262,10 +265,31 @@ person on the team becomes its owner. Papers sent to show who they are, and
 uploads never used, are listed in `commune_private.home_files_to_erase`, and
 the worker erases the bytes on its next sweep. Bills are kept. Stripe keeps its
 own record of the customer, which is deleted there by hand. A later migration
-that keeps something about a person restates the function from here.
+that keeps something about a person restates the function from the latest one that did (now 0062).
+
+Commune's own team, **0062**: who is on it (`commune_private.admin_team`), what
+each role may read and do (`admin_actor`, called first by every `admin_*`
+function), the shared list of work, the areas chosen for Local, and a log that
+nothing can edit or delete. `commune_private.approvers` becomes a view of the
+owners and landlord checkers; anybody already in it is carried over.
+`decide_operator` is stated again so that a decision is logged. Towns and postcode districts are
+read from the addresses people typed and kept in `commune_places`; a place with
+fewer than five communes is counted and never named. No function returns a bill,
+balance, chore, note or address. Signed-in people outside the team get nothing,
+and the team starts empty, so **the first owner is added by hand**:
+
+```sql
+INSERT INTO commune_private.admin_team (user_id, role) SELECT id::text, 'owner' FROM neon_auth."user" WHERE email = '<address>';
+```
+
+Release it after 0061. Nothing else depends on it, and the web and phone apps
+don't change. It restates `delete_my_account` from 0061: somebody on the team
+who deletes their account leaves it, and the log keeps what they did without a
+name, because it holds ids and looks names up when it is read. If they were the
+only owner there is none until one is added by hand. Test: `tests/admin.sql`; over HTTP, `apps/local-api/tests/admin.mjs`.
 
 **What is live.** The hosted database (Neon project `commune`) has
-**0001 to 0051 and 0056**, and none of 0052 to 0055 or 0057 to 0061: 0001 to 0043 since it was made in December 2026,
+**0001 to 0051 and 0056**, and none of 0052 to 0055 or 0057 to 0062: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The

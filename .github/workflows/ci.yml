@@ -52,6 +52,13 @@ jobs:
         run: pnpm --filter @commune/web test
       - name: Build
         run: pnpm --filter @commune/web run build
+      # The admin app keeps its own lockfile, outside the workspace.
+      - name: Admin app
+        working-directory: apps/admin
+        run: |
+          pnpm install --ignore-workspace --frozen-lockfile
+          pnpm test
+          pnpm run build
 
   database:
     name: Database, local API and worker

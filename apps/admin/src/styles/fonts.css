@@ -1,0 +1,4 @@
+/* The web app's own font files, so the two never drift apart. */
+@font-face { font-family: "Inter"; font-weight: 400 800; font-display: swap; src: url("../../../web/src/styles/fonts/inter-latin.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 400 700; font-display: swap; src: url("../../../web/src/styles/fonts/dm-sans-latin.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans Wordmark"; font-weight: 600; font-display: block; src: url("../../../web/src/styles/fonts/dm-sans-wordmark.woff2") format("woff2"); }

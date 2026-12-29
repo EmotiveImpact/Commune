@@ -1,0 +1,29 @@
+{
+  "name": "@commune/admin",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:sample": "tsc --noEmit && VITE_ADMIN_SAMPLE=1 vite build --outDir dist-sample",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@neondatabase/neon-js": "0.7.0-beta",
+    "maplibre-gl": "6.23.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "wouter": "3.9.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vitest": "5.0.2"
+  },
+  "description": "Commune's own admin app: the team's roles, totals, map, trends and work. See README.md."
+}

@@ -1,4 +1,4 @@
--- Deleting an account (0056, and 0061 for landlords). Run only in an empty disposable local DB built
+-- Deleting an account (0056, 0061 for landlords and 0062 for Commune's own team). Run only in an empty disposable local DB built
 -- from infra/neon/tests/local_auth_stub.sql and every migration. The sign-in
 -- tables are given Managed Auth's shape first. Everything is rolled back.
 --
@@ -229,7 +229,25 @@ BEGIN
   INSERT INTO commune_private.phones (token, user_id, platform, kinds) VALUES ('ExponentPushToken[mayamayamaya]', p.maya, 'ios', '{home}'), ('ExponentPushToken[theotheotheo]', p.theo, 'ios', '{home}');
   INSERT INTO commune_private.phone_alerts (token, title, body, opens, queued_by) VALUES ('ExponentPushToken[mayamayamaya]', 'a', 'b', '/', p.theo), ('ExponentPushToken[theotheotheo]', 'a', 'b', '/', p.maya);
   INSERT INTO commune_private.plan_notices (user_id, kind, due_at) VALUES (p.maya, 'trial_ending', now());
-  INSERT INTO commune_private.approvers (user_id) VALUES (p.maya);
+
+  -- Commune's own team: she owns the admin with Theo, and is in its log both ways.
+  INSERT INTO commune_private.admin_team (user_id, role) VALUES (p.maya, 'owner'), (p.theo, 'owner');
+  INSERT INTO commune_private.admin_invites (email, role, status, invited_by) VALUES ('maya@delete.test', 'owner', 'accepted', p.theo) RETURNING id INTO v_id;
+  PERFORM commune_private.admin_note(p.theo, 'invited', 'invite:' || v_id, 'owner');
+  PERFORM pg_temp.act_as(p.theo);
+  PERFORM public.admin_person(p.maya);
+  PERFORM public.admin_person(v_cal);
+  INSERT INTO commune_private.admin_work (kind, subject, title, detail, state, holder) VALUES ('person', p.maya, '30 invitations in a day', 'Maya (Lee). 0 accepted.', 'doing', p.theo) RETURNING id INTO v_id;
+  PERFORM public.note_admin_work(v_id, 'Rang maya@delete.test');
+  PERFORM public.change_admin(p.maya, 'owner');
+  PERFORM pg_temp.act_as(p.maya);
+  PERFORM public.invite_admin('helper@delete.test', 'support');
+  PERFORM public.set_local_area('LS6', 'next', '');
+  v_id := public.add_admin_work('Ring the bank', '', NULL, p.maya, gen_random_uuid());
+  PERFORM public.note_admin_work(v_id, 'They open at nine');
+  INSERT INTO made VALUES ('bank', v_id);
+  v_id := public.add_admin_work('Order cards', '', NULL, p.maya, gen_random_uuid());
+  PERFORM public.move_admin_work(v_id, 'done', p.maya, 1);
 
   -- Oak pays for a home where Theo is, and has never had a bill. Ash has.
   INSERT INTO commune_private.home_files (kind, content_type, size_bytes, uploaded_by, stored_at, used_at) VALUES ('document', 'application/pdf', 9, v_cal, now(), now()) RETURNING id INTO v_file;
@@ -247,6 +265,8 @@ BEGIN
   INSERT INTO commune_private.operator_staff (operator_id, user_id, role) VALUES (v_ash, v_dee, 'owner');
   INSERT INTO commune_private.operator_bills (operator_id, month, homes, lines, total_minor) VALUES (v_ash, date_trunc('month', current_date)::date, 1, '[]', 100);
   INSERT INTO commune_private.operator_payers (operator_id, customer_id) VALUES (v_ash, 'cus_ash1');
+  INSERT INTO commune_private.admin_work (kind, subject, title) VALUES ('payment', v_oak::text, 'Cal Reed Homes''s payment failed');
+  PERFORM commune_private.admin_note(p.theo, 'approved', 'landlord:' || v_oak, NULL);
   INSERT INTO made VALUES ('oak', v_oak), ('ash', v_ash), ('cal passport', v_file);
 END;
 $$;
@@ -406,6 +426,25 @@ BEGIN
 END;
 $$;
 
+-- Commune's own team, after her.
+DO $$
+DECLARE p people%ROWTYPE; r jsonb;
+BEGIN
+  SELECT * INTO p FROM people;
+  PERFORM pg_temp.check_that((SELECT array_agg(user_id) FROM commune_private.admin_team) = ARRAY[p.theo], 'she is off the team');
+  PERFORM pg_temp.act_as(p.maya);
+  PERFORM pg_temp.check_that(public.admin_me() IS NULL, 'and the token she still has opens nothing');
+  PERFORM pg_temp.act_as(p.theo);
+  PERFORM pg_temp.check_that((SELECT array_agg(i.email || ' ' || i.status) FROM commune_private.admin_invites i) = ARRAY['helper@delete.test withdrawn'], 'her invitation went, and the one she sent is taken back');
+  PERFORM pg_temp.check_that((SELECT holder IS NULL AND state = 'new' FROM commune_private.admin_work WHERE id = (SELECT id FROM made WHERE what = 'bank')), 'her work goes back to nobody');
+  PERFORM pg_temp.check_that(NOT EXISTS (SELECT 1 FROM commune_private.admin_work WHERE kind = 'person'), 'work about her went');
+  r := public.admin_people() -> 'log';
+  PERFORM pg_temp.check_that((SELECT string_agg((l ->> 'by') || ' ' || (l ->> 'action') || ' ' || (l ->> 'subject'), ', ' ORDER BY n DESC) FROM jsonb_array_elements(r) WITH ORDINALITY x (l, n))
+    = 'Theo Marsh invited Former member, Theo Marsh opened_person Former member, Theo Marsh opened_person Cal Reed, Theo Marsh changed_role Former member, Former member invited helper@delete.test, '
+      || 'Former member local_next LS6, Theo Marsh approved Cal Reed Homes', 'the log says it all without her name: ' || r::text);
+END;
+$$;
+
 -- Landlords who are the only one there.
 DO $$
 DECLARE p people%ROWTYPE; r jsonb; v_oak uuid; v_ash uuid; v_past uuid;
@@ -424,13 +463,16 @@ BEGIN
   PERFORM pg_temp.check_that((SELECT n.detail LIKE 'Cal Reed Homes pays until %' FROM public.notifications n WHERE n.recipient_user_id = p.theo AND n.commune_id = v_past AND n.notice_kind = 'home_ending'), 'and its people are told');
   PERFORM pg_temp.check_that(NOT EXISTS (SELECT 1 FROM commune_private.operator_payers WHERE operator_id = v_oak) AND NOT EXISTS (SELECT 1 FROM commune_private.operator_log WHERE operator_id = v_oak)
     AND EXISTS (SELECT 1 FROM commune_private.home_files_to_erase WHERE id = (SELECT id FROM made WHERE what = 'cal passport')), 'the card, the activity and the papers went');
+  PERFORM pg_temp.check_that((SELECT title = 'Former landlord''s payment failed' FROM commune_private.admin_work WHERE subject = v_oak::text)
+    AND NOT EXISTS (SELECT 1 FROM commune_private.admin_log l WHERE commune_private.admin_named(l.subject) LIKE '%Cal Reed%'), 'nor does Commune''s own team have the name');
   PERFORM pg_temp.act_as('77777777-7777-4777-8777-777777777777');
   PERFORM public.delete_my_account();
   PERFORM pg_temp.check_that((SELECT o.status = 'closed' AND o.name = 'Dee Shaw Lettings' AND o.company_number = '07654321' AND b.status = 'open' AND b.total_minor = 100
     FROM commune_private.operators o JOIN commune_private.operator_bills b ON b.operator_id = o.id JOIN commune_private.operator_payers y ON y.operator_id = o.id WHERE o.id = v_ash),
     'a bill stays, with who it was made out to and what its payment is matched by');
   PERFORM pg_temp.check_that(NOT has_function_privilege('authenticated', 'commune_private.erase_from_operators(text, text)', 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', 'commune_private.home_file_erased(uuid)', 'EXECUTE'), 'nobody can run the parts by themselves');
+    AND NOT has_function_privilege('authenticated', 'commune_private.home_file_erased(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'commune_private.erase_from_admin(text, text)', 'EXECUTE'), 'nobody can run the parts by themselves');
 END;
 $$;
 
@@ -475,6 +517,8 @@ DECLARE
     'public.commune_announcements.author_id', 'public.commune_announcements.archived_by',
     'public.commune_invites.invited_by', 'public.commune_join_codes.created_by', 'public.commune_join_codes.revoked_by', 'public.commune_join_requests.decided_by',
     'public.reminders.sender_user_id', 'public.notifications.actor_user_id',
+    'commune_private.admin_team.added_by', 'commune_private.admin_invites.invited_by', 'commune_private.admin_log.user_id', 'commune_private.admin_log.subject',
+    'commune_private.admin_work.created_by', 'commune_private.admin_work.holder', 'commune_private.admin_work_notes.user_id', 'commune_private.local_areas.changed_by',
     'commune_private.operators.created_by', 'commune_private.operators.decided_by', 'commune_private.operator_staff_invites.invited_by',
     'commune_private.operator_log.actor', 'commune_private.home_tenancies.invited_by', 'commune_private.home_tenancies.answered_by',
     'commune_private.home_not_residents.marked_by', 'commune_private.home_files.uploaded_by', 'commune_private.home_repairs.sent_by',
@@ -490,7 +534,7 @@ DECLARE
     'commune_private.confirmed_phones.user_id', 'commune_private.confirmed_phones.phone', 'commune_private.confirmed_phones.confirmed_by',
     'commune_private.client_reports.user_id', 'commune_private.host_plans.user_id',
     'commune_private.invite_addressees.user_id', 'commune_private.store_events.app_user_id',
-    'commune_private.plan_notices.user_id', 'commune_private.approvers.user_id', 'commune_private.phones.user_id', 'commune_private.phone_alerts.queued_by',
+    'commune_private.plan_notices.user_id', 'commune_private.admin_team.user_id', 'commune_private.admin_invites.email', 'commune_private.phones.user_id', 'commune_private.phone_alerts.queued_by',
     'commune_private.operator_staff.user_id', 'commune_private.operator_staff_invites.email', 'commune_private.operator_commands.actor',
     'commune_private.operator_emails.email', 'commune_private.operator_emails.user_id', 'commune_private.operator_emails.queued_by',
     'commune_private.home_tenancies.email', 'commune_private.home_not_residents.user_id',
