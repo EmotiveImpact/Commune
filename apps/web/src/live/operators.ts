@@ -86,8 +86,9 @@ export type OperatorBilling = {
   bills: { id: string; month: string; homes: number; totalMinor: number; state: "paid" | "failed" | "taking"; url: string | null }[];
 };
 
-// Commands that queue an email, sent as soon as the command is saved.
-const EMAILS = new Set(["start_operator", "decide_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit"]);
+// Commands that queue an email or a phone alert, sent as soon as the command is saved.
+const EMAILS = new Set(["start_operator", "decide_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit",
+  "answer_home_repair", "change_home_visit", "answer_home_visit", "send_home_notice"]);
 
 export async function callOperator<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   if (import.meta.env.PROD) {

@@ -1184,7 +1184,7 @@ const OPERATOR_FUNCTIONS = new Set([
   "answer_home_invite", "my_home", "set_lives_here", "leave_landlord", "landlord_of_link",
   "new_home_file", "send_home_repair", "change_home_repair", "answer_home_repair", "ask_home_visit",
   "change_home_visit", "answer_home_visit", "send_home_notice", "add_home_certificate", "save_home_pack",
-  "operator_work", "my_home_work", "operator_billing",
+  "operator_work", "my_home_work", "operator_billing", "keep_phone", "forget_phone",
 ]);
 route("POST", /^\/api\/operators\/call\/([a-z_]+)$/, async (req, res, match) => {
   const name = match[1];

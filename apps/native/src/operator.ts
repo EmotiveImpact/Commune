@@ -67,6 +67,8 @@ export function useLandlordAccount(): { name: string | null; landlord: boolean |
 }
 
 let openedFor = "";
+/** A tapped alert has already brought them to their homes. */
+export function landlordOpened(person: string): void { openedFor = person; }
 /** A landlord with no commune of their own starts on their homes, once each time the app opens. The menu's way back stays open to them. */
 export function useLandlordFirst(): void {
   const router = useRouter();

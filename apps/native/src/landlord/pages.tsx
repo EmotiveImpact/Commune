@@ -19,6 +19,7 @@ import { Body, Pad } from "../ui/chrome";
 import { useConfirm } from "../ui/confirm";
 import { Avatar, Button, Cal, ErrorText, Mark, Panel, Row, Section, State, T, TextLink } from "../ui/kit";
 import { haptic, PressScale, Still } from "../ui/motion";
+import { AlertsOffer } from "../ui/phoneAlerts";
 import { StepDots, useStepCard, useSteps } from "../ui/parts";
 import { Text, TextInput } from "../ui/text";
 import { radius, useTheme } from "../ui/theme";
@@ -63,6 +64,7 @@ export function LandlordHome() {
         {others.length ? <Still index={1}><Section title="Also needs you" count={others.length}><Panel>{others.slice(0, 5).map((need, index) => <Row key={need.key} first={index === 0} title={need.title}
           meta={need.tone === "late" ? <State text={need.detail} tone="late" /> : label(need.detail)}
           right={<Button size="sm" variant="secondary" label={need.button} accessibilityLabel={`${need.button}: ${need.title}, ${need.detail}`} onPress={() => openNeed(router, need)} />} />)}</Panel></Section></Still> : null}
+        {yes && account.me.role !== "billing" ? <AlertsOffer kind="landlord" /> : null}
         {homes.length ? <Still index={2}><Section title="Your buildings"><Panel>{buildings(homes).map((building, index) => {
           const inside = homes.filter((home) => home.building === building);
           return <Row key={building} first={index === 0} left={<Mark icon={Building2} />} title={building} meta={label(`${inGroup(inside, "on")} of ${inside.length} said yes`)} right={<Chevron />}

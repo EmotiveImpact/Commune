@@ -462,7 +462,7 @@ export function neonCall(config: NeonConfig): Call {
     // ---- The landlord who pays for a commune (migrations 0057 and 0058) ----
     if (method === "POST" && (m = at(/^\/operators\/call\/([a-z_]+)$/))) {
       const value = await rpc(m[1], body);
-      // Its email, sent as soon as it is saved. The sender's own timer sends any that this misses.
+      // Its email and phone alerts, sent as soon as it is saved. The sender's own timer sends any that this misses.
       if (OPERATOR_EMAILS.has(m[1])) void email("/dispatch-operator", {}, false);
       return { value };
     }
@@ -523,8 +523,9 @@ export function neonCall(config: NeonConfig): Call {
   };
 }
 
-/** The landlord commands that leave an email to send. */
-const OPERATOR_EMAILS = new Set(["start_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit"]);
+/** The landlord commands that leave an email or a phone alert to send. */
+const OPERATOR_EMAILS = new Set(["start_operator", "invite_operator_staff", "add_operator_homes", "invite_to_homes", "move_operator_home", "send_home_repair", "ask_home_visit",
+  "answer_home_repair", "change_home_visit", "answer_home_visit", "send_home_notice"]);
 
 /** The Data API address that sits beside a Neon Auth address, as Neon lays them out. */
 export function dataUrlFromAuth(authUrl: string): string | null {

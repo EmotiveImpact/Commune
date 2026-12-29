@@ -7,6 +7,7 @@ import { type FileStore, fileId, homeFile } from "./homeFiles.ts";
 import { formatMoney } from "./money.ts";
 import { billingConfig, operatorBilling, runOperatorBilling, stripeWebhook } from "./operatorBilling.ts";
 import { sendOperatorEmails } from "./operatorEmails.ts";
+import { sendPhoneAlerts } from "./phoneAlerts.ts";
 import { sendPlanNotices } from "./planNotices.ts";
 import { type UnsubscribeConfig, unsubscribeConfig, unsubscribePage, unsubscribeRecipient, unsubscribeUrl } from "./unsubscribe.ts";
 import { revenueCatWebhook } from "./storeWebhook.ts";
@@ -430,7 +431,7 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     }
   }
 
-  // Sends the operator emails this person's own action has just queued. It
+  // Sends the operator emails and phone alerts this person's own action has just queued. It
   // says nothing about who they went to, or whether any did.
   async function dispatchOperator(request: Request, config: MailConfig): Promise<Response> {
     const headers = dispatchCors(request, config.appUrl);
@@ -439,8 +440,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
     const sender = await verifiedSender(request);
     if (!sender) return new Response("Unauthorized", { status: 401, headers });
-    const { waiting } = await sendOperatorEmails(pool, config, sender);
-    if (waiting !== 0) retryDue = true;
+    const [emails, alerts] = await Promise.all([sendOperatorEmails(pool, config, sender), sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN, sender)]);
+    if (emails.waiting !== 0 || alerts.waiting !== 0) retryDue = true;
     return Response.json({ accepted: true }, { headers });
   }
 
@@ -527,6 +528,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
     const bills = await runOperatorBilling(pool, billingConfig(env));
     // Between operators and the homes they pay for (0057). None until there are any.
     const operators = await sendOperatorEmails(pool, config);
+    // The same news on a phone (0060). None until a phone app with alerts is out.
+    const alerts = await sendPhoneAlerts(pool, env.EXPO_ACCESS_TOKEN);
     // Addresses and message bodies are kept only while a send may need them.
     // Tidying up never holds up the emails themselves.
     const pruned = await pool.query<{ pruned: unknown }>("SELECT commune_private.prune_delivery_records() AS pruned")
@@ -541,8 +544,8 @@ export function createWorker(pool: Pool, env: WorkerEnv, files: FileStore | null
       WHERE status IN ('pending', 'failed', 'sending') AND attempts < 5
         AND created_at > now() - interval '23 hours'
     `).then((result) => result.rows[0]?.waiting ?? 0, () => null);
-    const left = [waiting, plans.waiting, bills.waiting, operators.waiting];
-    return { processed: processed + plans.processed + bills.processed + operators.processed, pruned,
+    const left = [waiting, plans.waiting, bills.waiting, operators.waiting, alerts.waiting];
+    return { processed: processed + plans.processed + bills.processed + operators.processed + alerts.processed, pruned,
       waiting: left.some((count) => count === null) ? null : left.reduce<number>((sum, count) => sum + (count ?? 0), 0) };
   }
 

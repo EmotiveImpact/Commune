@@ -12,6 +12,7 @@ import { useConfirm } from "../src/ui/confirm";
 import { useHomeFile } from "../src/ui/homeFile";
 import { HomeInviteCard } from "../src/ui/homeInvite";
 import { Avatar, Button, Empty, ErrorText, Mark, Panel, Row, Section, State, T, TextLink, tap } from "../src/ui/kit";
+import { AlertsOffer } from "../src/ui/phoneAlerts";
 import { useTheme } from "../src/ui/theme";
 import { useToast } from "../src/ui/toast";
 
@@ -98,6 +99,7 @@ function TheHome({ communeId }: { communeId: string }) {
       <T kind="body" muted>{placeOf(home)}. They see who lives here and what you send them. Your bills, chores and notes stay between you.</T>
     </Panel>
     {error || problem ? <ErrorText>{error || problem}</ErrorText> : null}
+    <AlertsOffer kind="home" />
 
     {work.visits.length ? <Section title="Visits"><Panel>{work.visits.map((visit, index) => {
       const answer = visitState(visit, today);
