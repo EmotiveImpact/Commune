@@ -1,4 +1,6 @@
-import { ApiError, type Call } from "./apiError";
+import type { Call } from "./apiError";
+import { dataAddress, keepFile } from "./homeFiles";
+import type { MyInvites } from "./operators";
 import type { Tone } from "./derive";
 import { addDays, daysBetween, longDate, shortDate } from "./format";
 
@@ -21,6 +23,8 @@ export type MyHome = {
 export type HomeRepair = {
   id: string; title: string; detail: string; urgent: boolean; fileId: string | null; sentAt: string; sentBy: string;
   status: "new" | "booked" | "fixed"; bookedOn: string | null; bookedFrom: number | null; reply: string | null; fixedOn: string | null; version: number;
+  /** Who the landlord has sent it to, while their link works. */
+  passedTo: string | null;
 };
 export type HomeVisit = {
   id: string; why: string; on: string; from: number; status: "asked" | "yes" | "other"; otherOn: string | null; otherFrom: number | null; version: number;
@@ -41,7 +45,8 @@ export type HomeAnswer = {
 export type RepairReport = { title: string; detail: string; urgent: boolean; fileId: string | null; requestId: string };
 
 export interface Homes {
-  invites(): Promise<HomeInvite[]>;
+  /** Homes and landlords' teams this person is invited to, and whether they are a landlord. */
+  invites(): Promise<MyInvites>;
   answer(input: HomeAnswer): Promise<{ communeId?: string }>;
   home(communeId: string): Promise<MyHome | null>;
   work(communeId: string): Promise<MyHomeWork | null>;
@@ -60,15 +65,12 @@ export interface Homes {
   file(id: string): Promise<string>;
 }
 
-/** The most a photo or file may weigh (0058). */
-export const MAX_FILE = 8 * 1024 * 1024;
-
 /** Every one of them as a named database function, sent through `call`. */
 export function homesThrough(call: Call): Homes {
   const run = async <T>(name: string, args: Record<string, unknown> = {}) =>
     (await call<{ value: T }>(`/operators/call/${name}`, { method: "POST", body: JSON.stringify(args) })).value;
   return {
-    async invites() { return (await run<{ homes: HomeInvite[] }>("my_home_invites")).homes; },
+    invites: () => run("my_home_invites"),
     answer: (input) => run("answer_home_invite", {
       p_invite_id: input.inviteId, p_accept: input.accept, p_commune_id: input.communeId, p_name: input.name, p_elsewhere: input.elsewhere, p_request_id: input.requestId,
     }),
@@ -84,24 +86,9 @@ export function homesThrough(call: Call): Homes {
       await run("answer_home_visit", { p_visit_id: visit.id, p_on: other?.on ?? null, p_from: other?.from ?? null, p_expected_version: visit.version });
     },
     landlordOf: (token) => run("landlord_of_link", { p_token: token }),
-    async keepPhoto(base64) {
-      const bytes = Uint8Array.from(globalThis.atob(base64), (char) => char.charCodeAt(0));
-      if (bytes.length > MAX_FILE) throw new ApiError("That photo is over 8 MB. Choose a smaller one.", 400);
-      const id = await run<string>("new_home_file", { p_kind: "repair", p_content_type: "image/jpeg", p_size_bytes: bytes.length });
-      await call(`/files/${id}`, { method: "PUT", body: bytes, headers: { "Content-Type": "image/jpeg" } });
-      return id;
-    },
+    keepPhoto: (base64) => keepFile(call, "repair", { base64, type: "image/jpeg" }),
     async file(id) { return dataAddress(await call<Blob>(`/files/${id}`)); },
   };
-}
-
-function dataAddress(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new ApiError("That file couldn’t be opened. Try again.", 0));
-    reader.readAsDataURL(blob);
-  });
 }
 
 // Words ----------------------------------------------------------------------------------

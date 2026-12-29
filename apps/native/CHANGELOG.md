@@ -7,13 +7,49 @@ fixed are in the register, [infra/neon/BUGS-AND-FIXES.md](../../infra/neon/BUGS-
 TestFlight builds come from `.github/workflows/ios-testflight.yml`: a push that changes `apps/native` with
 `[testflight]` in the commit message. Each build needs the owner's yes.
 
-## Not in a build yet
+## Next build, not sent yet
 
 - **Your home**, only for a commune whose landlord pays for it: the invitation and what the landlord can and can't see,
   repairs with a photo, visits, notices, certificates, the home pack, who lives there, and stopping it. Every other
   commune's app stays as it was. It needs migrations 0057 and 0058, and the email sender's file store for photos.
 - "Use a password instead" no longer makes an unwanted commune for someone the phone still has signed in.
 - Adds `expo-image-manipulator` and `expo-sharing`, so it needs a new TestFlight build.
+- **The landlord's side of the app**: homes, repairs, visits, notices, certificates, home packs, billing and the team, for
+  a landlord or letting agent. Reached from sign-in, Home or the menu. A repair can be passed to somebody outside Commune
+  with a link. It needs migrations 0057 to 0061.
+- **Alerts on the phone** for an urgent repair, a visit answer, a notice or a repair's answer. Left out of builds until
+  Push Notifications is on for the app at Apple (README, "Alerts on the phone").
+- **A record that couldn't be sent tries again by itself**, after 5 seconds, then 15, a minute and every five minutes,
+  and when the app comes back into view. In build 56 it could sit on "Sending…" after Commune's server had trouble.
+- **A record Commune turned down is kept until its owner has seen why.** With the app lock on, the note could come and go
+  behind the lock.
+- **Two people sharing a phone** no longer see each other's receipt photos on a bill they share. Each gets their own back
+  when they sign in again, and so does a request to join a commune.
+- **Going to a sample build and back** keeps a bill that was still waiting to send. It is put aside, and used to be cleared.
+- Tests 318.
+
+## Build 56, 28 December
+
+The first build on real accounts, sent on the owner's yes of 28 December. Before it went, the app's own client ran a
+whole commune on the live service with three throwaway accounts: sign-up by emailed code, joining by code, bills,
+"I've paid" and its answers, chores, notes, a nudge and an invitation by email. All 38 steps passed and the accounts were
+deleted. The screens themselves were checked on a private copy of the live set-up, not on an iPhone.
+
+- **Real accounts and the live database.** Signing up emails a six-digit code, and what you record is saved for everyone
+  in the commune. Your own name is saved to your account, so everyone sees a change to it.
+- **A phone that had the sample build starts clean.** The sample's bills, photo and covers are cleared the first time;
+  light or dark, the lock and the Hub's layout are kept. A second person signing in on the same phone doesn't get the
+  first one's photo or covers.
+- **Coming back to the app shows what changed** while you were away, without pulling down.
+- **Records saved with no signal** are only sent by the account that made them, are kept if the sign-in has ended or the
+  server is having trouble, and say so if the server turns one down. Before, that went unmentioned.
+- **Plans are closed** until the App Store products exist: no plan steps when setting up, and nothing to buy.
+- **Opening Commune again** after putting it back on the phone, or after stopping halfway through signing up, goes
+  straight in. A sign-in that has ended opens on "Welcome back".
+- You name your own commune; the sample's "14 Park Street" is no longer filled in for you.
+- Terms and Privacy Policy under the sign-up button open, and Privacy in Settings no longer opens a missing page.
+- With Reduce Motion on, the story when Commune first opens raced through its slides without stopping. Fixed.
+- Tests 279.
 
 ## Build 55, 22 December
 

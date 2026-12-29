@@ -7,7 +7,7 @@ import { parseCommunePlan, pausedNotice } from "../src/lib/plans";
 
 const today = "2026-12-28";
 const repair = (over: Partial<HomeRepair> = {}): HomeRepair => ({
-  id: "r1", title: "Tap drips", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3, ...over,
+  id: "r1", title: "Tap drips", detail: "", urgent: false, fileId: null, sentAt: "2026-12-26T09:00:00Z", sentBy: "tom", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3, passedTo: null, ...over,
 });
 const visit = (over: Partial<HomeVisit> = {}): HomeVisit => ({ id: "v1", why: "Gas check", on: "2026-12-30", from: 9, status: "asked", otherOn: null, otherFrom: null, version: 2, ...over });
 const ways = { code: true, password: true, apple: false, google: false, number: false, whatsapp: false };
@@ -105,7 +105,7 @@ describe("the words", () => {
 describe("the sample build", () => {
   it("has no landlord anywhere unless it is made with one", async () => {
     const backend = demoBackend(() => today, false);
-    expect(await backend.homes.invites()).toEqual([]);
+    expect((await backend.homes.invites()).homes).toEqual([]);
     expect((await backend.communes()).map((commune) => commune.landlord)).toEqual([null, null, null]);
     expect(await backend.homes.home("demo-park")).toBeNull();
   });
@@ -113,10 +113,10 @@ describe("the sample build", () => {
     const backend = demoBackend(() => today, true);
     const [park] = await backend.communes();
     const before = await backend.snapshot(park);
-    const [invite] = await backend.homes.invites();
+    const { homes: [invite] } = await backend.homes.invites();
     await backend.homes.answer({ inviteId: invite.id, accept: true, communeId: park.id, name: null, elsewhere: ["demo-sam"], requestId: "q" });
     expect((await backend.communes()).map((commune) => commune.landlord)).toEqual([invite.operator, null, null]);
-    expect(await backend.homes.invites()).toEqual([]);
+    expect((await backend.homes.invites()).homes).toEqual([]);
     expect((await backend.communePlan(park.id)).paidBy?.name).toBe(invite.operator);
     expect((await backend.snapshot(park)).expenses).toEqual(before.expenses);
 

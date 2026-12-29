@@ -208,6 +208,8 @@ sender before that:
 
 - `RESEND_API_KEY` is a send-only key for `ourcommune.io`, made for this
   Worker and passed straight into `wrangler secret`.
+- `EXPO_ACCESS_TOKEN` is optional: phone alerts (migration 0060) go through
+  Expo without one, unless the Expo project is set to require it.
 - `RESEND_FROM` is `Commune <notify@ourcommune.io>`, for reminders, nudges,
   sign-in codes and new password links.
 - `RESEND_INVITES_FROM` is `Commune <invites@ourcommune.io>`, for invitations.

@@ -1,3 +1,5 @@
+import type { Alerts } from "./phoneAlerts";
+
 /** The shape of the choices kept on this phone, and how a saved copy is read back. */
 
 /** Where the Hub's Overview, Money, Chores and Notes tabs sit. */
@@ -41,6 +43,10 @@ export type Saved = {
   lockAfter: LockAfter;
   /** Whether Commune has offered Face ID once already, so it never asks twice. */
   lockOffered: boolean;
+  /** What this phone is alerted about, between a landlord and a home. */
+  alerts: Alerts;
+  /** Whether those alerts have been offered once already. */
+  alertsOffered: boolean;
   /** When "Remind me tonight" goes off. */
   remindHour: RemindHour;
   /** The name you chose in Edit profile, shown on this phone. Null keeps your account's name. */
@@ -51,11 +57,11 @@ export type Saved = {
   covers: Record<string, string>;
 };
 
-export const DEFAULT_SAVED: Saved = { hubTabsAt: "top", appearance: "match", faceId: false, lockAfter: 60, lockOffered: false, notify: DEFAULT_NOTIFY, remindHour: 19, displayName: null, photoUri: null, covers: {} };
+export const DEFAULT_SAVED: Saved = { hubTabsAt: "top", appearance: "match", faceId: false, lockAfter: 60, lockOffered: false, notify: DEFAULT_NOTIFY, alerts: { home: true, landlord: true }, alertsOffered: false, remindHour: 19, displayName: null, photoUri: null, covers: {} };
 
 /** Reads what was saved, keeping a default for anything missing or not understood. */
 export function readPrefs(raw: string | null): Saved {
-  const out: Saved = { ...DEFAULT_SAVED, notify: { ...DEFAULT_NOTIFY }, covers: {} };
+  const out: Saved = { ...DEFAULT_SAVED, notify: { ...DEFAULT_NOTIFY }, alerts: { ...DEFAULT_SAVED.alerts }, covers: {} };
   if (!raw) return out;
   let saved: Record<string, unknown>;
   try { saved = JSON.parse(raw) as Record<string, unknown>; } catch { return out; }
@@ -65,6 +71,13 @@ export function readPrefs(raw: string | null): Saved {
   if (typeof saved.faceId === "boolean") out.faceId = saved.faceId;
   if (LOCK_AFTER.some((choice) => choice.value === saved.lockAfter)) out.lockAfter = saved.lockAfter as LockAfter;
   if (typeof saved.lockOffered === "boolean") out.lockOffered = saved.lockOffered;
+  if (typeof saved.alertsOffered === "boolean") out.alertsOffered = saved.alertsOffered;
+  if (saved.alerts && typeof saved.alerts === "object") {
+    for (const kind of ["home", "landlord"] as const) {
+      const on = (saved.alerts as Record<string, unknown>)[kind];
+      if (typeof on === "boolean") out.alerts[kind] = on;
+    }
+  }
   if ((REMIND_HOURS as readonly unknown[]).includes(saved.remindHour)) out.remindHour = saved.remindHour as RemindHour;
   if (typeof saved.displayName === "string" && saved.displayName.trim()) out.displayName = saved.displayName.trim().slice(0, 48);
   if (typeof saved.photoUri === "string" && saved.photoUri) out.photoUri = saved.photoUri;

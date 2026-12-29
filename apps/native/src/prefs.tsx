@@ -1,6 +1,8 @@
+import type { AlertKind } from "./lib/phoneAlerts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Appearance as RNAppearance, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PERSONAL_PREFS } from "./lib/thisPhone";
 import { DEFAULT_SAVED, readPrefs, type Appearance, type HubTabsAt, type LockAfter, type NotifyKind, type RemindHour, type Saved } from "./lib/prefsStore";
 
 export type { Appearance, HubTabsAt, NotifyKind, RemindHour } from "./lib/prefsStore";
@@ -27,11 +29,15 @@ type Prefs = Saved & {
   setLockAfter(value: LockAfter): void;
   setLockOffered(): void;
   setNotify(kind: NotifyKind, on: boolean): void;
+  setAlert(kind: AlertKind, on: boolean): void;
+  setAlertsOffered(): void;
   setRemindHour(value: RemindHour): void;
   setDisplayName(value: string | null): void;
   setPhotoUri(value: string | null): void;
   /** Pass null to go back to the commune's own photo. */
   setCover(communeId: string, value: string | null): void;
+  /** Lets go of the name, photo, covers and first-day list of whoever used this phone before. */
+  forgetPerson(): void;
   firstDay: FirstDay | null;
   /** Starts the checklist, or changes it. Pass null to forget it. */
   setFirstDay(value: FirstDay | null): void;
@@ -41,9 +47,9 @@ const PREFS_STORE = "commune.prefs.v1";
 const FIRST_DAY_STORE = "commune.firstday.v1";
 const DEFAULTS: Saved = DEFAULT_SAVED;
 const noop = () => undefined;
-const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setLockAfter: noop, setLockOffered: noop, setNotify: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, firstDay: null, setFirstDay: noop });
+const Context = createContext<Prefs>({ ...DEFAULTS, loaded: false, setHubTabsAt: noop, setAppearance: noop, setFaceId: noop, setLockAfter: noop, setLockOffered: noop, setNotify: noop, setAlert: noop, setAlertsOffered: noop, setRemindHour: noop, setDisplayName: noop, setPhotoUri: noop, setCover: noop, forgetPerson: noop, firstDay: null, setFirstDay: noop });
 
-/** Choices kept on this phone only. They never reach the server. */
+/** Choices kept on this phone only. None reaches the server, except which alerts it should send here. */
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<Saved>(DEFAULTS);
   const [loaded, setLoaded] = useState(false);
@@ -86,6 +92,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setLockAfter: (lockAfter) => change({ lockAfter }),
     setLockOffered: () => change({ lockOffered: true }),
     setNotify: (kind, on) => change({ notify: { ...saved.notify, [kind]: on } }),
+    setAlert: (kind, on) => change({ alerts: { ...saved.alerts, [kind]: on } }),
+    setAlertsOffered: () => change({ alertsOffered: true }),
     setRemindHour: (remindHour) => change({ remindHour }),
     setDisplayName: (name) => change({ displayName: name && name.trim() ? name.trim().slice(0, 48) : null }),
     setPhotoUri: (photoUri) => change({ photoUri }),
@@ -94,6 +102,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       if (cover) covers[communeId] = cover; else delete covers[communeId];
       change({ covers });
     },
+    forgetPerson: () => { change(PERSONAL_PREFS); setFirstDay(null); },
   }), [saved, loaded, change, firstDay, setFirstDay]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

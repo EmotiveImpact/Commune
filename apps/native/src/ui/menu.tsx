@@ -5,14 +5,15 @@ import { Text } from "./text";
 import Animated, { interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter, type Href } from "expo-router";
+import { usePathname, useRouter, type Href } from "expo-router";
 import {
-  Check, CircleHelp, FileText, Files, KeyRound, LogOut, MessageCircle, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
+  Building2, Check, CircleHelp, FileText, Files, KeyRound, LogOut, MessageCircle, Plus, Repeat2, Settings, ShoppingBag, SquareCheck, UsersRound, X,
 } from "lucide-react-native";
 import { ownEmail } from "../lib/account";
 import { standing } from "../lib/derive";
 import { yourCommunes } from "../lib/format";
 import { useLandlord } from "../homes";
+import { useLandlordAccount } from "../operator";
 import { useApp } from "../state";
 import { haptic, springs, useCalm, PressScale } from "./motion";
 import { useConfirm } from "./confirm";
@@ -59,8 +60,9 @@ export function MenuShell({ children }: { children: ReactNode }) {
 
   // The menu pushes the screen left, flat, with no shrinking or rounding
   // (Edem, 7 Nov: clean animation, no morphs). Sheets leave the screen as it is.
+  // With Reduce Motion it fades where it stands, and moves aside once it can't be seen so taps reach the menu.
   const main = useAnimatedStyle(() => ({
-    transform: calm ? [] : [{ translateX: -travel * progress.value }],
+    transform: calm ? [{ translateX: progress.value === 1 ? -width : 0 }] : [{ translateX: -travel * progress.value }],
     opacity: calm ? interpolate(progress.value, [0, 1], [1, 0]) : 1,
   }));
   const dim = useAnimatedStyle(() => ({ opacity: progress.value * 0.35 }));
@@ -102,6 +104,9 @@ function MenuPanel() {
   const coverOf = useCovers();
   const signOut = useSignOut();
   const landlord = useLandlord();
+  // The landlord's side has the same menu, with its own row ticked and nothing about a commune.
+  const { name: business } = useLandlordAccount();
+  const lettings = usePathname().startsWith("/landlord");
   const go = (href: Href) => { close(); router.push(href); };
   async function askSignOut() {
     if (!(await confirm({ title: "Sign out of Commune on this phone?", message: "Your records stay in Commune. You’ll sign in again to see them.", yes: "Sign out", destructive: true }))) return;
@@ -138,11 +143,11 @@ function MenuPanel() {
     </View>
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 16, gap: 2 }}>
       {snapshots.map((snapshot) => {
-        const on = snapshot.commune.id === current?.commune.id;
+        const on = !lettings && snapshot.commune.id === current?.commune.id;
         const line = standing(snapshot, needs, waiting, recorded).line;
         return <PressScale scaleTo={0.985} key={snapshot.commune.id} accessibilityRole="button" accessibilityState={{ selected: on }}
           accessibilityLabel={`${snapshot.commune.name}. ${KIND_NAME[snapshot.commune.kind]}. ${line}.`}
-          onPress={() => { setCurrent(snapshot.commune.id); haptic.select(); close(); router.navigate("/hub"); toast(`Showing ${snapshot.commune.name}`); }}
+          onPress={() => { setCurrent(snapshot.commune.id); haptic.select(); close(); if (lettings) router.dismissTo("/hub"); else router.navigate("/hub"); toast(`Showing ${snapshot.commune.name}`); }}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, minHeight: 60, borderRadius: 14, backgroundColor: on || pressed ? c.frameRaised : "transparent" })}>
           <FadeImage source={coverOf(snapshot.commune)} placeholder={c.frameRaised} style={{ width: 44, height: 44, borderRadius: 11 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -159,8 +164,18 @@ function MenuPanel() {
         </View>
         <Text style={{ color: c.onFrame, fontSize: 14.5, fontWeight: "600" }}>New commune</Text>
       </PressScale>
+      {business ? <PressScale scaleTo={0.985} accessibilityRole="button" accessibilityState={{ selected: lettings }} accessibilityLabel={`${business}. The homes you look after.`}
+        onPress={() => { haptic.select(); close(); if (!lettings) router.push("/landlord"); }}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 8, minHeight: 60, borderRadius: 14, backgroundColor: lettings || pressed ? c.frameRaised : "transparent" })}>
+        <View style={{ width: 44, height: 44, borderRadius: 11, backgroundColor: c.frameRaised, alignItems: "center", justifyContent: "center" }}><Building2 size={19} color={c.onFrame} strokeWidth={1.7} /></View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ color: c.onFrame, fontSize: 14.5, lineHeight: 19, fontWeight: "600" }}>{business}</Text>
+          <Text numberOfLines={1} style={{ color: c.onFrame2, fontSize: 12.5, lineHeight: 17 }}>The homes you look after</Text>
+        </View>
+        {lettings ? <Check size={18} color={c.onFrame} /> : null}
+      </PressScale> : null}
 
-      {current ? <>
+      {current && !lettings ? <>
         <Divider />
         <Text style={{ color: c.onFrame2, fontSize: 13, fontWeight: "600", paddingHorizontal: 12, paddingBottom: 4 }} numberOfLines={1}>In {name}</Text>
         {row("tasks", SquareCheck, "Chores and tasks", () => go("/tasks"), ops ? `${ops} on the list` : "Nothing on the list")}
@@ -175,7 +190,7 @@ function MenuPanel() {
       </> : null}
 
       <Divider />
-      {current ? row("invite", UsersRound, "Invite people", () => go("/invite"), `To ${name}`) : null}
+      {current && !lettings ? row("invite", UsersRound, "Invite people", () => go("/invite"), `To ${name}`) : null}
       {row("settings", Settings, "Settings", () => go("/account"), "Layout, pay links and sign out")}
       {row("help", CircleHelp, "Help and feedback", () => go("/help"))}
       <View style={{ height: 18 }} />

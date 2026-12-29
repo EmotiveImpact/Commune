@@ -9,7 +9,7 @@ import {
 import { Actions, Btn, Choice, Field, FileButton, Form, KeptFile, Link2, Problem, Status, typed, useCommand, Window } from "./parts";
 
 export type Shown =
-  | { window: "home" | "invite" | "move" | "stop" | "repair" | "visit"; id: string }
+  | { window: "home" | "invite" | "move" | "stop" | "repair" | "pass" | "visit"; id: string }
   | { window: "visit-new"; id: string; why?: string; visitId?: string }
   | { window: "add" | "notice" | "person" }
   | { window: "bulk" | "pack" | "pack-seen"; building: string }
@@ -51,6 +51,10 @@ export function Windows({ shown, desk }: { shown: Shown; desk: Desk }) {
     case "repair": {
       const repair = work?.repairs.find((item) => item.id === shown.id);
       return repair ? <RepairWindow desk={desk} repair={repair} /> : gone;
+    }
+    case "pass": {
+      const repair = work?.repairs.find((item) => item.id === shown.id);
+      return repair ? <PassOn desk={desk} repair={repair} /> : gone;
     }
     case "visit": {
       const visit = work?.visits.find((item) => item.id === shown.id);
@@ -304,8 +308,10 @@ function RepairWindow({ desk, repair }: { desk: Desk; repair: OperatorWork["repa
       <p className="gap"><Status tag={repairTag(repair, today)} /></p>
       {repair.detail ? <p className="pre">{repair.detail}</p> : null}
       {repair.fileId ? <KeptFile id={repair.fileId} name={repair.title} photo /> : null}
-      {repair.status === "booked" ? <p className="gap">You said {longDay(repair.bookedOn!)}, {slot(repair.bookedFrom!)}.</p> : null}
+      {repair.status === "booked" ? <p className="gap">Booked for {longDay(repair.bookedOn!)}, {slot(repair.bookedFrom!)}.</p> : null}
       {repair.reply ? <div className="box"><p className="s">Your message</p><p>{repair.reply}</p></div> : null}
+      {mine ? <div className="box pass"><p className="g">{repair.job ? <>With <b>{repair.job.to}</b></> : "Sending someone who isn’t on Commune?"}</p>
+        <Btn onClick={() => show({ window: "pass", id: repair.id })}>{repair.job ? "Their link" : "Pass it on"}</Btn></div> : null}
       {!mine ? <Actions><Btn main onClick={() => show(null)}>Done</Btn></Actions> : (
         <Form submit={(form) => {
           const day = typed(form, "day");
@@ -324,6 +330,50 @@ function RepairWindow({ desk, repair }: { desk: Desk; repair: OperatorWork["repa
             <Cancel desk={desk} /><Btn main type="submit" disabled={command.busy}>{repair.status === "new" ? "Tell them" : "Change the date"}</Btn></Actions>
         </Form>
       )}
+    </Window>
+  );
+}
+
+/** Passing a repair to a plumber: a link that opens this one job, to send however they like. */
+function PassOn({ desk, repair }: { desk: Desk; repair: OperatorWork["repairs"][number] }) {
+  const { account: { homes, today }, show, save } = desk;
+  const command = useCommand();
+  const request = useRef(newRequestId());
+  const [copied, setCopied] = useState(false);
+  const reference = homes.find((home) => home.id === repair.homeId)?.reference ?? "";
+  const back = () => show({ window: "repair", id: repair.id });
+  const { job } = repair;
+  if (!job) return (
+    <Window title="Pass it on" close={back}>
+      <p className="s">They get a link to this repair and can say when they’re coming and when it’s fixed. No account needed.</p>
+      <Form submit={(form) => {
+        if (typed(form, "to").length < 2) return command.setProblem("Say who it’s for.");
+        void command.run(() => save("pass_home_repair", { p_repair_id: repair.id, p_to: typed(form, "to"), p_note: typed(form, "note") || null, p_request_id: request.current }));
+      }}>
+        <Field label="Who’s it for?" name="to" maxLength={60} placeholder="Dave’s Plumbing" />
+        <label className="f">What do they need to know? <em>If you like</em><textarea name="note" maxLength={300} placeholder="The address, where the keys are, who to ring" /></label>
+        <p className="s gap">They see {reference}, what’s wrong and the photo. They never see who lives there or your other homes.</p>
+        <Problem words={command.problem} />
+        <Actions><Btn onClick={back}>Back</Btn><Btn main type="submit" disabled={command.busy}>Make the link</Btn></Actions>
+      </Form>
+    </Window>
+  );
+  const link = `${window.location.origin}/job/${job.token}`;
+  return (
+    <Window title={`Send this to ${job.to}`} close={() => show(null)}>
+      <p className="s">It opens this repair at {reference} and nothing else. It works until {formatDay(job.endsOn, today)}.</p>
+      <div className="box"><p className="link">{link}</p></div>
+      {job.note ? <div className="box"><p className="s">Your note to them</p><p className="pre">{job.note}</p></div> : null}
+      {copied && !command.problem ? <p className="s gap" role="status">Copied. Paste it in a message to them.</p> : null}
+      <Problem words={command.problem} />
+      <Actions>
+        <Btn className="far" disabled={command.busy} onClick={() => command.run(async () => { await save("end_repair_job", { p_job_id: job.id }, `${job.to}’s link has ended.`); back(); })}>End the link</Btn>
+        <Btn onClick={back}>Back</Btn>
+        <Btn main onClick={() => command.run(async () => {
+          try { await navigator.clipboard.writeText(`${repair.title}, ${reference}. See the job and say when you’re coming: ${link}`); } catch { throw new Error("It couldn’t be copied. Press and hold the link instead."); }
+          setCopied(true);
+        })}>Copy the link</Btn>
+      </Actions>
     </Window>
   );
 }

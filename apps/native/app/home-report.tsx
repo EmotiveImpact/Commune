@@ -81,7 +81,7 @@ function Body({ close }: { close(): void }) {
       </View>
       <Switch accessibilityLabel="It can’t wait" value={urgent} disabled={busy} onValueChange={(on) => { tap("select"); setUrgent(on); }} trackColor={{ true: c.action, false: c.recessed }} ios_backgroundColor={c.recessed} />
     </View>
-    <T kind="note" muted>{landlord} sees your words, the photo and which home it is. They aren’t told who sent it.</T>
+    <T kind="note" muted>{landlord} sees your words, the photo and which home it is, and can pass them to whoever fixes it. They aren’t told who sent it.</T>
     <ErrorText>{error}</ErrorText>
     <Button size="lg" block label="Send it" busy={busy} disabled={adding} onPress={() => void send()} />
   </ScrollView>;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { hiddenButton, lastPress } from "./origin";
 import { ActivityIndicator, Image, View, type GestureResponderEvent, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
@@ -297,4 +297,15 @@ export function FadeImage({ source, style, placeholder }: { source?: ImageSource
       resizeMode="cover"
       style={[{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }, fade]} />
   </View>;
+}
+
+/** A heading over a list or card. */
+export function Section({ title, count, right, children }: { title: string; count?: number; right?: ReactNode; children: ReactNode }) {
+  return <View style={{ gap: 12 }}><SectionHead title={title} count={count} right={right} />{children}</View>;
+}
+
+/** The round sage picture at the start of a row. */
+export function Mark({ icon: Icon }: { icon: ComponentType<{ size?: number; color?: string }> }) {
+  const { c } = useTheme();
+  return <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.settled, alignItems: "center", justifyContent: "center" }}><Icon size={18} color={c.onSettled} /></View>;
 }

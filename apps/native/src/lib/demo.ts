@@ -9,6 +9,7 @@ import { CODE_MINUTES, whatsAppLink, whatsAppMessage } from "./whatsapp";
 import { parsePayLinks, type PayLink, type PayLinkInput, type PayProvider } from "./payLinks";
 import { tidyGroupLink } from "./share";
 import { demoHomes, SAMPLE_LANDLORD } from "./demoHomes";
+import { demoOperators, SAMPLE_OWNER } from "./demoOperators";
 import type { Commune, Expense, Operation, PaymentReport, ReminderTarget, Share, Snapshot, User } from "./types";
 
 /** The demo's own number, and a stand-in for Commune's WhatsApp business number (none exists yet). */
@@ -166,7 +167,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** 22 Elm Road's sticker in the demo: scanning it asks Theo to let Maya in. */
 export const DEMO_ELM_STICKER = "e1a2000000000000000000000000e1a2";
 
-export function demoBackend(now: () => string = todayIso, landlord = SAMPLE_LANDLORD): Backend {
+export function demoBackend(now: () => string = todayIso, landlord = SAMPLE_LANDLORD, owner = SAMPLE_OWNER): Backend {
   let signedIn = true;
   let data = demoData(now());
   // Personal invitations made in this session, by commune; nothing leaves the phone.
@@ -230,9 +231,11 @@ export function demoBackend(now: () => string = todayIso, landlord = SAMPLE_LAND
   const viewer = (): User => (!name ? MAYA : pending ? { ...MAYA, name, email: "", emailVerified: false, pendingEmail: pending }
     : { ...MAYA, name, email: confirmed ?? `${name.split(" ")[0].toLowerCase()}@example.com` });
   const homes = demoHomes({ on: landlord, today: now, me: MAYA.id, start: (called) => self.createCommune({ name: called, kind: "household", currency: "GBP", address: null, destination: null }) });
+  const operators = demoOperators({ on: owner, today: now, me: { id: MAYA.id, name: MAYA.name } });
   const self: Backend = {
     mode: "demo",
-    homes,
+    homes: { ...homes, invites: async () => ({ ...await homes.invites(), operator: operators.active() }) },
+    operators,
     // The sample build shows every way in; none of them sends anything.
     ways: { code: true, password: false, apple: true, google: true, number: true, whatsapp: FEATURES.whatsappSignIn },
     async me() { return signedIn ? viewer() : null; },

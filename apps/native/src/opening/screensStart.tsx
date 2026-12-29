@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
-  Easing, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -329,7 +329,8 @@ export function Intro() {
   const run = useCallback((from: number) => {
     cancelAnimation(progress);
     progress.value = from;
-    progress.value = withTiming(1, { duration: (1 - from) * BEAT_MS, easing: Easing.linear }, (done) => { if (done) runOnJS(next)(); });
+    // This is the slide's clock. With Reduce Motion on it would otherwise end at once and race through the slides without stopping.
+    progress.value = withTiming(1, { duration: (1 - from) * BEAT_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => { if (done) runOnJS(next)(); });
   }, [progress, next]);
   useEffect(() => { paused.current = false; run(0); return () => cancelAnimation(progress); }, [si, run, progress]);
   // A new story (picked again) starts from its first slide.

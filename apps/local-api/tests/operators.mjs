@@ -87,4 +87,15 @@ assert.deepEqual(new Uint8Array(await opened.arrayBuffer()), pdf);
 assert.equal((await resident.send("GET", `/files/${fileId}`)).ok, false);
 assert.equal((await nobody.send("GET", `/files/${fileId}`)).status, 401);
 
+// A repair passed on by link: a link nobody was given opens nothing, signed in or not, and only the landlord makes one.
+const guess = "0".repeat(64);
+for (const who of [nobody, landlord]) {
+  ok(await who.json("GET", `/jobs/${guess}`), 404);
+  ok(await who.json("GET", `/jobs/${guess}/photo`), 404);
+  ok(await who.json("POST", `/jobs/${guess}`, { version: 1, fixed: true }), 404);
+}
+ok(await nobody.json("GET", "/jobs/short"), 404);
+ok(await nobody.json("POST", `/jobs/${guess}`, { version: 1, on: "soon", from: 9 }), 400);
+ok(await resident.call("pass_home_repair", { p_repair_id: randomUUID(), p_to: "A plumber", p_note: null, p_request_id: randomUUID() }), 403);
+
 console.log("Operators over HTTP: ok");

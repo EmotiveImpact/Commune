@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Backend } from "./lib/backend";
 import type { HomeInvite, MyHome, MyHomeWork } from "./lib/homes";
+import type { MyInvites, TeamInvite } from "./lib/operators";
 import type { Commune } from "./lib/types";
 import { failure, useApp } from "./state";
 
@@ -16,8 +17,9 @@ type Held = {
   account: string;
   homes: Record<string, Loaded | null>;
   /** Null until it is known. */
-  invites: HomeInvite[] | null;
+  invites: MyInvites | null;
 };
+const NO_INVITES: MyInvites = { homes: [], teams: [], operator: false };
 const NOTHING: Held = { account: "", homes: {}, invites: null };
 let held = NOTHING;
 const listeners = new Set<() => void>();
@@ -67,12 +69,12 @@ async function askInvites(backend: Backend, account: string): Promise<void> {
     keep(account, { invites: await backend.homes.invites() });
   } catch {
     // Someone who can't be told of one sees the app as it always is.
-    if (held.account !== account || !held.invites) keep(account, { invites: [] });
+    if (held.account !== account || !held.invites) keep(account, { invites: NO_INVITES });
   }
 }
 
-/** Homes this person is invited to, or null until that is known. */
-export function useHomeInvites(): { invites: HomeInvite[] | null; again(): Promise<void> } {
+/** Everything `my_home_invites` says about this person, or null until that is known. */
+function useMine(): { mine: MyInvites | null; again(): Promise<void> } {
   const { backend, user, communes, status } = useApp();
   const account = user?.id ?? "";
   const { invites } = useHeld(account);
@@ -82,5 +84,18 @@ export function useHomeInvites(): { invites: HomeInvite[] | null; again(): Promi
     void askInvites(backend, account);
   }, [backend, account, communes, status]);
   const again = useCallback(() => askInvites(backend, account), [backend, account]);
-  return { invites: invites && invites.filter((invite) => Date.parse(invite.expiresAt) > Date.now()), again };
+  return { mine: invites, again };
+}
+const open = <T extends { expiresAt: string }>(invites: T[]) => invites.filter((invite) => Date.parse(invite.expiresAt) > Date.now());
+
+/** Homes this person is invited to, or null until that is known. */
+export function useHomeInvites(): { invites: HomeInvite[] | null; again(): Promise<void> } {
+  const { mine, again } = useMine();
+  return { invites: mine && open(mine.homes), again };
+}
+
+/** Whether this person has a landlord account or a place on a landlord's team waiting. Null until that is known; `again` asks once more. */
+export function useIsLandlord(): { landlord: boolean | null; teams: TeamInvite[]; again(): Promise<void> } {
+  const { mine, again } = useMine();
+  return { landlord: mine && mine.operator, teams: mine ? open(mine.teams) : [], again };
 }

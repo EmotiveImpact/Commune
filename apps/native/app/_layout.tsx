@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useFonts } from "expo-font";
@@ -12,6 +12,7 @@ import { OpeningProvider } from "../src/opening/store";
 import { AppProvider, useApp } from "../src/state";
 import { BillingProvider } from "../src/billing";
 import { ConfirmProvider } from "../src/ui/confirm";
+import { PhoneAlerts } from "../src/ui/phoneAlerts";
 import { PlanReminder } from "../src/ui/planReminder";
 import { HeroFlight } from "../src/ui/hero";
 import { ToastProvider } from "../src/ui/toast";
@@ -21,6 +22,8 @@ import { SHEET_SCREEN } from "../src/ui/sheet";
 import { useTheme } from "../src/ui/theme";
 import { setFaceState } from "../src/ui/faces";
 import { usePrefs } from "../src/prefs";
+import { settleWorld, worldOf } from "../src/lib/thisPhone";
+import { useToast } from "../src/ui/toast";
 
 /**
  * After a pay link opens another app, coming back asks whether the money
@@ -61,6 +64,20 @@ function PayReturn() {
   return null;
 }
 
+/** Says so when a record saved with no signal was turned down once it was sent, so nobody thinks it is on the books. */
+function RefusedNote() {
+  const { refused, clearRefused } = useApp();
+  const toast = useToast();
+  useEffect(() => {
+    if (!refused.length) return;
+    const [first] = refused;
+    toast(refused.length > 1 ? `${refused.length} records you saved offline weren’t added. ${first.reason}`
+      : `${first.label ? `“${first.label}”` : "A record you saved offline"} wasn’t added. ${first.reason}`);
+    clearRefused();
+  }, [refused, clearRefused, toast]);
+  return null;
+}
+
 /** Tells avatars and cover photos whose account this is and which photos were chosen on this phone. */
 function useFaceState() {
   const { backend, user, snapshots } = useApp();
@@ -92,6 +109,7 @@ function Screens() {
     <StatusBar style="light" />
     <PayReturn />
     <PlanReminder />
+    <PhoneAlerts />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
@@ -118,6 +136,9 @@ function Screens() {
       <Stack.Screen name="templates" options={{ ...pushed, title: "Templates" }} />
       <Stack.Screen name="commune-settings" options={{ ...pushed, title: "Commune settings" }} />
       <Stack.Screen name="your-home" options={{ ...pushed, title: "Your home" }} />
+      <Stack.Screen name="landlord" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
+      <Stack.Screen name="landlord-page/[what]" options={pushed} />
+      <Stack.Screen name="landlord-do/[what]" options={SHEET_SCREEN} />
       <Stack.Screen name="home-report" options={SHEET_SCREEN} />
       <Stack.Screen name="home-repair/[id]" options={SHEET_SCREEN} />
       <Stack.Screen name="home-visit/[id]" options={SHEET_SCREEN} />
@@ -146,14 +167,20 @@ function Screens() {
       <Stack.Screen name="receipt-photo/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
     </Stack>
     <HeroFlight />
-    <LockGate />
+    <LockGate><RefusedNote /></LockGate>
   </>;
 }
 
 export default function Root() {
   // The design language's faces; the first frame waits for them so text never jumps.
   const [ready, fontError] = useFonts({ CommuneWordmark25: require("../assets/fonts/commune-wordmark-25.ttf"), CommuneWordmark36: require("../assets/fonts/commune-wordmark-36.ttf"), DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
-  if (!ready && !fontError) return null;
+  // Nothing reads the phone's storage until it is known to belong to the data this build shows.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    settleWorld(worldOf({ authUrl: process.env.EXPO_PUBLIC_NEON_AUTH_URL, api: process.env.EXPO_PUBLIC_COMMUNE_API }))
+      .catch(() => undefined).finally(() => setSettled(true));
+  }, []);
+  if ((!ready && !fontError) || !settled) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}>
     <PrefsProvider><OpeningProvider><ReceiptsProvider><AppProvider><BillingProvider><ToastProvider><ConfirmProvider><Screens /></ConfirmProvider></ToastProvider></BillingProvider></AppProvider></ReceiptsProvider></OpeningProvider></PrefsProvider>
   </GestureHandlerRootView>;

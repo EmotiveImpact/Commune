@@ -25,7 +25,7 @@ const account = (over: Partial<OperatorAccount> = {}): OperatorAccount => ({
   ], ...over,
 });
 const work = (): OperatorWork => ({
-  repairs: [{ id: "r1", homeId: "h1", title: "Boiler has no hot water", detail: "It clicks.", urgent: true, fileId: null, sentAt: "2026-12-28T09:00:00Z", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3 }],
+  repairs: [{ id: "r1", homeId: "h1", title: "Boiler has no hot water", detail: "It clicks.", urgent: true, fileId: null, sentAt: "2026-12-28T09:00:00Z", status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 3, job: null }],
   visits: [], notices: [], certificates: [], packs: {},
 });
 const invites = (over: Partial<MyInvites> = {}): MyInvites => ({ homes: [], teams: [], operator: false, approver: false, ...over });
@@ -54,6 +54,25 @@ describe("the operator's account", () => {
     calls.refuse = "Someone else changed this. Have another look.";
     await press("Tell them", screen.getByRole("dialog"));
     expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain("Someone else changed this.");
+  });
+
+  it("passes a repair on with a link, and ends it", async () => {
+    await open();
+    await press("Reply");
+    await press("Pass it on", screen.getByRole("dialog"));
+    let dialog = screen.getByRole("dialog", { name: "Pass it on" });
+    await press("Make the link", dialog);
+    expect(calls.made).toEqual([]);
+    fireEvent.change(within(dialog).getByLabelText("Who’s it for?"), { target: { value: "Dave’s Plumbing" } });
+    const passed = work();
+    passed.repairs[0].job = { id: "j1", to: "Dave’s Plumbing", note: null, token: "f".repeat(64), endsOn: "2027-01-27" };
+    calls.work = passed;
+    await press("Make the link", dialog);
+    expect(calls.made).toEqual([["pass_home_repair", expect.objectContaining({ p_repair_id: "r1", p_to: "Dave’s Plumbing", p_note: null })]]);
+    dialog = screen.getByRole("dialog", { name: "Send this to Dave’s Plumbing" });
+    expect(dialog.textContent).toContain(`/job/${"f".repeat(64)}`);
+    await press("End the link", dialog);
+    expect(calls.made[1]).toEqual(["end_repair_job", { p_job_id: "j1" }]);
   });
 
   it("shows who lives in a home, and what that list is not", async () => {

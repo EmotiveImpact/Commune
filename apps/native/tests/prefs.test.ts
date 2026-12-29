@@ -5,7 +5,7 @@ import { DEFAULT_NOTIFY, hourWords, notifySummary, readPrefs, shouldRelock } fro
 describe("phone preferences", () => {
   it("keeps the old saved layout choice and fills in the rest", () => {
     const saved = readPrefs(JSON.stringify({ hubTabsAt: "bottom" }));
-    expect(saved).toEqual({ hubTabsAt: "bottom", appearance: "match", faceId: false, lockAfter: 60, lockOffered: false, notify: DEFAULT_NOTIFY, remindHour: 19, displayName: null, photoUri: null, covers: {} });
+    expect(saved).toEqual({ hubTabsAt: "bottom", appearance: "match", faceId: false, lockAfter: 60, lockOffered: false, notify: DEFAULT_NOTIFY, alerts: { home: true, landlord: true }, alertsOffered: false, remindHour: 19, displayName: null, photoUri: null, covers: {} });
   });
 
   it("ignores values it does not understand", () => {

@@ -22,8 +22,8 @@ export function demoHomes({ on, today, me, start }: { on: boolean; today(): stri
   const work = (): MyHomeWork => ({
     today: today(),
     repairs: [
-      { id: "hr-1", title: "Bathroom fan is noisy", detail: "It rattles when the light is on.", urgent: false, fileId: null, sentAt: at(-4), sentBy: "demo-sam", status: "booked", bookedOn: addDays(today(), 2), bookedFrom: 10, reply: "Our electrician can come on that day.", fixedOn: null, version: 2 },
-      { id: "hr-2", title: "Back gate won’t latch", detail: "", urgent: false, fileId: null, sentAt: at(-21), sentBy: me, status: "fixed", bookedOn: null, bookedFrom: null, reply: "New latch fitted.", fixedOn: addDays(today(), -15), version: 3 },
+      { id: "hr-1", title: "Bathroom fan is noisy", detail: "It rattles when the light is on.", urgent: false, fileId: null, sentAt: at(-4), sentBy: "demo-sam", status: "booked", bookedOn: addDays(today(), 2), bookedFrom: 10, reply: "Our electrician can come on that day.", fixedOn: null, version: 2, passedTo: "Bright Electrics" },
+      { id: "hr-2", title: "Back gate won’t latch", detail: "", urgent: false, fileId: null, sentAt: at(-21), sentBy: me, status: "fixed", bookedOn: null, bookedFrom: null, reply: "New latch fitted.", fixedOn: addDays(today(), -15), version: 3, passedTo: null },
     ],
     visits: [{ id: "hv-1", why: "Yearly gas check", on: addDays(today(), 8), from: 9, status: "asked", otherOn: null, otherFrom: null, version: 1 }],
     notices: [{ id: "hn-1", title: "Stairwell painting", body: "Decorators are in the stairwell all next week. Please keep it clear of bikes and shoes.", sentAt: at(-1) }],
@@ -40,7 +40,7 @@ export function demoHomes({ on, today, me, start }: { on: boolean; today(): stri
 
   return {
     landlord: (communeId) => (mine(communeId) ? NAME : null),
-    async invites() { return invite ? [copy(invite)] : []; },
+    async invites() { return { homes: invite ? [copy(invite)] : [], teams: [], operator: false }; },
     async answer(input) {
       if (!invite || invite.id !== input.inviteId) throw gone();
       const { reference, building } = invite;
@@ -59,7 +59,7 @@ export function demoHomes({ on, today, me, start }: { on: boolean; today(): stri
     async leave(communeId) { here(communeId); held = null; },
     async report(communeId, input) {
       here(communeId).work.repairs.unshift({ id: `hr-${newId()}`, title: input.title, detail: input.detail, urgent: input.urgent, fileId: input.fileId, sentAt: new Date().toISOString(), sentBy: me,
-        status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1 });
+        status: "new", bookedOn: null, bookedFrom: null, reply: null, fixedOn: null, version: 1, passedTo: null });
     },
     async changeRepair(repair, action) {
       const found = held?.work.repairs.find((item) => item.id === repair.id);

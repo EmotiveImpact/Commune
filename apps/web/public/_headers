@@ -17,6 +17,12 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self'
 
+# A repair passed on by link: the link is its key, so no other site is told it and no search engine keeps it.
+/job/*
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex
+
 # Keep the workers.dev address out of search results; the app's own domain is unaffected.
 https://:worker.:account.workers.dev/*
   X-Robots-Tag: noindex

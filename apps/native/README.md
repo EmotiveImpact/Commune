@@ -68,7 +68,11 @@ validated database functions with a request id.
 
 The sample data has no landlord in it. Build with
 `EXPO_PUBLIC_SAMPLE_LANDLORD=true` to start it with an invitation from one, and
-see "Your home" (`app/your-home.tsx`).
+see "Your home" (`app/your-home.tsx`), or with `EXPO_PUBLIC_SAMPLE_LANDLORD=owner`
+to be the landlord: `app/landlord*`, `src/landlord` and, for the sample itself,
+`src/lib/demoOperators.ts`. The landlord's side has the same homes, repairs,
+visits, notices, certificates, home packs, billing and team as `/operators` in
+the web app. On an iPhone its billing page shows bills and has no button to pay.
 
 Set `EXPO_PUBLIC_NEON_AUTH_URL` (the Neon Auth address, ending `/neondb/auth`)
 and the app talks to hosted Neon instead (`src/lib/neon.ts`): Neon Auth over
@@ -180,11 +184,22 @@ for all three.
 - `modules/receipt-text/tests/run.sh photo.jpg` reads photos on a Mac with the same Swift file, to see what the reader
   makes of them without building the app.
 
-TestFlight builds set none of the `EXPO_PUBLIC_NEON_*` values yet, so they run
-on the demo communes: sign-up and joining by code or QR work there against
-demo data, no email is sent (the code to type, 482913, shows on the code
-screen), and nothing reaches the hosted database. Pointing
-a build at hosted Neon also needs migrations 0044 and 0048 on the live database.
+The `testflight` profile in `eas.json` names the live service (Neon Auth, the
+Data API and the email sender), so a TestFlight build signs in to real
+accounts: codes are emailed and what people record is saved for everyone.
+Builds up to 55 ran on the demo communes, where the code to type, 482913,
+shows on the code screen. For a sample build again, take the
+`EXPO_PUBLIC_NEON_*` and `EXPO_PUBLIC_COMMUNE_EMAIL_URL` lines out.
+
+What only makes sense beside one set of communes (the opening's picks, records
+waiting for a signal, receipts) is put aside when a phone moves between the
+demo and a server, and comes back with it; covers and your own photo are
+cleared, and light or dark, the lock and the Hub's layout stay
+(`src/lib/thisPhone.ts`). A second account signing in on the same phone starts
+without the first one's photo and covers, and with its own receipts. A record
+saved offline is only ever sent by the account that made it, tries again when
+the server had trouble, and stays until its owner has seen why if the server
+says no (`src/lib/outbox.ts`). Coming back to the app reads everything again.
 
 Every new account confirms a number at sign-up, by sending Commune one
 WhatsApp message (`src/opening/screensNumber.tsx`) or, without WhatsApp, a
@@ -216,6 +231,19 @@ A TestFlight build starts from a push whose commit message contains
 runners are sometimes all busy: the run is then cancelled before it starts
 ("The job was not acquired by Runner"), and nothing is wrong with the code.
 Push again, or press "Re-run all jobs" on GitHub.
+
+### Alerts on the phone
+
+An urgent repair, a visit answer, a new notice or a repair's answer can reach
+the phone while the app is closed (migration 0060, `src/phoneAlerts.ts`). Builds
+leave this out until Apple allows it for `io.ourcommune.app`:
+
+1. Turn on Push Notifications for the app's identifier in the Apple developer
+   account, and give Expo a push key (`eas credentials`).
+2. Add `EXPO_PUBLIC_PUSH=1` to `build.testflight.env` in `eas.json`, and build.
+
+Without the second step `plugins/no-push.js` takes the permission out, so the
+build still signs, and the app never offers alerts.
 
 ## Inviting from contacts
 
@@ -264,7 +292,10 @@ Standard, Pro and Collective are monthly subscriptions sold through the App
 Store and Google Play, with a one-week free introductory offer, managed by
 RevenueCat (`react-native-purchases` 11.1.1, the line that supports React
 Native 0.81). `src/billing.tsx` uses the store when the build has a key, and
-a pretend store (nothing charged) when it has none:
+a pretend store (nothing charged) on the demo when it has none. On real
+accounts without a key plans are "closed": the opening leaves out the plan
+steps, Your plan says plans aren't open yet, and nobody sees a pretend
+purchase. The keys:
 
 | Variable | What it is |
 | --- | --- |

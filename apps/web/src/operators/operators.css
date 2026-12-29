@@ -184,6 +184,9 @@
   .op .pv h3 { margin-bottom: 6px; font: 500 20px/26px var(--o-display); letter-spacing: -0.02em; }
   .op .pv .btn { width: 100%; margin-top: 9px; }
   .op .inn { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--o-card); }
+  .op .box.pass { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; }
+  .op .box.pass b { font-weight: 600; }
+  .op .box .link { font-size: 13px; overflow-wrap: anywhere; user-select: all; }
   .op .pre { white-space: pre-line; overflow-wrap: anywhere; }
   .op .toast { position: fixed; z-index: 30; left: 50%; bottom: 28px; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 99px; background: var(--o-ink); color: var(--o-bg); transform: translateX(-50%); }
 
@@ -203,6 +206,21 @@
   .op main.plain { display: grid; align-content: center; min-height: 100dvh; margin: 0; padding: 32px 24px; }
   .op main.plain > * { width: 100%; max-width: 460px; }
   .op main.plain .wm { padding: 0; margin-bottom: 28px; }
+
+  /* One repair, for whoever it was passed to: a phone's width, with nothing round it. */
+  .op.job { padding-bottom: 32px; }
+  .op.job > header { padding: 14px 20px; background: var(--navy); color: #fff; }
+  .op.job .wm { padding: 0; }
+  .op main.one > * { width: 100%; }
+  .op main.one { display: grid; gap: 16px; max-width: 560px; margin: 0 auto; padding: 28px 16px 0; }
+  .op main.one h1 { font: 400 32px/38px var(--o-display); letter-spacing: -0.035em; overflow-wrap: anywhere; text-wrap: balance; }
+  .op main.one h2 { margin-bottom: 4px; font-size: 15px; font-weight: 600; line-height: 22px; }
+  .op main.one .in { padding: 0 4px 4px; }
+  .op main.one .in p { margin-top: 6px; font-size: 16px; line-height: 24px; color: var(--o-soft); }
+  .op main.one .in .st { margin-top: 10px; }
+  .op main.one .big { font-size: 17px; font-weight: 500; line-height: 24px; }
+  .op main.one .kept { max-height: none; object-fit: contain; background: var(--o-bg); }
+  .op main.one .btn { min-height: 44px; }
 
   @media (min-width: 1001px) and (max-width: 1279px) {
     .op .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }

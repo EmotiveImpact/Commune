@@ -2,7 +2,7 @@ import { SwipeRow } from "./swipe";
 import { HOLD, useRemind } from "./remind";
 import { useEffect, useRef, useState } from "react";
 import Svg, { Path } from "react-native-svg";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, View, useWindowDimensions, type AccessibilityActionEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
 import { Check, ChevronDown, Clock3 } from "lucide-react-native";
@@ -369,7 +369,7 @@ function CalmNudge() {
 const GLIDE = Easing.bezier(0.32, 0.72, 0, 1);
 
 /** Small dots under the next step card: one per step, the current one filled. Capped so a long list stays tidy. */
-function StepDots({ count, at }: { count: number; at: number }) {
+export function StepDots({ count, at }: { count: number; at: number }) {
   const { c } = useTheme();
   const shown = Math.min(count, 7);
   // With more than seven steps the window of dots follows the current one.
@@ -382,11 +382,10 @@ function StepDots({ count, at }: { count: number; at: number }) {
   </View>;
 }
 
-export function NextStep({ needs }: { needs: Need[] }) {
-  const total = needs.length;
+/** Swiping sideways between the steps on a next step card, like a stack of cards. A press within a swipe doesn't count: ask `allow`. */
+export function useSteps(total: number) {
   const [at, setAt] = useState(0);
   const index = Math.min(at, Math.max(0, total - 1));
-  const need: Need | undefined = needs[index];
   const calm = useCalm();
   const { width } = useWindowDimensions();
   // Swipe sideways between steps, like a stack of cards. Swiping only moves
@@ -437,13 +436,34 @@ export function NextStep({ needs }: { needs: Need[] }) {
     opacity: fade.value,
     transform: [{ translateX: x.value }, { rotate: `${Math.max(-3, Math.min(3, x.value / 60))}deg` }],
   }));
+  const actions = {
+    accessibilityHint: many ? "Swipe left or right for your other steps" : undefined,
+    accessibilityActions: many ? [{ name: "increment", label: "Next step" }, { name: "decrement", label: "Previous step" }] : undefined,
+    onAccessibilityAction: (event: AccessibilityActionEvent) => {
+      const next = index + (event.nativeEvent.actionName === "increment" ? 1 : -1);
+      if (next >= 0 && next < total) go(next, next > index ? 1 : -1);
+    },
+  };
+  return { index, many, pan, slide, allow, actions };
+}
+
+/** The raised white card on the dark band that holds the next step. */
+export function useStepCard() {
+  const { c } = useTheme();
+  return { backgroundColor: c.surface, borderRadius: 15, padding: 18, paddingTop: 18, paddingBottom: 18, gap: 14, shadowColor: "#121622", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 6 };
+}
+
+export function NextStep({ needs }: { needs: Need[] }) {
+  const total = needs.length;
+  const { index, many, pan, slide, allow, actions } = useSteps(total);
+  const need: Need | undefined = needs[index];
   const { c } = useTheme();
   const router = useRouter();
   const { snapshotOf, waiting, today } = useApp();
   const task = useCompleteTask();
   const remindFor = useRemind();
   const remind = need ? remindFor(need.key) : undefined;
-  const card = { backgroundColor: c.surface, borderRadius: 15, padding: 18, paddingTop: 18, paddingBottom: 18, gap: 14, shadowColor: "#121622", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 6 };
+  const card = useStepCard();
   // Paid from this card: the card itself says All square, as in the opening flow, then moves on.
   const { done, claim, show, clear } = useInPlace(3400);
   const later = useDeferred(2800);
@@ -470,13 +490,7 @@ export function NextStep({ needs }: { needs: Need[] }) {
   }
   const commune = snapshotOf(need.communeId)?.commune;
   // Hold the card (or tap the clock) for Remind me tonight or tomorrow, as in v7.
-  return <GestureDetector gesture={pan}><Animated.View style={[card, slide]} accessibilityLabel="Your next step"
-    accessibilityHint={many ? "Swipe left or right for your other steps" : undefined}
-    accessibilityActions={many ? [{ name: "increment", label: "Next step" }, { name: "decrement", label: "Previous step" }] : undefined}
-    onAccessibilityAction={(event) => {
-      const next = index + (event.nativeEvent.actionName === "increment" ? 1 : -1);
-      if (next >= 0 && next < total) go(next, next > index ? 1 : -1);
-    }}>
+  return <GestureDetector gesture={pan}><Animated.View style={[card, slide]} accessibilityLabel="Your next step" {...actions}>
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginVertical: -6 }}>
       <T kind="note" muted style={{ fontWeight: "500" }}>Your next step</T>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>

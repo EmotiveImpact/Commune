@@ -119,12 +119,25 @@ async function dispatchInvitationEmail(token: unknown): Promise<{ status: "sent"
   return { status: "sent" };
 }
 
-// The email worker, as the signed-in person. Null when this build has none.
-async function askWorker(path: string, init: RequestInit): Promise<Response | null> {
+function workerAddress(path: string): URL | null {
   if (!reminderFunctionUrl) return null;
   const endpoint = new URL(reminderFunctionUrl);
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return null;
   endpoint.pathname = path;
+  return endpoint;
+}
+
+/** A repair a landlord passed on (0061), for whoever holds the link. No sign-in, and none is sent. */
+export async function jobFetch(path: string, init: RequestInit): Promise<Response> {
+  const endpoint = workerAddress(`/jobs/${path}`);
+  if (!endpoint) throw new ApiError("Links to repairs are not switched on yet.", 503);
+  return fetch(endpoint, { ...init, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30_000), headers: init.body ? { "Content-Type": "application/json" } : {} });
+}
+
+// The email worker, as the signed-in person. Null when this build has none.
+async function askWorker(path: string, init: RequestInit): Promise<Response | null> {
+  const endpoint = workerAddress(path);
+  if (!endpoint) return null;
   const session = await db().auth.getSession();
   const token = session.data?.session?.token;
   if (session.error || !token) throw new ApiError("Sign in again to do this.", 401);

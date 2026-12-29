@@ -222,8 +222,26 @@ card details beyond the brand and last four digits. Depends on 0058. Tests:
 in `apps/reminder-worker`, which talks to a pretend Stripe. It has not been run
 against the real one.
 
+Alerts on phones, **0060**: a phone gives its Expo push token with
+`keep_phone`, and an urgent repair, a visit answer, a notice or a repair's
+answer queues an alert for the right people. The email worker sends them
+(`src/phoneAlerts.ts`) whenever it is already awake for a sweep or an
+operator's message, so alerts never wake the database by themselves. Nothing is
+sent until a phone app built with `EXPO_PUBLIC_PUSH=1` is out. Depends on 0058.
+Tests: `tests/phone_alerts.sql` and, for the worker, `tests/phone-alerts.mjs`.
+
+A repair passed to somebody outside Commune, **0061**: `pass_home_repair` makes
+a link (`/job/<token>` in the web app) that opens that one repair, takes a day
+or "it's fixed", and stops by itself when the repair is fixed, or 30 days on
+(a week after the booked day, if that is later).
+The worker's `/jobs/<token>` is the only way in for the person who holds the
+link, through two functions only its role can run. The link is stored as it is,
+so the team can send it again. What it opens never names anyone who lives
+there. Depends on 0060. Tests: `tests/repair_jobs.sql` and
+`tests/repair-jobs.mjs`.
+
 **What is live.** The hosted database (Neon project `commune`) has every
-migration but 0052 to 0059, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
+migration but 0052 to 0061, **0001 to 0051**: 0001 to 0043 since it was made in December 2026,
 and 0044 to 0051 in one transaction on 22 December 2026 at 17:19 UTC, after
 the same statements ran on a branch of it. Its functions, columns, constraints,
 indexes, triggers and grants matched a database built from these files. The
